@@ -1142,6 +1142,7 @@ canvas { max-width: 100%; }
           Access restricted to authorized<br>
           <strong>@softwavetrt.com</strong> technicians.
         </div>
+        <div id="lsSsoStatus" style="display:none;margin-top:10px;padding:10px 12px;background:#FEE2E2;border:1px solid #B91C1C;border-radius:6px;font-size:11px;color:#7F1D1D;line-height:1.5;"></div>
       </div>
 
       <!-- Email link view -->
@@ -1298,7 +1299,7 @@ canvas { max-width: 100%; }
     <div class="page">
       <!-- Config banner: Supabase Auth is live, but operational data (service requests, billing, etc.) isn't wired to Supabase yet -->
       <div class="config-banner hidden" id="configBanner" style="margin:24px 24px 0 24px">
-        <div class="cb-text"><b>Partial demo mode.</b> Supabase Auth + PIN login are live. Operational data below (Live Room, tickets, billing, history) is still in-memory seed data — not yet reading from Supabase.</div>
+        <div class="cb-text"><b>Mostly live.</b> Auth, Live Room, My Work, QC, billing, history, priority alerts, announcements, tickets, voids/corrections, audit log, admin, and customer service are all live Supabase. Only the Repair/MTS log and in-app Recharge Sheet form (17-step DHR) are still in-memory demo — Recharge Sheet is intentionally an external link to the separate production app per design.</div>
       </div>
 
       <!-- LIVE ROOM -->
@@ -2382,32 +2383,198 @@ const DEFAULT_USERS = [
   {user_id:'u015', name:'Erica',    initials:'ER', pin:'3344', role:'cs',      active:true,  can_room_qc:false, can_final_qc:false},
 ];
 
+// ══ DATA LAYER — Supabase live sync ═════════════════════════════════════════
+// Existing renderers across the file expect the legacy flat-record shape
+// (status as display strings, technician as a name, qc_room/qc_final flags).
+// Rather than rewrite every renderer, these map Supabase rows into that same
+// shape — APP.data.service/applicators/customers/priorityAlerts/announcements
+// stay a live-refreshed cache in the shape the UI already understands.
+const STATUS_TO_DB = {
+  'Checked In':'checked_in', 'In Progress':'in_progress', 'Pending Room QC':'pending_room_qc',
+  'Pending Final QC':'pending_final_qc', 'Pending Tracking':'pending_shipping',
+  'Shipped':'shipped', 'Failed QC':'failed_qc', 'Voided':'voided',
+};
+const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
+const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup'};
+const PRIORITY_FROM_DB = Object.fromEntries(Object.entries(PRIORITY_TO_DB).map(([k,v])=>[v,k]));
+
+function techIdToName(id) { const u = APP.data.users.find(x=>x.user_id===id); return u ? u.name : ''; }
+function techNameToId(name) { const u = APP.data.users.find(x=>x.name===name); return u ? u.user_id : null; }
+function seriesFromSn(sn) { return sn && sn.startsWith('OP155S') ? 'S_series' : (sn && sn.startsWith('OP155') ? '100_series' : 'other'); }
+
+function mapServiceRow(r, qc) {
+  return {
+    request_id: r.request_id, date: (r.checked_in_at||'').slice(0,10),
+    swid: String(r.swid ?? ''), clinic: r.clinic_name, doctor: r.doctor_name,
+    app_type: r.app_type, app_sn: r.app_sn || '',
+    shock_reported: r.customer_reported_shock||'', shock_actual: r.actual_shock_count||'',
+    work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'',
+    priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
+    technician: techIdToName(r.technician), parts_replaced: r.parts_replaced||'',
+    tech_notes: r.tech_notes||'', replacement_sn: r.replacement_sn||'',
+    qc_room: qc.room||'', qc_final: qc.final||'',
+    status: r.voided ? 'Voided' : (STATUS_FROM_DB[r.status] || r.status),
+    _rawStatus: STATUS_FROM_DB[r.status] || r.status, // status ignoring the voided flag — used by the Voids screen
+  };
+}
+
+async function refreshServiceData() {
+  const { data: rows, error } = await sb.from('service_requests').select('*').order('checked_in_at', {ascending:false}).limit(500);
+  if (error) { toast('Load service data failed: '+error.message); return; }
+  const { data: qcRows } = await sb.from('qc_events').select('request_id,qc_stage,result');
+  const qcByReq = {};
+  (qcRows||[]).forEach(e => { qcByReq[e.request_id] = qcByReq[e.request_id]||{}; qcByReq[e.request_id][e.qc_stage]=e.result; });
+  const { data: billRows } = await sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note');
+  const billByReq = {}; (billRows||[]).forEach(b => billByReq[b.request_id]=b);
+  APP.data.service = (rows||[]).map(r => {
+    const row = mapServiceRow(r, qcByReq[r.request_id]||{});
+    const b = billByReq[r.request_id];
+    if (b) { row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||''; }
+    return row;
+  });
+}
+
+async function refreshApplicatorsData() {
+  const { data: rows, error } = await sb.from('applicators').select('*').limit(1000);
+  if (error) { toast('Load applicators failed: '+error.message); return; }
+  const custMap = {}; APP.data.customers.forEach(c=>custMap[c.swid]=c);
+  const statsBySn = {};
+  APP.data.service.forEach(r => {
+    if (!r.app_sn) return;
+    const s = statsBySn[r.app_sn] || (statsBySn[r.app_sn] = {count:0, refurb:0, repair:0, last:'', lastShock:''});
+    s.count++;
+    if (/REFURB/.test(r.work_done)) s.refurb++;
+    if (/REPAIR/.test(r.work_done)) s.repair++;
+    if (!s.last || r.date > s.last) { s.last = r.date; s.lastShock = r.shock_actual; }
+  });
+  APP.data.applicators = (rows||[]).map(a => {
+    const c = custMap[a.current_customer_swid];
+    const st = statsBySn[a.app_sn] || {count:0, refurb:0, repair:0, last:'', lastShock:''};
+    return {
+      app_sn: a.app_sn, app_type: a.app_type,
+      current_owner_swid: String(a.current_customer_swid ?? ''),
+      current_owner_clinic: c ? c.clinic_name : '',
+      first_seen: (a.created_at||'').slice(0,10), last_serviced: st.last,
+      last_shock_actual: st.lastShock, service_count: String(st.count),
+      refurb_count: String(st.refurb), repair_count: String(st.repair),
+      last_status: a.status==='in_service' ? 'Shipped' : a.status, at_mts: a.status==='at_mts' ? 'True':'False',
+    };
+  });
+}
+
+async function refreshCustomersData() {
+  const { data: rows, error } = await sb.from('customers').select('*').eq('account_type','clinic').limit(1000);
+  if (error) { toast('Load customers failed: '+error.message); return; }
+  const billTotals = {};
+  const { data: billRows } = await sb.from('billing_entries').select('swid, refurb_cost, shipping_cost');
+  (billRows||[]).forEach(b => { billTotals[b.swid] = (billTotals[b.swid]||0) + (Number(b.refurb_cost)||0) + (Number(b.shipping_cost)||0); });
+  const svcCounts = {};
+  APP.data.service.forEach(r => { const s = Number(r.swid); if(!s) return; svcCounts[s]=(svcCounts[s]||0)+1; });
+  APP.data.customers = (rows||[]).map(c => ({
+    swid: String(c.swid), clinic: c.clinic_name, primary_doctor: c.doctor_name||'',
+    first_seen: (c.created_at||'').slice(0,10), last_seen: (c.updated_at||'').slice(0,10),
+    service_count: String(svcCounts[c.swid]||0), total_billed: String(billTotals[c.swid]||0),
+  }));
+}
+
+async function refreshPriorityAlerts() {
+  const { data, error } = await sb.from('priority_alerts').select('*').eq('resolved', false).order('created_at',{ascending:false});
+  if (error) { toast('Load priority alerts failed: '+error.message); return; }
+  APP.data.priorityAlerts = (data||[]).map(a => ({
+    alert_id: a.alert_id, timestamp: a.created_at, created_by: techIdToName(a.created_by),
+    clinic: a.clinic_name||'', app_sn: a.app_sn||'', swid: String(a.swid??''),
+    priority_set: PRIORITY_FROM_DB[a.priority_set]||a.priority_set, reason: a.reason||'', resolved:false,
+  }));
+}
+
+async function refreshAnnouncementsData() {
+  const { data, error } = await sb.from('announcements').select('*').order('posted_at',{ascending:false});
+  if (error) { toast('Load announcements failed: '+error.message); return; }
+  APP.data.announcements = (data||[]).map(a => ({
+    ann_id: a.announcement_id, timestamp: a.posted_at, posted_by: techIdToName(a.posted_by),
+    type: a.type, title: a.title, body: a.body||'', pinned: a.pinned,
+    expires_at: a.expires_at, dismissed: a.dismissed, acks: a.ack_by||[],
+  }));
+}
+
+async function refreshOperationalData() {
+  if (!APP.deviceAuthed) return;
+  await refreshServiceData();
+  await Promise.all([refreshApplicatorsData(), refreshCustomersData(), refreshPriorityAlerts(), refreshAnnouncementsData()]);
+}
+
+// ── Screen-scoped refreshes (fetched only when that screen is viewed) ──────
+async function refreshTicketsData() {
+  const { data: rows, error } = await sb.from('tickets').select('*').order('created_at', {ascending:false}).limit(500);
+  if (error) { toast('Load tickets failed: '+error.message); return; }
+  const ids = (rows||[]).map(t=>t.ticket_id);
+  const commentsByTicket = {};
+  if (ids.length) {
+    const { data: comments } = await sb.from('ticket_comments').select('*').in('ticket_id', ids).order('created_at',{ascending:true});
+    (comments||[]).forEach(c => { (commentsByTicket[c.ticket_id] = commentsByTicket[c.ticket_id]||[]).push({by:techIdToName(c.author), text:c.body, ts:c.created_at}); });
+  }
+  APP.data.tickets = (rows||[]).map(t => ({
+    id: t.display_id, _ticket_id: t.ticket_id, type: t.type, priority: t.priority, status: t.status,
+    title: t.title, details: t.details||'', order_id: t.request_id||'', app_sn: t.app_sn||'',
+    created_by: techIdToName(t.created_by), assigned_to: techIdToName(t.assigned_to),
+    created_at: t.created_at, due_date: t.due_date||'', comments: commentsByTicket[t.ticket_id]||[],
+    deviation_step: t.deviation_step||'', deviation_reason: t.deviation_reason||'',
+  }));
+}
+
+async function refreshAuditLog() {
+  const { data, error } = await sb.from('audit_log').select('*').order('created_at',{ascending:false}).limit(500);
+  if (error) { toast('Load audit log failed: '+error.message); return; }
+  APP.data.auditEntries = (data||[]).map(e => ({
+    id: e.log_id, timestamp: e.created_at, category: e.category, action: e.action, detail: e.detail||'',
+    request_id: e.request_id||'', app_sn: e.app_sn||'', tech: techIdToName(e.actor), user_id: e.actor||'',
+  }));
+}
+
+async function refreshComplaintsData() {
+  const { data, error } = await sb.from('complaints').select('*').order('logged_at',{ascending:false}).limit(500);
+  if (error) { toast('Load complaints failed: '+error.message); return; }
+  APP.data.complaints = (data||[]).map(c => ({
+    id: c.complaint_id, date: c.logged_at, logged_by: techIdToName(c.logged_by),
+    clinic: c.clinic_name||'', app_sn: c.app_sn||'', order_id: c.request_id||'',
+    complaint_type: c.complaint_type||'', severity: c.severity||'medium', status: c.status,
+    description: c.description||'', tech_who_did_work: techIdToName(c.tech_who_did_work),
+    action_taken: c.action_taken||'', called_by: c.called_by||'',
+    resolved_at: c.resolved_at, resolved_by: techIdToName(c.resolved_by),
+  }));
+}
+
+async function refreshVoidsData() {
+  const { data: voidRows, error: vErr } = await sb.from('void_records').select('*').eq('entity_type','service_request').order('voided_at',{ascending:false}).limit(500);
+  if (vErr) { toast('Load voids failed: '+vErr.message); return; }
+  const svcByReq = {}; APP.data.service.forEach(r => svcByReq[r.request_id]=r);
+  APP.data.voids = (voidRows||[]).map(v => {
+    const sr = svcByReq[v.entity_id];
+    return { id: v.void_id, date: v.voided_at, order_id: v.entity_id, app_sn: sr?.app_sn||'',
+      voided_by: techIdToName(v.voided_by), reason: v.reason_code, original_status: sr?._rawStatus||'', notes: v.notes||'' };
+  });
+
+  const { data: corrRows, error: cErr } = await sb.from('correction_records').select('*').eq('entity_type','service_request').order('corrected_at',{ascending:false}).limit(500);
+  if (cErr) { toast('Load corrections failed: '+cErr.message); return; }
+  APP.data.corrections = (corrRows||[]).map(c => ({
+    id: c.correction_id, date: c.corrected_at, order_id: c.entity_id, field: c.field_name,
+    original: c.original_value, corrected: c.corrected_value, corrected_by: techIdToName(c.corrected_by), reason: c.reason,
+  }));
+}
+
 // ══ API LAYER ══════════════════════════════════════════════════════════════
 async function api(action, params={}) {
-  if (!APP.apiUrl) return demoApi(action, params);
-  try {
-    const url = APP.apiUrl + '?action=' + action + '&' +
-      Object.entries(params).map(([k,v])=>encodeURIComponent(k)+'='+encodeURIComponent(v)).join('&');
-    const res = await fetch(url, {method:'GET', mode:'cors'});
-    const json = await res.json();
-    if (!json.ok) throw new Error(json.error);
-    setApiStatus('connected', '⚡ Live');
-    return json.data;
-  } catch (err) {
-    setApiStatus('error', '⚠ Offline');
-    return demoApi(action, params);
-  }
+  return demoApi(action, params);
 }
 function setApiStatus(state, text) { const el=document.getElementById('apiStatus'); el.className='api-status '+state; el.textContent=text; }
 
-function demoApi(action, p) {
+async function demoApi(action, p) {
   const D = APP.data;
   switch (action) {
     case 'list_users': return D.users.filter(u=>u.active);
     case 'live_kpis': {
-      const today = new Date().toISOString().slice(0,10);
       return {
-        apps_done_today: D.service.filter(r=>r.status==='Shipped').length || 47,
+        apps_done_today: D.service.filter(r=>r.status==='Shipped').length,
         in_progress: D.service.filter(r=>r.status==='In Progress').length,
         pending_room_qc: D.service.filter(r=>r.status==='Pending Room QC').length,
         pending_final_qc: D.service.filter(r=>r.status==='Pending Final QC').length,
@@ -2443,99 +2610,132 @@ function demoApi(action, p) {
       return {applicator:app||null, history, mts};
     }
     case 'list_priority_alerts': return D.priorityAlerts.filter(a=>!a.resolved);
+
+    // ── Writes below hit Supabase directly, then refresh the local cache ──
     case 'check_in': {
-      const id = 'SW-' + (4500 + D.service.length).toString().padStart(4,'0');
-      const row = { request_id:id, date:new Date().toISOString().slice(0,10),
-        swid:p.swid||'', clinic:p.clinic||'Unknown', app_sn:p.app_sn,
-        app_type:p.app_type||'', priority:p.priority||'Regular',
-        shock_reported:p.shock_reported||'', technician:'', status:'Checked In',
-        tech_notes:p.notes||'', qc_room:'', qc_final:'' };
-      D.service.unshift(row); return row;
+      const swid = p.swid ? parseInt(p.swid) : null;
+      const clinicName = p.clinic || 'Unknown';
+      if (swid) await sb.from('customers').upsert({swid, clinic_name: clinicName}, {onConflict:'swid', ignoreDuplicates:true});
+      if (p.app_sn) await sb.from('applicators').upsert({app_sn:p.app_sn, app_type:p.app_type||'(unknown)', current_customer_swid: swid, status:'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
+      const { data, error } = await sb.from('service_requests').insert({
+        app_sn: p.app_sn || null, swid: swid || 1, clinic_name: clinicName,
+        app_type: p.app_type || '(unknown)', series: seriesFromSn(p.app_sn),
+        priority: PRIORITY_TO_DB[p.priority] || 'regular', status: 'checked_in',
+        checked_in_by: APP.session.user_id,
+        customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
+      }).select().single();
+      if (error) { toast('Check-in failed: '+error.message); return null; }
+      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+        action:'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
+        entity_type:'service_request', entity_id:data.request_id});
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===data.request_id);
     }
     case 'grab_order': {
-      const sr = D.service.find(r=>r.request_id===p.request_id);
-      if (sr) { sr.technician=p.technician; sr.status='In Progress'; }
-      return sr;
+      const techId = techNameToId(p.technician) || APP.session.user_id;
+      const { error } = await sb.from('service_requests')
+        .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString()})
+        .eq('request_id', p.request_id);
+      if (error) { toast('Claim failed: '+error.message); return null; }
+      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+        action:'Job claimed', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id});
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'update_status': {
-      const sr = D.service.find(r=>r.request_id===p.request_id);
-      if (sr) {
-        if (p.status==='Done') sr.status='Pending Room QC';
-        else if (p.status) sr.status=p.status;
-        if (p.work_done) sr.work_done=p.work_done;
-        if (p.parts_replaced) sr.parts_replaced=p.parts_replaced;
-        if (p.shock_actual!==undefined) sr.shock_actual=p.shock_actual;
-        if (p.tech_notes) sr.tech_notes=p.tech_notes;
-        if (p.replacement_sn) sr.replacement_sn=p.replacement_sn;
-        if (p.mts_date) sr.mts_date=p.mts_date;
-      }
-      return sr;
+      const patch = {};
+      if (p.status === 'Done') patch.status = 'pending_room_qc';
+      else if (p.status) patch.status = STATUS_TO_DB[p.status] || p.status;
+      if (p.work_done) patch.work_done = p.work_done;
+      if (p.parts_replaced) patch.parts_replaced = p.parts_replaced;
+      if (p.shock_actual !== undefined) patch.actual_shock_count = p.shock_actual;
+      if (p.tech_notes) patch.tech_notes = p.tech_notes;
+      if (p.replacement_sn) patch.replacement_sn = p.replacement_sn;
+      // NOTE: p.mts_date isn't captured yet — full MTS event lifecycle (mts_events
+      // table) is out of scope for this pass; this only updates the fields above.
+      const { error } = await sb.from('service_requests').update(patch).eq('request_id', p.request_id);
+      if (error) { toast('Update failed: '+error.message); return null; }
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'room_qc': {
-      const sr = D.service.find(r=>r.request_id===p.request_id);
-      if (sr) { sr.qc_room=p.result; sr.status = p.result==='pass' ? 'Pending Final QC' : 'Failed QC'; }
-      return sr;
+      const { error: qcErr } = await sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'room', result:p.result, performed_by:APP.session.user_id});
+      if (qcErr) { toast('Room QC failed: '+qcErr.message); return null; }
+      await sb.from('service_requests').update({
+        status: p.result==='pass' ? 'pending_final_qc' : 'failed_qc',
+        qc_by: APP.session.user_id, qc_at: new Date().toISOString(),
+      }).eq('request_id', p.request_id);
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'final_qc': {
-      const sr = D.service.find(r=>r.request_id===p.request_id);
-      if (sr) {
-        sr.qc_final=p.result;
-        if (p.result==='pass') {
-          sr.status='Pending Tracking';
-          if (p.refurb_cost!==undefined) sr.refurb_cost=p.refurb_cost;
-          if (p.credit_note) sr.credit_note=p.credit_note;
-          if (p.priority) sr.priority=p.priority;
-        } else { sr.status='Failed QC'; }
+      const isFinalPass = p.result === 'pass';
+      const { error: qcErr } = await sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass});
+      if (qcErr) { toast('Final QC failed: '+qcErr.message); return null; }
+      const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
+      if (isFinalPass) {
+        patch.status = 'pending_shipping';
+        if (p.priority) patch.priority = PRIORITY_TO_DB[p.priority] || p.priority;
+      } else {
+        patch.status = 'failed_qc';
       }
-      return sr;
+      await sb.from('service_requests').update(patch).eq('request_id', p.request_id);
+      if (isFinalPass && (p.refurb_cost !== undefined || p.credit_note || p.cartridges)) {
+        const billPatch = {};
+        if (p.refurb_cost !== undefined) billPatch.refurb_cost = p.refurb_cost || null;
+        if (p.credit_note) billPatch.credit_note = p.credit_note;
+        if (p.cartridges) billPatch.cartridges_sent = p.cartridges;
+        await sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id);
+      }
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'add_tracking': {
-      const sr = D.service.find(r=>r.request_id===p.request_id);
-      if (sr) { sr.tracking=p.tracking; sr.shipping_cost=p.shipping_cost||''; sr.status='Shipped'; }
-      return sr;
+      await sb.from('billing_entries').update({tracking_number:p.tracking, shipping_cost:p.shipping_cost||null, sent_out_at:new Date().toISOString()}).eq('request_id', p.request_id);
+      const { error } = await sb.from('service_requests').update({status:'shipped'}).eq('request_id', p.request_id);
+      if (error) { toast('Tracking save failed: '+error.message); return null; }
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'add_priority_alert': {
-      const id = 'ALT-' + (D.priorityAlerts.length+1).toString().padStart(4,'0');
-      const alert = {alert_id:id, timestamp:new Date().toISOString(),
-        created_by:APP.session?.name||'', swid:p.swid||'', clinic:p.clinic||'',
-        app_sn:p.app_sn||'', priority_set:p.priority_set, reason:p.reason, resolved:false};
-      D.priorityAlerts.unshift(alert); return alert;
+      const { data, error } = await sb.from('priority_alerts').insert({
+        swid: p.swid ? parseInt(p.swid) : null, clinic_name: p.clinic||null, app_sn: p.app_sn||null,
+        created_by: APP.session.user_id, priority_set: PRIORITY_TO_DB[p.priority_set]||p.priority_set, reason: p.reason,
+      }).select().single();
+      if (error) { toast('Priority alert failed: '+error.message); return null; }
+      await refreshPriorityAlerts();
+      return D.priorityAlerts.find(a=>a.alert_id===data.alert_id);
     }
     case 'list_announcements': {
       const now = Date.now();
-      // Filter out expired
       return D.announcements.filter(a => {
         if (a.dismissed) return false;
-        if (!a.expires_at) return true; // never expires
+        if (!a.expires_at) return true;
         return new Date(a.expires_at).getTime() > now;
       });
     }
     case 'add_announcement': {
-      const id = 'ANN-' + (D.announcements.length+1).toString().padStart(4,'0');
       const hours = parseInt(p.duration_hours||0);
-      const ann = {
-        ann_id: id,
-        timestamp: new Date().toISOString(),
-        posted_by: APP.session?.name||'',
-        type: p.type||'info',
-        title: p.title,
-        body: p.body||'',
+      const { data, error } = await sb.from('announcements').insert({
+        posted_by: APP.session.user_id, type: p.type||'info', title: p.title, body: p.body||null,
         pinned: p.pinned===true||p.pinned==='true',
-        expires_at: hours > 0 ? new Date(Date.now() + hours*3600*1000).toISOString() : null,
-        dismissed: false,
-        acks: [],
-      };
-      D.announcements.unshift(ann);
-      return ann;
+        expires_at: hours > 0 ? new Date(Date.now()+hours*3600*1000).toISOString() : null,
+      }).select().single();
+      if (error) { toast('Post failed: '+error.message); return null; }
+      await refreshAnnouncementsData();
+      return D.announcements.find(a=>a.ann_id===data.announcement_id);
     }
     case 'ack_announcement': {
       const a = D.announcements.find(x => x.ann_id === p.ann_id);
       if (a && APP.session?.name && !a.acks.includes(APP.session.name)) {
-        a.acks.push(APP.session.name);
+        const newAcks = [...a.acks, APP.session.name];
+        await sb.from('announcements').update({ack_by:newAcks}).eq('announcement_id', p.ann_id);
+        a.acks = newAcks;
       }
       return a;
     }
     case 'dismiss_announcement': {
+      await sb.from('announcements').update({dismissed:true}).eq('announcement_id', p.ann_id);
       const a = D.announcements.find(x => x.ann_id === p.ann_id);
       if (a) a.dismissed = true;
       return a;
@@ -2554,71 +2754,29 @@ async function init() {
   } else {
     APP.data.users = DEFAULT_USERS.slice();
   }
-  APP.data.service = (window.SEED?.service||[]).slice();
-  APP.data.customers = (window.SEED?.customers||[]).slice();
-  APP.data.applicators = (window.SEED?.applicators||[]).slice();
-  APP.data.mts = (window.SEED?.mts||[]).slice();
+  // service/applicators/customers/priorityAlerts/announcements are now live Supabase
+  // data — populated by refreshOperationalData(), called from goTo() on navigation
+  // (requires APP.deviceAuthed, so nothing loads until a device is signed in).
+  APP.data.service = [];
+  APP.data.customers = [];
+  APP.data.applicators = [];
+  APP.data.priorityAlerts = [];
+  APP.data.announcements = [];
+  APP.data.mts = (window.SEED?.mts||[]).slice(); // MTS event log — not yet wired to Supabase
 
-  // Simulate an active operational day
-  if (APP.data.service.length >= 15) {
-    APP.data.service[2].status='In Progress'; APP.data.service[2].technician='Magen';
-    APP.data.service[3].status='In Progress'; APP.data.service[3].technician='Isaac';
-    APP.data.service[4].status='Pending Room QC'; APP.data.service[4].technician='Robert';
-    APP.data.service[5].status='Pending Room QC'; APP.data.service[5].technician='Nick';
-    APP.data.service[6].status='Pending Final QC'; APP.data.service[6].qc_room='pass';
-    APP.data.service[7].status='Pending Final QC'; APP.data.service[7].qc_room='pass';
-    APP.data.service[8].status='Pending Final QC'; APP.data.service[8].qc_room='pass';
-    for (let i=9; i<15; i++) { APP.data.service[i].status='Checked In'; APP.data.service[i].technician=''; }
-  }
   APP.data.repairForms = [];
   APP.data.rechargeSheets = [];
+  // auditEntries/tickets/complaints/voids/corrections are now live Supabase data,
+  // fetched on-demand by their own screens (refreshAuditLog, refreshTicketsData, etc.)
   APP.data.auditEntries = [];
   APP.data.tickets = [];
   APP.data.complaints = [];
   APP.data.voids = [];
   APP.data.corrections = [];
-  seedAuditData();
-  seedTickets();
-  seedComplaints();
-  seedVoids();
-
-  APP.data.priorityAlerts = [{
-    alert_id:'ALT-0001', timestamp:new Date().toISOString(), created_by:'Kevin',
-    clinic:'Hutchison Chiropractic', app_sn:'OP155002513', swid:'3747',
-    priority_set:'Overnight', reason:'Patient appt tomorrow 8am — customer called', resolved:false,
-  }];
-
-  APP.data.announcements = [
-    {
-      ann_id:'ANN-0001', posted_by:'Terence',
-      timestamp:new Date(Date.now() - 1000*60*45).toISOString(),  // 45 min ago
-      type:'alert',
-      title:'DO NOT ship anything to Wellness Spa Dallas — credit hold until Friday',
-      body:'Accounting flagged. Hold all 3 of their pending units. Will lift Friday afternoon.',
-      pinned:true, expires_at:null, dismissed:false, acks:['Magen','Isaac','Robert','Leithan'],
-    },
-    {
-      ann_id:'ANN-0002', posted_by:'Taylor',
-      timestamp:new Date(Date.now() - 1000*60*60*2).toISOString(),  // 2 hrs ago
-      type:'ops',
-      title:'AC repair tomorrow 2pm — side door access only',
-      body:'Front bay will be closed off from 2-4pm. Use side door for any UPS pickups during that window.',
-      pinned:false, expires_at:new Date(Date.now() + 1000*60*60*22).toISOString(),
-      dismissed:false, acks:['Magen','Robert'],
-    },
-    {
-      ann_id:'ANN-0003', posted_by:'Terence',
-      timestamp:new Date(Date.now() - 1000*60*60*5).toISOString(),
-      type:'info',
-      title:'New SS filter inventory location — Bin C-4',
-      body:'Moved from C-2 to C-4. Update your habits — old slot now holds pressure sensors.',
-      pinned:false, expires_at:null, dismissed:false, acks:['Magen','Isaac','Nick','Robert','Danny','Jeiden'],
-    },
-  ];
 
   buildLoginScreen();
   document.getElementById('configBanner').classList.remove('hidden');
-  setApiStatus('demo', '⚙ Auth Live · Data Demo');
+  setApiStatus('demo', '⚙ Ops Live · Repair/MTS + Recharge screens still Demo');
 
   const saved = sessionStorage.getItem('tf_session');
   if (saved) {
@@ -2727,12 +2885,23 @@ function lsStopChars() {
 }
 
 // ── Build login screen UI ─────────────────────────────
-function buildLoginScreen() {
+async function buildLoginScreen() {
   const grid = document.getElementById('lsTechGrid');
   if (!grid) return;
   grid.innerHTML = '';
 
   const allUsers = APP.data.users.filter(u => u.active);
+
+  if (!allUsers.length) {
+    const { data: { session } } = await sb.auth.getSession();
+    const box = document.createElement('div');
+    box.style.cssText = 'width:100%;padding:14px;background:#FEF3C7;border:1px solid #F59E0B;border-radius:6px;font-size:12px;color:#78350F;line-height:1.5;';
+    box.innerHTML = session
+      ? `<b>No technicians loaded.</b><br>This device is signed in as <code>${session.user?.email||'unknown'}</code>, but that account can't read the users table — it's likely not on the temporary allowlist (or the allowlist got reverted). App auth state: deviceAuthed=${APP.deviceAuthed}.`
+      : `<b>No technicians loaded.</b><br>This device has no active Supabase session (deviceAuthed=${APP.deviceAuthed}) — go back and sign in via email link or Microsoft first.`;
+    grid.appendChild(box);
+    return;
+  }
 
   // Build a global index map so color stays consistent regardless of group
   const globalIdx = {};
@@ -2781,10 +2950,21 @@ function showSso() {
   document.getElementById('lsTechView').style.display='none';
   document.getElementById('lsEmailView').style.display='none';
 }
-function showTechPin() {
-  if (!APP.deviceAuthed) {
+async function showTechPin() {
+  // Never trust the cached APP.deviceAuthed flag alone — bfcache page restores
+  // (back/forward nav, some refresh paths) bring back stale in-memory JS state
+  // without re-running init(). Re-verify against the real session every time.
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) {
+    APP.deviceAuthed = false;
     toast('This device isn\'t signed in yet — an admin needs to sign in once via Microsoft or email link first.');
+    showSso();
     return;
+  }
+  APP.deviceAuthed = true;
+  if (!APP.data.users.length) {
+    await loadUsersFromSupabase(); // handles its own sign-out + message if this session can't actually load data
+    if (!APP.data.users.length) return;
   }
   document.getElementById('lsSsoView').style.display='none';
   document.getElementById('lsEmailView').style.display='none';
@@ -2840,6 +3020,24 @@ async function loadUsersFromSupabase() {
     .eq('active', true)
     .order('color_index');
   if (error) { toast('Could not load users: ' + error.message); return; }
+  if (!data.length) {
+    // Session exists but can't actually read data (expired/invalid token that
+    // didn't get caught by the pre-flight purge). Rather than leave a dead-end
+    // "zombie" state — deviceAuthed=true with no users and no way out — sign
+    // out cleanly and send the device back to a fresh, working login screen.
+    const { data: { session } } = await sb.auth.getSession();
+    const email = session?.user?.email || 'unknown';
+    await sb.auth.signOut();
+    APP.deviceAuthed = false;
+    APP.data.users = [];
+    showSso();
+    const status = document.getElementById('lsSsoStatus');
+    if (status) {
+      status.style.display = 'block';
+      status.textContent = `Signed out — the previous session (${email}) couldn't load technicians, likely expired or unauthorized. Sign in again below.`;
+    }
+    return;
+  }
   APP.data.users = data;
   buildLoginScreen();
 }
@@ -2946,7 +3144,7 @@ function startSession(u, colorIdx=0) {
   document.getElementById('sessionRole').textContent = u.role==='admin'?'Admin':u.role==='billing'?'Billing · Final QC':u.role==='cs'?'Customer Service':'Technician';
   document.getElementById('myWorkSub').textContent='Signed in as '+u.name;
   document.getElementById('priorityBtn').style.display = (u.role==='admin'||u.role==='billing') ? 'inline-flex' : 'none';
-  buildNav(); refreshAll(); goTo('live');
+  buildNav(); goTo('live');
 }
 
 function canRoomQC()  { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && (u.role==='admin'||u.can_room_qc); }
@@ -3058,6 +3256,7 @@ function buildNav() {
   });
 }
 
+let currentView = 'live';
 function goTo(id, el) {
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('on'));
@@ -3065,21 +3264,27 @@ function goTo(id, el) {
   if (el) el.classList.add('on');
   else { const b=document.querySelector(`[data-view="${id}"]`); if (b) b.classList.add('on'); }
   document.getElementById('crumb').textContent = CRUMBS[id]||id;
-  if (id==='live') renderLiveRoom();
-  if (id==='mywork') renderMyWork();
-  if (id==='admin') renderAdmin();
-  if (id==='history') renderHistorySearch();
-  if (id==='billing') renderBilling();
-  if (id==='users') renderUsers();
-  if (id==='recharge') renderRechargeList();
-  if (id==='repair') renderRepairLog();
-  if (id==='audit') renderAuditLog();
-  if (id==='tickets') renderTickets();
-  if (id==='cs') renderCS();
-  if (id==='voids') renderVoids();
+  currentView = id;
+  // Refresh the live Supabase-backed cache before rendering whichever screen is
+  // being shown — keeps My Work/Billing/History in sync with changes made
+  // elsewhere (another device, or your own last mutation).
+  refreshOperationalData().then(() => {
+    if (id==='live') renderLiveRoom();
+    if (id==='mywork') renderMyWork();
+    if (id==='admin') renderAdmin();
+    if (id==='history') renderHistorySearch();
+    if (id==='billing') renderBilling();
+    if (id==='users') renderUsers();
+    if (id==='recharge') renderRechargeList();
+    if (id==='repair') renderRepairLog();
+    if (id==='audit') renderAuditLog();
+    if (id==='tickets') renderTickets();
+    if (id==='cs') renderCS();
+    if (id==='voids') renderVoids();
+  });
 }
 
-async function refreshAll() { renderLiveRoom(); }
+async function refreshAll() { goTo(currentView); }
 
 // ══ HELPERS ════════════════════════════════════════════════════════════════
 function workBadge(w) {
@@ -3662,13 +3867,10 @@ async function renderAdmin() {
         <button class="qc-btn qc-fail" onclick="doFinalQC('${r.request_id}','fail')">✗ Fail</button>
       </div>`).join('');
 
-  document.getElementById('activityLog').innerHTML = [
-    {t:'now',who:'Leithan',action:'<span class="tel">Final QC Pass</span>',target:'SW-4395 · Billing auto-created'},
-    {t:'2m',who:'Terence',action:'<span class="grn">Room QC Pass</span>',target:'SW-4398 → Final QC'},
-    {t:'5m',who:'Magen',action:'completed',target:'SW-4421 → Room QC'},
-    {t:'8m',who:'Taylor',action:'checked in',target:'OP155002513 · SWID 3747'},
-    {t:'12m',who:'Kevin',action:'flagged <span class="red">Priority</span>',target:'Hutchison Chiro · Overnight'},
-  ].map(l => `<div class="log-item"><div class="lt">${l.t}</div><div class="lx"><b>${l.who}</b> ${l.action} ${l.target}</div></div>`).join('');
+  await refreshAuditLog();
+  document.getElementById('activityLog').innerHTML = APP.data.auditEntries.slice(0,8).map(l =>
+    `<div class="log-item"><div class="lt">${relTime(l.timestamp)}</div><div class="lx"><b>${l.tech||'system'}</b> ${escapeHtml(l.action)} ${l.detail?'· '+escapeHtml(l.detail):''}</div></div>`
+  ).join('') || '<div class="empty-state">No recent activity</div>';
 }
 
 async function doRoomQC(id, result) {
@@ -4033,20 +4235,15 @@ const AUDIT_CATEGORIES = {
   void: {label:'Void', cls:'cat-void'}, system: {label:'System', cls:'cat-system'},
 };
 
-function logAudit(category, action, detail, requestId='', appSn='', techName='') {
-  const entry = {
-    id: 'AL-' + Date.now() + '-' + Math.random().toString(36).slice(2,6),
-    timestamp: new Date().toISOString(),
-    category,
-    action,
-    detail,
-    request_id: requestId,
-    app_sn: appSn,
-    tech: techName || APP.session?.name || 'system',
-    user_id: APP.session?.user_id || 'system',
-  };
-  APP.data.auditEntries.unshift(entry);
-  return entry;
+async function logAudit(category, action, detail, requestId='', appSn='', techName='') {
+  const { error } = await sb.from('audit_log').insert({
+    actor: APP.session?.user_id || null, role_at_time: APP.session?.role || null,
+    category, action, detail,
+    request_id: requestId || null, app_sn: appSn || null,
+    entity_type: requestId ? 'service_request' : null, entity_id: requestId || null,
+  });
+  if (error) { toast('Audit log write failed: ' + error.message); return null; }
+  return true;
 }
 
 function seedAuditData() {
@@ -4090,7 +4287,8 @@ function setAuditFilter(btn, f) {
   renderAuditLog();
 }
 
-function renderAuditLog() {
+async function renderAuditLog() {
+  await refreshAuditLog();
   const D = APP.data;
   const q = (document.getElementById('auditSearch')?.value||'').toLowerCase();
   const monthVal = document.getElementById('auditMonthFilter')?.value || '';
@@ -4910,7 +5108,8 @@ function seedTickets() {
   ];
 }
 
-function renderTickets() {
+async function renderTickets() {
+  await refreshTicketsData();
   const D = APP.data;
   const q = (document.getElementById('ticketSearch')?.value||'').toLowerCase();
   const statusFilter = document.getElementById('ticketStatusFilter')?.value||'all';
@@ -5086,53 +5285,56 @@ function openNewTicket() {
   document.getElementById('ticketModal').classList.add('show');
 }
 
-function saveTicket() {
+async function saveTicket() {
   const title = document.getElementById('tkTitle').value.trim();
   const type = document.getElementById('tkType').value;
   if (!title) { toast('Title required'); return; }
   if (type==='deviation' && !document.getElementById('tkDeviationReason').value.trim()) {
     toast('Deviation reason required for DHR'); return;
   }
-  const id = 'TKT-' + String(APP.data.tickets.length+1).padStart(4,'0');
-  const t = {
-    id, type, priority:document.getElementById('tkPriority').value,
-    status:'open', title,
-    details:document.getElementById('tkDetails').value,
-    order_id:document.getElementById('tkOrderId').value.trim(),
-    app_sn:document.getElementById('tkAppSn').value.trim().toUpperCase(),
-    assigned_to:document.getElementById('tkAssigned').value,
-    due_date:document.getElementById('tkDue').value,
-    created_by:APP.session.name,
-    created_at:new Date().toISOString(),
-    comments:[],
-    deviation_step:type==='deviation'?document.getElementById('tkDeviationStep').value:'',
-    deviation_reason:type==='deviation'?document.getElementById('tkDeviationReason').value:'',
-  };
-  APP.data.tickets.unshift(t);
-  logAudit(type==='deviation'?'work':'system', `Ticket created: ${TICKET_TYPES[type]?.label}`, `${title} — ${t.order_id||t.app_sn||'no order linked'}`, t.order_id, t.app_sn, APP.session.name);
+  const orderId = document.getElementById('tkOrderId').value.trim() || null;
+  const appSn = document.getElementById('tkAppSn').value.trim().toUpperCase() || null;
+  const { data, error } = await sb.from('tickets').insert({
+    type, priority: document.getElementById('tkPriority').value, status:'open', title,
+    details: document.getElementById('tkDetails').value,
+    request_id: orderId, app_sn: appSn,
+    created_by: APP.session.user_id,
+    assigned_to: techNameToId(document.getElementById('tkAssigned').value),
+    due_date: document.getElementById('tkDue').value || null,
+    deviation_step: type==='deviation' ? document.getElementById('tkDeviationStep').value : null,
+    deviation_reason: type==='deviation' ? document.getElementById('tkDeviationReason').value : null,
+    compliance_impact: type==='deviation',
+  }).select().single();
+  if (error) { toast('Ticket creation failed: ' + error.message); return; }
+  await logAudit(type==='deviation'?'work':'system', `Ticket created: ${TICKET_TYPES[type]?.label}`, `${title} — ${orderId||appSn||'no order linked'}`, orderId, appSn, APP.session.name);
   closeModal('ticketModal');
-  toast(`Ticket ${id} created`);
+  toast(`Ticket ${data.display_id} created`);
+  await refreshTicketsData();
   renderTickets();
 }
 
-function addComment(id) {
+async function addComment(id) {
   const t = APP.data.tickets.find(x=>x.id===id);
   const el = document.getElementById('commentText-'+id);
   if (!t || !el || !el.value.trim()) { toast('Enter a comment first'); return; }
-  if (!t.comments) t.comments=[];
-  t.comments.push({by:APP.session.name, text:el.value.trim(), ts:new Date().toISOString()});
-  logAudit('system','Ticket comment added',`${id}: ${el.value.slice(0,60)}`,t.order_id,t.app_sn,APP.session.name);
+  const { error } = await sb.from('ticket_comments').insert({ ticket_id: t._ticket_id, author: APP.session.user_id, body: el.value.trim() });
+  if (error) { toast('Comment failed: ' + error.message); return; }
+  await logAudit('system','Ticket comment added',`${id}: ${el.value.slice(0,60)}`,t.order_id,t.app_sn,APP.session.name);
   toast('Comment added');
+  await refreshTicketsData();
   viewTicket(id);
 }
 
-function updateTicketStatus(id, status) {
+async function updateTicketStatus(id, status) {
   const t = APP.data.tickets.find(x=>x.id===id);
   if (!t) return;
-  const oldStatus = t.status;
-  t.status = status;
-  logAudit('system',`Ticket ${status}`,`${id}: ${t.title.slice(0,50)}`,t.order_id,t.app_sn,APP.session.name);
+  const patch = { status };
+  if (status === 'resolved') { patch.resolved_at = new Date().toISOString(); patch.resolved_by = APP.session.user_id; }
+  const { error } = await sb.from('tickets').update(patch).eq('ticket_id', t._ticket_id);
+  if (error) { toast('Update failed: ' + error.message); return; }
+  await logAudit('system',`Ticket ${status}`,`${id}: ${t.title.slice(0,50)}`,t.order_id,t.app_sn,APP.session.name);
   toast(`Ticket ${id} → ${TICKET_STATUS[status]?.label}`);
+  await refreshTicketsData();
   renderTickets();
   viewTicket(id);
 }
@@ -5807,7 +6009,7 @@ function toggleVoidType() {
   }
 }
 
-function confirmVoid() {
+async function confirmVoid() {
   const reason = document.getElementById('voidReason').value;
   const notes = document.getElementById('voidNotes').value.trim();
   const voidType = document.getElementById('voidType').value;
@@ -5816,39 +6018,41 @@ function confirmVoid() {
   const sr = APP.data.service.find(r => r.request_id === pendingVoidId);
   if (!sr) { toast('Record not found'); return; }
 
-  const ts = new Date().toISOString();
-  const by = APP.session.name;
-
   if (voidType === 'void') {
-    sr.status = 'Voided';
-    sr.void_reason = reason;
-    sr.void_notes = notes;
-    sr.voided_by = by;
-    sr.voided_at = ts;
-    logAudit('void', 'Record voided', `${pendingVoidId} · Reason: ${reason} · ${notes.slice(0,60)}`, pendingVoidId, sr.app_sn, by);
+    const { error } = await sb.from('service_requests').update({
+      voided: true, voided_at: new Date().toISOString(), voided_by: APP.session.user_id, void_reason: reason,
+    }).eq('request_id', pendingVoidId);
+    if (error) { toast('Void failed: ' + error.message); return; }
+    await sb.from('void_records').insert({
+      voided_by: APP.session.user_id, entity_type:'service_request', entity_id: pendingVoidId,
+      reason_code: reason, notes,
+    });
+    await logAudit('void', 'Record voided', `${pendingVoidId} · Reason: ${reason} · ${notes.slice(0,60)}`, pendingVoidId, sr.app_sn, APP.session.name);
     toast(`${pendingVoidId} voided · Visible in Audit Log`);
   } else {
     // Correction — add a correction record linked to the original
     const corrOld = document.getElementById('corrOldVal')?.value || '';
     const corrNew = document.getElementById('corrNewVal')?.value || '';
     const corrReason = document.getElementById('correctionReason')?.value || reason;
-    if (!sr.corrections) sr.corrections = [];
-    sr.corrections.push({
-      id: 'CORR-' + Date.now(),
-      ts, by, reason: corrReason, notes,
-      old_value: corrOld, new_value: corrNew,
+    const { error } = await sb.from('correction_records').insert({
+      corrected_by: APP.session.user_id, entity_type:'service_request', entity_id: pendingVoidId,
+      field_name: corrReason, original_value: corrOld, corrected_value: corrNew, reason: notes,
     });
-    // If correcting a value we can patch, do it
-    if (corrReason.includes('cost') && corrNew) sr.refurb_cost = corrNew;
-    if (corrReason.includes('tracking') && corrNew) sr.tracking = corrNew;
-    if (corrReason.includes('shipping cost') && corrNew) sr.shipping_cost = corrNew;
-    logAudit('void', 'Correction added', `${pendingVoidId} · ${corrReason} · ${corrOld} → ${corrNew}`, pendingVoidId, sr.app_sn, by);
+    if (error) { toast('Correction failed: ' + error.message); return; }
+    // Cost/tracking corrections live on billing_entries, not service_requests
+    const billPatch = {};
+    if (corrReason.includes('cost') && corrNew) billPatch.refurb_cost = corrNew;
+    if (corrReason.includes('tracking') && corrNew) billPatch.tracking_number = corrNew;
+    if (corrReason.includes('shipping cost') && corrNew) billPatch.shipping_cost = corrNew;
+    if (Object.keys(billPatch).length) await sb.from('billing_entries').update(billPatch).eq('request_id', pendingVoidId);
+    await logAudit('void', 'Correction added', `${pendingVoidId} · ${corrReason} · ${corrOld} → ${corrNew}`, pendingVoidId, sr.app_sn, APP.session.name);
     toast(`Correction recorded for ${pendingVoidId}`);
   }
 
   closeModal('voidModal');
   pendingVoidId = null;
-  // Re-render whatever view is active
+  await refreshServiceData();
+  await refreshVoidsData();
   renderBillingTable();
 }
 
@@ -5941,7 +6145,8 @@ function seedVoids() {
   ];
 }
 
-function renderCS() {
+async function renderCS() {
+  await refreshComplaintsData();
   const D = APP.data;
   const complaints = D.complaints || [];
 
@@ -6048,7 +6253,7 @@ function openNewComplaint() {
   document.getElementById('csModal').classList.add('show');
 }
 
-function saveComplaint() {
+async function saveComplaint() {
   const clinic = document.getElementById('csClinic').value.trim();
   const type = document.getElementById('csComplaintType').value;
   if (!clinic || !type) { toast('Clinic and complaint type required'); return; }
@@ -6056,123 +6261,65 @@ function saveComplaint() {
   // Try to find linked tech from the order or service records
   const orderSn = document.getElementById('csAppSn').value.trim().toUpperCase();
   const linkedSr = APP.data.service.find(r => r.app_sn === orderSn);
-  const techWhoDidWork = linkedSr?.technician || '';
+  const techWhoDidWork = linkedSr ? techNameToId(linkedSr.technician) : null;
+  const severity = document.getElementById('csSeverity').value;
+  const orderId = document.getElementById('csOrderId').value.trim() || null;
+  const description = document.getElementById('csDescription').value;
 
-  const complaint = {
-    id: 'CMP-' + String(APP.data.complaints.length+1).padStart(3,'0'),
-    date: new Date().toISOString(),
-    logged_by: APP.session.name,
-    clinic, app_sn: orderSn,
-    order_id: document.getElementById('csOrderId').value.trim(),
-    called_by: document.getElementById('csCalledBy').value.trim(),
-    complaint_type: type,
-    severity: document.getElementById('csSeverity').value,
-    description: document.getElementById('csDescription').value,
-    action_taken: document.getElementById('csAction').value,
-    tech_who_did_work: techWhoDidWork,
-    status: 'open',
-  };
-  APP.data.complaints.unshift(complaint);
+  const { data, error } = await sb.from('complaints').insert({
+    logged_by: APP.session.user_id, clinic_name: clinic, app_sn: orderSn || null,
+    request_id: orderId, called_by: document.getElementById('csCalledBy').value.trim(),
+    complaint_type: type, severity, description,
+    action_taken: document.getElementById('csAction').value, tech_who_did_work: techWhoDidWork,
+  }).select().single();
+  if (error) { toast('Complaint failed: ' + error.message); return; }
 
   // Auto-create a ticket for high/critical severity
-  if (complaint.severity === 'high' || complaint.severity === 'critical') {
-    APP.data.tickets.unshift({
-      id: 'TKT-' + String(APP.data.tickets.length+1).padStart(4,'0'),
-      type: 'complaint', priority: complaint.severity === 'critical' ? 'urgent' : 'high',
-      status: 'open',
-      title: `${complaint.severity.toUpperCase()} complaint — ${clinic}: ${type}`,
-      details: complaint.description,
-      order_id: complaint.order_id, app_sn: orderSn,
-      created_by: APP.session.name, created_at: new Date().toISOString(),
-      assigned_to: 'Terence', due_date: '', comments:[],
-      deviation_step:'', deviation_reason:'',
+  if (severity === 'high' || severity === 'critical') {
+    await sb.from('tickets').insert({
+      type: 'complaint', priority: severity === 'critical' ? 'urgent' : 'high', status: 'open',
+      title: `${severity.toUpperCase()} complaint — ${clinic}: ${type}`,
+      details: description, request_id: orderId, app_sn: orderSn || null,
+      created_by: APP.session.user_id, assigned_to: techNameToId('Terence'),
     });
-    toast(`Complaint logged + ticket auto-created (${complaint.severity} severity)`);
+    await refreshTicketsData();
+    toast(`Complaint logged + ticket auto-created (${severity} severity)`);
   } else {
-    toast(`Complaint CMP-${APP.data.complaints.length} logged`);
+    toast(`Complaint ${data.complaint_id} logged`);
   }
-  logAudit('system', 'Complaint logged', `${type} · ${clinic} · ${complaint.severity}`, complaint.order_id, orderSn, APP.session.name);
+  await logAudit('system', 'Complaint logged', `${type} · ${clinic} · ${severity}`, orderId, orderSn, APP.session.name);
   closeModal('csModal');
+  await refreshComplaintsData();
   renderCS();
 }
 
-function resolveComplaint(id) {
-  const c = APP.data.complaints.find(x=>x.id===id);
-  if (c) { c.status = 'resolved'; c.resolved_at = new Date().toISOString(); c.resolved_by = APP.session.name; }
+async function resolveComplaint(id) {
+  const { error } = await sb.from('complaints').update({status:'resolved', resolved_at:new Date().toISOString(), resolved_by:APP.session.user_id}).eq('complaint_id', id);
+  if (error) { toast('Resolve failed: ' + error.message); return; }
+  await refreshComplaintsData();
   toast('Complaint resolved'); renderCS();
 }
 
 // ══ VOID / CORRECTION SYSTEM ═══════════════════════════════════════════════
+// NOTE: this file previously had a second, duplicate confirmVoid()/requestVoid()
+// pair here that silently shadowed the real one below (JS: last function
+// declaration wins) and checked a variable (voidTargetId) that nothing ever
+// set — meaning the "Confirm Void"/"Mark as VOID" buttons were a complete
+// no-op in the original app, pre-dating this Supabase work. Removed the dead
+// pair; openVoidModal()/confirmVoid() above (using pendingVoidId) are the ones
+// actually wired to the reachable UI.
 
-let voidTargetId = null;
+const CORRECTION_FIELD_TABLE = {
+  refurb_cost: {table:'billing_entries', column:'refurb_cost'},
+  shipping_cost: {table:'billing_entries', column:'shipping_cost'},
+  tracking_number: {table:'billing_entries', column:'tracking_number'},
+  work_done: {table:'service_requests', column:'work_done'},
+  tech_notes: {table:'service_requests', column:'tech_notes'},
+  app_sn: {table:'service_requests', column:'app_sn'},
+  clinic: {table:'service_requests', column:'clinic_name'},
+};
 
-// Called from billing table or order feed — check role permissions before allowing
-function requestVoid(requestId) {
-  const sr = APP.data.service.find(r => r.request_id === requestId);
-  if (!sr) { toast('Order not found'); return; }
-  const role = APP.session.role;
-  const isAdmin = role === 'admin';
-  const isBilling = role === 'billing';
-  const isTech = role === 'tech';
-
-  // Permission check
-  if (sr.status === 'Shipped') {
-    toast('Cannot void a shipped order. Use Add Correction instead.');
-    goTo('voids');
-    return;
-  }
-  if (isTech) {
-    const createdAt = new Date(sr.created_at || sr.date).getTime();
-    const hoursAgo = (Date.now() - createdAt) / 3600000;
-    if (sr.technician !== APP.session.name || hoursAgo > 24) {
-      toast('Techs can only void their own entries within 24 hours');
-      return;
-    }
-  }
-  if (isBilling && sr.qc_final !== 'pass' && !isAdmin) {
-    toast('Billing can only void entries that have passed Final QC (pre-tracking)');
-    return;
-  }
-
-  voidTargetId = requestId;
-  document.getElementById('voidTargetInfo').innerHTML = `
-    <div style="font-family:var(--mono);font-size:10px;color:var(--blue);font-weight:500;margin-bottom:4px">${sr.request_id}</div>
-    <div style="font-size:13px;font-weight:600">${sr.clinic||'Unknown'}</div>
-    <div style="font-size:11px;color:var(--muted);margin-top:2px">${sr.app_sn||'—'} · ${sr.status} · ${sr.technician||'—'}</div>`;
-  document.getElementById('voidReason').value='';
-  document.getElementById('voidNotes').value='';
-  document.getElementById('voidModal').classList.add('show');
-}
-
-function confirmVoid() {
-  if (!voidTargetId) return;
-  const reason = document.getElementById('voidReason').value;
-  if (!reason) { toast('Reason required'); return; }
-  const sr = APP.data.service.find(r => r.request_id === voidTargetId);
-  if (!sr) return;
-
-  const originalStatus = sr.status;
-  sr.status = 'Voided';
-  sr.voided_at = new Date().toISOString();
-  sr.voided_by = APP.session.name;
-  sr.void_reason = reason;
-  sr.void_notes = document.getElementById('voidNotes').value;
-
-  APP.data.voids.unshift({
-    id: 'VD-' + String(APP.data.voids.length+1).padStart(3,'0'),
-    date: new Date().toISOString(),
-    order_id: voidTargetId, app_sn: sr.app_sn,
-    voided_by: APP.session.name, reason, notes: sr.void_notes,
-    original_status: originalStatus,
-  });
-  logAudit('void', 'Record voided', `${voidTargetId} · Reason: ${reason} · Original status: ${originalStatus}`, voidTargetId, sr.app_sn, APP.session.name);
-  closeModal('voidModal');
-  voidTargetId = null;
-  toast(`${voidTargetId||'Record'} voided — excluded from all reports`);
-  renderVoids();
-}
-
-function addCorrection() {
+async function addCorrection() {
   const orderId = document.getElementById('corrOrderId').value.trim();
   const field = document.getElementById('corrField').value;
   const original = document.getElementById('corrOriginal').value.trim();
@@ -6181,21 +6328,28 @@ function addCorrection() {
   if (!orderId || !corrected || !reason) { toast('Order ID, corrected value, and reason required'); return; }
 
   const sr = APP.data.service.find(r => r.request_id === orderId);
-  if (sr && field in sr) sr[field] = corrected;
-
-  APP.data.corrections.unshift({
-    id: 'CR-' + String(APP.data.corrections.length+1).padStart(3,'0'),
-    date: new Date().toISOString(),
-    order_id: orderId, field, original, corrected, reason,
-    corrected_by: APP.session.name,
+  const { error } = await sb.from('correction_records').insert({
+    corrected_by: APP.session.user_id, entity_type:'service_request', entity_id: orderId,
+    field_name: field, original_value: original, corrected_value: corrected, reason,
   });
-  logAudit('void', 'Correction record added', `${orderId} · ${field}: "${original}" → "${corrected}" · ${reason}`, orderId, sr?.app_sn||'', APP.session.name);
+  if (error) { toast('Correction failed: ' + error.message); return; }
+
+  const target = CORRECTION_FIELD_TABLE[field];
+  if (target) {
+    const { error: patchErr } = await sb.from(target.table).update({[target.column]: corrected}).eq('request_id', orderId);
+    if (patchErr) toast('Recorded, but applying it failed: ' + patchErr.message);
+  }
+
+  await logAudit('void', 'Correction record added', `${orderId} · ${field}: "${original}" → "${corrected}" · ${reason}`, orderId, sr?.app_sn||'', APP.session.name);
   ['corrOrderId','corrOriginal','corrCorrected','corrReason'].forEach(id => document.getElementById(id).value='');
   toast(`Correction added to ${orderId}`);
+  await refreshServiceData();
+  await refreshVoidsData();
   renderVoids();
 }
 
-function renderVoids() {
+async function renderVoids() {
+  await refreshVoidsData();
   const D = APP.data;
   document.getElementById('voidCount').textContent = (D.voids||[]).length + ' voided';
   document.getElementById('correctionCount').textContent = (D.corrections||[]).length + ' corrections';
@@ -6364,8 +6518,13 @@ function renderLiveCharts() {
 
 init();
 
-
-
+// Chrome/Safari bfcache can restore this page's entire JS memory state
+// (stale APP.deviceAuthed, empty APP.data arrays) on back/forward navigation
+// without re-running any of the code above. Re-run init() fully whenever that
+// happens so the UI never trusts frozen auth state again.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) init();
+});
 
 </script>
 </body>
