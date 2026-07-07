@@ -17,3 +17,8 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, extensions;
 
 GRANT EXECUTE ON FUNCTION check_tech_pin(UUID, TEXT) TO anon, authenticated;
+-- ⚠️ The `anon` grant above was a mistake — it made this an unauthenticated,
+-- internet-facing PIN-guessing oracle. Corrected in
+-- 20260701000006_security_hardening.sql, which revokes anon access. Left
+-- here rather than edited in place so this file matches what was actually
+-- run; always apply migrations through 20260701000006 or later.

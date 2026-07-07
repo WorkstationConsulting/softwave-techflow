@@ -32,6 +32,18 @@ and run each file in filename order (they're numbered for exactly this).
    table, and a server-side PIN-hashing RPC for Team Management (add/edit
    staff — that screen was local-only until this was added and never
    actually touched the real `users` table).
+6. `20260701000006_security_hardening.sql` — closes 4 verified holes found in
+   a full security audit before real company use: `check_tech_pin` and
+   `admin_set_user_pin` were callable by the unauthenticated public internet
+   (`anon`) due to a Supabase-specific default-privileges gotcha (`REVOKE
+   FROM PUBLIC` doesn't touch it — `anon` needs its own explicit revoke);
+   `users` table RLS let any signed-in device write anything, including
+   granting itself admin; and `billing_write`'s role check depended on a
+   manual account-linking step that was never done, silently breaking Final
+   QC → billing creation for every real user (only ever worked in testing
+   because testing used service-role access, which bypasses RLS). Full
+   writeup of this audit and the reasoning behind each fix is in the git
+   commit message.
 
 ## After running these
 

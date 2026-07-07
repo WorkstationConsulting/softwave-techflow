@@ -2356,6 +2356,20 @@ const SUPABASE_URL = 'https://vqgdqjiobsxktkdalsgb.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZxZ2RxamlvYnN4a3RrZGFsc2diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMyODk3NTQsImV4cCI6MjA5ODg2NTc1NH0.6AO7IbLr0XTbQeQbETiH5YglpevAy6swSp7eYdwc7QY';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+// Without this, any uncaught error (a null DOM reference, a bad date parse,
+// anything outside the Supabase {data,error} pattern) fails completely
+// silently — the user clicks a button, nothing happens, no message, nothing
+// in the UI to report. This at least surfaces that *something* broke instead
+// of leaving staff wondering if the click registered at all.
+window.addEventListener('error', (e) => {
+  console.error('Unhandled error:', e.error || e.message);
+  try { toast('Something went wrong — please try again. If this keeps happening, tell an admin.'); } catch {}
+});
+window.addEventListener('unhandledrejection', (e) => {
+  console.error('Unhandled promise rejection:', e.reason);
+  try { toast('Something went wrong — please try again. If this keeps happening, tell an admin.'); } catch {}
+});
+
 const APP = {
   apiUrl: localStorage.getItem('tf_api_url') || '',
   session: null,
@@ -2380,20 +2394,20 @@ const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v
 const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup'};
 const PRIORITY_FROM_DB = Object.fromEntries(Object.entries(PRIORITY_TO_DB).map(([k,v])=>[v,k]));
 
-function techIdToName(id) { const u = APP.data.users.find(x=>x.user_id===id); return u ? u.name : ''; }
+function techIdToName(id) { const u = APP.data.users.find(x=>x.user_id===id); return u ? escapeHtml(u.name) : ''; }
 function techNameToId(name) { const u = APP.data.users.find(x=>x.name===name); return u ? u.user_id : null; }
 function seriesFromSn(sn) { return sn && sn.startsWith('OP155S') ? 'S_series' : (sn && sn.startsWith('OP155') ? '100_series' : 'other'); }
 
 function mapServiceRow(r, qc) {
   return {
     request_id: r.request_id, date: (r.checked_in_at||'').slice(0,10),
-    swid: String(r.swid ?? ''), clinic: r.clinic_name, doctor: r.doctor_name,
+    swid: String(r.swid ?? ''), clinic: escapeHtml(r.clinic_name), doctor: escapeHtml(r.doctor_name),
     app_type: r.app_type, app_sn: r.app_sn || '',
-    shock_reported: r.customer_reported_shock||'', shock_actual: r.actual_shock_count||'',
+    shock_reported: escapeHtml(r.customer_reported_shock), shock_actual: escapeHtml(r.actual_shock_count),
     work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
-    technician: techIdToName(r.technician), parts_replaced: r.parts_replaced||'',
-    tech_notes: r.tech_notes||'', replacement_sn: r.replacement_sn||'',
+    technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
+    tech_notes: escapeHtml(r.tech_notes), replacement_sn: r.replacement_sn||'',
     qc_room: qc.room||'', qc_final: qc.final||'',
     status: r.voided ? 'Voided' : (STATUS_FROM_DB[r.status] || r.status),
     _rawStatus: STATUS_FROM_DB[r.status] || r.status, // status ignoring the voided flag — used by the Voids screen
@@ -2401,14 +2415,30 @@ function mapServiceRow(r, qc) {
 }
 
 async function refreshServiceData() {
-  const { data: rows, error } = await sb.from('service_requests').select('*').order('checked_in_at', {ascending:false}).limit(500);
-  if (error) { toast('Load service data failed: '+error.message); return; }
-  const { data: qcRows } = await sb.from('qc_events').select('request_id,qc_stage,result');
+  // A flat "500 most recent regardless of status" query silently starts
+  // hiding active jobs once >500 requests accumulate (~7 weeks at ~300
+  // units/month). Active (non-terminal) work is naturally bounded by daily
+  // throughput — fetch ALL of it, uncapped — plus a capped recent-history
+  // window for shipped/voided records so Live Room/My Work/Admin/Billing
+  // "open orders" never silently truncate. History/Billing "all time" search
+  // still only sees this same window — full historical search needs real
+  // pagination as a follow-up, this isn't a complete fix for that screen.
+  const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_room_qc','pending_final_qc','failed_qc','pending_shipping'];
+  const [{ data: activeRows, error: activeErr }, { data: recentRows, error: recentErr }] = await Promise.all([
+    sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false}),
+    sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false}).limit(1500),
+  ]);
+  if (activeErr || recentErr) { toast('Load service data failed: '+(activeErr||recentErr).message); return; }
+  const rows = [...(activeRows||[]), ...(recentRows||[])];
+  const requestIds = rows.map(r => r.request_id);
+  if (!requestIds.length) { APP.data.service = []; return; }
+
+  const { data: qcRows } = await sb.from('qc_events').select('request_id,qc_stage,result').in('request_id', requestIds);
   const qcByReq = {};
   (qcRows||[]).forEach(e => { qcByReq[e.request_id] = qcByReq[e.request_id]||{}; qcByReq[e.request_id][e.qc_stage]=e.result; });
-  const { data: billRows } = await sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note');
+  const { data: billRows } = await sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note').in('request_id', requestIds);
   const billByReq = {}; (billRows||[]).forEach(b => billByReq[b.request_id]=b);
-  APP.data.service = (rows||[]).map(r => {
+  APP.data.service = rows.map(r => {
     const row = mapServiceRow(r, qcByReq[r.request_id]||{});
     const b = billByReq[r.request_id];
     if (b) { row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||''; }
@@ -2417,7 +2447,7 @@ async function refreshServiceData() {
 }
 
 async function refreshApplicatorsData() {
-  const { data: rows, error } = await sb.from('applicators').select('*').limit(1000);
+  const { data: rows, error } = await sb.from('applicators').select('*').limit(3000);
   if (error) { toast('Load applicators failed: '+error.message); return; }
   const custMap = {}; APP.data.customers.forEach(c=>custMap[c.swid]=c);
   const statsBySn = {};
@@ -2435,7 +2465,7 @@ async function refreshApplicatorsData() {
     return {
       app_sn: a.app_sn, app_type: a.app_type,
       current_owner_swid: String(a.current_customer_swid ?? ''),
-      current_owner_clinic: c ? c.clinic_name : '',
+      current_owner_clinic: c ? escapeHtml(c.clinic_name) : '',
       first_seen: (a.created_at||'').slice(0,10), last_serviced: st.last,
       last_shock_actual: st.lastShock, service_count: String(st.count),
       refurb_count: String(st.refurb), repair_count: String(st.repair),
@@ -2445,7 +2475,7 @@ async function refreshApplicatorsData() {
 }
 
 async function refreshCustomersData() {
-  const { data: rows, error } = await sb.from('customers').select('*').eq('account_type','clinic').limit(1000);
+  const { data: rows, error } = await sb.from('customers').select('*').eq('account_type','clinic').limit(3000);
   if (error) { toast('Load customers failed: '+error.message); return; }
   const billTotals = {};
   const { data: billRows } = await sb.from('billing_entries').select('swid, refurb_cost, shipping_cost');
@@ -2453,7 +2483,7 @@ async function refreshCustomersData() {
   const svcCounts = {};
   APP.data.service.forEach(r => { const s = Number(r.swid); if(!s) return; svcCounts[s]=(svcCounts[s]||0)+1; });
   APP.data.customers = (rows||[]).map(c => ({
-    swid: String(c.swid), clinic: c.clinic_name, primary_doctor: c.doctor_name||'',
+    swid: String(c.swid), clinic: escapeHtml(c.clinic_name), primary_doctor: escapeHtml(c.doctor_name),
     first_seen: (c.created_at||'').slice(0,10), last_seen: (c.updated_at||'').slice(0,10),
     service_count: String(svcCounts[c.swid]||0), total_billed: String(billTotals[c.swid]||0),
   }));
@@ -2464,8 +2494,8 @@ async function refreshPriorityAlerts() {
   if (error) { toast('Load priority alerts failed: '+error.message); return; }
   APP.data.priorityAlerts = (data||[]).map(a => ({
     alert_id: a.alert_id, timestamp: a.created_at, created_by: techIdToName(a.created_by),
-    clinic: a.clinic_name||'', app_sn: a.app_sn||'', swid: String(a.swid??''),
-    priority_set: PRIORITY_FROM_DB[a.priority_set]||a.priority_set, reason: a.reason||'', resolved:false,
+    clinic: escapeHtml(a.clinic_name), app_sn: a.app_sn||'', swid: String(a.swid??''),
+    priority_set: PRIORITY_FROM_DB[a.priority_set]||a.priority_set, reason: escapeHtml(a.reason), resolved:false,
   }));
 }
 
@@ -2487,7 +2517,7 @@ async function refreshOperationalData() {
 
 // ── Screen-scoped refreshes (fetched only when that screen is viewed) ──────
 async function refreshTicketsData() {
-  const { data: rows, error } = await sb.from('tickets').select('*').order('created_at', {ascending:false}).limit(500);
+  const { data: rows, error } = await sb.from('tickets').select('*').order('created_at', {ascending:false}).limit(2000);
   if (error) { toast('Load tickets failed: '+error.message); return; }
   const ids = (rows||[]).map(t=>t.ticket_id);
   const commentsByTicket = {};
@@ -2500,12 +2530,12 @@ async function refreshTicketsData() {
     title: t.title, details: t.details||'', order_id: t.request_id||'', app_sn: t.app_sn||'',
     created_by: techIdToName(t.created_by), assigned_to: techIdToName(t.assigned_to),
     created_at: t.created_at, due_date: t.due_date||'', comments: commentsByTicket[t.ticket_id]||[],
-    deviation_step: t.deviation_step||'', deviation_reason: t.deviation_reason||'',
+    deviation_step: escapeHtml(t.deviation_step), deviation_reason: t.deviation_reason||'',
   }));
 }
 
 async function refreshAuditLog() {
-  const { data, error } = await sb.from('audit_log').select('*').order('created_at',{ascending:false}).limit(500);
+  const { data, error } = await sb.from('audit_log').select('*').order('created_at',{ascending:false}).limit(5000);
   if (error) { toast('Load audit log failed: '+error.message); return; }
   APP.data.auditEntries = (data||[]).map(e => ({
     id: e.log_id, timestamp: e.created_at, category: e.category, action: e.action, detail: e.detail||'',
@@ -2514,49 +2544,49 @@ async function refreshAuditLog() {
 }
 
 async function refreshComplaintsData() {
-  const { data, error } = await sb.from('complaints').select('*').order('logged_at',{ascending:false}).limit(500);
+  const { data, error } = await sb.from('complaints').select('*').order('logged_at',{ascending:false}).limit(2000);
   if (error) { toast('Load complaints failed: '+error.message); return; }
   APP.data.complaints = (data||[]).map(c => ({
     id: c.complaint_id, date: c.logged_at, logged_by: techIdToName(c.logged_by),
-    clinic: c.clinic_name||'', app_sn: c.app_sn||'', order_id: c.request_id||'',
-    complaint_type: c.complaint_type||'', severity: c.severity||'medium', status: c.status,
-    description: c.description||'', tech_who_did_work: techIdToName(c.tech_who_did_work),
-    action_taken: c.action_taken||'', called_by: c.called_by||'',
+    clinic: escapeHtml(c.clinic_name), app_sn: c.app_sn||'', order_id: c.request_id||'',
+    complaint_type: escapeHtml(c.complaint_type), severity: c.severity||'medium', status: c.status,
+    description: escapeHtml(c.description), tech_who_did_work: techIdToName(c.tech_who_did_work),
+    action_taken: escapeHtml(c.action_taken), called_by: escapeHtml(c.called_by),
     resolved_at: c.resolved_at, resolved_by: techIdToName(c.resolved_by),
   }));
 }
 
 async function refreshVoidsData() {
-  const { data: voidRows, error: vErr } = await sb.from('void_records').select('*').eq('entity_type','service_request').order('voided_at',{ascending:false}).limit(500);
+  const { data: voidRows, error: vErr } = await sb.from('void_records').select('*').eq('entity_type','service_request').order('voided_at',{ascending:false}).limit(2000);
   if (vErr) { toast('Load voids failed: '+vErr.message); return; }
   const svcByReq = {}; APP.data.service.forEach(r => svcByReq[r.request_id]=r);
   APP.data.voids = (voidRows||[]).map(v => {
     const sr = svcByReq[v.entity_id];
     return { id: v.void_id, date: v.voided_at, order_id: v.entity_id, app_sn: sr?.app_sn||'',
-      voided_by: techIdToName(v.voided_by), reason: v.reason_code, original_status: sr?._rawStatus||'', notes: v.notes||'' };
+      voided_by: techIdToName(v.voided_by), reason: escapeHtml(v.reason_code), original_status: sr?._rawStatus||'', notes: escapeHtml(v.notes) };
   });
 
-  const { data: corrRows, error: cErr } = await sb.from('correction_records').select('*').eq('entity_type','service_request').order('corrected_at',{ascending:false}).limit(500);
+  const { data: corrRows, error: cErr } = await sb.from('correction_records').select('*').eq('entity_type','service_request').order('corrected_at',{ascending:false}).limit(2000);
   if (cErr) { toast('Load corrections failed: '+cErr.message); return; }
   APP.data.corrections = (corrRows||[]).map(c => ({
-    id: c.correction_id, date: c.corrected_at, order_id: c.entity_id, field: c.field_name,
-    original: c.original_value, corrected: c.corrected_value, corrected_by: techIdToName(c.corrected_by), reason: c.reason,
+    id: c.correction_id, date: c.corrected_at, order_id: c.entity_id, field: escapeHtml(c.field_name),
+    original: escapeHtml(c.original_value), corrected: escapeHtml(c.corrected_value), corrected_by: techIdToName(c.corrected_by), reason: escapeHtml(c.reason),
   }));
 }
 
 async function refreshRepairFormsData() {
-  const { data, error } = await sb.from('repair_forms').select('*').order('record_date', {ascending:false}).limit(500);
+  const { data, error } = await sb.from('repair_forms').select('*').order('record_date', {ascending:false}).limit(2000);
   if (error) { toast('Load repair forms failed: '+error.message); return; }
   APP.data.repairForms = (data||[]).map(r => ({
-    id: r.repair_id, date: r.record_date, app_sn: r.app_sn||'', device_sn: r.device_sn||'',
-    cart1: r.cart1||'', cart2: r.cart2||'', customer: r.customer_name||'',
-    fault: r.fault||'', reason: r.reason||'', error_code: r.error_code||'',
-    reproducible: r.reproducible||'', in_use: r.in_use||'', shocks: r.shocks||'',
-    additional: r.additional_info||'', repair_attempt: r.repair_attempt||'', repair_notes: r.repair_notes||'',
-    parts_list: r.parts_list||[], parts: (r.parts_list||[]).map(p=>p.desc).join(', '),
+    id: r.repair_id, date: r.record_date, app_sn: r.app_sn||'', device_sn: escapeHtml(r.device_sn),
+    cart1: escapeHtml(r.cart1), cart2: escapeHtml(r.cart2), customer: escapeHtml(r.customer_name),
+    fault: escapeHtml(r.fault), reason: escapeHtml(r.reason), error_code: escapeHtml(r.error_code),
+    reproducible: r.reproducible||'', in_use: r.in_use||'', shocks: escapeHtml(r.shocks),
+    additional: escapeHtml(r.additional_info), repair_attempt: r.repair_attempt||'', repair_notes: escapeHtml(r.repair_notes),
+    parts_list: r.parts_list||[], parts: escapeHtml((r.parts_list||[]).map(p=>p.desc).join(', ')),
     further_analysis: r.further_analysis||'', sent_mts: r.sent_mts||'', mts_date: r.mts_date||'',
     parts_sent_mts: r.parts_sent_mts||'', filters: r.filters_sent||'', units: r.units_sent||'',
-    notes: r.notes||'', tech: techIdToName(r.tech), status: r.status,
+    notes: escapeHtml(r.notes), tech: techIdToName(r.tech), status: r.status,
   }));
 }
 
@@ -2631,10 +2661,20 @@ async function demoApi(action, p) {
     }
     case 'grab_order': {
       const techId = techNameToId(p.technician) || APP.session.user_id;
-      const { error } = await sb.from('service_requests')
+      // Optimistic-lock guard: only claim if it's still unclaimed. Without
+      // the .eq('status','checked_in') condition, two techs tapping Claim on
+      // the same job within the same few seconds both "succeed" and the
+      // second silently overwrites the first with no warning to either.
+      const { data: claimed, error } = await sb.from('service_requests')
         .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString()})
-        .eq('request_id', p.request_id);
+        .eq('request_id', p.request_id).eq('status', 'checked_in')
+        .select();
       if (error) { toast('Claim failed: '+error.message); return null; }
+      if (!claimed || !claimed.length) {
+        toast('Too late — someone else already claimed this job.');
+        await refreshServiceData();
+        return D.service.find(r=>r.request_id===p.request_id);
+      }
       await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Job claimed', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id});
       await refreshServiceData();
@@ -4179,32 +4219,39 @@ async function saveUserAction() {
   const can_final_qc = document.getElementById('editCanFinalQC')?.checked || false;
   if (!name) { toast('Name required'); return; }
   if (!id && (!pin||pin.length!==4||isNaN(pin))) { toast('PIN must be 4 digits'); return; }
-  const initials = name.slice(0,2).toUpperCase();
 
-  if (id) {
-    const { error } = await sb.from('users').update({name, role, active, can_room_qc, can_final_qc, initials}).eq('user_id', id);
-    if (error) { toast('Update failed: ' + error.message); return; }
-    if (pin.length===4 && !isNaN(pin)) {
-      const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_user_id:id, p_pin:pin});
-      if (pinErr) { toast('Saved, but PIN update failed: ' + pinErr.message); return; }
-    }
-    await logAudit('system','User updated: '+name,'Role: '+role+' · Room QC: '+can_room_qc+' · Final QC: '+can_final_qc,'','',APP.session?.name||'admin');
-    toast(name+' updated');
-  } else {
-    const { data, error } = await sb.from('users').insert({name, initials, role, active:true, can_room_qc, can_final_qc}).select().single();
-    if (error) { toast('Create failed: ' + error.message); return; }
-    const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_user_id:data.user_id, p_pin:pin});
-    if (pinErr) { toast('User created, but PIN failed: ' + pinErr.message); return; }
-    await logAudit('system','User created: '+name,'Role: '+role,'','',APP.session?.name||'admin');
-    toast(name+' added');
+  // Team management is a sensitive action — re-verify the calling admin's own
+  // PIN server-side on every save (see docs/CLAUDE_CONTEXT.md / migration
+  // 20260701000006: the shared-device model means the database can't tell
+  // WHICH signed-in tech is acting, only that the device itself is
+  // authenticated, so this re-check is the real authorization boundary).
+  const adminPin = prompt('Confirm your admin PIN to save this change:');
+  if (!adminPin) { toast('Cancelled — admin PIN required'); return; }
+
+  const { data: targetId, error } = await sb.rpc('admin_upsert_user', {
+    p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id || null,
+    p_name: name, p_role: role, p_active: active, p_can_room_qc: can_room_qc, p_can_final_qc: can_final_qc,
+  });
+  if (error) { toast('Save failed: ' + error.message); return; }
+
+  if (pin.length===4 && !isNaN(pin)) {
+    const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: targetId, p_new_pin: pin});
+    if (pinErr) { toast('Saved, but PIN update failed: ' + pinErr.message); return; }
   }
+  await logAudit('system','User '+(id?'updated':'created')+': '+name,'Role: '+role+' · Room QC: '+can_room_qc+' · Final QC: '+can_final_qc,'','',APP.session?.name||'admin');
+  toast(name+(id?' updated':' added'));
   closeDrawer();
   await renderUsers();
 }
 async function toggleActive(id) {
   const u = APP.data.users.find(x => x.user_id===id);
   if (!u) return;
-  const { error } = await sb.from('users').update({active: !u.active}).eq('user_id', id);
+  const adminPin = prompt('Confirm your admin PIN to '+(u.active?'deactivate':'reactivate')+' '+u.name+':');
+  if (!adminPin) { toast('Cancelled — admin PIN required'); return; }
+  const { error } = await sb.rpc('admin_upsert_user', {
+    p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id,
+    p_name: u.name, p_role: u.role, p_active: !u.active, p_can_room_qc: u.can_room_qc, p_can_final_qc: u.can_final_qc,
+  });
   if (error) { toast('Update failed: ' + error.message); return; }
   toast(u.name+' '+(!u.active?'reactivated':'deactivated'));
   await renderUsers();
@@ -4311,7 +4358,7 @@ async function renderAuditLog() {
         return `<div class="audit-row" style="padding:8px 12px">
           <div class="audit-ts">${ts}</div>
           <div class="audit-cat"><span class="audit-cat-badge ${cat.cls}">${cat.label}</span></div>
-          <div style="width:64px;flex-shrink:0;font-size:11px;font-weight:600;color:var(--text)">${escapeHtml(e.tech||'—')}</div>
+          <div style="width:64px;flex-shrink:0;font-size:11px;font-weight:600;color:var(--text)">${e.tech||'—'}</div>
           <div class="audit-body">
             <span style="font-weight:600;color:var(--text)">${escapeHtml(e.action)}</span>
             ${ids ? ` <span style="color:var(--faint);margin:0 4px">·</span> ${ids}` : ''}
