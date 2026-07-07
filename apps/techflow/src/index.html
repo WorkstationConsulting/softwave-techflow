@@ -2370,6 +2370,26 @@ window.addEventListener('unhandledrejection', (e) => {
   try { toast('Something went wrong — please try again. If this keeps happening, tell an admin.'); } catch {}
 });
 
+// Retries a Supabase call on transient network failure (wifi drop mid-action,
+// brief connectivity blip) with short exponential backoff — NOT a persistent
+// offline queue that survives a page reload, just resilience against the
+// "wifi hiccups for 2 seconds on the shop floor" case. Real errors (RLS
+// rejection, validation, constraint violation) always have a Postgres error
+// `code` and are returned immediately without retrying — only genuine
+// network-layer failures (no `code`, fetch-shaped message) get retried.
+async function withRetry(fn, {retries=3, baseDelayMs=800, label='Action'}={}) {
+  let last;
+  for (let attempt=0; attempt<=retries; attempt++) {
+    last = await fn();
+    if (!last.error) return last;
+    const isNetworkError = !last.error.code && /fetch|network|timeout|NetworkError/i.test(last.error.message||'');
+    if (!isNetworkError || attempt===retries) return last;
+    toast(`${label} — connection issue, retrying… (${attempt+1}/${retries})`);
+    await new Promise(r => setTimeout(r, baseDelayMs * Math.pow(2, attempt)));
+  }
+  return last;
+}
+
 const APP = {
   apiUrl: localStorage.getItem('tf_api_url') || '',
   session: null,
@@ -2509,10 +2529,17 @@ async function refreshAnnouncementsData() {
   }));
 }
 
-async function refreshOperationalData() {
+async function refreshOperationalData(viewId) {
   if (!APP.deviceAuthed) return;
   await refreshServiceData();
-  await Promise.all([refreshApplicatorsData(), refreshCustomersData(), refreshPriorityAlerts(), refreshAnnouncementsData()]);
+  // applicators/customers are the two largest, slowest-changing tables and
+  // are only actually used by the History screen's search — re-fetching them
+  // on every single navigation (Tickets, Admin, Billing, Users, ...) was pure
+  // waste. Only fetch them when the destination screen needs them.
+  const needsCatalog = viewId === 'history';
+  const jobs = [refreshPriorityAlerts(), refreshAnnouncementsData()];
+  if (needsCatalog) jobs.push(refreshApplicatorsData(), refreshCustomersData());
+  await Promise.all(jobs);
 }
 
 // ── Screen-scoped refreshes (fetched only when that screen is viewed) ──────
@@ -2534,13 +2561,51 @@ async function refreshTicketsData() {
   }));
 }
 
-async function refreshAuditLog() {
-  const { data, error } = await sb.from('audit_log').select('*').order('created_at',{ascending:false}).limit(5000);
+// Real pagination, not just a bigger cap: the default (unfiltered) view loads
+// a page at a time via Load More, since that's the case that grows fastest
+// and gets browsed casually. Any active filter (category/month/search) runs
+// as a real server-side query instead, so filtering only ever searches
+// whatever's currently loaded in memory — correctness matters more than
+// speed for a deliberate lookup, and a single month's worth of entries is
+// small regardless of how many months of history exist.
+const AUDIT_PAGE_SIZE = 200;
+let auditLoadedCount = 0;
+let auditHasMore = true;
+let auditTotalCount = 0;
+
+async function refreshAuditLog(append=false) {
+  const q = (document.getElementById('auditSearch')?.value||'').trim();
+  const monthVal = document.getElementById('auditMonthFilter')?.value || '';
+  const isFiltered = auditFilter !== 'all' || !!monthVal || !!q;
+
+  let query = sb.from('audit_log').select('*').order('created_at',{ascending:false});
+  if (auditFilter !== 'all') query = query.eq('category', auditFilter);
+  if (monthVal) {
+    const [y,m] = monthVal.split('-').map(Number);
+    query = query.gte('created_at', monthVal+'-01').lt('created_at', new Date(y, m, 1).toISOString().slice(0,10));
+  }
+  if (q) query = query.or(`action.ilike.%${q}%,detail.ilike.%${q}%,app_sn.ilike.%${q}%,request_id.ilike.%${q}%`);
+
+  const offset = append ? auditLoadedCount : 0;
+  const pageCap = isFiltered ? 3000 : AUDIT_PAGE_SIZE;
+  const { data, error } = await query.range(offset, offset + pageCap - 1);
   if (error) { toast('Load audit log failed: '+error.message); return; }
-  APP.data.auditEntries = (data||[]).map(e => ({
+
+  const mapped = (data||[]).map(e => ({
     id: e.log_id, timestamp: e.created_at, category: e.category, action: e.action, detail: e.detail||'',
     request_id: e.request_id||'', app_sn: e.app_sn||'', tech: techIdToName(e.actor), user_id: e.actor||'',
   }));
+  APP.data.auditEntries = append ? [...APP.data.auditEntries, ...mapped] : mapped;
+  auditLoadedCount = APP.data.auditEntries.length;
+  auditHasMore = !isFiltered && mapped.length === pageCap;
+
+  const { count } = await sb.from('audit_log').select('*', {count:'exact', head:true});
+  auditTotalCount = count ?? auditLoadedCount;
+}
+
+async function loadMoreAuditLog() {
+  await refreshAuditLog(true);
+  renderAuditLog(true);
 }
 
 async function refreshComplaintsData() {
@@ -2645,13 +2710,13 @@ async function demoApi(action, p) {
       const clinicName = p.clinic || 'Unknown';
       if (swid) await sb.from('customers').upsert({swid, clinic_name: clinicName}, {onConflict:'swid', ignoreDuplicates:true});
       if (p.app_sn) await sb.from('applicators').upsert({app_sn:p.app_sn, app_type:p.app_type||'(unknown)', current_customer_swid: swid, status:'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
-      const { data, error } = await sb.from('service_requests').insert({
+      const { data, error } = await withRetry(() => sb.from('service_requests').insert({
         app_sn: p.app_sn || null, swid: swid || 1, clinic_name: clinicName,
         app_type: p.app_type || '(unknown)', series: seriesFromSn(p.app_sn),
         priority: PRIORITY_TO_DB[p.priority] || 'regular', status: 'checked_in',
         checked_in_by: APP.session.user_id,
         customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
-      }).select().single();
+      }).select().single(), {label:'Check-in'});
       if (error) { toast('Check-in failed: '+error.message); return null; }
       await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
@@ -2665,10 +2730,10 @@ async function demoApi(action, p) {
       // the .eq('status','checked_in') condition, two techs tapping Claim on
       // the same job within the same few seconds both "succeed" and the
       // second silently overwrites the first with no warning to either.
-      const { data: claimed, error } = await sb.from('service_requests')
+      const { data: claimed, error } = await withRetry(() => sb.from('service_requests')
         .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString()})
         .eq('request_id', p.request_id).eq('status', 'checked_in')
-        .select();
+        .select(), {label:'Claim'});
       if (error) { toast('Claim failed: '+error.message); return null; }
       if (!claimed || !claimed.length) {
         toast('Too late — someone else already claimed this job.');
@@ -2691,13 +2756,13 @@ async function demoApi(action, p) {
       if (p.replacement_sn) patch.replacement_sn = p.replacement_sn;
       // NOTE: p.mts_date isn't captured yet — full MTS event lifecycle (mts_events
       // table) is out of scope for this pass; this only updates the fields above.
-      const { error } = await sb.from('service_requests').update(patch).eq('request_id', p.request_id);
+      const { error } = await withRetry(() => sb.from('service_requests').update(patch).eq('request_id', p.request_id), {label:'Job update'});
       if (error) { toast('Update failed: '+error.message); return null; }
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'room_qc': {
-      const { error: qcErr } = await sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'room', result:p.result, performed_by:APP.session.user_id});
+      const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'room', result:p.result, performed_by:APP.session.user_id}), {label:'Room QC'});
       if (qcErr) { toast('Room QC failed: '+qcErr.message); return null; }
       await sb.from('service_requests').update({
         status: p.result==='pass' ? 'pending_final_qc' : 'failed_qc',
@@ -2708,7 +2773,7 @@ async function demoApi(action, p) {
     }
     case 'final_qc': {
       const isFinalPass = p.result === 'pass';
-      const { error: qcErr } = await sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass});
+      const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass}), {label:'Final QC'});
       if (qcErr) { toast('Final QC failed: '+qcErr.message); return null; }
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
       if (isFinalPass) {
@@ -2729,8 +2794,8 @@ async function demoApi(action, p) {
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'add_tracking': {
-      await sb.from('billing_entries').update({tracking_number:p.tracking, shipping_cost:p.shipping_cost||null, sent_out_at:new Date().toISOString()}).eq('request_id', p.request_id);
-      const { error } = await sb.from('service_requests').update({status:'shipped'}).eq('request_id', p.request_id);
+      await withRetry(() => sb.from('billing_entries').update({tracking_number:p.tracking, shipping_cost:p.shipping_cost||null, sent_out_at:new Date().toISOString()}).eq('request_id', p.request_id), {label:'Tracking save'});
+      const { error } = await withRetry(() => sb.from('service_requests').update({status:'shipped'}).eq('request_id', p.request_id), {label:'Tracking save'});
       if (error) { toast('Tracking save failed: '+error.message); return null; }
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
@@ -3308,7 +3373,7 @@ function goTo(id, el) {
   // Refresh the live Supabase-backed cache before rendering whichever screen is
   // being shown — keeps My Work/Billing/History in sync with changes made
   // elsewhere (another device, or your own last mutation).
-  refreshOperationalData().then(() => {
+  refreshOperationalData(id).then(() => {
     if (id==='live') renderLiveRoom();
     if (id==='mywork') renderMyWork();
     if (id==='admin') renderAdmin();
@@ -3860,12 +3925,16 @@ async function saveQuickUpdate(markDone=false) {
 async function submitAdHoc() {
   const sn = document.getElementById('ahSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
-  await api('check_in', {app_sn:sn, swid:document.getElementById('ahSwid').value.trim(),
+  // Only clear the form on confirmed success — clearing unconditionally
+  // meant a failed submit (network blip, validation error) silently threw
+  // away everything the tech just typed, with no way to recover it.
+  const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ahSwid').value.trim(),
     clinic:document.getElementById('ahClinic').value.trim(),
     app_type:document.getElementById('ahType').value,
     priority:document.getElementById('ahPrio').value,
     shock_reported:document.getElementById('ahShock').value,
     notes:document.getElementById('ahNotes').value, created_by:APP.session.name});
+  if (!result) return; // demoApi already toasted the specific error
   ['ahSn','ahSwid','ahClinic','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
   toast('Ad-hoc entry created'); renderReadyQueue();
 }
@@ -3966,11 +4035,12 @@ async function confirmFinalQc() {
 async function submitCheckIn() {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
-  await api('check_in', {app_sn:sn, swid:document.getElementById('ciSwid').value.trim(),
+  const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ciSwid').value.trim(),
     clinic:document.getElementById('ciClinic').value.trim(),
     priority:document.getElementById('ciPrio').value,
     shock_reported:document.getElementById('ciShock').value,
     notes:document.getElementById('ciNotes').value, created_by:APP.session.name});
+  if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
   ['ciSn','ciSwid','ciClinic','ciShock','ciNotes'].forEach(i => document.getElementById(i).value='');
   toast('Checked in — moved to Ready Queue');
 }
@@ -4149,9 +4219,10 @@ function openPriority() { document.getElementById('priorityModal').classList.add
 async function submitPriority() {
   const clinic = document.getElementById('prClinic').value.trim();
   if (!clinic) { toast('Clinic required'); return; }
-  await api('add_priority_alert', {clinic, swid:'', app_sn:document.getElementById('prSn').value.trim().toUpperCase(),
+  const result = await api('add_priority_alert', {clinic, swid:'', app_sn:document.getElementById('prSn').value.trim().toUpperCase(),
     priority_set:document.getElementById('prLevel').value,
     reason:document.getElementById('prReason').value, created_by:APP.session.name});
+  if (!result) return;
   ['prClinic','prSn','prReason'].forEach(i => document.getElementById(i).value='');
   closeModal('priorityModal');
   toast('Priority alert created');
@@ -4312,38 +4383,28 @@ function setAuditFilter(btn, f) {
   renderAuditLog();
 }
 
-async function renderAuditLog() {
-  await refreshAuditLog();
+async function renderAuditLog(append=false) {
+  if (!append) await refreshAuditLog(false); // append=true means loadMoreAuditLog already fetched — don't reset to page 1
   const D = APP.data;
-  const q = (document.getElementById('auditSearch')?.value||'').toLowerCase();
-  const monthVal = document.getElementById('auditMonthFilter')?.value || '';
+  const entries = D.auditEntries; // already server-filtered by refreshAuditLog (category/month/search)
 
-  let entries = D.auditEntries.filter(e => {
-    if (auditFilter !== 'all' && e.category !== auditFilter) return false;
-    if (monthVal && !e.timestamp.startsWith(monthVal)) return false;
-    if (q) {
-      const haystack = [e.action, e.detail, e.app_sn, e.request_id, e.tech].join(' ').toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
-    return true;
-  });
-
-  // KPIs
-  const total = D.auditEntries.length;
+  // KPIs — todayCount/qcCount/shipCount/voidCount are approximate when the
+  // default (unfiltered, paginated) view hasn't loaded everything yet; the
+  // Total Entries count is always accurate (separate count query).
   const todayStr = new Date().toISOString().slice(0,10);
   const todayCount = D.auditEntries.filter(e => e.timestamp.startsWith(todayStr)).length;
   const qcCount = D.auditEntries.filter(e => e.category==='qc').length;
   const shipCount = D.auditEntries.filter(e => e.category==='ship').length;
   const voidCount = D.auditEntries.filter(e => e.category==='void').length;
   document.getElementById('auditKpis').innerHTML = `
-    <div class="kpi"><div class="kpi-lbl">Total Entries</div><div class="kpi-val">${total}</div><div class="kpi-d">all time · append-only</div></div>
+    <div class="kpi"><div class="kpi-lbl">Total Entries</div><div class="kpi-val">${auditTotalCount}</div><div class="kpi-d">all time · append-only</div></div>
     <div class="kpi"><div class="kpi-lbl">Today</div><div class="kpi-val">${todayCount}</div><div class="kpi-d">events logged</div></div>
     <div class="kpi"><div class="kpi-lbl">QC Events</div><div class="kpi-val">${qcCount}</div><div class="kpi-d">pass + fail</div></div>
     <div class="kpi"><div class="kpi-lbl">Shipments</div><div class="kpi-val">${shipCount}</div><div class="kpi-d">tracking added</div></div>
     <div class="kpi"><div class="kpi-lbl">Voided Records</div><div class="kpi-val" style="color:${voidCount>0?'var(--danger)':'var(--text)'}">${voidCount}</div><div class="kpi-d">corrections logged</div></div>`;
 
-  document.getElementById('auditRowCount').textContent = entries.length + ' entries';
-  document.getElementById('auditLogBody').innerHTML = entries.length === 0
+  document.getElementById('auditRowCount').textContent = entries.length + (auditHasMore ? '+' : '') + ' entries loaded';
+  document.getElementById('auditLogBody').innerHTML = (entries.length === 0
     ? '<div class="empty-state" style="padding:40px">No entries matching filters</div>'
     : entries.map(e => {
         const cat = AUDIT_CATEGORIES[e.category] || {label:e.category, cls:'cat-system'};
@@ -4365,14 +4426,31 @@ async function renderAuditLog() {
             ${e.detail ? `<div style="color:var(--muted);font-size:10px;margin-top:2px;font-family:var(--mono)">${escapeHtml(e.detail)}</div>` : ''}
           </div>
         </div>`;
-      }).join('');
+      }).join('')
+  ) + (auditHasMore ? `<div style="padding:14px;text-align:center"><button class="btn-g" onclick="loadMoreAuditLog()">Load 200 more…</button></div>` : '');
 }
 
-function exportAuditCSV() {
-  const D = APP.data;
+// Exports must be complete even though the on-screen view is paginated — a
+// specific month is fetched fresh from the server rather than relying on
+// whatever page happens to be loaded in memory.
+async function fetchAuditEntriesForMonth(monthVal) {
+  if (!monthVal) return APP.data.auditEntries; // no month picked — export whatever's currently loaded
+  const [y,m] = monthVal.split('-').map(Number);
+  const { data, error } = await sb.from('audit_log').select('*')
+    .gte('created_at', monthVal+'-01').lt('created_at', new Date(y, m, 1).toISOString().slice(0,10))
+    .order('created_at', {ascending:true}).limit(20000);
+  if (error) { toast('Export fetch failed: '+error.message); return null; }
+  return (data||[]).map(e => ({
+    id: e.log_id, timestamp: e.created_at, category: e.category, action: e.action, detail: e.detail||'',
+    request_id: e.request_id||'', app_sn: e.app_sn||'', tech: techIdToName(e.actor), user_id: e.actor||'',
+  }));
+}
+
+async function exportAuditCSV() {
   const monthVal = document.getElementById('auditMonthFilter')?.value || '';
-  let entries = monthVal ? D.auditEntries.filter(e => e.timestamp.startsWith(monthVal)) : D.auditEntries;
-  entries = [...entries].reverse(); // chronological for export
+  const fetched = await fetchAuditEntriesForMonth(monthVal);
+  if (!fetched) return;
+  let entries = [...fetched].reverse(); // chronological for export
 
   const headers = ['timestamp','category','action','detail','request_id','app_sn','tech','user_id'];
   const rows = entries.map(e => headers.map(h => `"${String(e[h]||'').replace(/"/g,'""')}"`).join(','));
@@ -4387,11 +4465,11 @@ function exportAuditCSV() {
   toast('Audit log exported as CSV');
 }
 
-function exportAuditReport() {
+async function exportAuditReport() {
   const monthVal = document.getElementById('auditMonthFilter')?.value || new Date().toISOString().slice(0,7);
-  const D = APP.data;
-  let entries = D.auditEntries.filter(e => e.timestamp.startsWith(monthVal));
-  entries = [...entries].reverse();
+  const fetched = await fetchAuditEntriesForMonth(monthVal);
+  if (!fetched) return;
+  let entries = [...fetched].reverse();
 
   const shipped = entries.filter(e => e.category==='ship').length;
   const qcPass = entries.filter(e => e.category==='qc' && e.action.includes('Pass')).length;
