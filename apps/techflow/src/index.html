@@ -2544,6 +2544,22 @@ async function refreshVoidsData() {
   }));
 }
 
+async function refreshRepairFormsData() {
+  const { data, error } = await sb.from('repair_forms').select('*').order('record_date', {ascending:false}).limit(500);
+  if (error) { toast('Load repair forms failed: '+error.message); return; }
+  APP.data.repairForms = (data||[]).map(r => ({
+    id: r.repair_id, date: r.record_date, app_sn: r.app_sn||'', device_sn: r.device_sn||'',
+    cart1: r.cart1||'', cart2: r.cart2||'', customer: r.customer_name||'',
+    fault: r.fault||'', reason: r.reason||'', error_code: r.error_code||'',
+    reproducible: r.reproducible||'', in_use: r.in_use||'', shocks: r.shocks||'',
+    additional: r.additional_info||'', repair_attempt: r.repair_attempt||'', repair_notes: r.repair_notes||'',
+    parts_list: r.parts_list||[], parts: (r.parts_list||[]).map(p=>p.desc).join(', '),
+    further_analysis: r.further_analysis||'', sent_mts: r.sent_mts||'', mts_date: r.mts_date||'',
+    parts_sent_mts: r.parts_sent_mts||'', filters: r.filters_sent||'', units: r.units_sent||'',
+    notes: r.notes||'', tech: techIdToName(r.tech), status: r.status,
+  }));
+}
+
 // ══ API LAYER ══════════════════════════════════════════════════════════════
 async function api(action, params={}) {
   return demoApi(action, params);
@@ -2996,10 +3012,12 @@ async function sendMagicLink() {
 // @softwavetrt.com check). The PIN screen on top doesn't create a new
 // Supabase session — it just records which tech is acting, for attribution.
 async function loadUsersFromSupabase() {
+  // Fetches ALL users (active and inactive) — Team Management needs to see
+  // deactivated staff to be able to reactivate them. The login screen's tech
+  // picker (buildLoginScreen) filters to active-only itself.
   const { data, error } = await sb
     .from('users')
     .select('user_id,name,initials,role,active,can_room_qc,can_final_qc,can_stage_ship,color_index')
-    .eq('active', true)
     .order('color_index');
   if (error) { toast('Could not load users: ' + error.message); return; }
   if (!data.length) {
@@ -4101,7 +4119,8 @@ async function submitPriority() {
 }
 
 // ══ USERS ══════════════════════════════════════════════════════════════════
-function renderUsers() {
+async function renderUsers() {
+  await loadUsersFromSupabase();
   document.getElementById('userCount').textContent = APP.data.users.length+' total · '+APP.data.users.filter(u=>u.active).length+' active';
   document.getElementById('userList').innerHTML = APP.data.users.map(u => {
     const av = u.role==='admin'?'admin':u.role==='billing'?'billing':'tech';
@@ -4150,7 +4169,7 @@ function closeDrawer() {
   document.getElementById('userDrawer').classList.remove('open');
   document.getElementById('drawerOverlay').classList.remove('open');
 }
-function saveUserAction() {
+async function saveUserAction() {
   const id = document.getElementById('editUserId').value;
   const name = document.getElementById('editName').value.trim();
   const role = document.getElementById('editRole').value;
@@ -4160,26 +4179,35 @@ function saveUserAction() {
   const can_final_qc = document.getElementById('editCanFinalQC')?.checked || false;
   if (!name) { toast('Name required'); return; }
   if (!id && (!pin||pin.length!==4||isNaN(pin))) { toast('PIN must be 4 digits'); return; }
+  const initials = name.slice(0,2).toUpperCase();
+
   if (id) {
-    const u = APP.data.users.find(x => x.user_id===id);
-    u.name=name; u.role=role; u.active=active;
-    u.can_room_qc=can_room_qc; u.can_final_qc=can_final_qc;
-    if (pin.length===4&&!isNaN(pin)) u.pin=pin;
-    u.initials=name.slice(0,2).toUpperCase();
-    if(typeof logAudit==='function') logAudit('system','User updated: '+name,'Role: '+role+' · Room QC: '+can_room_qc+' · Final QC: '+can_final_qc,'','',APP.session?.name||'admin');
+    const { error } = await sb.from('users').update({name, role, active, can_room_qc, can_final_qc, initials}).eq('user_id', id);
+    if (error) { toast('Update failed: ' + error.message); return; }
+    if (pin.length===4 && !isNaN(pin)) {
+      const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_user_id:id, p_pin:pin});
+      if (pinErr) { toast('Saved, but PIN update failed: ' + pinErr.message); return; }
+    }
+    await logAudit('system','User updated: '+name,'Role: '+role+' · Room QC: '+can_room_qc+' · Final QC: '+can_final_qc,'','',APP.session?.name||'admin');
     toast(name+' updated');
   } else {
-    APP.data.users.push({user_id:'u'+Date.now(), name, initials:name.slice(0,2).toUpperCase(),
-      pin, role, active:true, can_room_qc, can_final_qc});
+    const { data, error } = await sb.from('users').insert({name, initials, role, active:true, can_room_qc, can_final_qc}).select().single();
+    if (error) { toast('Create failed: ' + error.message); return; }
+    const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_user_id:data.user_id, p_pin:pin});
+    if (pinErr) { toast('User created, but PIN failed: ' + pinErr.message); return; }
+    await logAudit('system','User created: '+name,'Role: '+role,'','',APP.session?.name||'admin');
     toast(name+' added');
   }
-  closeDrawer(); renderUsers(); buildLoginScreen();
+  closeDrawer();
+  await renderUsers();
 }
-function toggleActive(id) {
+async function toggleActive(id) {
   const u = APP.data.users.find(x => x.user_id===id);
-  u.active = !u.active;
-  toast(u.name+' '+(u.active?'reactivated':'deactivated'));
-  renderUsers(); buildLoginScreen();
+  if (!u) return;
+  const { error } = await sb.from('users').update({active: !u.active}).eq('user_id', id);
+  if (error) { toast('Update failed: ' + error.message); return; }
+  toast(u.name+' '+(!u.active?'reactivated':'deactivated'));
+  await renderUsers();
 }
 
 // ══ UTILS ══════════════════════════════════════════════════════════════════
@@ -4749,14 +4777,9 @@ function generateRechargePdf() {
 
 // ══ REPAIR / MTS FORM — CASCADED ═══════════════════════════════════════════
 
-function renderRepairLog() {
+async function renderRepairLog() {
+  await refreshRepairFormsData();
   const D = APP.data;
-  if (D.repairForms.length === 0) {
-    D.repairForms = [
-      {id:'RF-001',date:'2026-04-18',app_sn:'OP155S006144',device_sn:'76',customer:'Hutchison Chiropractic',fault:'HV-Error on startup, cracked motor holder observed',error_code:'HV-Error',repair_attempt:'no',sent_mts:'yes',mts_date:'2026-04-19',tech:'Terence',status:'Sent to MTS',parts:''},
-      {id:'RF-002',date:'2026-04-10',app_sn:'OP155002513',device_sn:'—',customer:'Advanced PT Dallas',fault:'Short in pressure sensor wires — intermittent error',error_code:'Short in pressure sensor wires',repair_attempt:'partial',sent_mts:'yes',mts_date:'2026-04-11',tech:'Taylor',status:'Awaiting return from MTS',parts:'Pressure Sensor'},
-    ];
-  }
   document.getElementById('repairFormList').style.display='';
   document.getElementById('repairFormActive').style.display='none';
   document.getElementById('rfBackBtn').style.display='none';
@@ -4803,12 +4826,34 @@ function openRepairForm(id) {
   document.getElementById('rfAppSn').value=r.app_sn||'';
   document.getElementById('rfDeviceSn').value=r.device_sn||'';
   document.getElementById('rfCart1').value=r.cart1||'';
+  if (document.getElementById('rfCart2')) document.getElementById('rfCart2').value=r.cart2||'';
   document.getElementById('rfCustomer').value=r.customer||'';
   document.getElementById('rfFault').value=r.fault||'';
   document.getElementById('rfReason').value=r.reason||'';
   document.getElementById('rfErrorCode').value=r.error_code||'';
+  if (document.getElementById('rfReproducible')) document.getElementById('rfReproducible').value=r.reproducible||'';
+  if (document.getElementById('rfInUse')) document.getElementById('rfInUse').value=r.in_use||'';
   document.getElementById('rfShocks').value=r.shocks||'';
+  if (document.getElementById('rfAdditional')) document.getElementById('rfAdditional').value=r.additional||'';
+  if (document.getElementById('rfRepairAttempt')) document.getElementById('rfRepairAttempt').value=r.repair_attempt||'';
+  if (document.getElementById('rfRepairNotes')) document.getElementById('rfRepairNotes').value=r.repair_notes||'';
+  if (document.getElementById('rfFurtherAnalysis')) document.getElementById('rfFurtherAnalysis').value=r.further_analysis||'';
+  if (document.getElementById('rfSentMts')) { document.getElementById('rfSentMts').value=r.sent_mts||'no'; toggleMtsDate(); }
+  if (document.getElementById('rfMtsDate')) document.getElementById('rfMtsDate').value=r.mts_date||'';
+  if (document.getElementById('rfPartsSentMts')) document.getElementById('rfPartsSentMts').value=r.parts_sent_mts||'';
+  if (document.getElementById('rfFilters')) document.getElementById('rfFilters').value=r.filters||'';
+  if (document.getElementById('rfUnits')) document.getElementById('rfUnits').value=r.units||'';
   document.getElementById('rfNotes').value=r.notes||'';
+  // Repopulate parts rows (openNewRepairForm already added one empty row)
+  if ((r.parts_list||[]).length) {
+    document.getElementById('rfPartsRows').innerHTML=''; rfPartsCount=0;
+    r.parts_list.forEach(p => {
+      addPartsRow();
+      document.getElementById('rfpq'+rfPartsCount).value = p.qty||'';
+      document.getElementById('rfpa'+rfPartsCount).value = p.article||'';
+      document.getElementById('rfpd'+rfPartsCount).value = p.desc||'';
+    });
+  }
 }
 
 function closeRepairForm() { activeRepairId=null; renderRepairLog(); }
@@ -4847,7 +4892,7 @@ function addPartFromCatalogue(part) {
 
 function selectAllRepairSection(section) { toast('Section fields noted — fill in values and save'); }
 
-function submitRepairForm() {
+async function submitRepairForm() {
   const sn = document.getElementById('rfAppSn').value.trim().toUpperCase();
   const fault = document.getElementById('rfFault').value.trim();
   if (!sn || !fault) { toast('App SN and fault description required'); return; }
@@ -4861,40 +4906,44 @@ function submitRepairForm() {
     i++;
   }
   const sentMts=document.getElementById('rfSentMts').value;
-  const rec={
-    id: activeRepairId||('RF-'+Date.now()),
-    date:document.getElementById('rfDate').value, app_sn:sn,
-    device_sn:document.getElementById('rfDeviceSn').value,
-    cart1:document.getElementById('rfCart1').value,
-    cart2:document.getElementById('rfCart2')?.value||'',
-    customer:document.getElementById('rfCustomer').value,
-    fault, reason:document.getElementById('rfReason').value,
-    error_code:document.getElementById('rfErrorCode').value,
-    reproducible:document.getElementById('rfReproducible').value,
-    in_use:document.getElementById('rfInUse').value,
-    shocks:document.getElementById('rfShocks').value,
-    additional:document.getElementById('rfAdditional').value,
-    repair_attempt:document.getElementById('rfRepairAttempt').value,
-    repair_notes:document.getElementById('rfRepairNotes').value,
-    parts_list:parts, parts:parts.map(p=>p.desc).join(', '),
-    further_analysis:document.getElementById('rfFurtherAnalysis').value,
-    sent_mts:sentMts,
-    mts_date:sentMts==='yes'?document.getElementById('rfMtsDate').value:'',
-    parts_sent_mts:document.getElementById('rfPartsSentMts').value,
-    filters:document.getElementById('rfFilters').value,
-    units:document.getElementById('rfUnits').value,
-    notes:document.getElementById('rfNotes').value,
-    tech:APP.session.name,
-    status:sentMts==='yes'?'Sent to MTS':'Repair in Progress',
+  const row = {
+    record_date: document.getElementById('rfDate').value, app_sn: sn,
+    device_sn: document.getElementById('rfDeviceSn').value,
+    cart1: document.getElementById('rfCart1').value,
+    cart2: document.getElementById('rfCart2')?.value||'',
+    customer_name: document.getElementById('rfCustomer').value,
+    fault, reason: document.getElementById('rfReason').value,
+    error_code: document.getElementById('rfErrorCode').value,
+    reproducible: document.getElementById('rfReproducible').value,
+    in_use: document.getElementById('rfInUse').value,
+    shocks: document.getElementById('rfShocks').value,
+    additional_info: document.getElementById('rfAdditional').value,
+    repair_attempt: document.getElementById('rfRepairAttempt').value,
+    repair_notes: document.getElementById('rfRepairNotes').value,
+    parts_list: parts,
+    further_analysis: document.getElementById('rfFurtherAnalysis').value,
+    sent_mts: sentMts,
+    mts_date: sentMts==='yes' ? (document.getElementById('rfMtsDate').value || null) : null,
+    parts_sent_mts: document.getElementById('rfPartsSentMts').value,
+    filters_sent: document.getElementById('rfFilters').value,
+    units_sent: document.getElementById('rfUnits').value,
+    notes: document.getElementById('rfNotes').value,
+    tech: APP.session.user_id,
+    status: sentMts==='yes' ? 'Sent to MTS' : 'Repair in Progress',
   };
+
+  let error, requestId;
   if (activeRepairId) {
-    const idx=APP.data.repairForms.findIndex(x=>x.id===activeRepairId);
-    if(idx>=0) APP.data.repairForms[idx]=rec;
+    ({ error } = await sb.from('repair_forms').update(row).eq('repair_id', activeRepairId));
+    requestId = activeRepairId;
   } else {
-    APP.data.repairForms.unshift(rec);
+    const { data, error: insErr } = await sb.from('repair_forms').insert({...row, created_by: APP.session.user_id}).select().single();
+    error = insErr; requestId = data?.repair_id;
   }
-  logAudit('repair','Repair form '+(activeRepairId?'updated':'created'),`Fault: ${rec.error_code||fault.slice(0,40)} · MTS: ${sentMts}`,'',sn,APP.session.name);
-  if(sentMts==='yes') logAudit('mts','Sent to MTS Germany',`App SN: ${sn} · ${rec.mts_date} · ${rec.error_code}`,'',sn,APP.session.name);
+  if (error) { toast('Save failed: ' + error.message); return; }
+
+  await logAudit('repair','Repair form '+(activeRepairId?'updated':'created'),`Fault: ${row.error_code||fault.slice(0,40)} · MTS: ${sentMts}`,'',sn,APP.session.name);
+  if (sentMts==='yes') await logAudit('mts','Sent to MTS Germany',`App SN: ${sn} · ${row.mts_date||''} · ${row.error_code}`,'',sn,APP.session.name);
   toast('Repair record saved');
   closeRepairForm();
 }

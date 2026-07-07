@@ -28,6 +28,10 @@ and run each file in filename order (they're numbered for exactly this).
    testing. Delete this file and revert `is_softwavetrt_user()` to the
    version in file 1 before a real launch — remove the matching
    `TEMP_TEST_EMAILS` block in `apps/techflow/src/index.html` at the same time.
+5. `20260701000005_repair_forms_and_user_admin.sql` — the Repair/MTS log
+   table, and a server-side PIN-hashing RPC for Team Management (add/edit
+   staff — that screen was local-only until this was added and never
+   actually touched the real `users` table).
 
 ## After running these
 
