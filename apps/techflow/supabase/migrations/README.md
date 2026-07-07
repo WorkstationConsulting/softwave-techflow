@@ -1,0 +1,51 @@
+# TechFlow database migrations
+
+Rebuilds the full production schema on a fresh Supabase project — for disaster
+recovery or standing up a new environment. Reflects the live database as of
+2026-07-07, not the original draft in `docs/GOLIVE_GUIDE.md` (several gaps in
+that draft were found and fixed once real data/workflows were tested against
+it — see comments inline in `20260701000001_initial_schema.sql`).
+
+## How to run
+
+**Option A — Supabase CLI** (from `apps/techflow/`):
+```
+supabase link --project-ref <your-project-ref>
+supabase db push
+```
+
+**Option B — manual**: open the target project's SQL Editor on supabase.com
+and run each file in filename order (they're numbered for exactly this).
+
+## Files, in order
+
+1. `20260701000001_initial_schema.sql` — all tables, triggers, indexes, RLS
+2. `20260701000002_seed_users.sql` — the real 15-person staff roster with
+   bcrypt-hashed PINs (see note below)
+3. `20260701000003_check_tech_pin_rpc.sql` — server-side PIN verification
+4. `20260701000004_TEMP_test_login_bypass.sql` — **temporary**, allows two
+   personal gmail addresses past the `@softwavetrt.com` restriction for
+   testing. Delete this file and revert `is_softwavetrt_user()` to the
+   version in file 1 before a real launch — remove the matching
+   `TEMP_TEST_EMAILS` block in `apps/techflow/src/index.html` at the same time.
+
+## After running these
+
+Auth still needs configuring on the target project (these migrations only
+create the schema, they don't configure Supabase Auth):
+- Enable Email (magic link) provider, restrict allowed domains to
+  `softwavetrt.com`
+- Set up Azure App Registration + configure the Azure provider for Microsoft
+  SSO (see `docs/GOLIVE_GUIDE.md` Step 2)
+- Update `SUPABASE_URL` / `SUPABASE_ANON_KEY` constants in
+  `apps/techflow/src/index.html` to point at the new project
+
+## Note on committing real PINs
+
+`20260701000002_seed_users.sql` contains bcrypt hashes of real staff PINs.
+Bcrypt normally makes committing hashes safe, but a 4-digit PIN only has
+10,000 possible values — the hash doesn't meaningfully resist brute force at
+that keyspace size. This was a deliberate call: PINs are documented as
+attribution-only on the shared-workstation model, not the actual security
+boundary (Supabase Auth + RLS is), so the risk was judged acceptable for a
+private repo. Revisit if that threat model changes.
