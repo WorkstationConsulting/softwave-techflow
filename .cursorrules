@@ -1,0 +1,32 @@
+You are helping build the SoftWave TechFlow pilot for a medical device refurbishment company.
+
+ALWAYS read docs/CLAUDE_CONTEXT.md before making any changes.
+
+ARCHITECTURE RULE:
+Separate interfaces, one shared operational data layer.
+Provider Portal, Taylor Intake, TechFlow, DHR/recharge, billing, shipping, history, and audit logs share one Supabase/Postgres backend.
+
+SECURITY RULES:
+- Never expose SUPABASE_SERVICE_ROLE_KEY in frontend code
+- Only VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY belong in the frontend
+- All Supabase tables must have RLS enabled
+- Never suggest removing audit logs, voids, or corrections
+- Never suggest hard deletes
+
+CHANGE DISCIPLINE:
+1. Read relevant files first
+2. Explain the proposed change
+3. Make small, scoped edits only
+4. List files changed
+5. Identify risks
+6. Suggest test steps
+
+DO NOT:
+- Rewrite large files without explaining why
+- Add features outside pilot scope
+- Skip RLS
+- Bypass auth
+- Create disconnected databases
+- Commit secrets
+
+This project prioritizes: correctness → security → auditability → workflow clarity → maintainability → UI polish
