@@ -6,6 +6,7 @@
 <title>TechFlow — SoftWave Ops</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 /* ═══════════════════════════════════════════════════════════════
    TECHFLOW v5 — Authoritative Enterprise Operations System
@@ -1240,6 +1241,41 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<div class="modal-bg" id="importModal">
+  <div class="modal-card" style="width:720px;max-width:92vw">
+    <div class="modal-hd"><div class="modal-title">Import Queue from Excel</div><button class="close-btn" onclick="closeImportModal()">✕</button></div>
+    <div class="modal-body" style="max-height:70vh;overflow-y:auto">
+
+      <div id="impStepFile">
+        <div class="alert-strip">Upload an .xlsx/.xls/.csv file. Each row becomes a new checked-in unit in the Ready Queue — same result as filling out the check-in form by hand, just many at once.</div>
+        <div class="fg"><label class="fl">Spreadsheet file</label><input class="fi" type="file" id="impFileInput" accept=".xlsx,.xls,.csv" onchange="handleImportFile(event)"></div>
+        <div id="impFileStatus" style="font-size:11px;color:var(--muted);margin-top:6px"></div>
+      </div>
+
+      <div id="impStepMap" style="display:none">
+        <div class="confirm-strip" style="background:var(--blue-s);color:var(--blue);border-color:rgba(25,113,194,.2)">
+          Match each spreadsheet column to a TechFlow field. We guessed based on your column headers — check them before importing.
+        </div>
+        <div id="impMapGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:12px 0"></div>
+        <div class="sh" style="margin-top:6px">Preview — first 5 rows</div>
+        <div class="tbl-wrap" style="max-height:220px;border:1px solid var(--border);border-radius:6px">
+          <table id="impPreviewTable" style="font-size:10px"></table>
+        </div>
+        <div id="impMapWarning" style="font-size:11px;color:var(--danger);margin-top:8px"></div>
+      </div>
+
+      <div id="impStepResult" style="display:none">
+        <div id="impResultBody"></div>
+      </div>
+
+    </div>
+    <div class="modal-foot">
+      <button class="btn-p" id="impImportBtn" style="margin:0;flex:1;display:none" onclick="runImport()">Import Rows →</button>
+      <button class="btn-g" onclick="closeImportModal()">Close</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="announceModal">
   <div class="modal-card" style="width:500px">
     <div class="modal-hd"><div class="modal-title">📣 Post Shop Announcement</div><button class="close-btn" onclick="closeModal('announceModal')">✕</button></div>
@@ -1390,7 +1426,10 @@ canvas { max-width: 100%; }
 
         <div class="subview on" id="sub-ready">
           <div class="panel">
-            <div class="p-hd"><span class="p-title">Ready to Work · Sorted by Priority</span><span class="p-meta">checked in · unclaimed</span></div>
+            <div class="p-hd"><span class="p-title">Ready to Work · Sorted by Priority</span>
+              <span class="p-meta">checked in · unclaimed</span>
+              <button class="tb-btn" id="importExcelBtn" style="margin-left:auto;display:none" onclick="openImportModal()">⇪ Import from Excel</button>
+            </div>
             <div id="readyList"></div>
           </div>
         </div>
@@ -3249,6 +3288,8 @@ function startSession(u, colorIdx=0) {
   document.getElementById('sessionRole').textContent = u.role==='admin'?'Admin':u.role==='billing'?'Billing · Final QC':u.role==='cs'?'Customer Service':'Technician';
   document.getElementById('myWorkSub').textContent='Signed in as '+u.name;
   document.getElementById('priorityBtn').style.display = (u.role==='admin'||u.role==='billing') ? 'inline-flex' : 'none';
+  const impBtn = document.getElementById('importExcelBtn');
+  if (impBtn) impBtn.style.display = (u.role==='admin') ? 'inline-flex' : 'none';
   buildNav(); goTo('live');
 }
 
@@ -3920,6 +3961,187 @@ async function saveQuickUpdate(markDone=false) {
     ? `${id} → Room QC queue`
     : `Update saved · ${workDone||'status updated'}`);
   renderActiveJobs();
+}
+
+// ══ EXCEL QUEUE IMPORT ══════════════════════════════════════════════════════
+// Bulk check-in from a spreadsheet: parses the file client-side (no server
+// upload needed), lets the user map columns to our fields (auto-guessed from
+// header names), previews, then creates the same customers/applicators/
+// service_requests rows a manual check-in would -- new units land in the
+// Ready Queue exactly like they did before.
+const IMPORT_FIELDS = [
+  {key:'app_sn',    label:'Applicator SN *', required:true,  guesses:['app sn','applicator sn','app_sn','serial','sn']},
+  {key:'swid',      label:'SWID',            required:false, guesses:['swid','customer id']},
+  {key:'clinic',    label:'Clinic Name',     required:false, guesses:['clinic','clinic name','customer','customer name']},
+  {key:'doctor',    label:'Doctor',          required:false, guesses:['doctor','doctor name','physician']},
+  {key:'app_type',  label:'App Type',        required:false, guesses:['app type','applicator type','type']},
+  {key:'priority',  label:'Priority',        required:false, guesses:['priority']},
+  {key:'shock',     label:'Shock Reported %',required:false, guesses:['shock reported','shock %','shock']},
+  {key:'notes',     label:'Notes',           required:false, guesses:['notes','tech notes','comment','comments']},
+  {key:'date',      label:'Check-in Date',   required:false, guesses:['date','checked in','check-in date','check in date']},
+];
+let impHeaders = [];
+let impRows = [];
+let impMapping = {};
+
+function openImportModal() {
+  impHeaders = []; impRows = []; impMapping = {};
+  document.getElementById('impFileInput').value = '';
+  document.getElementById('impFileStatus').textContent = '';
+  document.getElementById('impStepFile').style.display = '';
+  document.getElementById('impStepMap').style.display = 'none';
+  document.getElementById('impStepResult').style.display = 'none';
+  document.getElementById('impImportBtn').style.display = 'none';
+  document.getElementById('importModal').classList.add('show');
+}
+function closeImportModal() { document.getElementById('importModal').classList.remove('show'); }
+
+function handleImportFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  document.getElementById('impFileStatus').textContent = 'Reading ' + file.name + '…';
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const wb = XLSX.read(e.target.result, {type:'array'});
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json(sheet, {defval:''});
+      if (!rows.length) { document.getElementById('impFileStatus').textContent = 'No rows found in that file.'; return; }
+      impHeaders = Object.keys(rows[0]);
+      impRows = rows;
+      buildImportMappingUI();
+      document.getElementById('impStepFile').style.display = 'none';
+      document.getElementById('impStepMap').style.display = '';
+      document.getElementById('impImportBtn').style.display = '';
+    } catch (err) {
+      document.getElementById('impFileStatus').textContent = 'Could not read that file: ' + err.message;
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function guessColumn(guesses) {
+  const norm = h => String(h).toLowerCase().trim();
+  for (const g of guesses) {
+    const hit = impHeaders.find(h => norm(h) === g);
+    if (hit) return hit;
+  }
+  for (const g of guesses) {
+    const hit = impHeaders.find(h => norm(h).includes(g));
+    if (hit) return hit;
+  }
+  return '';
+}
+
+function buildImportMappingUI() {
+  const grid = document.getElementById('impMapGrid');
+  grid.innerHTML = IMPORT_FIELDS.map(f => {
+    const guessed = guessColumn(f.guesses);
+    impMapping[f.key] = guessed;
+    const options = ['<option value="">— not in file —</option>']
+      .concat(impHeaders.map(h => `<option value="${escapeHtml(h)}" ${h===guessed?'selected':''}>${escapeHtml(h)}</option>`));
+    return `<div class="fg" style="margin:0">
+      <label class="fl">${f.label}</label>
+      <select class="fi" onchange="impMapping['${f.key}']=this.value">${options.join('')}</select>
+    </div>`;
+  }).join('');
+  renderImportPreview();
+}
+
+function renderImportPreview() {
+  const cols = impHeaders;
+  const previewRows = impRows.slice(0, 5);
+  const table = document.getElementById('impPreviewTable');
+  table.innerHTML = '<thead><tr>' + cols.map(c=>`<th style="padding:4px 8px;background:var(--panel);text-align:left">${escapeHtml(c)}</th>`).join('') + '</tr></thead>' +
+    '<tbody>' + previewRows.map(r => '<tr>' + cols.map(c=>`<td style="padding:4px 8px;border-top:1px solid var(--border)">${escapeHtml(String(r[c]??''))}</td>`).join('') + '</tr>').join('') + '</tbody>';
+}
+
+async function runImport() {
+  const snCol = impMapping.app_sn;
+  if (!snCol) { document.getElementById('impMapWarning').textContent = 'Applicator SN is required — map that column before importing.'; return; }
+  document.getElementById('impMapWarning').textContent = '';
+
+  const get = (row, key) => { const col = impMapping[key]; return col ? String(row[col] ?? '').trim() : ''; };
+
+  const parsed = [];
+  const skipped = [];
+  impRows.forEach((row, i) => {
+    const app_sn = get(row, 'app_sn').toUpperCase();
+    if (!app_sn) { skipped.push({row: i+2, reason: 'No Applicator SN'}); return; }
+    parsed.push({
+      app_sn, swid: get(row,'swid'), clinic: get(row,'clinic') || 'Unknown',
+      doctor: get(row,'doctor'), app_type: get(row,'app_type') || '(unknown)',
+      priority: get(row,'priority'), shock: get(row,'shock'), notes: get(row,'notes'),
+      date: get(row,'date'),
+    });
+  });
+
+  if (!parsed.length) {
+    document.getElementById('impStepMap').style.display = 'none';
+    document.getElementById('impStepResult').style.display = '';
+    document.getElementById('impImportBtn').style.display = 'none';
+    document.getElementById('impResultBody').innerHTML = `<div class="alert-strip">Nothing to import — every row was missing an Applicator SN.</div>`;
+    return;
+  }
+
+  document.getElementById('impImportBtn').disabled = true;
+  document.getElementById('impImportBtn').textContent = 'Importing…';
+
+  // Batch-upsert customers/applicators first (one round trip each) so the
+  // service_requests batch insert below never hits a missing-FK error.
+  const customersByS = new Map();
+  parsed.forEach(p => {
+    const swid = p.swid ? parseInt(p.swid) : null;
+    if (swid && !customersByS.has(swid)) customersByS.set(swid, {swid, clinic_name: p.clinic, doctor_name: p.doctor || null});
+  });
+  if (customersByS.size) await withRetry(() => sb.from('customers').upsert([...customersByS.values()], {onConflict:'swid', ignoreDuplicates:true}), {label:'Import (customers)'});
+
+  const applicatorsBySn = new Map();
+  parsed.forEach(p => {
+    if (!applicatorsBySn.has(p.app_sn)) applicatorsBySn.set(p.app_sn, {
+      app_sn: p.app_sn, app_type: p.app_type, current_customer_swid: p.swid ? parseInt(p.swid) : null, status: 'in_service',
+    });
+  });
+  await withRetry(() => sb.from('applicators').upsert([...applicatorsBySn.values()], {onConflict:'app_sn', ignoreDuplicates:true}), {label:'Import (applicators)'});
+
+  const serviceRows = parsed.map(p => {
+    const swid = p.swid ? parseInt(p.swid) : null;
+    const row = {
+      app_sn: p.app_sn, swid: swid || 1, clinic_name: p.clinic, doctor_name: p.doctor || null,
+      app_type: p.app_type, series: seriesFromSn(p.app_sn),
+      priority: PRIORITY_TO_DB[p.priority] || 'regular', status: 'checked_in',
+      checked_in_by: APP.session.user_id,
+      customer_reported_shock: p.shock || null, tech_notes: p.notes || null,
+    };
+    if (p.date) { const d = new Date(p.date); if (!isNaN(d)) row.checked_in_at = d.toISOString(); }
+    return row;
+  });
+
+  const { data: inserted, error } = await withRetry(() => sb.from('service_requests').insert(serviceRows).select('request_id,app_sn'), {label:'Import (queue)'});
+  if (error) {
+    document.getElementById('impImportBtn').disabled = false;
+    document.getElementById('impImportBtn').textContent = 'Import Rows →';
+    document.getElementById('impMapWarning').textContent = 'Import failed: ' + error.message;
+    return;
+  }
+
+  await sb.from('audit_log').insert((inserted||[]).map(r => ({
+    actor: APP.session.user_id, role_at_time: APP.session.role, category: 'system',
+    action: 'Bulk import — unit checked in', request_id: r.request_id, app_sn: r.app_sn,
+    entity_type: 'service_request', entity_id: r.request_id,
+  })));
+
+  await refreshServiceData();
+  renderReadyQueue();
+
+  document.getElementById('impStepMap').style.display = 'none';
+  document.getElementById('impStepResult').style.display = '';
+  document.getElementById('impImportBtn').style.display = 'none';
+  document.getElementById('impResultBody').innerHTML = `
+    <div class="confirm-strip">✓ Imported ${inserted.length} unit${inserted.length===1?'':'s'} into the Ready Queue.</div>
+    ${skipped.length ? `<div class="alert-strip" style="margin-top:10px">${skipped.length} row(s) skipped (no Applicator SN): rows ${skipped.map(s=>s.row).join(', ')}</div>` : ''}
+  `;
+  toast(`Imported ${inserted.length} units from spreadsheet`);
 }
 
 async function submitAdHoc() {
