@@ -27,5 +27,6 @@ Internal operations system for SoftWave TRT applicator refurbishment.
 
 ## Branches
 
-- `main` — current working branch
+- `main` — current working branch, deploys to production via Vercel
 - `dev` — earlier pre-Supabase snapshot, superseded
+- `feature/*` — scoped features, merge into `main` when ready
