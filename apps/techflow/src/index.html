@@ -1312,6 +1312,17 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<div class="modal-bg" id="rcHistoryDetailModal">
+  <div class="modal-card" style="width:640px;max-width:92vw">
+    <div class="modal-hd"><div class="modal-title" id="rcHistoryDetailTitle">Recharge Sheet</div><button class="close-btn" onclick="closeModal('rcHistoryDetailModal')">✕</button></div>
+    <div class="modal-body" style="max-height:70vh;overflow-y:auto" id="rcHistoryDetailBody"></div>
+    <div class="modal-foot">
+      <button class="btn-p" style="margin:0;flex:1" id="rcRedownloadBtn" onclick="rcRedownload()">↓ Re-download PDF</button>
+      <button class="btn-g" onclick="closeModal('rcHistoryDetailModal')">Close</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="announceModal">
   <div class="modal-card" style="width:500px">
     <div class="modal-hd"><div class="modal-title">📣 Post Shop Announcement</div><button class="close-btn" onclick="closeModal('announceModal')">✕</button></div>
@@ -1876,9 +1887,22 @@ canvas { max-width: 100%; }
         </div>
 
         <!-- Generate -->
-        <div class="panel pp" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+        <div class="panel pp" style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px">
           <div style="font-size:11px;color:var(--muted)" id="rcValidationMsg">Fill in the required fields above to enable Generate.</div>
           <button class="primary-action" id="rcGenerateBtn" onclick="rcOpenConfirm()" disabled>Generate Recharge Sheet →</button>
+        </div>
+
+        <!-- Recent Generations -->
+        <div class="panel">
+          <div class="p-hd"><span class="p-title">Recent Generations</span><span class="p-meta" id="rcHistoryCount">—</span></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr>
+                <th>Serial</th><th>Date</th><th>Customer</th><th>Electrode SN</th><th>El_Pos</th><th>Technician</th>
+              </tr></thead>
+              <tbody id="rcHistoryBody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -2674,7 +2698,7 @@ const APP = {
   apiUrl: localStorage.getItem('tf_api_url') || '',
   session: null,
   deviceAuthed: false,
-  data: { users:[], service:[], customers:[], applicators:[], mts:[], priorityAlerts:[], announcements:[], repairForms:[], rechargeSheets:[], auditEntries:[], tickets:[], complaints:[], voids:[], corrections:[] },
+  data: { users:[], service:[], customers:[], applicators:[], mts:[], priorityAlerts:[], announcements:[], repairForms:[], rechargeSheets:[], rechargeGenerations:[], auditEntries:[], tickets:[], complaints:[], voids:[], corrections:[] },
   ui: { historyFilter:'all', selectedAppSn:null },
 };
 
@@ -5841,6 +5865,95 @@ function renderRechargeSheet() {
   rcOnDefectChange();
   rcCheckRefDrive();
   rcValidate();
+  refreshRechargeGenerations().then(renderRechargeHistory);
+}
+
+async function refreshRechargeGenerations() {
+  const { data, error } = await sb.from('recharge_generations').select('*').order('generated_at', {ascending:false}).limit(100);
+  if (error) { toast('Load recharge history failed: ' + error.message); return; }
+  APP.data.rechargeGenerations = data || [];
+}
+
+function renderRechargeHistory() {
+  const rows = APP.data.rechargeGenerations;
+  const countEl = document.getElementById('rcHistoryCount');
+  if (countEl) countEl.textContent = `${rows.length} record${rows.length===1?'':'s'}`;
+  const body = document.getElementById('rcHistoryBody');
+  if (!body) return;
+  body.innerHTML = rows.length ? rows.map(r => {
+    const s = r.form_snapshot || {};
+    return `<tr style="cursor:pointer" onclick="rcOpenGenerationDetail(${r.id})">
+      <td class="mono">${r.applicator_type}-${r.applicator_serial}</td>
+      <td>${new Date(r.generated_at).toLocaleDateString()}</td>
+      <td>${escapeHtml(s.customerName||'—')}</td>
+      <td class="mono">${escapeHtml(s.electrodeSerial||'—')}</td>
+      <td class="mono">${s.elPos!=null&&s.elPos!==''?'-'+Math.abs(s.elPos):'—'}</td>
+      <td>${techIdToName(r.technician)}</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="6" class="empty-state" style="padding:24px">No recharge sheets generated yet</td></tr>';
+}
+
+function rcDetailRow(label, value) {
+  return `<div><div class="fl">${label}</div><div style="font-size:13px;font-weight:500">${value===''||value==null?'—':escapeHtml(String(value))}</div></div>`;
+}
+
+let rcDetailPending = null;
+function rcOpenGenerationDetail(id) {
+  const r = APP.data.rechargeGenerations.find(x => x.id === id);
+  if (!r) return;
+  const s = r.form_snapshot || {};
+  rcDetailPending = r;
+  document.getElementById('rcHistoryDetailTitle').textContent = `${r.applicator_type}-${r.applicator_serial} · ${r.filename}`;
+  const compLabels = { cleaning:'Cleaning', functionCheck:'Function Check', cartridge:'Cartridge', testing:'Testing/Calibration', packaging:'Packaging/Shipping' };
+  const compSummary = Object.entries(s.compliance||{}).filter(([,v])=>v).map(([k])=>compLabels[k]||k).join(', ') || 'None selected';
+  document.getElementById('rcHistoryDetailBody').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;font-size:12px;margin-bottom:16px">
+      ${rcDetailRow('Applicator', `${r.applicator_type}-${r.applicator_serial}`)}
+      ${rcDetailRow('Refurb Count', '#'+r.refurb_count)}
+      ${rcDetailRow('Generated', new Date(r.generated_at).toLocaleString())}
+      ${rcDetailRow('Technician', techIdToName(r.technician))}
+      ${rcDetailRow('SWID', s.swid)}
+      ${rcDetailRow('Customer', s.customerName)}
+      ${rcDetailRow('Electrode Serial', s.electrodeSerial)}
+      ${rcDetailRow('Shots Level 10 / 16', `${s.shotsLevel10||'—'} / ${s.shotsLevel16||'—'}`)}
+      ${rcDetailRow('Cartridge', s.cartridgeNA ? 'N/A' : s.cartridgeSerial)}
+      ${rcDetailRow('Recharge Date', s.technicianDate)}
+      ${rcDetailRow('Billing', s.billingType)}
+      ${rcDetailRow('Forwarder', s.forwarder)}
+      ${rcDetailRow('Defect', s.defectDescription || 'None')}
+      ${rcDetailRow('Device Serial', s.deviceSerial)}
+      ${rcDetailRow('Measurement Device', s.measurementDevice)}
+      ${rcDetailRow('Electrical Safety (5 values)', (s.elecTest||[]).join(' / '))}
+      ${rcDetailRow('Ref Drive 1-10 / 11-16', `${s.refDrive110||'—'} / ${s.refDrive1116||'—'}`)}
+      ${rcDetailRow('El_Pos', s.elPos!=null&&s.elPos!==''?'-'+Math.abs(s.elPos):'—')}
+      <div style="grid-column:span 2">${rcDetailRow('Compliance Items', compSummary)}</div>
+    </div>`;
+  document.getElementById('rcHistoryDetailModal').classList.add('show');
+}
+
+async function rcRedownload() {
+  if (!rcDetailPending) return;
+  const btn = document.getElementById('rcRedownloadBtn');
+  btn.disabled = true; btn.textContent = 'Preparing…';
+  try {
+    const res = await fetch('recharge_template.pdf');
+    if (!res.ok) throw new Error('Could not load recharge_template.pdf');
+    const templateBytes = await res.arrayBuffer();
+    const input = { ...rcDetailPending.form_snapshot, refurbCount: rcDetailPending.refurb_count };
+    const pdfDoc = await rcFillPdf(templateBytes, input);
+    const outBytes = await pdfDoc.save();
+    const blob = new Blob([outBytes], {type:'application/pdf'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = rcDetailPending.filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    toast('Re-downloaded ' + rcDetailPending.filename);
+  } catch (err) {
+    toast('Re-download failed: ' + err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '↓ Re-download PDF';
+  }
 }
 
 let rfPartsCount = 0;
