@@ -4190,11 +4190,22 @@ async function runImport() {
 // already pulled in — dedup is a stable per-row key (sheet file id + row
 // index), which holds as long as Taylor's sheet is append-only and rows
 // don't get reordered or deleted upstream.
+// A regular "Anyone with the link" share URL works fine, confirmed live:
+// once the sheet is actually public, docs.google.com's /export redirects to
+// googleusercontent.com, which sends Access-Control-Allow-Origin: * -- the
+// browser fetch succeeds. (A non-public sheet 401s directly from
+// docs.google.com with no CORS header at all, which is what actually blocks
+// the fetch -- the fix there is sharing, not the URL format.)
+// Critically: never invent a &gid= when the URL doesn't specify one -- a
+// sheet's first/only tab is not guaranteed to be gid=0, and forcing gid=0
+// onto a sheet whose real tab has a different id makes Google 400 the
+// request. Only pass gid through if the source URL actually contains one.
 function sheetUrlToCsvExport(url) {
   const m = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
   if (!m) return null;
   const gidMatch = url.match(/[#&]gid=([0-9]+)/);
-  return { fileId: m[1], csvUrl: `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gidMatch?gidMatch[1]:'0'}` };
+  const gidParam = gidMatch ? `&gid=${gidMatch[1]}` : '';
+  return { fileId: m[1], csvUrl: `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv${gidParam}` };
 }
 
 function guessCol(headers, guesses) {
