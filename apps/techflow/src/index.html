@@ -1405,59 +1405,6 @@ canvas { max-width: 100%; }
         </div>
       </div>
 
-      <!-- CHECKED IN / NEEDS SORTING (Taylor's triage screen) -->
-      <div class="view" id="view-checkedin">
-        <div class="pg-hd" style="margin-bottom:14px">
-          <div>
-            <div class="pg-title">Checked In · Needs Sorting</div>
-            <div class="pg-sub">Units pulled from the Google Sheet, waiting to be sorted into Refurb / Repair / RTS / Out of Order</div>
-          </div>
-        </div>
-        <div class="panel" style="margin-bottom:14px">
-          <div class="p-hd"><span class="p-title">Google Sheet Sync</span><span class="p-meta" id="sheetSyncStatus">—</span></div>
-          <div style="padding:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
-            <div class="fg" style="margin:0;flex:1;min-width:280px">
-              <label class="fl">Google Sheet URL (must be shared "Anyone with the link")</label>
-              <input class="fi" id="sheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
-            </div>
-            <button class="tb-btn" onclick="saveSheetSyncUrl()">Save Sheet</button>
-            <button class="tb-btn dark" onclick="syncGoogleSheetNow()" id="syncNowBtn">⟳ Sync Now</button>
-          </div>
-        </div>
-        <div class="panel">
-          <div class="p-hd"><span class="p-title">Needs Sorting</span><span class="p-meta" id="needsSortingCount">—</span></div>
-          <div class="tbl-wrap">
-            <table>
-              <thead><tr>
-                <th>Clinic</th><th>Applicator SN</th><th>SWID</th><th>App Type</th><th>Checked In</th><th style="min-width:340px">Sort Into</th>
-              </tr></thead>
-              <tbody id="triageBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- OUT OF ORDER -->
-      <div class="view" id="view-outoforder">
-        <div class="pg-hd" style="margin-bottom:14px">
-          <div>
-            <div class="pg-title">Out of Order</div>
-            <div class="pg-sub">Units that couldn't be immediately classified — re-sort into Repair or Refurb when ready</div>
-          </div>
-        </div>
-        <div class="panel">
-          <div class="p-hd"><span class="p-title">Out of Order Queue</span><span class="p-meta" id="outOfOrderCount">—</span></div>
-          <div class="tbl-wrap">
-            <table>
-              <thead><tr>
-                <th>Clinic</th><th>Applicator SN</th><th>SWID</th><th>App Type</th><th>Moved to OOO</th><th style="min-width:220px">Re-sort Into</th>
-              </tr></thead>
-              <tbody id="outOfOrderBody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
       <!-- MY WORK -->
       <div class="view" id="view-mywork">
         <div class="pg-hd">
@@ -1597,6 +1544,42 @@ canvas { max-width: 100%; }
             <div class="fg" style="margin:0"><label class="fl">Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
           </div>
           <button class="primary-action" onclick="submitCheckIn()">Check In + Mark Ready →</button>
+          </div>
+        </div>
+
+        <!-- Google Sheet Sync -->
+        <div class="panel" style="margin-bottom:11px">
+          <div class="p-hd"><span class="p-title">Google Sheet Sync</span><span class="p-meta" id="sheetSyncStatus">—</span></div>
+          <div style="padding:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+            <div class="fg" style="margin:0;flex:1;min-width:280px">
+              <label class="fl">Google Sheet URL (must be shared "Anyone with the link")</label>
+              <input class="fi" id="sheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
+            </div>
+            <button class="tb-btn" onclick="saveSheetSyncUrl()">Save Sheet</button>
+            <button class="tb-btn dark" onclick="syncGoogleSheetNow()" id="syncNowBtn">⟳ Sync Now</button>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px">
+          <!-- Needs Sorting -->
+          <div class="panel">
+            <div class="p-hd"><span class="p-title">Checked In · Needs Sorting</span><span class="p-meta" id="needsSortingCount">—</span></div>
+            <div class="tbl-wrap" style="max-height:320px">
+              <table>
+                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Sort Into</th></tr></thead>
+                <tbody id="triageBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <!-- Out of Order -->
+          <div class="panel">
+            <div class="p-hd"><span class="p-title">Out of Order</span><span class="p-meta" id="outOfOrderCount">—</span></div>
+            <div class="tbl-wrap" style="max-height:320px">
+              <table>
+                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Re-sort Into</th></tr></thead>
+                <tbody id="outOfOrderBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
 
@@ -3362,8 +3345,6 @@ const NAV_SECTIONS = {
   admin: [
     { section: 'OPERATIONS', items: [
       {id:'live',   icon:'▤', label:'Live Room'},
-      {id:'checkedin', icon:'📥', label:'Checked In'},
-      {id:'outoforder', icon:'⚠', label:'Out of Order'},
       {id:'mywork', icon:'⌧', label:'My Work'},
       {id:'tickets',icon:'🎫',label:'Tickets'},
     ]},
@@ -3425,7 +3406,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',checkedin:'Checked In',outoforder:'Out of Order',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Customer Service',voids:'Voids & Corrections'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Customer Service',voids:'Voids & Corrections'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
@@ -3472,8 +3453,6 @@ function goTo(id, el) {
   // elsewhere (another device, or your own last mutation).
   refreshOperationalData(id).then(() => {
     if (id==='live') renderLiveRoom();
-    if (id==='checkedin') renderCheckedInTriage();
-    if (id==='outoforder') renderOutOfOrder();
     if (id==='mywork') renderMyWork();
     if (id==='admin') renderAdmin();
     if (id==='history') renderHistorySearch();
@@ -4348,19 +4327,17 @@ function renderCheckedInTriage() {
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
-      <td>${r.app_type||''}</td>
-      <td>${r.date||''}</td>
       <td>
         <div style="display:flex;gap:5px;flex-wrap:wrap">
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">Refurb</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">Repair</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">RTS / TRT Stock</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">Out of Order</button>
-          <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="logComplaintFor('${r.request_id}')">⚠ Log Complaint</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">RTS</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">OOO</button>
+          <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="logComplaintFor('${r.request_id}')">⚠</button>
         </div>
       </td>
     </tr>
-  `).join('') : '<tr><td colspan="6" class="empty-state" style="padding:24px">Nothing waiting — synced units will appear here</td></tr>';
+  `).join('') : '<tr><td colspan="4" class="empty-state" style="padding:24px">Nothing waiting — synced units will appear here</td></tr>';
 }
 
 function renderOutOfOrder() {
@@ -4374,8 +4351,6 @@ function renderOutOfOrder() {
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
-      <td>${r.app_type||''}</td>
-      <td>${r.date||''}</td>
       <td>
         <div style="display:flex;gap:5px">
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
@@ -4383,7 +4358,7 @@ function renderOutOfOrder() {
         </div>
       </td>
     </tr>
-  `).join('') : '<tr><td colspan="6" class="empty-state" style="padding:24px">Nothing out of order</td></tr>';
+  `).join('') : '<tr><td colspan="4" class="empty-state" style="padding:24px">Nothing out of order</td></tr>';
 }
 
 // dest: 'REFURB'|'REPAIR' → into the Ready Queue (checked_in + work_done set,
@@ -4480,6 +4455,9 @@ async function renderAdmin() {
   document.getElementById('activityLog').innerHTML = APP.data.auditEntries.slice(0,8).map(l =>
     `<div class="log-item"><div class="lt">${relTime(l.timestamp)}</div><div class="lx"><b>${l.tech||'system'}</b> ${escapeHtml(l.action)} ${l.detail?'· '+escapeHtml(l.detail):''}</div></div>`
   ).join('') || '<div class="empty-state">No recent activity</div>';
+
+  renderCheckedInTriage();
+  renderOutOfOrder();
 }
 
 async function doRoomQC(id, result) {
