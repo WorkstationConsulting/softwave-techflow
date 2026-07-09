@@ -44,6 +44,11 @@ and run each file in filename order (they're numbered for exactly this).
    because testing used service-role access, which bypasses RLS). Full
    writeup of this audit and the reasoning behind each fix is in the git
    commit message.
+7. `20260701000007_sheet_sync_and_triage.sql` — Google Sheet sync + Taylor's
+   triage workflow: widens the status enum (`needs_sorting`, `out_of_order`,
+   `stocked`), adds `sheet_sync_config` (the connected sheet URL), and a
+   dedup key (`sheet_row_key`) so re-running "Sync Now" against a growing
+   sheet doesn't re-import rows already pulled in.
 
 ## After running these
 

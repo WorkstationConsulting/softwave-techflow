@@ -1405,6 +1405,59 @@ canvas { max-width: 100%; }
         </div>
       </div>
 
+      <!-- CHECKED IN / NEEDS SORTING (Taylor's triage screen) -->
+      <div class="view" id="view-checkedin">
+        <div class="pg-hd" style="margin-bottom:14px">
+          <div>
+            <div class="pg-title">Checked In · Needs Sorting</div>
+            <div class="pg-sub">Units pulled from the Google Sheet, waiting to be sorted into Refurb / Repair / RTS / Out of Order</div>
+          </div>
+        </div>
+        <div class="panel" style="margin-bottom:14px">
+          <div class="p-hd"><span class="p-title">Google Sheet Sync</span><span class="p-meta" id="sheetSyncStatus">—</span></div>
+          <div style="padding:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+            <div class="fg" style="margin:0;flex:1;min-width:280px">
+              <label class="fl">Google Sheet URL (must be shared "Anyone with the link")</label>
+              <input class="fi" id="sheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
+            </div>
+            <button class="tb-btn" onclick="saveSheetSyncUrl()">Save Sheet</button>
+            <button class="tb-btn dark" onclick="syncGoogleSheetNow()" id="syncNowBtn">⟳ Sync Now</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="p-hd"><span class="p-title">Needs Sorting</span><span class="p-meta" id="needsSortingCount">—</span></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr>
+                <th>Clinic</th><th>Applicator SN</th><th>SWID</th><th>App Type</th><th>Checked In</th><th style="min-width:340px">Sort Into</th>
+              </tr></thead>
+              <tbody id="triageBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- OUT OF ORDER -->
+      <div class="view" id="view-outoforder">
+        <div class="pg-hd" style="margin-bottom:14px">
+          <div>
+            <div class="pg-title">Out of Order</div>
+            <div class="pg-sub">Units that couldn't be immediately classified — re-sort into Repair or Refurb when ready</div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="p-hd"><span class="p-title">Out of Order Queue</span><span class="p-meta" id="outOfOrderCount">—</span></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr>
+                <th>Clinic</th><th>Applicator SN</th><th>SWID</th><th>App Type</th><th>Moved to OOO</th><th style="min-width:220px">Re-sort Into</th>
+              </tr></thead>
+              <tbody id="outOfOrderBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <!-- MY WORK -->
       <div class="view" id="view-mywork">
         <div class="pg-hd">
@@ -2448,6 +2501,7 @@ const STATUS_TO_DB = {
   'Checked In':'checked_in', 'In Progress':'in_progress', 'Pending Room QC':'pending_room_qc',
   'Pending Final QC':'pending_final_qc', 'Pending Tracking':'pending_shipping',
   'Shipped':'shipped', 'Failed QC':'failed_qc', 'Voided':'voided',
+  'Needs Sorting':'needs_sorting', 'Out of Order':'out_of_order', 'Stocked':'stocked',
 };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
 const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup'};
@@ -2482,7 +2536,7 @@ async function refreshServiceData() {
   // "open orders" never silently truncate. History/Billing "all time" search
   // still only sees this same window — full historical search needs real
   // pagination as a follow-up, this isn't a complete fix for that screen.
-  const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_room_qc','pending_final_qc','failed_qc','pending_shipping'];
+  const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_room_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order'];
   const [{ data: activeRows, error: activeErr }, { data: recentRows, error: recentErr }] = await Promise.all([
     sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false}),
     sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false}).limit(1500),
@@ -3308,6 +3362,8 @@ const NAV_SECTIONS = {
   admin: [
     { section: 'OPERATIONS', items: [
       {id:'live',   icon:'▤', label:'Live Room'},
+      {id:'checkedin', icon:'📥', label:'Checked In'},
+      {id:'outoforder', icon:'⚠', label:'Out of Order'},
       {id:'mywork', icon:'⌧', label:'My Work'},
       {id:'tickets',icon:'🎫',label:'Tickets'},
     ]},
@@ -3369,7 +3425,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Customer Service',voids:'Voids & Corrections'};
+const CRUMBS = {live:'Live Room',checkedin:'Checked In',outoforder:'Out of Order',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Customer Service',voids:'Voids & Corrections'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
@@ -3416,6 +3472,8 @@ function goTo(id, el) {
   // elsewhere (another device, or your own last mutation).
   refreshOperationalData(id).then(() => {
     if (id==='live') renderLiveRoom();
+    if (id==='checkedin') renderCheckedInTriage();
+    if (id==='outoforder') renderOutOfOrder();
     if (id==='mywork') renderMyWork();
     if (id==='admin') renderAdmin();
     if (id==='history') renderHistorySearch();
@@ -3677,9 +3735,8 @@ async function renderReadyQueue() {
         return `<div class="ready-row">
           <span class="dot ${dc}"></span>
           <div class="rr-body">
-            <div class="rr-id">${r.request_id||'—'} · ${r.app_sn||'no SN'}</div>
-            <div class="rr-name">${r.clinic||'Unknown'} · ${r.app_type||''}</div>
-            <div class="rr-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill">SWID ${r.swid}</span>`:''} <span>Shock ${r.shock_reported||'?'}</span> <span>In: ${r.date}</span></div>
+            <div class="rr-name">${r.clinic||'Unknown'}</div>
+            <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span> ${workBadge(r.work_done)}</div>
           </div>
           <button class="grab-btn" onclick="grabOrder('${r.request_id}')">Grab →</button>
         </div>`;
@@ -4142,6 +4199,227 @@ async function runImport() {
     ${skipped.length ? `<div class="alert-strip" style="margin-top:10px">${skipped.length} row(s) skipped (no Applicator SN): rows ${skipped.map(s=>s.row).join(', ')}</div>` : ''}
   `;
   toast(`Imported ${inserted.length} units from spreadsheet`);
+}
+
+// ══ GOOGLE SHEET SYNC ═══════════════════════════════════════════════════════
+// Taylor's live check-in sheet. "Sync Now" pulls it as CSV (works for any
+// sheet shared "Anyone with the link" — no OAuth needed) and reuses the same
+// column-guessing logic as the Excel importer. Unlike that importer, rows
+// land as 'needs_sorting' (Checked In screen) instead of straight into the
+// Ready Queue, since Taylor still has to classify each one, and re-running
+// Sync Now against a sheet that just keeps growing must not re-import rows
+// already pulled in — dedup is a stable per-row key (sheet file id + row
+// index), which holds as long as Taylor's sheet is append-only and rows
+// don't get reordered or deleted upstream.
+function sheetUrlToCsvExport(url) {
+  const m = url.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (!m) return null;
+  const gidMatch = url.match(/[#&]gid=([0-9]+)/);
+  return { fileId: m[1], csvUrl: `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=csv&gid=${gidMatch?gidMatch[1]:'0'}` };
+}
+
+function guessCol(headers, guesses) {
+  const norm = h => String(h).toLowerCase().trim();
+  for (const g of guesses) { const hit = headers.find(h => norm(h) === g); if (hit) return hit; }
+  for (const g of guesses) { const hit = headers.find(h => norm(h).includes(g)); if (hit) return hit; }
+  return '';
+}
+
+async function loadSheetSyncConfig() {
+  const { data, error } = await sb.from('sheet_sync_config').select('*').eq('id', 1).single();
+  if (error) { APP.data.sheetSync = null; return null; }
+  APP.data.sheetSync = data;
+  return data;
+}
+
+async function saveSheetSyncUrl() {
+  const url = document.getElementById('sheetUrlInput').value.trim();
+  if (!url) { toast('Enter a Google Sheet URL'); return; }
+  if (!sheetUrlToCsvExport(url)) { toast('That doesn\'t look like a Google Sheets URL'); return; }
+  const { error } = await sb.from('sheet_sync_config')
+    .update({ sheet_url: url, updated_by: APP.session.user_id, updated_at: new Date().toISOString() })
+    .eq('id', 1);
+  if (error) { toast('Save failed: ' + error.message); return; }
+  await loadSheetSyncConfig();
+  toast('Sheet connected — click Sync Now to pull it in');
+  renderCheckedInTriage();
+}
+
+let sheetSyncBusy = false;
+async function syncGoogleSheetNow() {
+  if (sheetSyncBusy) return;
+  const cfg = APP.data.sheetSync || await loadSheetSyncConfig();
+  if (!cfg || !cfg.sheet_url) { toast('Connect a Google Sheet first'); return; }
+  const parsedUrl = sheetUrlToCsvExport(cfg.sheet_url);
+  if (!parsedUrl) { toast('Saved sheet URL is invalid'); return; }
+
+  sheetSyncBusy = true;
+  const btn = document.getElementById('syncNowBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Syncing…'; }
+  try {
+    const res = await fetch(parsedUrl.csvUrl);
+    if (!res.ok) throw new Error(`Could not fetch sheet (HTTP ${res.status}). Make sure sharing is set to "Anyone with the link".`);
+    const csvText = await res.text();
+    const wb = XLSX.read(csvText, {type:'string'});
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(sheet, {defval:''});
+    if (!rows.length) { toast('Sheet has no rows'); return; }
+
+    const headers = Object.keys(rows[0]);
+    const mapping = {};
+    IMPORT_FIELDS.forEach(f => mapping[f.key] = guessCol(headers, f.guesses));
+    if (!mapping.app_sn) { toast('Could not find an Applicator SN column in the sheet'); return; }
+
+    const get = (row, key) => { const col = mapping[key]; return col ? String(row[col] ?? '').trim() : ''; };
+    const parsed = [];
+    rows.forEach((row, i) => {
+      const app_sn = get(row,'app_sn').toUpperCase();
+      if (!app_sn) return;
+      parsed.push({
+        app_sn, swid: get(row,'swid'), clinic: get(row,'clinic') || 'Unknown',
+        doctor: get(row,'doctor'), app_type: get(row,'app_type') || '(unknown)',
+        priority: get(row,'priority'), shock: get(row,'shock'), notes: get(row,'notes'),
+        date: get(row,'date'), sheet_row_key: `${parsedUrl.fileId}__${i}`,
+      });
+    });
+    if (!parsed.length) { toast('No rows with an Applicator SN found'); return; }
+
+    const customersByS = new Map();
+    parsed.forEach(p => { const swid = p.swid?parseInt(p.swid):null; if (swid && !customersByS.has(swid)) customersByS.set(swid,{swid, clinic_name:p.clinic, doctor_name:p.doctor||null}); });
+    if (customersByS.size) await withRetry(() => sb.from('customers').upsert([...customersByS.values()], {onConflict:'swid', ignoreDuplicates:true}), {label:'Sheet sync (customers)'});
+
+    const applicatorsBySn = new Map();
+    parsed.forEach(p => { if (!applicatorsBySn.has(p.app_sn)) applicatorsBySn.set(p.app_sn, {app_sn:p.app_sn, app_type:p.app_type, current_customer_swid:p.swid?parseInt(p.swid):null, status:'in_service'}); });
+    await withRetry(() => sb.from('applicators').upsert([...applicatorsBySn.values()], {onConflict:'app_sn', ignoreDuplicates:true}), {label:'Sheet sync (applicators)'});
+
+    const serviceRows = parsed.map(p => {
+      const swid = p.swid ? parseInt(p.swid) : null;
+      const row = {
+        app_sn: p.app_sn, swid: swid || 1, clinic_name: p.clinic, doctor_name: p.doctor || null,
+        app_type: p.app_type, series: seriesFromSn(p.app_sn),
+        priority: PRIORITY_TO_DB[p.priority] || 'regular', status: 'needs_sorting',
+        checked_in_by: APP.session.user_id, customer_reported_shock: p.shock || null,
+        tech_notes: p.notes || null, sheet_row_key: p.sheet_row_key,
+      };
+      if (p.date) { const d = new Date(p.date); if (!isNaN(d)) row.checked_in_at = d.toISOString(); }
+      return row;
+    });
+
+    const { data: inserted, error } = await withRetry(
+      () => sb.from('service_requests').upsert(serviceRows, {onConflict:'sheet_row_key', ignoreDuplicates:true}).select('request_id,app_sn'),
+      {label:'Sheet sync'}
+    );
+    if (error) { toast('Sync failed: ' + error.message); return; }
+
+    if (inserted && inserted.length) {
+      await sb.from('audit_log').insert(inserted.map(r => ({
+        actor: APP.session.user_id, role_at_time: APP.session.role, category: 'system',
+        action: 'Google Sheet sync — unit checked in', request_id: r.request_id, app_sn: r.app_sn,
+        entity_type: 'service_request', entity_id: r.request_id,
+      })));
+    }
+
+    await refreshServiceData();
+    renderCheckedInTriage();
+    toast(inserted && inserted.length ? `Synced ${inserted.length} new unit${inserted.length===1?'':'s'} from sheet` : 'Sheet synced — no new rows');
+  } catch (err) {
+    toast('Sync failed: ' + err.message);
+  } finally {
+    sheetSyncBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = '⟳ Sync Now'; }
+  }
+}
+
+function renderCheckedInTriage() {
+  loadSheetSyncConfig().then(cfg => {
+    const urlInput = document.getElementById('sheetUrlInput');
+    if (urlInput && document.activeElement !== urlInput) urlInput.value = cfg?.sheet_url || '';
+    const statusEl = document.getElementById('sheetSyncStatus');
+    if (statusEl) statusEl.textContent = cfg?.sheet_url ? `Connected · last synced ${cfg.updated_at ? new Date(cfg.updated_at).toLocaleString() : '—'}` : 'No sheet connected';
+  });
+
+  const rows = APP.data.service.filter(r => r.status === 'Needs Sorting');
+  const countEl = document.getElementById('needsSortingCount');
+  if (countEl) countEl.textContent = `${rows.length} waiting`;
+  const body = document.getElementById('triageBody');
+  if (!body) return;
+  body.innerHTML = rows.length ? rows.map(r => `
+    <tr>
+      <td>${r.clinic||'Unknown'}</td>
+      <td class="mono">${r.app_sn||'—'}</td>
+      <td>${r.swid||''}</td>
+      <td>${r.app_type||''}</td>
+      <td>${r.date||''}</td>
+      <td>
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">Refurb</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">Repair</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">RTS / TRT Stock</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">Out of Order</button>
+          <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="logComplaintFor('${r.request_id}')">⚠ Log Complaint</button>
+        </div>
+      </td>
+    </tr>
+  `).join('') : '<tr><td colspan="6" class="empty-state" style="padding:24px">Nothing waiting — synced units will appear here</td></tr>';
+}
+
+function renderOutOfOrder() {
+  const rows = APP.data.service.filter(r => r.status === 'Out of Order');
+  const countEl = document.getElementById('outOfOrderCount');
+  if (countEl) countEl.textContent = `${rows.length} waiting`;
+  const body = document.getElementById('outOfOrderBody');
+  if (!body) return;
+  body.innerHTML = rows.length ? rows.map(r => `
+    <tr>
+      <td>${r.clinic||'Unknown'}</td>
+      <td class="mono">${r.app_sn||'—'}</td>
+      <td>${r.swid||''}</td>
+      <td>${r.app_type||''}</td>
+      <td>${r.date||''}</td>
+      <td>
+        <div style="display:flex;gap:5px">
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
+        </div>
+      </td>
+    </tr>
+  `).join('') : '<tr><td colspan="6" class="empty-state" style="padding:24px">Nothing out of order</td></tr>';
+}
+
+// dest: 'REFURB'|'REPAIR' → into the Ready Queue (checked_in + work_done set,
+// so techs see Repair/Refurb immediately, matching the new triage workflow).
+// 'RTS' → returns to stock, never enters the Ready Queue. 'OOO' → holds in
+// the Out of Order tab until someone here or on that screen re-sorts it.
+async function sortTriageRow(requestId, dest) {
+  const row = APP.data.service.find(r => r.request_id === requestId);
+  if (!row) return;
+  let update;
+  if (dest === 'REFURB' || dest === 'REPAIR') update = { status: 'checked_in', work_done: dest };
+  else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK' };
+  else if (dest === 'OOO') update = { status: 'out_of_order' };
+  else return;
+
+  const { error } = await withRetry(() => sb.from('service_requests').update(update).eq('request_id', requestId), {label:'Sort'});
+  if (error) { toast('Sort failed: ' + error.message); return; }
+
+  if (dest === 'RTS' && row.app_sn) {
+    await withRetry(() => sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', row.app_sn), {label:'Sort (applicator)'});
+  }
+
+  const destLabel = dest==='RTS' ? 'RTS / TRT Stock' : dest==='OOO' ? 'Out of Order' : dest;
+  await logAudit('system', `Sorted → ${destLabel}`, '', requestId, row.app_sn||'', APP.session.name);
+  await refreshServiceData();
+  renderCheckedInTriage();
+  renderOutOfOrder();
+  toast(`${requestId} sorted → ${destLabel}`);
+}
+
+function logComplaintFor(requestId) {
+  const row = APP.data.service.find(r => r.request_id === requestId);
+  goTo('cs');
+  openNewComplaint();
+  document.getElementById('csClinic').value = row?.clinic || '';
+  document.getElementById('csAppSn').value = row?.app_sn || '';
 }
 
 async function submitAdHoc() {
