@@ -287,6 +287,8 @@ input, select, textarea { font-family: var(--font); }
   transition: background .12s;
 }
 .primary-action:hover { background: var(--navy-h); }
+.primary-action:disabled { background: var(--faint); cursor: not-allowed; opacity: .6; }
+.primary-action:disabled:hover { background: var(--faint); }
 .secondary-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 6px 12px; border-radius: var(--r-sm);
@@ -1737,7 +1739,7 @@ canvas { max-width: 100%; }
             <div class="fg" style="margin:0"><label class="fl">Electrode Serial *</label>
               <div style="display:flex;align-items:center;gap:6px">
                 <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 8px">SN-</span>
-                <input class="fi" id="rcElectrodeSerial" placeholder="Digits only, max 5" maxlength="5" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,5)">
+                <input class="fi" id="rcElectrodeSerial" placeholder="Digits only, max 5" maxlength="5" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,5); rcValidate()">
               </div>
             </div>
             <div class="fg" style="margin:0"><label class="fl">Remaining Shots — Level 10</label><input class="fi" id="rcShots10" placeholder="Value" oninput="rcClampShots(this)"></div>
@@ -1762,7 +1764,7 @@ canvas { max-width: 100%; }
           <div class="p-title" style="margin-bottom:12px">4 · Technician</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
             <div class="fg" style="margin:0"><label class="fl">Technician</label><input class="fi" id="rcTechName" readonly></div>
-            <div class="fg" style="margin:0"><label class="fl">Recharge Date *</label><input class="fi" type="date" id="rcDate"></div>
+            <div class="fg" style="margin:0"><label class="fl">Recharge Date *</label><input class="fi" type="date" id="rcDate" onchange="rcValidate()"></div>
           </div>
         </div>
 
@@ -3150,7 +3152,9 @@ function init() {
   // result. If INITIAL_SESSION is ever unusually slow, stop showing
   // "Loading…" and fall back to the sign-in screen; if the real event
   // arrives after this fires, it still runs and upgrades the UI normally.
-  setTimeout(() => { if (!authResolved) showSso(); }, 10000);
+  setTimeout(() => {
+    if (!authResolved) { console.warn('[auth] INITIAL_SESSION never fired within 10s — falling back to sign-in screen'); showSso(); }
+  }, 10000);
 }
 
 // Resume whichever technician was picked on this device, if any, once we
@@ -3432,6 +3436,11 @@ async function loadUsersFromSupabase() {
 // TOKEN_REFRESHED is silent by design: the tech mid-session should never see
 // any UI change just because the SDK quietly renewed the access token.
 sb.auth.onAuthStateChange(async (event, session) => {
+  // Temporary diagnostics for the "logged out on refresh" investigation —
+  // safe to leave in (console-only, no UI/PII exposure beyond what devtools
+  // already shows) but remove once this is confirmed fixed.
+  console.log('[auth]', event, session ? `session for ${session.user?.email}, expires ${new Date(session.expires_at*1000).toISOString()}` : 'no session');
+
   if (event === 'INITIAL_SESSION') {
     authResolved = true;
     if (session) { APP.deviceAuthed = true; await resumeOrShowPin(); }
@@ -3569,7 +3578,9 @@ const NAV_SECTIONS = {
     ]},
     { section: 'WORKFLOW', items: [
       {id:'recharge',icon:'📋',label:'Recharge Sheet'},
-      {id:'repair',  icon:'🔧',label:'Repair / MTS'},
+      // Repair/MTS Log nav entry hidden per request -- the repair_forms
+      // table and every existing DHR record stay intact in Supabase, this
+      // just removes the ability to navigate to or create new entries.
     ]},
     { section: 'RECORDS', items: [
       {id:'history', icon:'◎', label:'Client History'},
