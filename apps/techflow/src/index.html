@@ -1507,7 +1507,7 @@ canvas { max-width: 100%; }
                   </select>
                 </div>
                 <div class="fg"><label class="fl">Actual Shock Count</label><input class="fi" id="quShock" placeholder="e.g. 340,000"></div>
-                <div class="fg"><label class="fl">Parts Replaced / Reason</label><input class="fi" id="quParts" placeholder="electrode, membrane, pressure sensor..."></div>
+                <div class="fg"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
 
                 <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK -->
                 <div class="fg" id="quReplacementGroup" style="display:none">
@@ -3077,22 +3077,27 @@ async function demoApi(action, p) {
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'final_qc': {
+      // Pass now requires a tracking number up front (enforced client-side in
+      // confirmFinalQc) so a job goes straight to Shipped/History instead of
+      // sitting in the old "Pending Tracking" limbo state waiting for someone
+      // to come back and enter it later.
       const isFinalPass = p.result === 'pass';
       const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass}), {label:'Final QC'});
       if (qcErr) { toast('Final QC failed: '+qcErr.message); return null; }
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
       if (isFinalPass) {
-        patch.status = 'pending_shipping';
+        patch.status = p.tracking ? 'shipped' : 'pending_shipping';
         if (p.priority) patch.priority = PRIORITY_TO_DB[p.priority] || p.priority;
       } else {
         patch.status = 'failed_qc';
       }
       await sb.from('service_requests').update(patch).eq('request_id', p.request_id);
-      if (isFinalPass && (p.refurb_cost !== undefined || p.credit_note || p.cartridges)) {
+      if (isFinalPass && (p.refurb_cost !== undefined || p.credit_note || p.cartridges || p.tracking)) {
         const billPatch = {};
         if (p.refurb_cost !== undefined) billPatch.refurb_cost = p.refurb_cost || null;
         if (p.credit_note) billPatch.credit_note = p.credit_note;
         if (p.cartridges) billPatch.cartridges_sent = p.cartridges;
+        if (p.tracking) { billPatch.tracking_number = p.tracking; billPatch.sent_out_at = new Date().toISOString(); }
         await sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id);
       }
       await refreshServiceData();
@@ -3162,6 +3167,8 @@ let authResolved = false;
 
 function init() {
   initTheme();
+  const quPartsTagsEl = document.getElementById('quPartsTags');
+  if (quPartsTagsEl) quPartsTagsEl.innerHTML = repairTagChipsHtml('');
   // service/applicators/customers/priorityAlerts/announcements are now live Supabase
   // data — populated by refreshOperationalData(), called from goTo() on navigation
   // (requires APP.deviceAuthed, so nothing loads until a device is signed in).
@@ -4061,8 +4068,8 @@ async function renderActiveJobs() {
             <input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}">
           </div>
           <div class="wip-field inline-grid single">
-            <div class="wip-label">Parts Replaced</div>
-            <input class="wip-val" id="jp-${r.request_id}" placeholder="electrode, membrane..." value="${r.parts_replaced||''}">
+            <div class="wip-label">Parts Replaced / Reason</div>
+            <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced)}</div>
           </div>
           <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
@@ -4119,7 +4126,7 @@ async function saveInlineUpdate(id, markDone) {
     request_id: id,
     work_done: w,
     shock_actual: document.getElementById('js-'+id)?.value||'',
-    parts_replaced: document.getElementById('jp-'+id)?.value||'',
+    parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
     replacement_sn: replSn,
     user: APP.session.name,
@@ -4148,6 +4155,31 @@ const NEEDS_REPLACEMENT_SN = new Set([
 ]);
 const NEEDS_MTS = new Set(['REPAIR-SENT TO MTS']);
 const NEEDS_SCRAP = new Set(['SCRAP']);
+
+// ── Repair tags (Parts Replaced / Reason) — client-specified fixed list,
+// multi-select chip picker replacing free text. Stored as a comma-joined
+// string in parts_replaced so every existing display/read site (Final QC
+// modal, billing, etc.) keeps working unchanged.
+const REPAIR_TAGS = [
+  'broken-pin-on-hyplug','electode-replaced','faulty-chip','housing-replaced',
+  'motor-housing-cracked','motor-replaced','motor-washer-installed','motor-wire-short',
+  'no-problem-found','pressure-sensor-replaced','pressure-sensor-upgrade',
+  'pressure-sensor-wire-short','push-button-disconnected','push-button-replaced',
+  'reflector-housing-cracked','SS-filter-replaced','strain-relief-repair','water-hose-leak',
+];
+function repairTagChipsHtml(selectedCsv) {
+  const selected = new Set((selectedCsv||'').split(',').map(s=>s.trim()).filter(Boolean));
+  return REPAIR_TAGS.map(tag =>
+    `<button type="button" class="hf-btn ${selected.has(tag)?'on':''}" data-tag="${tag}" onclick="this.classList.toggle('on')" style="margin:0 4px 4px 0">${tag}</button>`
+  ).join('');
+}
+function getRepairTags(containerId) {
+  return [...document.querySelectorAll('#'+containerId+' .hf-btn.on')].map(el => el.dataset.tag).join(', ');
+}
+function setRepairTags(containerId, selectedCsv) {
+  const selected = new Set((selectedCsv||'').split(',').map(s=>s.trim()).filter(Boolean));
+  document.querySelectorAll('#'+containerId+' .hf-btn').forEach(el => el.classList.toggle('on', selected.has(el.dataset.tag)));
+}
 
 function toggleWorkFields() {
   const w = (document.getElementById('quWorkDone')?.value||'').toUpperCase();
@@ -4180,8 +4212,7 @@ function fillUpdateForm(requestId) {
       }
       const shockEl = document.getElementById('quShock');
       if (shockEl && sr.shock_actual) shockEl.value = sr.shock_actual;
-      const partsEl = document.getElementById('quParts');
-      if (partsEl && sr.parts_replaced) partsEl.value = sr.parts_replaced;
+      if (sr.parts_replaced) setRepairTags('quPartsTags', sr.parts_replaced);
       const replEl = document.getElementById('quReplacementSn');
       if (replEl && sr.replacement_sn) replEl.value = sr.replacement_sn;
     }
@@ -4227,7 +4258,7 @@ async function saveQuickUpdate(markDone=false) {
     request_id: id,
     work_done: workDone,
     shock_actual: document.getElementById('quShock').value,
-    parts_replaced: document.getElementById('quParts').value,
+    parts_replaced: getRepairTags('quPartsTags'),
     tech_notes: document.getElementById('quNote').value,
     replacement_sn: replacementSn,
     user: APP.session.name,
@@ -4257,8 +4288,9 @@ async function saveQuickUpdate(markDone=false) {
   }
 
   // Clear form
-  ['quOrderId','quShock','quParts','quNote','quReplacementSn','quMtsReason','quScrapReason']
+  ['quOrderId','quShock','quNote','quReplacementSn','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
+  setRepairTags('quPartsTags', '');
   document.getElementById('quWorkDone').value='';
   toggleWorkFields();
 
@@ -4886,6 +4918,7 @@ function openFinalQc(id) {
       <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..."></div>
       <div class="fg" style="margin:0"><label class="fl">Priority Override</label><select class="fi" id="fqPrio"><option value="">Keep (${r.priority})</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
+      <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Tracking Number *</label><input class="fi" id="fqTracking" placeholder="1Z999AA10123456784"></div>
     </div>
     <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>`;
   document.getElementById('finalQcModal').classList.add('show');
@@ -4894,14 +4927,17 @@ function openFinalQc(id) {
 async function confirmFinalQc() {
   if (!pendingFinalQc) return;
   const r = pendingFinalQc;
+  const tracking = document.getElementById('fqTracking').value.trim();
+  if (!tracking) { toast('Tracking number is required to pass Final QC'); document.getElementById('fqTracking').focus(); return; }
   await api('final_qc', {request_id:r.request_id, result:'pass',
     refurb_cost:document.getElementById('fqCost').value,
     credit_note:document.getElementById('fqCredit').value,
     cartridges:document.getElementById('fqCarts').value,
     priority:document.getElementById('fqPrio').value||r.priority,
+    tracking,
     user:APP.session.name});
   closeModal('finalQcModal');
-  toast(`✓ ${r.request_id} → Billing entry created · Awaiting tracking #`);
+  toast(`✓ ${r.request_id} → Shipped · Tracking ${tracking}`);
   renderAdmin();
 }
 
@@ -5532,8 +5568,12 @@ async function rcFillPdf(templateBytes, input) {
   rcSetText(form, 'Text11', input.shotsLevel16);
   rcSetText(form, 'Text35', input.cartridgeNA ? 'N/A' : input.cartridgeSerial);
 
-  // 4. Technician date (shared field — one write fills every dated cell)
-  if (input.technicianDate) rcSetText(form, 'Date15_af_date', input.technicianDate);
+  // 4. Technician date + initials (shared field — one write fills every
+  // dated cell). Format: "2026-07-09 - IN" per client spec.
+  if (input.technicianDate) {
+    const stamp = input.technicianInitials ? `${input.technicianDate} - ${input.technicianInitials}` : input.technicianDate;
+    rcSetText(form, 'Date15_af_date', stamp);
+  }
 
   // 5. Shipping / billing — "Invoice" itself has no field (decorative art on
   // the template, implied default); only Warranty/Demo are real checkboxes.
@@ -5624,6 +5664,7 @@ function rcReadInput() {
     cartridgeSerial: document.getElementById('rcCartSerial').value.trim(),
     cartridgeNA: document.getElementById('rcCartNA').checked,
     technicianDate: document.getElementById('rcDate').value,
+    technicianInitials: APP.session.initials || '',
     billingType: document.getElementById('rcBillingType').value,
     forwarder,
     defectDescription: document.getElementById('rcDefectNotes').value.trim(),
