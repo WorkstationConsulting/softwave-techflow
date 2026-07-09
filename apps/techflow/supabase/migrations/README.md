@@ -49,6 +49,15 @@ and run each file in filename order (they're numbered for exactly this).
    `stocked`), adds `sheet_sync_config` (the connected sheet URL), and a
    dedup key (`sheet_row_key`) so re-running "Sync Now" against a growing
    sheet doesn't re-import rows already pulled in.
+8. `20260701000008_recharge_generation.sql` — backs the real 1:1 Recharge
+   Sheet PDF feature (fills the actual MTS AcroForm template client-side via
+   pdf-lib, see `docs/PDF_GENERATION_GUIDE.md`): `recharge_applicator_counters`
+   (the printed refurb counter, atomically incremented via
+   `increment_refurb_count` so it's consistent across shared workstations —
+   keyed on the recharge-specific `{type}-{serial}` pair, not
+   `applicators.app_sn`, since it's a different, shorter MTS-side numbering)
+   and `recharge_generations` (a full generation log with a JSONB snapshot of
+   every field for DHR/audit purposes).
 
 ## After running these
 

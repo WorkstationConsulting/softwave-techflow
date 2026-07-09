@@ -7,6 +7,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <style>
 /* ═══════════════════════════════════════════════════════════════
    TECHFLOW v5 — Authoritative Enterprise Operations System
@@ -1276,6 +1277,25 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<div class="modal-bg" id="rcConfirmModal">
+  <div class="modal-card" style="width:440px">
+    <div class="modal-hd"><div class="modal-title">Confirm Recharge Sheet</div><button class="close-btn" onclick="closeModal('rcConfirmModal')">✕</button></div>
+    <div class="modal-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;font-size:12px">
+        <div><div class="fl">Applicator Type</div><div id="rcConfirmType" style="font-weight:600"></div></div>
+        <div><div class="fl">Serial</div><div id="rcConfirmSerial" style="font-weight:700;font-size:16px;font-family:var(--mono)"></div></div>
+        <div><div class="fl">Refurb Count</div><div id="rcConfirmCount" style="font-weight:600"></div></div>
+        <div><div class="fl">Recharge Date</div><div id="rcConfirmDate" style="font-weight:600"></div></div>
+        <div style="grid-column:span 2"><div class="fl">Filename</div><div id="rcConfirmFilename" style="font-family:var(--mono);font-size:11px;color:var(--muted)"></div></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-p" id="rcConfirmBtn" style="margin:0;flex:1" onclick="rcConfirmGenerate()">Confirm + Generate PDF</button>
+      <button class="btn-g" onclick="closeModal('rcConfirmModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="announceModal">
   <div class="modal-card" style="width:500px">
     <div class="modal-hd"><div class="modal-title">📣 Post Shop Announcement</div><button class="close-btn" onclick="closeModal('announceModal')">✕</button></div>
@@ -1681,6 +1701,169 @@ canvas { max-width: 100%; }
         </div>
       </div>
 
+
+      <!-- RECHARGE SHEET -->
+      <div class="view" id="view-recharge">
+        <div class="pg-hd">
+          <div><div class="pg-title">Recharge Sheet</div><div class="pg-sub">MTS_OW100_WIP_E_006 · V.07 · 1:1 filled PDF, generated from the real form template</div></div>
+        </div>
+
+        <!-- 1. Customer -->
+        <div class="panel pp" style="margin-bottom:11px">
+          <div class="p-title" style="margin-bottom:12px">1 · Customer</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px">
+            <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="rcSwid" placeholder="SWID"></div>
+            <div class="fg" style="margin:0"><label class="fl">Customer Name</label><input class="fi" id="rcCustomerName" placeholder="Clinic / customer name"></div>
+            <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="rcAppSerial" placeholder="Digits only, max 4" maxlength="4" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,4); rcOnAppIdentityChange()"></div>
+            <div class="fg" style="margin:0"><label class="fl">Applicator Type *</label>
+              <select class="fi" id="rcAppType" onchange="rcOnAppIdentityChange()">
+                <option value="">— select —</option>
+                <option value="OE035">OE035</option>
+                <option value="OE050">OE050</option>
+                <option value="OP155">OP155</option>
+                <option value="OE035S">OE035S</option>
+                <option value="OE050S">OE050S</option>
+                <option value="OP155S">OP155S</option>
+              </select>
+            </div>
+          </div>
+          <div id="rcRefurbStrip" style="margin-top:10px;font-size:11px;color:var(--muted);font-family:var(--mono)"></div>
+        </div>
+
+        <!-- 2. Electrode -->
+        <div class="panel pp" style="margin-bottom:11px">
+          <div class="p-title" style="margin-bottom:12px">2 · Electrode</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end">
+            <div class="fg" style="margin:0"><label class="fl">Electrode Serial *</label>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 8px">SN-</span>
+                <input class="fi" id="rcElectrodeSerial" placeholder="Digits only, max 5" maxlength="5" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,5)">
+              </div>
+            </div>
+            <div class="fg" style="margin:0"><label class="fl">Remaining Shots — Level 10</label><input class="fi" id="rcShots10" placeholder="Value" oninput="rcClampShots(this)"></div>
+            <div class="fg" style="margin:0"><label class="fl">Remaining Shots — Level 16</label><input class="fi" id="rcShots16" placeholder="Value" oninput="rcClampShots(this)"></div>
+            <button class="tb-btn" id="rcShotsModeBtn" onclick="rcToggleShotsMode()" style="height:34px">Mode: #</button>
+          </div>
+        </div>
+
+        <!-- 3. Cartridge -->
+        <div class="panel pp" style="margin-bottom:11px">
+          <div class="p-hd" style="padding:0;background:none;border:none;margin-bottom:12px">
+            <span class="p-title">3 · Cartridge</span>
+            <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer">
+              <input type="checkbox" id="rcCartNA" onchange="rcToggleCartNA()"> N/A · Skip
+            </label>
+          </div>
+          <div class="fg" style="margin:0;max-width:320px"><label class="fl">Cartridge Serial</label><input class="fi" id="rcCartSerial" placeholder="Cartridge S/N"></div>
+        </div>
+
+        <!-- 4. Technician -->
+        <div class="panel pp" style="margin-bottom:11px">
+          <div class="p-title" style="margin-bottom:12px">4 · Technician</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="fg" style="margin:0"><label class="fl">Technician</label><input class="fi" id="rcTechName" readonly></div>
+            <div class="fg" style="margin:0"><label class="fl">Recharge Date *</label><input class="fi" type="date" id="rcDate"></div>
+          </div>
+        </div>
+
+        <!-- 5. Shipping -->
+        <details class="panel" style="margin-bottom:11px;overflow:visible">
+          <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">5 · Shipping</span><span class="p-meta" id="rcShippingSummary">Invoice · UPS</span></summary>
+          <div class="pp" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="fg" style="margin:0"><label class="fl">Billing</label>
+              <select class="fi" id="rcBillingType" onchange="rcUpdateShippingSummary()">
+                <option value="invoice">Invoice</option>
+                <option value="warranty">Warranty / Goodwill</option>
+                <option value="demo">MTS DEMO UNIT</option>
+              </select>
+            </div>
+            <div class="fg" style="margin:0"><label class="fl">Forwarder</label>
+              <select class="fi" id="rcForwarder" onchange="rcOnForwarderChange()">
+                <option value="UPS">UPS</option>
+                <option value="MTS">MTS (Standard)</option>
+                <option value="Distributor">Distributor / Endkunde</option>
+                <option value="Self-Collector">Self-Collector</option>
+              </select>
+            </div>
+            <div class="fg" id="rcForwarderOtherWrap" style="margin:0;display:none;grid-column:span 2"><label class="fl">Forwarder name</label><input class="fi" id="rcForwarderOther" placeholder="Forwarder"></div>
+          </div>
+        </details>
+
+        <!-- 6. Function Check -->
+        <details class="panel" style="margin-bottom:11px;overflow:visible">
+          <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">6 · Function Check</span><span class="p-meta">Defect / repair notes</span></summary>
+          <div class="pp">
+            <div class="fg" style="margin:0"><label class="fl">Defect / Repair Notes</label><input class="fi" id="rcDefectNotes" placeholder="Leave blank if none" oninput="rcOnDefectChange()"></div>
+            <div id="rcDefectWarning" style="display:none;margin-top:8px;font-size:11px;color:var(--warn)">⚠ Section 8 will automatically be marked "Yes" on the generated PDF.</div>
+          </div>
+        </details>
+
+        <!-- 7. Electrical Safety §10 -->
+        <details class="panel" style="margin-bottom:11px;overflow:visible">
+          <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">7 · Electrical Safety (§10)</span><span class="p-meta">115VAC measurements</span></summary>
+          <div class="pp">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+              <div class="fg" style="margin:0"><label class="fl">Device Serial</label><input class="fi" id="rcDeviceSerial"></div>
+              <div class="fg" style="margin:0"><label class="fl">Measurement Device</label><input class="fi" id="rcMeasDevice"></div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px">
+              <div class="fg" style="margin:0"><label class="fl">PE-R (mΩ)</label><input class="fi" id="rcElec29"></div>
+              <div class="fg" style="margin:0"><label class="fl">NC (µA)</label><input class="fi" id="rcElec30"></div>
+              <div class="fg" style="margin:0"><label class="fl">SFC Standby (µA)</label><input class="fi" id="rcElec100"></div>
+              <div class="fg" style="margin:0"><label class="fl">SFC Operation (µA)</label><input class="fi" id="rcElec31"></div>
+              <div class="fg" style="margin:0"><label class="fl">SFC Open N (µA)</label><input class="fi" id="rcElec32"></div>
+            </div>
+            <button class="tb-btn" onclick="rcSavePreset('elecsafety')">Save preset</button>
+            <button class="tb-btn" onclick="rcLoadPreset('elecsafety')">Load preset</button>
+          </div>
+        </details>
+
+        <!-- 8. Full Reference Drive §12 -->
+        <details class="panel" open style="margin-bottom:11px;overflow:visible">
+          <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">8 · Full Reference Drive (§12)</span><span class="badge b-fail" id="rcRefDriveBadge">REQUIRED</span></summary>
+          <div class="pp">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px">
+              <div class="fg" style="margin:0"><label class="fl">Levels 1-10 Actual *</label><input class="fi" id="rcRef110" placeholder="e.g. 100%" oninput="rcCheckRefDrive()"></div>
+              <div class="fg" style="margin:0"><label class="fl">Levels 11-16 Actual *</label><input class="fi" id="rcRef1116" placeholder="e.g. 100%" oninput="rcCheckRefDrive()"></div>
+              <div class="fg" style="margin:0"><label class="fl">El_Pos *</label>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 8px">−</span>
+                  <input class="fi" id="rcElPos" placeholder="21000" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,''); rcCheckRefDrive()">
+                </div>
+              </div>
+            </div>
+            <button class="tb-btn" onclick="rcSavePreset('refdrive')">Save preset</button>
+            <button class="tb-btn" onclick="rcLoadPreset('refdrive')">Load preset</button>
+          </div>
+        </details>
+
+        <!-- 9. Compliance Items -->
+        <div class="panel pp" style="margin-bottom:11px">
+          <div class="p-hd" style="padding:0;background:none;border:none;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+            <span class="p-title">9 · Compliance Items</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-left:auto">
+              <select class="fi" id="rcPreset" onchange="rcApplyPreset(this.value)" style="width:auto">
+                <option value="">Preset…</option>
+                <option value="standard">Standard</option>
+                <option value="warranty">Warranty</option>
+                <option value="repair">Repair</option>
+                <option value="demo">Demo</option>
+                <option value="custom">Custom</option>
+              </select>
+              <button class="tb-btn" onclick="rcSetAllCompliance(true)">Select All</button>
+              <button class="tb-btn" onclick="rcSetAllCompliance(false)">Deselect All</button>
+              <button class="tb-btn" onclick="rcApplyPreset('standard')">Restore Default</button>
+            </div>
+          </div>
+          <div id="rcComplianceGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px"></div>
+        </div>
+
+        <!-- Generate -->
+        <div class="panel pp" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+          <div style="font-size:11px;color:var(--muted)" id="rcValidationMsg">Fill in the required fields above to enable Generate.</div>
+          <button class="primary-action" id="rcGenerateBtn" onclick="rcOpenConfirm()" disabled>Generate Recharge Sheet →</button>
+        </div>
+      </div>
 
       <!-- REPAIR / MTS FORM -->
       <div class="view" id="view-repair">
@@ -3373,7 +3556,7 @@ const NAV_SECTIONS = {
       {id:'tickets',icon:'🎫',label:'Tickets'},
     ]},
     { section: 'WORKFLOW', items: [
-      {id:'recharge',icon:'📋',label:'Recharge Sheet', href:'https://swrecharge.workstationconsulting.com'},
+      {id:'recharge',icon:'📋',label:'Recharge Sheet'},
       {id:'repair',  icon:'🔧',label:'Repair / MTS'},
     ]},
     { section: 'RECORDS', items: [
@@ -3394,7 +3577,7 @@ const NAV_SECTIONS = {
       {id:'tickets', icon:'🎫',label:'Tickets'},
     ]},
     { section: 'WORKFLOW', items: [
-      {id:'recharge',icon:'📋',label:'Recharge Sheet', href:'https://swrecharge.workstationconsulting.com'},
+      {id:'recharge',icon:'📋',label:'Recharge Sheet'},
     ]},
     { section: 'RECORDS', items: [
       {id:'history', icon:'◎', label:'Client History'},
@@ -3413,7 +3596,7 @@ const NAV_SECTIONS = {
       {id:'tickets', icon:'🎫',label:'Tickets'},
     ]},
     { section: 'WORKFLOW', items: [
-      {id:'recharge',icon:'📋',label:'Recharge Sheet', href:'https://swrecharge.workstationconsulting.com'},
+      {id:'recharge',icon:'📋',label:'Recharge Sheet'},
     ]},
     { section: 'RECORDS', items: [
       {id:'history', icon:'◎', label:'Client History'},
@@ -3482,7 +3665,7 @@ function goTo(id, el) {
     if (id==='history') renderHistorySearch();
     if (id==='billing') renderBilling();
     if (id==='users') renderUsers();
-    if (id==='recharge') renderRechargeList();
+    if (id==='recharge') renderRechargeSheet();
     if (id==='repair') renderRepairLog();
     if (id==='audit') renderAuditLog();
     if (id==='tickets') renderTickets();
@@ -5058,373 +5241,470 @@ async function exportAuditReport() {
   toast('Audit report opened — Print or Save as PDF from your browser');
 }
 
-// ══ RECHARGE SHEET — CASCADED ══════════════════════════════════════════════
+// ══ RECHARGE SHEET — real 1:1 PDF fill (see docs/PDF_GENERATION_GUIDE.md) ═══
+// The prior 17-step sign-off prototype that used to live here was never
+// reachable through the UI (nav bypassed it via an external link, and no
+// view-recharge container existed) and its "PDF" was an HTML/print
+// approximation, not a real filled document. Replaced below with a fill
+// against the actual MTS AcroForm template (recharge_template.pdf, sibling
+// of this file). Field map verified directly against the real template's
+// AcroForm — see docs/PDF_GENERATION_GUIDE.md for how it was built.
 
-const RS_STEPS = [
-  {num:1, title:'Date incoming + receive', checks:['Date of incoming goods confirmed and recorded','Package condition noted — damage observed? (if yes, photograph before opening)']},
-  {num:2, title:'PPE + disinfection', checks:['PPE equipped — eyes, hands, mouth protection','Old water membrane removed and discarded','Applicator disinfected with Mikrozoid AF Liquid per instructions']},
-  {num:3, title:'Customer confirmed', checks:['Customer identity confirmed against service request / provider sheet']},
-  {num:4, title:'Remaining shots — returned electrode', inputs:[{lbl:'Remaining shots Level 10',id:'rsLvl10'},{lbl:'Remaining shots Level 16',id:'rsLvl16'}]},
-  {num:5, title:'Cleaning + new electrode + membrane', checks:['Water lines cleaned (running water then air pressure)','Old electrode removed','Insulator section cleaned with isopropyl-alcohol','Electrode O-ring lubricated','New electrode installed — SN recorded below','New membrane placed','OW100S: Release confirmed via recharge web page','350,000 programmed shocks on Level 16','Service shocks fired to reach 21,000 El_Pos'], inputs:[{lbl:'New Electrode SN',id:'rsElectrodeSn'}]},
-  {num:6, title:'Function check', checks:['Pins and water connectors checked','Electrode motor tested — all energy levels 1–16','Pressure regulation of water levels 1-10 checked','Easy applicator retraction confirmed','Strain-relief checked','Pushbutton double-click confirmed']},
-  {num:7, title:'Cartridge prep', inputs:[{lbl:'Cartridge S/N',id:'rsCartSn'}], checks:['Cartridge washed','Cartridge disinfected','Filled with water — 600 µS ±50 / 2300 µS ±100 at 7cm +0.1','Recharge and date stickers placed','Water level checked after 12h','Cartridge O-rings lubricated']},
-  {num:8, title:'Defect check', checks:['Defect inspection completed'], inputs:[{lbl:'Defect detected?',id:'rsDefect',type:'select',opts:['No — clean','Yes — repair form required']},{lbl:'Defect description (if any)',id:'rsDefectDesc'}]},
-  {num:9, title:'Function test — calibration', testTable:true},
-  {num:10, title:'Electrical safety test (DIN EN 62353)', checks:['PE-resistance tested at 0.2A','AC patient leakage current (NC operation) tested','AC patient leakage current (SFC open SL Standby/operation) tested','AC patient leakage current (SFC open N) tested'], inputs:[{lbl:'Device S/N tested on',id:'rsDeviceSn'},{lbl:'Measurement device (e.g. Secutest)',id:'rsMeasDevice'},{lbl:'Test 1 PE-resistance actual (mΩ)',id:'rsElec1'},{lbl:'Test 2 IPA actual (µA)',id:'rsElec2'},{lbl:'Test 3 IPA actual (µA)',id:'rsElec3'},{lbl:'Test 4 IPA actual (µA)',id:'rsElec4'}]},
-  {num:11, title:'Endurance test', checks:['Energy 16 @ 8Hz — 700 shots (cumulative 700) — OK','Energy 9 @ 8Hz — 700 shots (cumulative 1,400) — OK','Energy 1 @ 8Hz — 600 shots (cumulative 2,000) — OK']},
-  {num:12, title:'Full reference drive', checks:['Levels 1-10: 100,000 / 500,000 shots minimum confirmed','Levels 11-16: 70,000 / 350,000 shots minimum confirmed','Increment of -21,000 El_Pos confirmed'], inputs:[{lbl:'Levels 1-10 actual value',id:'rsRef110'},{lbl:'Levels 11-16 actual value',id:'rsRef1116'}]},
-  {num:13, title:'Eject + clean + lubricate', checks:['Applicator ejected from recharge device','Cleaned with isopropyl alcohol','Water connectors lubricated with silicon']},
-  {num:14, title:'Label applicator', checks:['Recharge-Counter sticker applied to connector plug','Recharge-Date sticker applied to connector plug'], inputs:[{lbl:'Recharge Counter #',id:'rsRechargeCount'},{lbl:'Recharge Date',id:'rsRechargeDate',type:'date'}]},
-  {num:15, title:'Packaging', checks:['Cleaned with isopropyl alcohol before packaging','Packed in bubble wrap — plug cap attached to plug','Box assembled','Applicator and cartridge placed per diagram — cable wrapped counterclockwise twice','Card board holder placed on top','ERP System check-in done'], inputs:[{lbl:'Invoice type',id:'rsInvoiceType',type:'select',opts:['Invoice','Warranty / Goodwill','MTS Demo Unit']}]},
-  {num:16, title:'Labelling', checks:['Information sheet (MTS_OW100_MEM_E_001 English) glued on inside of box','Return shipment label + spare membrane placed (MTS_OW100_SPEC_043)','Packaging box closed','Applicator packaging label with CE-label applied (MTS_OW100_SPEC_044)']},
-  {num:17, title:'Finalization + shipment', checks:['Water level checked (7cm)','Checked out of ERP system','Return delivery note placed','Customer satisfaction query included'], inputs:[{lbl:'Forwarder',id:'rsForwarder',type:'select',opts:['UPS','Other']},{lbl:'Invoice / Warranty / Goodwill',id:'rsInvoiceStatus',type:'select',opts:['Invoice','Warranty / Goodwill','MTS Demo Unit']}]},
+// The 17 numbered steps on the physical MTS work instruction — used only for
+// the Tickets "Deviation Step" dropdown label list, independent of how this
+// screen groups the same fields into 9 UI sections.
+const MTS_WORK_INSTRUCTION_STEPS = [
+  'Date incoming + receive', 'PPE + disinfection', 'Customer confirmed',
+  'Remaining shots — returned electrode', 'Cleaning + new electrode + membrane',
+  'Function check', 'Cartridge prep', 'Defect check', 'Function test — calibration',
+  'Electrical safety test (DIN EN 62353)', 'Endurance test', 'Full reference drive',
+  'Eject + clean + lubricate', 'Label applicator', 'Packaging', 'Labelling',
+  'Finalization + shipment',
 ];
 
-let activeSheet = null;
+const RC_APPLICATOR_FIELDS = {
+  OE035:  { checkbox: 'Check Box1', kidIndex: null, text: 'Text3' },
+  OE050:  { checkbox: 'Check Box2', kidIndex: null, text: 'Text4' },
+  OP155:  { checkbox: 'Check Box3', kidIndex: null, text: 'Text5' },
+  OE035S: { checkbox: 'Check Box4', kidIndex: 0,    text: 'Text120' },
+  OE050S: { checkbox: 'Check Box4', kidIndex: 1,    text: 'Text121' },
+  OP155S: { checkbox: 'Check Box5', kidIndex: null, text: 'Text122' },
+};
+const RC_RESET_GROUPS = [
+  'Check Box6','Check Box18','Check Box19','Check Box22',
+  'Check Box28','Check Box27','Check Box39','Check Box44','Check Box45',
+];
+const RC_RESET_SINGLES = [
+  'Check Box1','Check Box2','Check Box3','Check Box5',
+  'Check Box12','Check Box21','Check Box41','Check Box42','Check Box43',
+  'Check Box46','Check Box47',
+];
+const RC_HEADER_SN_FIELDS = ['Text3','Text4','Text5','Text120','Text121','Text122'];
+const RC_LEAKAGE_TEXT_FIELDS = ['Text29','Text30','Text31','Text32','Text100','Text33','Text34'];
+const RC_COMPLIANCE_GROUPS = {
+  cleaning:      { label: 'Cleaning', fields: ['Check Box6', 'Check Box12'] },
+  functionCheck: { label: 'Function Check', fields: ['Check Box18'] },
+  cartridge:     { label: 'Cartridge', fields: ['Check Box19'] },
+  testing:       { label: 'Testing / Calibration', fields: ['Check Box22', 'Check Box28', 'Check Box27'] },
+  packaging:     { label: 'Packaging / Shipping', fields: ['Check Box39', 'Check Box44', 'Check Box45'] },
+};
+const RC_PRESETS = {
+  standard: { cleaning: true, functionCheck: true, cartridge: true, testing: true, packaging: true, billingType: 'invoice' },
+  warranty: { cleaning: true, functionCheck: true, cartridge: true, testing: true, packaging: true, billingType: 'warranty' },
+  repair:   { cleaning: true, functionCheck: true, cartridge: true, testing: true, packaging: true, billingType: 'invoice' },
+  demo:     { cleaning: true, functionCheck: true, cartridge: true, testing: true, packaging: true, billingType: 'demo' },
+  custom:   { cleaning: false, functionCheck: false, cartridge: false, testing: false, packaging: false, billingType: 'invoice' },
+};
+
+// ── Checkbox helpers (multi-widget groups where every kid exports /Yes need
+// per-widget /AS manipulation, not just the parent /V — see guide) ─────────
+function rcSetGroupState(pdfDoc, form, fieldName, on) {
+  const { PDFName } = PDFLib;
+  const field = form.getField(fieldName);
+  const dict = field.acroField.dict;
+  const val = PDFName.of(on ? 'Yes' : 'Off');
+  dict.set(PDFName.of('V'), val);
+  const kids = dict.lookup(PDFName.of('Kids'));
+  if (kids?.array) {
+    kids.array.forEach(ref => {
+      const kid = pdfDoc.context.lookup(ref);
+      if (kid?.set) kid.set(PDFName.of('AS'), val);
+    });
+  } else {
+    dict.set(PDFName.of('AS'), val);
+  }
+}
+function rcSetKidExclusive(pdfDoc, form, fieldName, kidIndex) {
+  const { PDFName } = PDFLib;
+  const field = form.getField(fieldName);
+  const kids = field.acroField.dict.lookup(PDFName.of('Kids'));
+  field.acroField.dict.set(PDFName.of('V'), PDFName.of('Yes'));
+  kids.array.forEach((ref, i) => {
+    const kid = pdfDoc.context.lookup(ref);
+    kid.set(PDFName.of('AS'), PDFName.of(i === kidIndex ? 'Yes' : 'Off'));
+  });
+}
+function rcSetSingle(form, fieldName, on) {
+  const { PDFName } = PDFLib;
+  const field = form.getField(fieldName);
+  try {
+    on ? field.check() : field.uncheck();
+  } catch {
+    const val = PDFName.of(on ? 'Yes' : 'Off');
+    field.acroField.dict.set(PDFName.of('V'), val);
+    field.acroField.dict.set(PDFName.of('AS'), val);
+  }
+}
+function rcSetText(form, fieldName, value) {
+  try { form.getField(fieldName).setText(value === '' || value == null ? ' ' : String(value)); } catch {}
+}
+
+// ── Main fill: load template -> reset -> fill -> flatten -> counter overlay ─
+async function rcFillPdf(templateBytes, input) {
+  const { PDFDocument, rgb, StandardFonts } = PDFLib;
+  const pdfDoc = await PDFDocument.load(templateBytes);
+  const form = pdfDoc.getForm();
+
+  // 1. RESET-FIRST — the template ships with stale checked state and stale
+  // leakage/§12 values from a prior refurb session; every one of these must
+  // be cleared before any user value is written, or they bleed through.
+  RC_RESET_GROUPS.forEach(n => rcSetGroupState(pdfDoc, form, n, false));
+  RC_RESET_SINGLES.forEach(n => rcSetSingle(form, n, false));
+  rcSetGroupState(pdfDoc, form, 'Check Box4', false);
+  RC_HEADER_SN_FIELDS.forEach(n => rcSetText(form, n, ' '));
+  RC_LEAKAGE_TEXT_FIELDS.forEach(n => rcSetText(form, n, ' '));
+  ['Text40','Text41','Text42','Text36','Text45','Text35','Text9','Text10','Text11','Text12'].forEach(n => rcSetText(form, n, ' '));
+
+  // 2. Applicator selection
+  const appDef = RC_APPLICATOR_FIELDS[input.applicatorType];
+  if (appDef.kidIndex != null) rcSetKidExclusive(pdfDoc, form, appDef.checkbox, appDef.kidIndex);
+  else rcSetSingle(form, appDef.checkbox, true);
+  rcSetText(form, appDef.text, input.applicatorSerial);
+
+  // 3. Customer / Electrode / Cartridge
+  rcSetText(form, 'Text9', input.customerName);
+  rcSetText(form, 'Text12', input.electrodeSerial);
+  rcSetText(form, 'Text10', input.shotsLevel10);
+  rcSetText(form, 'Text11', input.shotsLevel16);
+  rcSetText(form, 'Text35', input.cartridgeNA ? 'N/A' : input.cartridgeSerial);
+
+  // 4. Technician date (shared field — one write fills every dated cell)
+  if (input.technicianDate) rcSetText(form, 'Date15_af_date', input.technicianDate);
+
+  // 5. Shipping / billing — "Invoice" itself has no field (decorative art on
+  // the template, implied default); only Warranty/Demo are real checkboxes.
+  if (input.billingType === 'warranty') rcSetSingle(form, 'Check Box42', true);
+  if (input.billingType === 'demo') rcSetSingle(form, 'Check Box43', true);
+  if (input.forwarder === 'UPS') rcSetSingle(form, 'Check Box46', true);
+  else if (input.forwarder) rcSetText(form, 'Text45', input.forwarder);
+  rcSetSingle(form, 'Check Box41', true); // ERP done
+  rcSetSingle(form, 'Check Box47', true); // on Invoice
+
+  // 6. Electrical safety §10
+  rcSetText(form, 'Text33', input.deviceSerial);
+  rcSetText(form, 'Text34', input.measurementDevice);
+  const [t29, t30, t100, t31, t32] = input.elecTest || [];
+  rcSetText(form, 'Text29', t29); rcSetText(form, 'Text30', t30);
+  rcSetText(form, 'Text100', t100); rcSetText(form, 'Text31', t31); rcSetText(form, 'Text32', t32);
+
+  // 7. Full Reference Drive §12 — El_Pos always negative
+  rcSetText(form, 'Text40', input.refDrive110);
+  rcSetText(form, 'Text41', input.refDrive1116);
+  const elPos = input.elPos != null && input.elPos !== '' ? -Math.abs(Number(input.elPos)) : null;
+  rcSetText(form, 'Text42', elPos != null ? String(elPos) : '');
+
+  // 8. Compliance groups
+  const hasDefect = !!(input.defectDescription && input.defectDescription.trim());
+  const comp = input.compliance || {};
+  const { PDFName } = PDFLib;
+  Object.entries(RC_COMPLIANCE_GROUPS).forEach(([cat, def]) => {
+    if (!comp[cat]) return;
+    def.fields.forEach(fieldName => {
+      const field = form.getField(fieldName);
+      const isGroup = !!field.acroField.dict.lookup(PDFName.of('Kids'))?.array;
+      if (isGroup) rcSetGroupState(pdfDoc, form, fieldName, true);
+      else rcSetSingle(form, fieldName, true);
+    });
+  });
+
+  // 9. Defect logic — applied after compliance iteration, per guide
+  if (hasDefect) {
+    rcSetText(form, 'Text36', input.defectDescription);
+    rcSetSingle(form, 'Check Box21', false);
+    rcSetSingle(form, 'Check Box20', true);
+  }
+
+  // 10. Capture Text38 (recharge counter) rect BEFORE flatten, then clear it
+  const counterField = form.getField('Text38');
+  const rect = counterField.acroField.getWidgets()[0].getRectangle();
+  rcSetText(form, 'Text38', ' ');
+
+  // 11. Flatten — no interactive fields remain after this
+  form.flatten();
+
+  // 12. Red counter overlay (post-flatten, page index 2 = page 3 of 4)
+  const bold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const regular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const page = pdfDoc.getPages()[2];
+  const counterText = `#${input.refurbCount}`;
+  page.drawText(counterText, {
+    x: rect.x + 2, y: rect.y + (rect.height - 7) / 2 + 1,
+    size: 7, font: bold, color: rgb(0.85, 0.10, 0.10),
+  });
+  const cw = bold.widthOfTextAtSize(counterText, 7);
+  page.drawText('since May 9th 2026', {
+    x: rect.x + 2 + cw + 3, y: rect.y + (rect.height - 7) / 2 + 1.5,
+    size: 5, font: regular, color: rgb(0.75, 0.60, 0.0),
+  });
+
+  return pdfDoc;
+}
+
+// ── UI state / wiring ───────────────────────────────────────────────────
+function rcReadInput() {
+  const compliance = {};
+  Object.keys(RC_COMPLIANCE_GROUPS).forEach(cat => {
+    const el = document.getElementById('rcComp_' + cat);
+    compliance[cat] = el ? el.checked : false;
+  });
+  const forwarderSel = document.getElementById('rcForwarder').value;
+  const forwarder = forwarderSel === 'UPS' ? 'UPS' : (document.getElementById('rcForwarderOther').value.trim() || forwarderSel);
+  return {
+    applicatorType: document.getElementById('rcAppType').value,
+    applicatorSerial: document.getElementById('rcAppSerial').value.trim(),
+    swid: document.getElementById('rcSwid').value.trim(),
+    customerName: document.getElementById('rcCustomerName').value.trim(),
+    electrodeSerial: document.getElementById('rcElectrodeSerial').value.trim(),
+    shotsLevel10: document.getElementById('rcShots10').value.trim(),
+    shotsLevel16: document.getElementById('rcShots16').value.trim(),
+    cartridgeSerial: document.getElementById('rcCartSerial').value.trim(),
+    cartridgeNA: document.getElementById('rcCartNA').checked,
+    technicianDate: document.getElementById('rcDate').value,
+    billingType: document.getElementById('rcBillingType').value,
+    forwarder,
+    defectDescription: document.getElementById('rcDefectNotes').value.trim(),
+    deviceSerial: document.getElementById('rcDeviceSerial').value.trim(),
+    measurementDevice: document.getElementById('rcMeasDevice').value.trim(),
+    elecTest: ['rcElec29','rcElec30','rcElec100','rcElec31','rcElec32'].map(id => document.getElementById(id).value.trim()),
+    refDrive110: document.getElementById('rcRef110').value.trim(),
+    refDrive1116: document.getElementById('rcRef1116').value.trim(),
+    elPos: document.getElementById('rcElPos').value.trim(),
+    compliance,
+  };
+}
+
+function rcOnAppIdentityChange() {
+  const type = document.getElementById('rcAppType').value;
+  const serial = document.getElementById('rcAppSerial').value.trim();
+  const strip = document.getElementById('rcRefurbStrip');
+  if (!type || !serial) { strip.textContent = ''; rcValidate(); return; }
+  const key = `${type}-${serial}`;
+  strip.textContent = 'Loading refurb count…';
+  sb.from('recharge_applicator_counters').select('refurb_count').eq('applicator_key', key).maybeSingle()
+    .then(({ data }) => {
+      const count = (data?.refurb_count || 0) + 1;
+      strip.textContent = `Refurb count #${count} · for ${type}-${serial} · since May 9, 2026`;
+    });
+  rcValidate();
+}
+
+const RC_SHOTS_MODES = ['#', '%'];
+let rcShotsMode = 0;
+function rcToggleShotsMode() {
+  rcShotsMode = (rcShotsMode + 1) % RC_SHOTS_MODES.length;
+  document.getElementById('rcShotsModeBtn').textContent = 'Mode: ' + RC_SHOTS_MODES[rcShotsMode];
+  ['rcShots10','rcShots16'].forEach(id => rcClampShots(document.getElementById(id)));
+}
+function rcClampShots(el) {
+  if (RC_SHOTS_MODES[rcShotsMode] === '%') {
+    let v = el.value.replace(/[^\d]/g, '');
+    if (v !== '') v = String(Math.min(100, parseInt(v, 10)));
+    el.value = v ? v + '%' : '';
+  } else {
+    el.value = el.value.replace(/[^\d]/g, '');
+  }
+}
+
+function rcToggleCartNA() {
+  const na = document.getElementById('rcCartNA').checked;
+  const input = document.getElementById('rcCartSerial');
+  input.disabled = na;
+  input.style.textDecoration = na ? 'line-through' : 'none';
+  if (na) input.value = '';
+}
+
+function rcUpdateShippingSummary() {
+  const billing = document.getElementById('rcBillingType');
+  const label = billing.options[billing.selectedIndex].text;
+  const fwd = document.getElementById('rcForwarder').value;
+  document.getElementById('rcShippingSummary').textContent = `${label} · ${fwd}`;
+}
+function rcOnForwarderChange() {
+  const isUps = document.getElementById('rcForwarder').value === 'UPS';
+  document.getElementById('rcForwarderOtherWrap').style.display = isUps ? 'none' : '';
+  rcUpdateShippingSummary();
+}
+
+function rcOnDefectChange() {
+  const has = document.getElementById('rcDefectNotes').value.trim().length > 0;
+  document.getElementById('rcDefectWarning').style.display = has ? '' : 'none';
+}
+
+function rcSavePreset(kind) {
+  const key = `tf_recharge_${kind}_${APP.session.user_id}`;
+  let data;
+  if (kind === 'elecsafety') {
+    data = {
+      deviceSerial: document.getElementById('rcDeviceSerial').value,
+      measurementDevice: document.getElementById('rcMeasDevice').value,
+    };
+  } else {
+    data = {
+      ref110: document.getElementById('rcRef110').value,
+      ref1116: document.getElementById('rcRef1116').value,
+    };
+  }
+  localStorage.setItem(key, JSON.stringify(data));
+  toast('Preset saved');
+}
+function rcLoadPreset(kind) {
+  const key = `tf_recharge_${kind}_${APP.session.user_id}`;
+  const raw = localStorage.getItem(key);
+  if (!raw) { toast('No saved preset yet'); return; }
+  try {
+    const data = JSON.parse(raw);
+    if (kind === 'elecsafety') {
+      document.getElementById('rcDeviceSerial').value = data.deviceSerial || '';
+      document.getElementById('rcMeasDevice').value = data.measurementDevice || '';
+    } else {
+      document.getElementById('rcRef110').value = data.ref110 || '';
+      document.getElementById('rcRef1116').value = data.ref1116 || '';
+      rcCheckRefDrive();
+    }
+    toast('Preset loaded');
+  } catch { toast('Saved preset is corrupted'); }
+}
+
+function rcCheckRefDrive() {
+  const ok = document.getElementById('rcRef110').value.trim() &&
+             document.getElementById('rcRef1116').value.trim() &&
+             document.getElementById('rcElPos').value.trim();
+  const badge = document.getElementById('rcRefDriveBadge');
+  badge.textContent = ok ? '✓ COMPLETE' : 'REQUIRED';
+  badge.className = ok ? 'badge b-shipped' : 'badge b-fail';
+  rcValidate();
+}
+
+function rcRenderComplianceGrid() {
+  const grid = document.getElementById('rcComplianceGrid');
+  grid.innerHTML = Object.entries(RC_COMPLIANCE_GROUPS).map(([cat, def]) => `
+    <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;cursor:pointer;font-size:12px">
+      <input type="checkbox" id="rcComp_${cat}" onchange="document.getElementById('rcPreset').value='custom'">
+      ${def.label}
+    </label>`).join('');
+}
+function rcSetAllCompliance(on) {
+  Object.keys(RC_COMPLIANCE_GROUPS).forEach(cat => { document.getElementById('rcComp_' + cat).checked = on; });
+  document.getElementById('rcPreset').value = 'custom';
+}
+function rcApplyPreset(name) {
+  if (!name) return;
+  const preset = RC_PRESETS[name];
+  if (!preset) return;
+  Object.keys(RC_COMPLIANCE_GROUPS).forEach(cat => { document.getElementById('rcComp_' + cat).checked = !!preset[cat]; });
+  document.getElementById('rcBillingType').value = preset.billingType;
+  document.getElementById('rcPreset').value = name;
+  rcUpdateShippingSummary();
+}
+
+function rcValidate() {
+  const ok = document.getElementById('rcAppSerial').value.trim() &&
+             document.getElementById('rcAppType').value &&
+             document.getElementById('rcElectrodeSerial').value.trim() &&
+             document.getElementById('rcDate').value &&
+             document.getElementById('rcRef110').value.trim() &&
+             document.getElementById('rcRef1116').value.trim() &&
+             document.getElementById('rcElPos').value.trim();
+  const btn = document.getElementById('rcGenerateBtn');
+  btn.disabled = !ok;
+  document.getElementById('rcValidationMsg').textContent = ok
+    ? 'Ready to generate.'
+    : 'Fill in Applicator Serial/Type, Electrode Serial, Recharge Date, and all of §12 to enable Generate.';
+}
+
+async function rcFilenameFor(type, serial, dedupSuffix) {
+  const d = new Date();
+  const mm = String(d.getMonth()+1).padStart(2,'0'), dd = String(d.getDate()).padStart(2,'0'), yyyy = d.getFullYear();
+  const base = `${mm}.${dd}.${yyyy} ${type}${serial}`;
+  return dedupSuffix ? `${base} (${dedupSuffix}).pdf` : `${base}.pdf`;
+}
+
+function rcOpenConfirm() {
+  const input = rcReadInput();
+  document.getElementById('rcConfirmType').textContent = input.applicatorType;
+  document.getElementById('rcConfirmSerial').textContent = input.applicatorSerial;
+  document.getElementById('rcConfirmDate').textContent = input.technicianDate;
+  const strip = document.getElementById('rcRefurbStrip').textContent;
+  const countMatch = strip.match(/#(\d+)/);
+  document.getElementById('rcConfirmCount').textContent = countMatch ? countMatch[1] : '#1';
+  rcFilenameFor(input.applicatorType, input.applicatorSerial).then(fn => {
+    document.getElementById('rcConfirmFilename').textContent = fn;
+  });
+  document.getElementById('rcConfirmModal').classList.add('show');
+}
+
+let rcGenerating = false;
+async function rcConfirmGenerate() {
+  if (rcGenerating) return;
+  rcGenerating = true;
+  const btn = document.getElementById('rcConfirmBtn');
+  btn.disabled = true; btn.textContent = 'Generating…';
+  try {
+    const input = rcReadInput();
+    const key = `${input.applicatorType}-${input.applicatorSerial}`;
+
+    const { data: newCount, error: incErr } = await withRetry(() => sb.rpc('increment_refurb_count', { p_applicator_key: key }), {label:'Refurb counter'});
+    if (incErr) { toast('Could not update refurb counter: ' + incErr.message); return; }
+    input.refurbCount = newCount;
+
+    const res = await fetch('recharge_template.pdf');
+    if (!res.ok) throw new Error('Could not load recharge_template.pdf (HTTP ' + res.status + ')');
+    const templateBytes = await res.arrayBuffer();
+
+    const pdfDoc = await rcFillPdf(templateBytes, input);
+    const outBytes = await pdfDoc.save();
+
+    // Dedup filename against generation history for this exact base name
+    const baseFilename = await rcFilenameFor(input.applicatorType, input.applicatorSerial);
+    const { data: existing } = await sb.from('recharge_generations').select('filename').ilike('filename', baseFilename.replace('.pdf','') + '%');
+    let filename = baseFilename;
+    if (existing && existing.some(e => e.filename === filename)) {
+      let n = 2;
+      while (existing.some(e => e.filename === filename)) {
+        filename = await rcFilenameFor(input.applicatorType, input.applicatorSerial, n);
+        n++;
+      }
+    }
+
+    // Trigger download
+    const blob = new Blob([outBytes], {type:'application/pdf'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    await sb.from('recharge_generations').insert({
+      filename, technician: APP.session.user_id,
+      applicator_type: input.applicatorType, applicator_serial: input.applicatorSerial,
+      refurb_count: newCount, status: 'complete', form_snapshot: input,
+    });
+    await logAudit('work', 'Recharge sheet generated', `${filename} · refurb #${newCount}`, '', key, APP.session.name);
+
+    closeModal('rcConfirmModal');
+    toast(`Generated ${filename}`);
+    renderRechargeSheet();
+  } catch (err) {
+    toast('Generate failed: ' + err.message);
+  } finally {
+    rcGenerating = false;
+    btn.disabled = false; btn.textContent = 'Confirm + Generate PDF';
+  }
+}
+
+function renderRechargeSheet() {
+  document.getElementById('rcTechName').value = APP.session.name;
+  document.getElementById('rcDate').value = new Date().toISOString().slice(0,10);
+  rcRenderComplianceGrid();
+  rcApplyPreset('standard');
+  rcOnForwarderChange();
+  rcOnDefectChange();
+  rcCheckRefDrive();
+  rcValidate();
+}
+
 let rfPartsCount = 0;
 let activeRepairId = null;
-
-function renderRechargeList() {
-  const D = APP.data;
-  const list = document.getElementById('rechargeSheetList');
-  const form = document.getElementById('rechargeSheetForm');
-  list.style.display = ''; form.style.display = 'none';
-  document.getElementById('rsBackBtn').style.display = 'none';
-  document.getElementById('rsNewBtn').style.display = '';
-  document.getElementById('rsGeneratePdfBtn').style.display = 'none';
-
-  const pending = D.rechargeSheets.filter(s => s.status !== 'complete');
-  const completed = D.rechargeSheets.filter(s => s.status === 'complete').slice(0,20);
-
-  list.innerHTML = `
-    <div style="margin-bottom:20px">
-      <div class="sh" style="margin-top:0">In Progress — ${pending.length}</div>
-      ${pending.length === 0
-        ? `<div class="panel" style="padding:32px;text-align:center;color:var(--faint)">No active sheets · Click "+ New Sheet" to start one for the current job</div>`
-        : pending.map(s => rsListCard(s)).join('')}
-    </div>
-    <div>
-      <div class="sh">Recently Completed — ${completed.length}</div>
-      ${completed.length === 0
-        ? `<div style="color:var(--faint);font-size:12px;padding:8px 0">No completed sheets yet</div>`
-        : completed.map(s => rsListCard(s)).join('')}
-    </div>`;
-}
-
-function rsListCard(s) {
-  const total = RS_STEPS.length;
-  const done = Object.keys(s.steps||{}).filter(k => s.steps[k]?.complete).length;
-  const pct = Math.round((done/total)*100);
-  const complete = s.status === 'complete';
-  return `<div class="panel" style="margin-bottom:8px;padding:14px 18px;display:flex;align-items:center;gap:16px;cursor:pointer" onclick="openRechargeSheet('${s.id}')">
-    <div style="flex:1;min-width:0">
-      <div style="font-family:var(--mono);font-size:10px;color:var(--blue);font-weight:500;margin-bottom:2px">${s.order_id||'No order linked'} · ${s.app_sn||'SN not entered'}</div>
-      <div style="font-size:13.5px;font-weight:600">${s.app_sn||'New recharge sheet'}</div>
-      <div style="font-size:11px;color:var(--muted);margin-top:2px">${s.tech} · ${new Date(s.started_at).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</div>
-    </div>
-    <div style="text-align:center;min-width:64px">
-      <div style="font-family:var(--mono);font-size:20px;font-weight:700;color:${complete?'var(--success)':'var(--navy)'}">${pct}%</div>
-      <div style="font-size:9px;color:var(--faint);text-transform:uppercase;letter-spacing:.05em">${done}/${total} steps</div>
-    </div>
-    <div>${complete?'<span class="badge b-shipped">Complete ✓</span>':'<span class="badge b-wip">In Progress</span>'}</div>
-  </div>`;
-}
-
-function newRechargeSheet() {
-  const me = APP.session.name;
-  const myActive = APP.data.service.find(r =>
-    r.technician === me && r.status === 'In Progress' &&
-    (r.work_done||'').toUpperCase().includes('REFURB')
-  ) || {};
-  const id = 'RS-' + Date.now();
-  const sheet = {
-    id, order_id:myActive.request_id||'', app_sn:myActive.app_sn||'',
-    clinic:myActive.clinic||'', tech:me, series:'OW100S',
-    started_at:new Date().toISOString(), status:'in_progress', steps:{}, data:{},
-  };
-  APP.data.rechargeSheets.unshift(sheet);
-  logAudit('work','Recharge sheet started','MTS_OW100_WIP_E_006 opened',sheet.order_id,sheet.app_sn,me);
-  openRechargeSheet(id);
-}
-
-function openRechargeSheet(id) {
-  activeSheet = APP.data.rechargeSheets.find(s => s.id === id);
-  if (!activeSheet) return;
-  document.getElementById('rechargeSheetList').style.display = 'none';
-  document.getElementById('rechargeSheetForm').style.display = '';
-  document.getElementById('rsBackBtn').style.display = '';
-  document.getElementById('rsNewBtn').style.display = 'none';
-  // Pre-fill header
-  document.getElementById('rsTech').value = activeSheet.tech;
-  if (activeSheet.app_sn) document.getElementById('rsSnField').value = activeSheet.app_sn;
-  if (activeSheet.order_id) document.getElementById('rsOrderId').value = activeSheet.order_id;
-  if (activeSheet.data?.article_id) document.getElementById('rsArticleId').value = activeSheet.data.article_id;
-  renderRechargeSteps();
-}
-
-function closeRechargeSheet() { activeSheet = null; renderRechargeList(); }
-
-function saveRsField(field, val) {
-  if (!activeSheet) return;
-  if (field === 'app_sn') activeSheet.app_sn = val;
-  else if (field === 'order_id') activeSheet.order_id = val;
-  else { if (!activeSheet.data) activeSheet.data={}; activeSheet.data[field]=val; }
-}
-
-function renderRechargeSteps() {
-  if (!activeSheet) return;
-  const s = activeSheet;
-  const total = RS_STEPS.length;
-  const done = Object.keys(s.steps||{}).filter(k => s.steps[k]?.complete).length;
-  const pct = Math.round((done/total)*100);
-  document.getElementById('rsProgress').style.width = pct+'%';
-  document.getElementById('rsProgressLabel').textContent = `${done} / ${total} steps`;
-  const allDone = done === total;
-  document.getElementById('rsGeneratePdfBtn').style.display = allDone ? '' : 'none';
-
-  document.getElementById('rsSteps').innerHTML = RS_STEPS.map(step => {
-    const st = s.steps[step.num] || {};
-    const isDone = st.complete;
-    const allChecks = step.checks || [];
-    const checkedArr = st.checks || [];
-    const allChecked = allChecks.length > 0 && allChecks.every((_,i) => checkedArr[i]);
-
-    let checkHtml = '';
-    if (allChecks.length > 0) {
-      checkHtml = `<ul class="wip-checklist" id="rscl-${step.num}">` +
-        allChecks.map((c,ci) => `<li class="wip-check-item ${checkedArr[ci]?'checked':''}" onclick="toggleRsCheck(${step.num},${ci},this)">
-          <input type="checkbox" ${checkedArr[ci]?'checked':''} onclick="event.stopPropagation()"> ${escapeHtml(c)}</li>`
-        ).join('') + `</ul>`;
-    }
-
-    let inputHtml = '';
-    if (step.inputs) {
-      inputHtml = `<div class="wip-input-row" style="grid-template-columns:repeat(${Math.min(step.inputs.length,3)},1fr)">` +
-        step.inputs.map(inp => {
-          const val = (s.data||{})[inp.id]||'';
-          if (inp.type==='select') return `<div class="wip-field"><div class="wip-label">${inp.lbl}</div>
-            <select class="wip-val" onchange="saveStepData(${step.num},'${inp.id}',this.value)">
-              ${(inp.opts||[]).map(o=>`<option ${val===o?'selected':''}>${o}</option>`).join('')}
-            </select></div>`;
-          return `<div class="wip-field"><div class="wip-label">${inp.lbl}</div>
-            <input class="wip-val" type="${inp.type||'text'}" value="${escapeHtml(val)}" placeholder="Enter value…"
-              onchange="saveStepData(${step.num},'${inp.id}',this.value)"></div>`;
-        }).join('') + `</div>`;
-    }
-
-    let testHtml = '';
-    if (step.testTable) {
-      const tv = s.data||{};
-      testHtml = `<table class="wip-test-table" style="margin-bottom:10px">
-        <thead><tr><th>Energy Level</th><th>Set point OW100</th><th>Set point OW100S</th><th>Actual Value</th><th>OK?</th></tr></thead>
-        <tbody>
-          <tr><td style="font-weight:600">1</td><td>3050–3150</td><td>2700–3300</td>
-            <td><input value="${tv.rsTest1||''}" placeholder="Enter reading" onchange="saveStepData(9,'rsTest1',this.value)"></td>
-            <td>${tv.rsTest1?'<span class="ok-badge">✓</span>':'<span style="color:var(--faint);font-size:10px">—</span>'}</td></tr>
-          <tr><td style="font-weight:600">8</td><td>5570–5670</td><td>5500–6000</td>
-            <td><input value="${tv.rsTest8||''}" placeholder="Enter reading" onchange="saveStepData(9,'rsTest8',this.value)"></td>
-            <td>${tv.rsTest8?'<span class="ok-badge">✓</span>':'<span style="color:var(--faint);font-size:10px">—</span>'}</td></tr>
-          <tr><td style="font-weight:600">16</td><td>8450–8550</td><td>9700–11000</td>
-            <td><input value="${tv.rsTest16||''}" placeholder="Enter reading" onchange="saveStepData(9,'rsTest16',this.value)"></td>
-            <td>${tv.rsTest16?'<span class="ok-badge">✓</span>':'<span style="color:var(--faint);font-size:10px">—</span>'}</td></tr>
-        </tbody></table>`;
-    }
-
-    const userRole = APP.session?.role === 'admin' ? 'Admin' : APP.session?.role === 'billing' ? 'Billing/QC' : 'Technician';
-    const sigHtml = isDone
-      ? `<div class="signoff-block">
-          <div class="sb-label">Step Sign-Off</div>
-          <div class="sb-row">
-            <span class="sb-name">${st.by}</span>
-            <span class="sb-role">${userRole}</span>
-            <span class="sb-ts">${new Date(st.ts).toLocaleString()}</span>
-            <span class="sb-status">✓ FINAL</span>
-          </div>
-          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            <button class="secondary-action" style="font-size:10px;padding:4px 10px" onclick="unsignStep(${step.num})">↩ Undo Sign-Off</button>
-            <span style="font-size:10px;color:var(--muted);margin-left:8px">Removes this step's signature — step must be re-signed</span>
-          </div>
-        </div>`
-      : `<div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;padding-top:10px">
-          <button class="done-action" onclick="completeStep(${step.num})">✓ Sign Off Step ${step.num}</button>
-        </div>`;
-
-    // Steps are structured sections, not cards — no inline style overrides
-    const doneClass = isDone ? ' done' : '';
-    const activeClass = isActive ? ' active' : '';
-
-    // Select-all button — only for active step with checkboxes
-    const selectAllBtn = (allChecks.length > 0 && isActive)
-      ? `<button class="qc-btn ${allChecked?'qc-pass':''}" onclick="selectAllStepChecks(${step.num})" style="font-size:9px;white-space:nowrap;margin-left:auto">${allChecked?'✓ All Confirmed':'Confirm All'}</button>`
-      : '';
-
-    // For done steps — always show the body in locked state
-    const bodyStyle = (isDone || isActive) ? '' : 'display:none';
-
-    return `<div class="wip-step${doneClass}${activeClass}">
-      <div class="wip-step-hd">
-        <div class="wip-step-num">${isDone?'✓':step.num}</div>
-        <div class="wip-step-title">${step.num}. ${step.title}</div>
-        ${isDone ? `<span style="font-family:var(--mono);font-size:9px;color:var(--success);font-weight:600;margin-left:auto">SIGNED · ${new Date(st?.ts||Date.now()).toLocaleString()}</span>` : ''}
-        ${selectAllBtn}
-      </div>
-      <div class="wip-step-body" style="${bodyStyle}">
-        ${isDone ? `<div style="opacity:.6;pointer-events:none">${checkHtml}${inputHtml}${testHtml}</div>` : `${checkHtml}${inputHtml}${testHtml}`}
-        ${sigHtml}
-      </div>
-    </div>`;
-  }).join('');
-}
-
-function toggleRsCheck(stepNum, ci, li) {
-  if (!activeSheet) return;
-  if (!activeSheet.steps[stepNum]) activeSheet.steps[stepNum]={};
-  if (!activeSheet.steps[stepNum].checks) activeSheet.steps[stepNum].checks=[];
-  activeSheet.steps[stepNum].checks[ci] = !activeSheet.steps[stepNum].checks[ci];
-  li.classList.toggle('checked', activeSheet.steps[stepNum].checks[ci]);
-  li.querySelector('input').checked = activeSheet.steps[stepNum].checks[ci];
-}
-
-function selectAllStepChecks(stepNum) {
-  if (!activeSheet) return;
-  const step = RS_STEPS.find(s => s.num===stepNum);
-  if (!step || !step.checks) return;
-  if (!activeSheet.steps[stepNum]) activeSheet.steps[stepNum]={};
-  const already = (activeSheet.steps[stepNum].checks||[]).every(Boolean) && (activeSheet.steps[stepNum].checks||[]).length === step.checks.length;
-  activeSheet.steps[stepNum].checks = step.checks.map(() => !already);
-  renderRechargeSteps();
-}
-
-function selectAllSteps() {
-  if (!activeSheet) return;
-  RS_STEPS.forEach(step => {
-    if (!activeSheet.steps[step.num]) activeSheet.steps[step.num]={};
-    if (step.checks) activeSheet.steps[step.num].checks = step.checks.map(() => true);
-    if (!activeSheet.steps[step.num].complete) {
-      activeSheet.steps[step.num].complete = true;
-      activeSheet.steps[step.num].ts = new Date().toISOString();
-      activeSheet.steps[step.num].by = APP.session.name;
-    }
-  });
-  activeSheet.status = 'complete';
-  logAudit('work','Recharge sheet — all steps selected','Global select all used',activeSheet.order_id,activeSheet.app_sn,APP.session.name);
-  toast('All steps selected — review entries then Download PDF');
-  renderRechargeSteps();
-}
-
-function saveStepData(stepNum, fieldId, val) {
-  if (!activeSheet) return;
-  if (!activeSheet.data) activeSheet.data={};
-  activeSheet.data[fieldId]=val;
-}
-
-function completeStep(num) {
-  if (!activeSheet) return;
-  if (!activeSheet.steps[num]) activeSheet.steps[num]={};
-  activeSheet.steps[num].complete=true;
-  activeSheet.steps[num].ts=new Date().toISOString();
-  activeSheet.steps[num].by=APP.session.name;
-  const total=RS_STEPS.length;
-  const done=Object.keys(activeSheet.steps).filter(k=>activeSheet.steps[k]?.complete).length;
-  if (done===total) {
-    activeSheet.status='complete';
-    logAudit('work','Recharge sheet completed',`All ${total} steps signed off`,activeSheet.order_id,activeSheet.app_sn,APP.session.name);
-    toast('All steps complete! Click "Download PDF" to generate the filled form.');
-  } else {
-    toast(`Step ${num} signed off ✓ · ${total-done} remaining`);
-  }
-  renderRechargeSteps();
-}
-
-function unsignStep(num) {
-  if (!activeSheet || !activeSheet.steps[num]) return;
-  activeSheet.steps[num].complete=false;
-  activeSheet.status='in_progress';
-  toast(`Step ${num} unsigned — edit and re-sign when ready`);
-  renderRechargeSteps();
-}
-
-function generateRechargePdf() {
-  if (!activeSheet) return;
-  const s = activeSheet; const d = s.data||{};
-  const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Recharge Sheet ${s.app_sn}</title>
-  <style>
-    *{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,sans-serif;font-size:10px;color:#111;padding:20px}
-    .header{background:#0f172a;color:#fff;padding:12px 18px;border-radius:6px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center}
-    h2{font-size:14px;margin:0}.code{font-size:9px;opacity:.4;font-family:monospace}
-    .id-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px}
-    .field{border:1px solid #e8eaed;border-radius:4px;padding:6px 8px}
-    .fl{font-size:7px;color:#999;text-transform:uppercase;letter-spacing:.05em}
-    .fv{font-size:11px;font-weight:700;margin-top:1px}
-    .step{border:1px solid #e8eaed;border-radius:5px;margin-bottom:8px;overflow:hidden}
-    .step-hd{background:#f4f5f7;padding:7px 12px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #e8eaed}
-    .step-hd.done{background:#f0fdf4}
-    .sn{width:20px;height:20px;border-radius:50%;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;flex-shrink:0}
-    .sn.done{background:#2f9e44}
-    .step-body{padding:8px 12px}
-    .chk{display:flex;align-items:center;gap:5px;margin-bottom:3px;font-size:9px}
-    .cb{width:10px;height:10px;border:1.5px solid #ccc;border-radius:2px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:7px}
-    .cb.y{background:#2f9e44;border-color:#2f9e44;color:#fff}
-    .fgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}
-    .sig{margin-left:auto;background:#f0fdf4;border:1px solid rgba(47,158,68,.3);border-radius:4px;padding:3px 8px;font-size:8px;color:#2f9e44;font-weight:700}
-    tt{width:100%;border-collapse:collapse;font-size:9px;margin-top:6px}
-    tt th{background:#f4f5f7;padding:4px 6px;border:1px solid #e8eaed;font-size:8px;text-align:left}
-    tt td{padding:4px 6px;border:1px solid #e8eaed}
-    .footer{margin-top:14px;font-size:8px;color:#999;border-top:1px solid #eee;padding-top:8px}
-    @media print{.header{-webkit-print-color-adjust:exact;print-color-adjust:exact}.sn.done{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
-  </style></head><body>
-  <div class="header"><div><h2>Recharge Applicator — SoftWave TRT</h2><div style="font-size:9px;opacity:.5;margin-top:2px">Digital Device History Record</div></div><div class="code">MTS_OW100_WIP_E_006 · V.07 · Generated ${new Date().toLocaleString()}</div></div>
-  <div class="id-grid">
-    <div class="field"><div class="fl">Series</div><div class="fv">${s.series||'OW100S'}</div></div>
-    <div class="field"><div class="fl">App S/N</div><div class="fv">${s.app_sn||'—'}</div></div>
-    <div class="field"><div class="fl">Order ID</div><div class="fv">${s.order_id||'—'}</div></div>
-    <div class="field"><div class="fl">Article ID</div><div class="fv">${d.article_id||'—'}</div></div>
-    <div class="field"><div class="fl">Technician</div><div class="fv">${s.tech}</div></div>
-    <div class="field"><div class="fl">Start Date</div><div class="fv">${new Date(s.started_at).toLocaleDateString()}</div></div>
-    <div class="field"><div class="fl">New Electrode SN</div><div class="fv">${d.rsElectrodeSn||'—'}</div></div>
-    <div class="field"><div class="fl">Cartridge S/N</div><div class="fv">${d.rsCartSn||'—'}</div></div>
-    <div class="field"><div class="fl">Recharge Count</div><div class="fv">${d.rsRechargeCount||'—'}</div></div>
-    <div class="field"><div class="fl">Recharge Date</div><div class="fv">${d.rsRechargeDate||'—'}</div></div>
-  </div>
-  ${RS_STEPS.map(step => {
-    const st=s.steps[step.num]||{}; const done=st.complete; const checks=st.checks||[];
-    const allChecks=step.checks||[];
-    return `<div class="step">
-      <div class="step-hd ${done?'done':''}">
-        <div class="sn ${done?'done':''}">${done?'✓':step.num}</div>
-        <span style="font-weight:700;flex:1">${step.num}. ${step.title}</span>
-        ${done?`<div class="sig">✓ ${st.by} · ${new Date(st.ts).toLocaleString()}</div>`:'<div style="font-size:8px;color:#c92a2a">Not signed off</div>'}
-      </div>
-      <div class="step-body">
-        ${allChecks.map((c,ci)=>`<div class="chk"><div class="cb ${checks[ci]?'y':''}">${checks[ci]?'✓':''}</div>${c}</div>`).join('')}
-        ${step.num===4?`<div class="fgrid"><div class="field"><div class="fl">Shots L10</div><div class="fv">${d.rsLvl10||'—'}</div></div><div class="field"><div class="fl">Shots L16</div><div class="fv">${d.rsLvl16||'—'}</div></div></div>`:''}
-        ${step.num===9?`<tt><thead><tr><th>Level</th><th>OW100 set point</th><th>OW100S set point</th><th>Actual</th><th>OK</th></tr></thead><tbody>
-          <tr><td>1</td><td>3050–3150</td><td>2700–3300</td><td>${d.rsTest1||'—'}</td><td>${d.rsTest1?'✓':'—'}</td></tr>
-          <tr><td>8</td><td>5570–5670</td><td>5500–6000</td><td>${d.rsTest8||'—'}</td><td>${d.rsTest8?'✓':'—'}</td></tr>
-          <tr><td>16</td><td>8450–8550</td><td>9700–11000</td><td>${d.rsTest16||'—'}</td><td>${d.rsTest16?'✓':'—'}</td></tr>
-        </tbody></tt>`:''}
-        ${step.num===10?`<div class="fgrid">
-          <div class="field"><div class="fl">Device SN</div><div class="fv">${d.rsDeviceSn||'—'}</div></div>
-          <div class="field"><div class="fl">Meas. Device</div><div class="fv">${d.rsMeasDevice||'—'}</div></div>
-          <div class="field"><div class="fl">Test 1 PE-R (mΩ)</div><div class="fv">${d.rsElec1||'—'}</div></div>
-          <div class="field"><div class="fl">Test 2 IPA (µA)</div><div class="fv">${d.rsElec2||'—'}</div></div>
-          <div class="field"><div class="fl">Test 3 IPA (µA)</div><div class="fv">${d.rsElec3||'—'}</div></div>
-          <div class="field"><div class="fl">Test 4 IPA (µA)</div><div class="fv">${d.rsElec4||'—'}</div></div>
-        </div>`:''}
-      </div>
-    </div>`;
-  }).join('')}
-  <div class="footer">SoftWave TRT · App S/N: ${s.app_sn} · Tech: ${s.tech} · ${new Date().toLocaleString()}<br>
-  Device History Record per FDA 21 CFR §820.184 / ISO 13485:2016 §8.3 · MTS_OW100_WIP_E_006 V.07 · Retain minimum 2 years from shipment date</div>
-  </body></html>`;
-
-  const blob=new Blob([html],{type:'text/html'});
-  const url=URL.createObjectURL(blob);
-  const win=window.open(url,'_blank');
-  setTimeout(()=>win&&win.print(),800);
-  toast('PDF opened — Print or Save as PDF from browser');
-  logAudit('work','Recharge PDF generated','DHR document downloaded',s.order_id,s.app_sn,APP.session.name);
-}
 
 // ══ REPAIR / MTS FORM — CASCADED ═══════════════════════════════════════════
 
@@ -5758,10 +6038,11 @@ async function renderTickets() {
   // Populate deviation step dropdown
   const dsel = document.getElementById('tkDeviationStep');
   if (dsel && dsel.options.length <= 1) {
-    RS_STEPS.forEach(s => {
+    MTS_WORK_INSTRUCTION_STEPS.forEach((title, i) => {
+      const num = i + 1;
       const o = document.createElement('option');
-      o.value = `${s.num}. ${s.title}`;
-      o.textContent = `Step ${s.num} — ${s.title}`;
+      o.value = `${num}. ${title}`;
+      o.textContent = `Step ${num} — ${title}`;
       dsel.appendChild(o);
     });
   }
