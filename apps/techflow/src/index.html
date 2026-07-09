@@ -4252,13 +4252,26 @@ async function syncGoogleSheetNow() {
     const csvText = await res.text();
     const wb = XLSX.read(csvText, {type:'string'});
     const sheet = wb.Sheets[wb.SheetNames[0]];
-    const rows = XLSX.utils.sheet_to_json(sheet, {defval:''});
-    if (!rows.length) { toast('Sheet has no rows'); return; }
 
-    const headers = Object.keys(rows[0]);
+    // Dashboard-style sheets (title row, blank rows, KPI totals above the
+    // actual data table) are a real format Taylor's sheet uses -- don't
+    // assume row 1 is the header row. Scan for the first row that actually
+    // looks like headers (contains something matching the required
+    // Applicator SN guesses) and treat everything below that as data.
+    const aoa = XLSX.utils.sheet_to_json(sheet, {header:1, defval:''});
+    if (!aoa.length) { toast('Sheet has no rows'); return; }
+    const appSnGuesses = IMPORT_FIELDS.find(f => f.key === 'app_sn').guesses;
+    const headerRowIdx = aoa.findIndex(row => guessCol(row.map(String), appSnGuesses));
+    if (headerRowIdx === -1) { toast('Could not find an Applicator SN column in the sheet'); return; }
+    const headerRow = aoa[headerRowIdx].map(h => String(h).trim());
+    const rows = aoa.slice(headerRowIdx + 1)
+      .filter(r => r.some(c => String(c).trim() !== ''))
+      .map(r => { const o = {}; headerRow.forEach((h,i) => o[h] = r[i] ?? ''); return o; });
+    if (!rows.length) { toast('No data rows found below the header row'); return; }
+
+    const headers = headerRow;
     const mapping = {};
     IMPORT_FIELDS.forEach(f => mapping[f.key] = guessCol(headers, f.guesses));
-    if (!mapping.app_sn) { toast('Could not find an Applicator SN column in the sheet'); return; }
 
     const get = (row, key) => { const col = mapping[key]; return col ? String(row[col] ?? '').trim() : ''; };
     const parsed = [];
