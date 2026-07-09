@@ -2589,38 +2589,32 @@ canvas { max-width: 100%; }
 <div class="api-status demo" id="apiStatus">⚙ Loading…</div>
 <script>
 // ══ SUPABASE CLIENT ══════════════════════════════════════════════════════════
-// Pre-flight purge — run BEFORE createClient(). Only removes sessions that
-// are actually dead (corrupted JSON, or expired with no refresh_token to
-// recover with) — NOT every session whose short-lived access token has
-// simply expired. That distinction matters: a valid refresh_token is exactly
-// what autoRefreshToken uses to silently renew an expired access token, and
-// this purge used to delete it too, which meant a device sitting idle past
-// one access-token lifetime (as short as 1hr) got signed all the way out and
-// had to redo the magic-link/SSO flow instead of just quietly refreshing —
-// far more re-auth prompts than intended for a "sign in once per device"
-// shared-workstation model. The original 8+-second-hang-on-boot bug this
-// purge fixed (see docs/CLAUDE_CONTEXT.md §15, lesson 4) is now instead
-// guarded by a timeout on the getSession() call itself (see init()).
-(function purgeStaleAuthTokens() {
-  try {
-    Object.keys(localStorage).forEach(key => {
-      if (key.startsWith('sb-') || key.includes('supabase.auth')) {
-        try {
-          const parsed = JSON.parse(localStorage.getItem(key));
-          const session = parsed?.currentSession || parsed;
-          const expiresAt = session?.expires_at;
-          const hasRefreshToken = !!session?.refresh_token;
-          if (expiresAt && expiresAt * 1000 < Date.now() && !hasRefreshToken) {
-            localStorage.removeItem(key);
-          }
-        } catch {
-          localStorage.removeItem(key);
-        }
-      }
-    });
-  } catch {}
-})();
-
+// Auth boot used to hand-roll a localStorage purge here (inspecting raw
+// sb-*/supabase.auth keys and manually deciding what looked "expired") plus
+// a manual getSession() call raced against a timeout in init(). Both were
+// removed. Reasons:
+//
+// 1. That storage format is a private implementation detail of the SDK, not
+//    a stable contract — this app loads @supabase/supabase-js@2 as a
+//    floating CDN tag, so the exact shape can shift under a minor-version
+//    bump without any code here changing. Hand-parsing it is inherently
+//    fragile, and mismatched assumptions there is a very plausible source
+//    of a session getting judged "expired" when it wasn't (or vice versa).
+// 2. Supabase single-use-rotates refresh tokens, so racing a manual
+//    getSession() against a timeout can observe the SDK mid-refresh and
+//    either give up too early (timeout fires -> treated as logged out even
+//    though a valid refresh was already in flight) or, in the version this
+//    replaced, leave a stale already-rotated token sitting around to fail
+//    outright on the next attempt.
+//
+// The fix: don't reimplement any of this. `onAuthStateChange` is the SDK's
+// own documented way to learn the fully-resolved auth state on boot — it
+// fires exactly once with an `INITIAL_SESSION` event after checking storage
+// and completing any needed refresh internally, whether the answer is "yes,
+// signed in", "no", or "was expired but silently refreshed". That single
+// event is now the one source of truth the app boots from (see the
+// onAuthStateChange handler and init() below) — no manual storage
+// inspection, no getSession() race.
 const SUPABASE_URL = 'https://vqgdqjiobsxktkdalsgb.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZxZ2RxamlvYnN4a3RrZGFsc2diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMyODk3NTQsImV4cCI6MjA5ODg2NTc1NH0.6AO7IbLr0XTbQeQbETiH5YglpevAy6swSp7eYdwc7QY';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -3118,38 +3112,25 @@ async function demoApi(action, p) {
 }
 
 // ══ INIT ═══════════════════════════════════════════════════════════════════
-// getSession() triggers the SDK's own refresh-on-boot if the stored access
-// token has expired. That's normally fast, but if it ever hangs (flaky
-// network, stale refresh token needing a retry Supabase is slow to fail),
-// this timeout keeps boot from freezing on a blank screen — falls back to
-// "not authenticated yet" rather than blocking forever. The session itself
-// isn't touched, so a slow-but-working refresh can still succeed next load.
-async function getSessionWithTimeout(ms=6000) {
-  return Promise.race([
-    sb.auth.getSession(),
-    new Promise(resolve => setTimeout(() => resolve({ data: { session: null } }), ms)),
-  ]);
-}
+// Boot does NOT call getSession() or touch storage directly — auth state is
+// entirely driven by the onAuthStateChange subscription below, whose first
+// callback (INITIAL_SESSION) is the SDK's own resolved answer for "are we
+// signed in right now," refresh already handled internally. init() just does
+// synchronous UI/data setup and waits.
+let authResolved = false;
 
-async function init() {
+function init() {
   initTheme();
-  const { data: { session } } = await getSessionWithTimeout();
-  if (session) {
-    APP.deviceAuthed = true;
-    await loadUsersFromSupabase();
-  } else {
-    APP.data.users = []; // no fake fallback roster — real techs load only after a real session exists
-  }
   // service/applicators/customers/priorityAlerts/announcements are now live Supabase
   // data — populated by refreshOperationalData(), called from goTo() on navigation
   // (requires APP.deviceAuthed, so nothing loads until a device is signed in).
+  APP.data.users = [];
   APP.data.service = [];
   APP.data.customers = [];
   APP.data.applicators = [];
   APP.data.priorityAlerts = [];
   APP.data.announcements = [];
   APP.data.mts = []; // MTS event log — mts_events table exists but the Repair/MTS screen isn't wired to it yet
-
   APP.data.repairForms = [];
   APP.data.rechargeSheets = [];
   // auditEntries/tickets/complaints/voids/corrections are now live Supabase data,
@@ -3162,19 +3143,30 @@ async function init() {
 
   buildLoginScreen();
   setApiStatus('connected', '⚡ Live');
+  tickClock();
+  setLiveDate();
 
+  // Safety net for the loading state only — never overrides a real auth
+  // result. If INITIAL_SESSION is ever unusually slow, stop showing
+  // "Loading…" and fall back to the sign-in screen; if the real event
+  // arrives after this fires, it still runs and upgrades the UI normally.
+  setTimeout(() => { if (!authResolved) showSso(); }, 10000);
+}
+
+// Resume whichever technician was picked on this device, if any, once we
+// know the underlying Supabase session is real. Falls through to the PIN
+// picker if no tech was picked yet (or the picked one no longer exists).
+async function resumeOrShowPin() {
+  if (!APP.data.users.length) await loadUsersFromSupabase();
   const saved = sessionStorage.getItem('tf_session');
   if (saved) {
     try {
       const s = JSON.parse(saved);
       const u = APP.data.users.find(x=>x.user_id===s.user_id);
-      if (u) startSession(u);
+      if (u) { startSession(u); return; }
     } catch(e) {}
-  } else if (APP.deviceAuthed) {
-    showTechPin();
   }
-  tickClock();
-  setLiveDate();
+  showTechPin();
 }
 
 
@@ -3430,14 +3422,34 @@ async function loadUsersFromSupabase() {
   buildLoginScreen();
 }
 
+// Single source of truth for auth state. INITIAL_SESSION fires exactly once
+// per subscription (i.e. once per real page load — not on every render) with
+// the SDK's fully-resolved answer, refresh already attempted internally if
+// needed — this is what init() waits on instead of calling getSession()
+// itself. SIGNED_IN fires separately when a NEW sign-in completes (magic
+// link / SSO redirect) — that always goes to the PIN picker, never tries to
+// resume a stale tf_session, since it's a deliberate fresh sign-in.
+// TOKEN_REFRESHED is silent by design: the tech mid-session should never see
+// any UI change just because the SDK quietly renewed the access token.
 sb.auth.onAuthStateChange(async (event, session) => {
+  if (event === 'INITIAL_SESSION') {
+    authResolved = true;
+    if (session) { APP.deviceAuthed = true; await resumeOrShowPin(); }
+    else { APP.deviceAuthed = false; showSso(); }
+    return;
+  }
   if (event === 'SIGNED_IN' && session) {
+    authResolved = true;
     APP.deviceAuthed = true;
     await loadUsersFromSupabase();
     showTechPin();
+    return;
   }
   if (event === 'SIGNED_OUT') {
+    authResolved = true;
     APP.deviceAuthed = false;
+    sessionStorage.removeItem('tf_session');
+    APP.session = null;
     showSso();
   }
 });
@@ -7373,11 +7385,19 @@ function renderLiveCharts() {
 init();
 
 // Chrome/Safari bfcache can restore this page's entire JS memory state
-// (stale APP.deviceAuthed, empty APP.data arrays) on back/forward navigation
-// without re-running any of the code above. Re-run init() fully whenever that
-// happens so the UI never trusts frozen auth state again.
-window.addEventListener('pageshow', (event) => {
-  if (event.persisted) init();
+// (stale APP.deviceAuthed, empty APP.data arrays, a used-up
+// onAuthStateChange subscription) on back/forward navigation without
+// re-running any script. Calling init() here would be a no-op for auth —
+// INITIAL_SESSION only fires once per real subscription, and bfcache
+// doesn't create a new one — so this gets its own explicit re-check instead
+// of relying on init()'s normal event-driven boot.
+window.addEventListener('pageshow', async (event) => {
+  if (!event.persisted) return;
+  initTheme();
+  buildLoginScreen();
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) { APP.deviceAuthed = true; await resumeOrShowPin(); }
+  else { APP.deviceAuthed = false; showSso(); }
 });
 
 </script>
