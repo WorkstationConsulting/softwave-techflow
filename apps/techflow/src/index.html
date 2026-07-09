@@ -1298,6 +1298,20 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<div class="modal-bg" id="sheetMapModal">
+  <div class="modal-card" style="width:640px;max-width:92vw">
+    <div class="modal-hd"><div class="modal-title">Map Google Sheet Columns</div><button class="close-btn" onclick="closeSheetMapModal()">✕</button></div>
+    <div class="modal-body" style="max-height:70vh;overflow-y:auto">
+      <div style="font-size:11px;color:var(--muted);margin-bottom:14px">This sheet's column names couldn't be matched automatically (or you're reviewing them). Map each field to the matching column below — this is saved and reused on every future Sync Now, so it only needs doing once.</div>
+      <div id="sheetMapGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-p" style="margin:0;flex:1" onclick="confirmSheetMapping()">Save Mapping + Sync</button>
+      <button class="btn-g" onclick="closeSheetMapModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="announceModal">
   <div class="modal-card" style="width:500px">
     <div class="modal-hd"><div class="modal-title">📣 Post Shop Announcement</div><button class="close-btn" onclick="closeModal('announceModal')">✕</button></div>
@@ -1578,6 +1592,7 @@ canvas { max-width: 100%; }
               <input class="fi" id="sheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/…/edit">
             </div>
             <button class="tb-btn" onclick="saveSheetSyncUrl()">Save Sheet</button>
+            <button class="tb-btn" onclick="openSheetMapModalManual()">⚙ Column Mapping</button>
             <button class="tb-btn dark" onclick="syncGoogleSheetNow()" id="syncNowBtn">⟳ Sync Now</button>
           </div>
         </div>
@@ -4466,6 +4481,8 @@ async function saveSheetSyncUrl() {
 }
 
 let sheetSyncBusy = false;
+let sheetMapPending = null; // { aoa, headerRowIdx, headerRow, mapping, parsedUrl } awaiting manual confirmation
+
 async function syncGoogleSheetNow() {
   if (sheetSyncBusy) return;
   const cfg = APP.data.sheetSync || await loadSheetSyncConfig();
@@ -4485,82 +4502,182 @@ async function syncGoogleSheetNow() {
 
     // Dashboard-style sheets (title row, blank rows, KPI totals above the
     // actual data table) are a real format Taylor's sheet uses -- don't
-    // assume row 1 is the header row. Scan for the first row that actually
-    // looks like headers (contains something matching the required
-    // Applicator SN guesses) and treat everything below that as data.
+    // assume row 1 is the header row.
     const aoa = XLSX.utils.sheet_to_json(sheet, {header:1, defval:''});
     if (!aoa.length) { toast('Sheet has no rows'); return; }
-    const appSnGuesses = IMPORT_FIELDS.find(f => f.key === 'app_sn').guesses;
-    const headerRowIdx = aoa.findIndex(row => guessCol(row.map(String), appSnGuesses));
-    if (headerRowIdx === -1) { toast('Could not find an Applicator SN column in the sheet'); return; }
-    const headerRow = aoa[headerRowIdx].map(h => String(h).trim());
+
+    // Prefer a previously confirmed mapping over guessing again, so a sheet
+    // only ever needs mapping once (not re-guessed and possibly re-failed
+    // on every sync). Only trust it if that header row still contains the
+    // saved Applicator SN column -- if the sheet's structure changed,
+    // fall through to guessing / manual mapping again.
+    let headerRowIdx, headerRow, mapping;
+    const saved = cfg.column_mapping;
+    if (saved && aoa[saved.headerRowIdx]) {
+      const candidateHeaderRow = aoa[saved.headerRowIdx].map(h => String(h).trim());
+      if (saved.mapping?.app_sn && candidateHeaderRow.includes(saved.mapping.app_sn)) {
+        headerRowIdx = saved.headerRowIdx; headerRow = candidateHeaderRow; mapping = saved.mapping;
+      }
+    }
+
+    if (!headerRow) {
+      const appSnGuesses = IMPORT_FIELDS.find(f => f.key === 'app_sn').guesses;
+      let guessedIdx = aoa.findIndex(row => guessCol(row.map(String), appSnGuesses));
+      if (guessedIdx === -1) guessedIdx = 0;
+      const guessedHeaderRow = aoa[guessedIdx].map(h => String(h).trim());
+      const guessedMapping = {};
+      IMPORT_FIELDS.forEach(f => guessedMapping[f.key] = guessCol(guessedHeaderRow, f.guesses));
+
+      if (!guessedMapping.app_sn) {
+        // Auto-guessing genuinely can't find it -- hand off to the admin to
+        // map columns manually, once, instead of failing every sync forever.
+        sheetMapPending = { aoa, headerRowIdx: guessedIdx, headerRow: guessedHeaderRow, mapping: guessedMapping, parsedUrl };
+        openSheetMapModal();
+        return;
+      }
+      headerRowIdx = guessedIdx; headerRow = guessedHeaderRow; mapping = guessedMapping;
+    }
+
     const rows = aoa.slice(headerRowIdx + 1)
       .filter(r => r.some(c => String(c).trim() !== ''))
       .map(r => { const o = {}; headerRow.forEach((h,i) => o[h] = r[i] ?? ''); return o; });
     if (!rows.length) { toast('No data rows found below the header row'); return; }
 
-    const headers = headerRow;
-    const mapping = {};
-    IMPORT_FIELDS.forEach(f => mapping[f.key] = guessCol(headers, f.guesses));
-
-    const get = (row, key) => { const col = mapping[key]; return col ? String(row[col] ?? '').trim() : ''; };
-    const parsed = [];
-    rows.forEach((row, i) => {
-      const app_sn = get(row,'app_sn').toUpperCase();
-      if (!app_sn) return;
-      parsed.push({
-        app_sn, swid: get(row,'swid'), clinic: get(row,'clinic') || 'Unknown',
-        doctor: get(row,'doctor'), app_type: get(row,'app_type') || '(unknown)',
-        priority: get(row,'priority'), shock: get(row,'shock'), notes: get(row,'notes'),
-        date: get(row,'date'), sheet_row_key: `${parsedUrl.fileId}__${i}`,
-      });
-    });
-    if (!parsed.length) { toast('No rows with an Applicator SN found'); return; }
-
-    const customersByS = new Map();
-    parsed.forEach(p => { const swid = p.swid?parseInt(p.swid):null; if (swid && !customersByS.has(swid)) customersByS.set(swid,{swid, clinic_name:p.clinic, doctor_name:p.doctor||null}); });
-    if (customersByS.size) await withRetry(() => sb.from('customers').upsert([...customersByS.values()], {onConflict:'swid', ignoreDuplicates:true}), {label:'Sheet sync (customers)'});
-
-    const applicatorsBySn = new Map();
-    parsed.forEach(p => { if (!applicatorsBySn.has(p.app_sn)) applicatorsBySn.set(p.app_sn, {app_sn:p.app_sn, app_type:p.app_type, current_customer_swid:p.swid?parseInt(p.swid):null, status:'in_service'}); });
-    await withRetry(() => sb.from('applicators').upsert([...applicatorsBySn.values()], {onConflict:'app_sn', ignoreDuplicates:true}), {label:'Sheet sync (applicators)'});
-
-    const serviceRows = parsed.map(p => {
-      const swid = p.swid ? parseInt(p.swid) : null;
-      const row = {
-        app_sn: p.app_sn, swid: swid || 1, clinic_name: p.clinic, doctor_name: p.doctor || null,
-        app_type: p.app_type, series: seriesFromSn(p.app_sn),
-        priority: PRIORITY_TO_DB[p.priority] || 'regular', status: 'needs_sorting',
-        checked_in_by: APP.session.user_id, customer_reported_shock: p.shock || null,
-        tech_notes: p.notes || null, sheet_row_key: p.sheet_row_key,
-      };
-      if (p.date) { const d = new Date(p.date); if (!isNaN(d)) row.checked_in_at = d.toISOString(); }
-      return row;
-    });
-
-    const { data: inserted, error } = await withRetry(
-      () => sb.from('service_requests').upsert(serviceRows, {onConflict:'sheet_row_key', ignoreDuplicates:true}).select('request_id,app_sn'),
-      {label:'Sheet sync'}
-    );
-    if (error) { toast('Sync failed: ' + error.message); return; }
-
-    if (inserted && inserted.length) {
-      await sb.from('audit_log').insert(inserted.map(r => ({
-        actor: APP.session.user_id, role_at_time: APP.session.role, category: 'system',
-        action: 'Google Sheet sync — unit checked in', request_id: r.request_id, app_sn: r.app_sn,
-        entity_type: 'service_request', entity_id: r.request_id,
-      })));
-    }
-
-    await refreshServiceData();
-    renderCheckedInTriage();
-    toast(inserted && inserted.length ? `Synced ${inserted.length} new unit${inserted.length===1?'':'s'} from sheet` : 'Sheet synced — no new rows');
+    await runSheetSync(rows, mapping, parsedUrl);
   } catch (err) {
     toast('Sync failed: ' + err.message);
   } finally {
     sheetSyncBusy = false;
     if (btn) { btn.disabled = false; btn.textContent = '⟳ Sync Now'; }
   }
+}
+
+function openSheetMapModal() {
+  if (!sheetMapPending) return;
+  const { headerRow, mapping } = sheetMapPending;
+  const grid = document.getElementById('sheetMapGrid');
+  grid.innerHTML = IMPORT_FIELDS.map(f => {
+    const options = ['<option value="">— not in sheet —</option>']
+      .concat(headerRow.map(h => `<option value="${escapeHtml(h)}" ${h===mapping[f.key]?'selected':''}>${escapeHtml(h)}</option>`));
+    return `<div class="fg" style="margin:0">
+      <label class="fl">${f.label}</label>
+      <select class="fi" onchange="sheetMapPending.mapping['${f.key}']=this.value">${options.join('')}</select>
+    </div>`;
+  }).join('');
+  document.getElementById('sheetMapModal').classList.add('show');
+}
+function closeSheetMapModal() { document.getElementById('sheetMapModal').classList.remove('show'); sheetMapPending = null; }
+
+// Proactive mapping edit — lets an admin fix or review the mapping any time,
+// not just when a sync fails to find Applicator SN on its own.
+async function openSheetMapModalManual() {
+  const cfg = APP.data.sheetSync || await loadSheetSyncConfig();
+  if (!cfg || !cfg.sheet_url) { toast('Connect a Google Sheet first'); return; }
+  const parsedUrl = sheetUrlToCsvExport(cfg.sheet_url);
+  if (!parsedUrl) { toast('Saved sheet URL is invalid'); return; }
+  try {
+    const res = await fetch(parsedUrl.csvUrl);
+    if (!res.ok) throw new Error(`Could not fetch sheet (HTTP ${res.status})`);
+    const csvText = await res.text();
+    const wb = XLSX.read(csvText, {type:'string'});
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(sheet, {header:1, defval:''});
+    if (!aoa.length) { toast('Sheet has no rows'); return; }
+
+    let headerRowIdx, headerRow, mapping;
+    const saved = cfg.column_mapping;
+    if (saved && aoa[saved.headerRowIdx]) {
+      headerRowIdx = saved.headerRowIdx;
+      headerRow = aoa[headerRowIdx].map(h => String(h).trim());
+      mapping = { ...saved.mapping };
+    } else {
+      const appSnGuesses = IMPORT_FIELDS.find(f => f.key === 'app_sn').guesses;
+      headerRowIdx = aoa.findIndex(row => guessCol(row.map(String), appSnGuesses));
+      if (headerRowIdx === -1) headerRowIdx = 0;
+      headerRow = aoa[headerRowIdx].map(h => String(h).trim());
+      mapping = {};
+      IMPORT_FIELDS.forEach(f => mapping[f.key] = guessCol(headerRow, f.guesses));
+    }
+    sheetMapPending = { aoa, headerRowIdx, headerRow, mapping, parsedUrl };
+    openSheetMapModal();
+  } catch (err) {
+    toast('Could not load sheet: ' + err.message);
+  }
+}
+
+async function confirmSheetMapping() {
+  if (!sheetMapPending) return;
+  const { aoa, headerRowIdx, headerRow, mapping, parsedUrl } = sheetMapPending;
+  if (!mapping.app_sn) { toast('Applicator SN is required — map that column before saving'); return; }
+
+  const { error } = await sb.from('sheet_sync_config')
+    .update({ column_mapping: { headerRowIdx, mapping }, updated_by: APP.session.user_id, updated_at: new Date().toISOString() })
+    .eq('id', 1);
+  if (error) { toast('Could not save mapping: ' + error.message); return; }
+  await loadSheetSyncConfig();
+
+  const rows = aoa.slice(headerRowIdx + 1)
+    .filter(r => r.some(c => String(c).trim() !== ''))
+    .map(r => { const o = {}; headerRow.forEach((h,i) => o[h] = r[i] ?? ''); return o; });
+
+  closeSheetMapModal();
+  toast('Column mapping saved — future syncs will use it automatically');
+  if (rows.length) await runSheetSync(rows, mapping, parsedUrl);
+}
+
+async function runSheetSync(rows, mapping, parsedUrl) {
+  const get = (row, key) => { const col = mapping[key]; return col ? String(row[col] ?? '').trim() : ''; };
+  const parsed = [];
+  rows.forEach((row, i) => {
+    const app_sn = get(row,'app_sn').toUpperCase();
+    if (!app_sn) return;
+    parsed.push({
+      app_sn, swid: get(row,'swid'), clinic: get(row,'clinic') || 'Unknown',
+      doctor: get(row,'doctor'), app_type: get(row,'app_type') || '(unknown)',
+      priority: get(row,'priority'), shock: get(row,'shock'), notes: get(row,'notes'),
+      date: get(row,'date'), sheet_row_key: `${parsedUrl.fileId}__${i}`,
+    });
+  });
+  if (!parsed.length) { toast('No rows with an Applicator SN found'); return; }
+
+  const customersByS = new Map();
+  parsed.forEach(p => { const swid = p.swid?parseInt(p.swid):null; if (swid && !customersByS.has(swid)) customersByS.set(swid,{swid, clinic_name:p.clinic, doctor_name:p.doctor||null}); });
+  if (customersByS.size) await withRetry(() => sb.from('customers').upsert([...customersByS.values()], {onConflict:'swid', ignoreDuplicates:true}), {label:'Sheet sync (customers)'});
+
+  const applicatorsBySn = new Map();
+  parsed.forEach(p => { if (!applicatorsBySn.has(p.app_sn)) applicatorsBySn.set(p.app_sn, {app_sn:p.app_sn, app_type:p.app_type, current_customer_swid:p.swid?parseInt(p.swid):null, status:'in_service'}); });
+  await withRetry(() => sb.from('applicators').upsert([...applicatorsBySn.values()], {onConflict:'app_sn', ignoreDuplicates:true}), {label:'Sheet sync (applicators)'});
+
+  const serviceRows = parsed.map(p => {
+    const swid = p.swid ? parseInt(p.swid) : null;
+    const row = {
+      app_sn: p.app_sn, swid: swid || 1, clinic_name: p.clinic, doctor_name: p.doctor || null,
+      app_type: p.app_type, series: seriesFromSn(p.app_sn),
+      priority: PRIORITY_TO_DB[p.priority] || 'regular', status: 'needs_sorting',
+      checked_in_by: APP.session.user_id, customer_reported_shock: p.shock || null,
+      tech_notes: p.notes || null, sheet_row_key: p.sheet_row_key,
+    };
+    if (p.date) { const d = new Date(p.date); if (!isNaN(d)) row.checked_in_at = d.toISOString(); }
+    return row;
+  });
+
+  const { data: inserted, error } = await withRetry(
+    () => sb.from('service_requests').upsert(serviceRows, {onConflict:'sheet_row_key', ignoreDuplicates:true}).select('request_id,app_sn'),
+    {label:'Sheet sync'}
+  );
+  if (error) { toast('Sync failed: ' + error.message); return; }
+
+  if (inserted && inserted.length) {
+    await sb.from('audit_log').insert(inserted.map(r => ({
+      actor: APP.session.user_id, role_at_time: APP.session.role, category: 'system',
+      action: 'Google Sheet sync — unit checked in', request_id: r.request_id, app_sn: r.app_sn,
+      entity_type: 'service_request', entity_id: r.request_id,
+    })));
+  }
+
+  await refreshServiceData();
+  renderCheckedInTriage();
+  toast(inserted && inserted.length ? `Synced ${inserted.length} new unit${inserted.length===1?'':'s'} from sheet` : 'Sheet synced — no new rows');
 }
 
 function renderCheckedInTriage() {

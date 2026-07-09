@@ -58,6 +58,10 @@ and run each file in filename order (they're numbered for exactly this).
    `applicators.app_sn`, since it's a different, shorter MTS-side numbering)
    and `recharge_generations` (a full generation log with a JSONB snapshot of
    every field for DHR/audit purposes).
+9. `20260701000009_sheet_column_mapping.sql` — adds `column_mapping` to
+   `sheet_sync_config`: a one-time, admin-confirmed column mapping for the
+   connected sheet, saved and reused on every sync instead of re-guessing
+   column names (and potentially re-failing) every time.
 
 ## After running these
 
