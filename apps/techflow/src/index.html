@@ -2406,17 +2406,28 @@ canvas { max-width: 100%; }
 <div class="api-status demo" id="apiStatus">⚙ Loading…</div>
 <script>
 // ══ SUPABASE CLIENT ══════════════════════════════════════════════════════════
-// Pre-flight purge — run BEFORE createClient(). Expired Supabase JWTs left in
-// localStorage cause the SDK to attempt a doomed refresh on boot, hanging auth
-// bootstrap for 8+ seconds (see docs/CLAUDE_CONTEXT.md §15, lesson 4).
+// Pre-flight purge — run BEFORE createClient(). Only removes sessions that
+// are actually dead (corrupted JSON, or expired with no refresh_token to
+// recover with) — NOT every session whose short-lived access token has
+// simply expired. That distinction matters: a valid refresh_token is exactly
+// what autoRefreshToken uses to silently renew an expired access token, and
+// this purge used to delete it too, which meant a device sitting idle past
+// one access-token lifetime (as short as 1hr) got signed all the way out and
+// had to redo the magic-link/SSO flow instead of just quietly refreshing —
+// far more re-auth prompts than intended for a "sign in once per device"
+// shared-workstation model. The original 8+-second-hang-on-boot bug this
+// purge fixed (see docs/CLAUDE_CONTEXT.md §15, lesson 4) is now instead
+// guarded by a timeout on the getSession() call itself (see init()).
 (function purgeStaleAuthTokens() {
   try {
     Object.keys(localStorage).forEach(key => {
       if (key.startsWith('sb-') || key.includes('supabase.auth')) {
         try {
           const parsed = JSON.parse(localStorage.getItem(key));
-          const expiresAt = parsed?.expires_at || parsed?.currentSession?.expires_at;
-          if (expiresAt && expiresAt * 1000 < Date.now()) {
+          const session = parsed?.currentSession || parsed;
+          const expiresAt = session?.expires_at;
+          const hasRefreshToken = !!session?.refresh_token;
+          if (expiresAt && expiresAt * 1000 < Date.now() && !hasRefreshToken) {
             localStorage.removeItem(key);
           }
         } catch {
@@ -2924,9 +2935,22 @@ async function demoApi(action, p) {
 }
 
 // ══ INIT ═══════════════════════════════════════════════════════════════════
+// getSession() triggers the SDK's own refresh-on-boot if the stored access
+// token has expired. That's normally fast, but if it ever hangs (flaky
+// network, stale refresh token needing a retry Supabase is slow to fail),
+// this timeout keeps boot from freezing on a blank screen — falls back to
+// "not authenticated yet" rather than blocking forever. The session itself
+// isn't touched, so a slow-but-working refresh can still succeed next load.
+async function getSessionWithTimeout(ms=6000) {
+  return Promise.race([
+    sb.auth.getSession(),
+    new Promise(resolve => setTimeout(() => resolve({ data: { session: null } }), ms)),
+  ]);
+}
+
 async function init() {
   initTheme();
-  const { data: { session } } = await sb.auth.getSession();
+  const { data: { session } } = await getSessionWithTimeout();
   if (session) {
     APP.deviceAuthed = true;
     await loadUsersFromSupabase();
