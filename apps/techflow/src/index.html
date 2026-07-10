@@ -1096,6 +1096,79 @@ canvas { max-width: 100%; }
 .mini-chart-panel { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
 .mini-chart-title { font-size: 12px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 14px; }
 
+/* ── RESPONSIVE ──────────────────────────────────────────────────────
+   This app was built desktop-first with a permanent sidebar and several
+   fixed multi-column grids (KPI row, charts row, two-col main content, and
+   many more one-off grids set via inline `style="grid-template-columns"`
+   scattered across individual view templates rather than shared classes).
+   Rather than hand-editing every one of those inline grids individually,
+   the tablet/mobile breakpoint below fixes the app shell (sidebar, topbar,
+   page padding) and the shared reusable grid classes explicitly, then uses
+   an attribute-selector fallback to force ANY remaining multi-column inline
+   grid to stack to one column -- pragmatic, but genuinely correct: it
+   catches every grid in the app, named class or not, without requiring an
+   exhaustive per-template pass. */
+
+.sidebar-backdrop { display: none; }
+
+@media (max-width: 900px) {
+  /* Sidebar becomes an off-canvas drawer instead of a permanent column --
+     a fixed 232px sidebar would eat most of a phone's viewport otherwise.
+     .collapsed keeps meaning "hidden" from the desktop rule above; only the
+     mechanism changes (slide-off vs. width-collapse). Initial state is set
+     in JS at boot based on viewport width — see init(). */
+  .sidebar {
+    position: fixed; left: 0; top: 0; z-index: 100; height: 100vh;
+    width: var(--sw) !important; transform: translateX(0);
+    transition: transform .2s ease; box-shadow: var(--shadow-lg);
+  }
+  .sidebar.collapsed { transform: translateX(-100%); }
+  .sidebar-backdrop {
+    display: block; position: fixed; inset: 0; z-index: 99;
+    background: rgba(15,23,42,.45); opacity: 0; pointer-events: none;
+    transition: opacity .2s ease;
+  }
+  .sidebar-backdrop.show { opacity: 1; pointer-events: auto; }
+
+  .topbar { margin: 10px 10px 0 10px; padding: 0 12px; height: 52px; }
+  .view { padding: 16px; }
+  .pg-title { font-size: 20px; }
+  .pg-hd { flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
+
+  .kpi-row { grid-template-columns: repeat(2,1fr); gap: 10px; margin-bottom: 20px; }
+  .live-charts-row { grid-template-columns: 1fr; gap: 10px; margin-bottom: 20px; }
+  .two-col { grid-template-columns: 1fr; }
+  .audit-kpi-row { grid-template-columns: repeat(2,1fr); }
+  .two-col-billing { grid-template-columns: 1fr; }
+
+  /* Any remaining multi-column inline grid across the app, whatever view
+     it's in -- stacks to one column rather than squeezing into a phone-
+     width viewport. */
+  [style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
+
+  .modal-card { width: 92vw !important; max-width: 92vw; }
+  table { min-width: 560px; } /* forces horizontal scroll instead of unreadably squeezed columns */
+  .tbl-wrap { overflow-x: auto; }
+
+  /* Login screen is a separate top-level element from #app, entirely
+     untouched by the rules above -- it has its own fixed 1fr/1fr split with
+     a hardcoded 480x380px character illustration that doesn't scale, which
+     is what overflowed/broke on a phone-width viewport. Fix: drop to a
+     single column, keep just a compact brand header (logo + name) instead
+     of the full illustrated panel, and let the actual sign-in card -- the
+     only functionally necessary part -- take the rest of the screen. */
+  #loginScreen { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .ls-left { padding: 14px 20px; justify-content: flex-start; }
+  .ls-characters, .ls-footer { display: none; }
+  .ls-right { padding: 24px 20px; align-items: flex-start; }
+  .ls-auth-box { padding: 12px 0; }
+}
+
+@media (max-width: 560px) {
+  .kpi-row { grid-template-columns: 1fr; }
+  .audit-kpi-row { grid-template-columns: 1fr; }
+  .tb-right { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
+}
 
 </style>
 </head>
@@ -1458,6 +1531,7 @@ canvas { max-width: 100%; }
 
 <!-- ============= APP ============= -->
 <div id="app">
+  <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleSidebar()"></div>
   <aside class="sidebar">
     <div class="sb-logo"><div class="sb-mark">TF</div><div><div class="sb-name">TechFlow</div><div class="sb-sub">SoftWave Ops</div></div></div>
     <div class="sb-nav" id="sidebarNav"></div>
@@ -2754,11 +2828,24 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // silently — the user clicks a button, nothing happens, no message, nothing
 // in the UI to report. This at least surfaces that *something* broke instead
 // of leaving staff wondering if the click registered at all.
+//
+// These listen on `window`, which also catches errors thrown by browser
+// extensions injected into the same page (MetaMask's inpage.js trying to
+// auto-connect and failing is the confirmed real-world case — nothing to do
+// with this app at all) — filtered out here so staff don't see a false
+// "something went wrong" toast from someone else's extension every time it
+// happens to fire.
+function isExtensionNoise(...vals) {
+  const text = vals.map(v => String(v?.stack || v?.message || v || '')).join(' ');
+  return /inpage\.js|contentscript\.js|chrome-extension:\/\/|moz-extension:\/\/|metamask|ethereum/i.test(text);
+}
 window.addEventListener('error', (e) => {
+  if (isExtensionNoise(e.error, e.message, e.filename)) { console.warn('Ignored (browser extension, not this app):', e.error || e.message); return; }
   console.error('Unhandled error:', e.error || e.message);
   try { toast('Something went wrong — please try again. If this keeps happening, tell an admin.'); } catch {}
 });
 window.addEventListener('unhandledrejection', (e) => {
+  if (isExtensionNoise(e.reason)) { console.warn('Ignored (browser extension, not this app):', e.reason); return; }
   console.error('Unhandled promise rejection:', e.reason);
   try { toast('Something went wrong — please try again. If this keeps happening, tell an admin.'); } catch {}
 });
@@ -3271,6 +3358,11 @@ let authResolved = false;
 
 function init() {
   initTheme();
+  // Sidebar defaults to a closed drawer on phone/tablet widths (a fixed
+  // 232px sidebar would eat most of the viewport there), and to its normal
+  // permanent open state everywhere else -- see the responsive CSS block
+  // and toggleSidebar() for how .collapsed drives both behaviors.
+  if (window.innerWidth <= 900) document.querySelector('.sidebar')?.classList.add('collapsed');
   const quPartsTagsEl = document.getElementById('quPartsTags');
   if (quPartsTagsEl) quPartsTagsEl.innerHTML = repairTagChipsHtml('');
   // service/applicators/customers/priorityAlerts/announcements are now live Supabase
@@ -3858,6 +3950,13 @@ function goTo(id, el) {
   else { const b=document.querySelector(`[data-view="${id}"]`); if (b) b.classList.add('on'); }
   document.getElementById('crumb').textContent = CRUMBS[id]||id;
   currentView = id;
+  // Auto-close the mobile drawer after navigating -- without this, every
+  // nav tap would leave the sidebar covering the screen until manually
+  // dismissed, which defeats the point of a drawer.
+  if (window.innerWidth <= 900) {
+    const sb = document.querySelector('.sidebar');
+    if (sb && !sb.classList.contains('collapsed')) toggleSidebar();
+  }
   // Refresh the live Supabase-backed cache before rendering whichever screen is
   // being shown — keeps My Work/Billing/History in sync with changes made
   // elsewhere (another device, or your own last mutation).
@@ -7878,7 +7977,11 @@ function initTheme() {
 }
 
 function toggleSidebar() {
-  document.querySelector('.sidebar')?.classList.toggle('collapsed');
+  const sb = document.querySelector('.sidebar');
+  if (!sb) return;
+  sb.classList.toggle('collapsed');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (backdrop) backdrop.classList.toggle('show', !sb.classList.contains('collapsed') && window.innerWidth <= 900);
 }
 
 // ══ AVATAR COLOR SYSTEM ════════════════════════════════════════════════════
