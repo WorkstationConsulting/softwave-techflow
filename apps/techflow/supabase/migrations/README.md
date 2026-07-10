@@ -70,6 +70,14 @@ and run each file in filename order (they're numbered for exactly this).
     time a given applicator is seen, rather than a hardcoded placeholder
     date — the printed "Recharge Count: #N since &lt;date&gt;" is now backed by
     actual generation history, strictly matched on both type and serial.
+11. `20260701000011_manufacturing_date.sql` — adds `manufacturing_date` to
+    `applicators` (not `service_requests` — it's a fixed fact about the
+    physical unit, not something that should be re-entered per service
+    event). Entered via the Check-In form or Quick Update panel, both of
+    which also auto-fill it (and, for Check-In, SWID/Clinic too — fixing a
+    real pre-existing bug where the Check-In form's SWID/Clinic auto-lookup
+    called a function that didn't exist anywhere in the codebase) via a live
+    lookup against `applicators`/`customers` by app_sn.
 
 ## After running these
 

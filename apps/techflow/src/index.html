@@ -847,6 +847,22 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .app-clinic { font-size: 13px; font-weight: 600; color: var(--text); }
 .app-meta { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .swid-pill { display: inline-flex; align-items: center; background: var(--panel); border: 1px solid var(--border2); border-radius: 3px; padding: 1px 4px; font-family: var(--mono); font-size: 9px; font-weight: 700; color: var(--muted); }
+
+/* ── CASCADED GROUPING — Clinic → App SN ────────────────────────── */
+.cascade-group { border-bottom: 1px solid var(--divider); }
+.cascade-group:last-child { border-bottom: none; }
+.cascade-group-hd {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 18px; background: var(--panel);
+  font-size: 12px; font-weight: 700; color: var(--text);
+}
+.cascade-count { font-size: 10px; font-weight: 600; color: var(--faint); }
+.cascade-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 18px 10px 30px; border-top: 1px solid var(--divider);
+}
+.cascade-row:first-of-type { border-top: none; }
+.cascade-sn { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .no-selection { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 400px; color: var(--faint); font-size: 13px; gap: 8px; }
 .no-sel-icon { font-size: 28px; opacity: .25; }
 .history-detail { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; }
@@ -1590,6 +1606,7 @@ canvas { max-width: 100%; }
                   </select>
                 </div>
                 <div class="fg"><label class="fl">Actual Shock Count</label><input class="fi" id="quShock" placeholder="e.g. 340,000"></div>
+                <div class="fg"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="quMfgDate"></div>
                 <div class="fg"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
 
                 <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK -->
@@ -1671,7 +1688,8 @@ canvas { max-width: 100%; }
             <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…"></div>
             <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option></select></div>
             <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="ciShock" placeholder="e.g. 42%"></div>
-            <div class="fg" style="margin:0"><label class="fl">Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
+            <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="ciMfgDate"></div>
+            <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
           </div>
           <button class="primary-action" onclick="submitCheckIn()">Check In + Mark Ready →</button>
           </div>
@@ -1691,16 +1709,19 @@ canvas { max-width: 100%; }
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px">
-          <!-- Needs Sorting -->
+        <div style="display:grid;grid-template-columns:1fr;gap:11px;margin-bottom:11px">
+          <!-- Needs Sorting -- cascaded: grouped by Clinic, then App SN,
+               matching the master tracking sheet's organization instead of
+               a flat one-row-per-unit table -->
           <div class="panel">
-            <div class="p-hd"><span class="p-title">Checked In · Needs Sorting</span><span class="p-meta" id="needsSortingCount">—</span></div>
-            <div class="tbl-wrap" style="max-height:320px">
-              <table>
-                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Sort Into</th></tr></thead>
-                <tbody id="triageBody"></tbody>
-              </table>
+            <div class="p-hd">
+              <span class="p-title">Checked In · Needs Sorting</span>
+              <div style="display:flex;align-items:center;gap:10px">
+                <span class="p-meta" id="needsSortingCount">—</span>
+                <button class="tb-btn" onclick="exportMasterSheetFormat()">⧉ Export for Google Sheets</button>
+              </div>
             </div>
+            <div id="triageBody" style="max-height:420px;overflow-y:auto"></div>
           </div>
           <!-- Out of Order -->
           <div class="panel">
@@ -3088,7 +3109,16 @@ async function demoApi(action, p) {
       const swid = p.swid ? parseInt(p.swid) : null;
       const clinicName = p.clinic || 'Unknown';
       if (swid) await sb.from('customers').upsert({swid, clinic_name: clinicName}, {onConflict:'swid', ignoreDuplicates:true});
-      if (p.app_sn) await sb.from('applicators').upsert({app_sn:p.app_sn, app_type:p.app_type||'(unknown)', current_customer_swid: swid, status:'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
+      if (p.app_sn) {
+        await sb.from('applicators').upsert({app_sn:p.app_sn, app_type:p.app_type||'(unknown)', current_customer_swid: swid, status:'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
+        // Separate, unconditional update -- the upsert above uses
+        // ignoreDuplicates so it never touches an applicator that already
+        // exists (correctly protects app_type/status/customer from being
+        // clobbered on a re-check-in), but that also means it would silently
+        // drop a manufacturing date entered now for a unit checked in before
+        // this field existed. This always applies it if one was provided.
+        if (p.manufacturing_date) await sb.from('applicators').update({manufacturing_date: p.manufacturing_date}).eq('app_sn', p.app_sn);
+      }
       const { data, error } = await withRetry(() => sb.from('service_requests').insert({
         app_sn: p.app_sn || null, swid: swid || 1, clinic_name: clinicName,
         app_type: p.app_type || '(unknown)', series: seriesFromSn(p.app_sn),
@@ -4337,7 +4367,7 @@ function fillUpdateForm(requestId) {
   }
 }
 
-function lookupOrderForUpdate() {
+async function lookupOrderForUpdate() {
   const id = document.getElementById('quOrderId')?.value.trim();
   if (!id || id.length < 5) return;
   const sr = APP.data.service.find(r => r.request_id === id);
@@ -4346,6 +4376,13 @@ function lookupOrderForUpdate() {
   if (wdEl && sr.work_done && !wdEl.value) {
     wdEl.value = sr.work_done;
     toggleWorkFields();
+  }
+  // Live query rather than APP.data.applicators -- that cache is only
+  // populated when viewing Client History, not here.
+  const mfgEl = document.getElementById('quMfgDate');
+  if (sr.app_sn && mfgEl && !mfgEl.value) {
+    const { data } = await sb.from('applicators').select('manufacturing_date').eq('app_sn', sr.app_sn).maybeSingle();
+    if (data?.manufacturing_date) mfgEl.value = data.manufacturing_date;
   }
 }
 
@@ -4394,6 +4431,16 @@ async function saveQuickUpdate(markDone=false) {
 
   await api('update_status', params);
 
+  // Manufacturing date lives on applicators, not service_requests -- a
+  // direct, separate write here (not routed through update_status, which is
+  // shared with saveInlineUpdate/updateJobStatus and is service_request-
+  // shaped) rather than changing that shared handler's contract.
+  const mfgDate = document.getElementById('quMfgDate')?.value || '';
+  if (mfgDate) {
+    const sr = APP.data.service.find(r => r.request_id === id);
+    if (sr?.app_sn) await sb.from('applicators').update({manufacturing_date: mfgDate}).eq('app_sn', sr.app_sn);
+  }
+
   // Auto-log MTS event if REPAIR-SENT TO MTS
   if (NEEDS_MTS.has(w)) {
     const sr = APP.data.service.find(r => r.request_id === id);
@@ -4403,7 +4450,7 @@ async function saveQuickUpdate(markDone=false) {
   }
 
   // Clear form
-  ['quOrderId','quShock','quNote','quReplacementSn','quMtsReason','quScrapReason']
+  ['quOrderId','quShock','quMfgDate','quNote','quReplacementSn','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
   setRepairTags('quPartsTags', '');
   document.getElementById('quWorkDone').value='';
@@ -4864,22 +4911,38 @@ function renderCheckedInTriage() {
   if (countEl) countEl.textContent = `${rows.length} waiting`;
   const body = document.getElementById('triageBody');
   if (!body) return;
-  body.innerHTML = rows.length ? rows.map(r => `
-    <tr>
-      <td>${r.clinic||'Unknown'}</td>
-      <td class="mono">${r.app_sn||'—'}</td>
-      <td>${r.swid||''}</td>
-      <td>
-        <div style="display:flex;gap:5px;flex-wrap:wrap">
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">Refurb</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">Repair</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">RTS</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">OOO</button>
-          <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="logComplaintFor('${r.request_id}')">⚠</button>
+
+  if (!rows.length) {
+    body.innerHTML = '<div class="empty-state" style="padding:24px">Nothing waiting — synced units will appear here</div>';
+    return;
+  }
+
+  // Cascaded: grouped by Clinic, then App SN within each clinic -- matches
+  // the master tracking sheet's organization instead of a flat
+  // one-row-per-unit table.
+  const groups = {};
+  rows.forEach(r => { const clinic = r.clinic || 'Unknown'; (groups[clinic] = groups[clinic] || []).push(r); });
+
+  body.innerHTML = Object.entries(groups).map(([clinic, clinicRows]) => `
+    <div class="cascade-group">
+      <div class="cascade-group-hd">${clinic}<span class="cascade-count">${clinicRows.length} unit${clinicRows.length===1?'':'s'}</span></div>
+      ${clinicRows.map(r => `
+        <div class="cascade-row">
+          <div class="cascade-sn">
+            <span class="mono">${r.app_sn||'—'}</span>
+            ${r.swid ? `<span class="swid-pill">SWID ${r.swid}</span>` : ''}
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">Refurb</button>
+            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">Repair</button>
+            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">RTS</button>
+            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">OOO</button>
+            <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="logComplaintFor('${r.request_id}')">⚠</button>
+          </div>
         </div>
-      </td>
-    </tr>
-  `).join('') : '<tr><td colspan="4" class="empty-state" style="padding:24px">Nothing waiting — synced units will appear here</td></tr>';
+      `).join('')}
+    </div>
+  `).join('');
 }
 
 function renderOutOfOrder() {
@@ -5059,6 +5122,30 @@ async function confirmFinalQc() {
   renderAdmin();
 }
 
+// Debounced -- was previously wired to an oninput handler for a function
+// that didn't exist anywhere in the codebase (autoLookupSwid was called but
+// never defined), so SWID/Clinic auto-fill silently never worked despite
+// the form's own label promising it. Queries live rather than trusting
+// APP.data.applicators, since that cache is only populated when viewing
+// Client History, not here.
+let ciLookupTimer = null;
+function autoLookupSwid() {
+  clearTimeout(ciLookupTimer);
+  ciLookupTimer = setTimeout(doAutoLookupSwid, 300);
+}
+async function doAutoLookupSwid() {
+  const sn = document.getElementById('ciSn').value.trim().toUpperCase();
+  if (sn.length < 5) return;
+  const { data } = await sb.from('applicators').select('current_customer_swid,manufacturing_date,customers(clinic_name)').eq('app_sn', sn).maybeSingle();
+  if (!data) return;
+  const swidEl = document.getElementById('ciSwid'), clinicEl = document.getElementById('ciClinic'), mfgEl = document.getElementById('ciMfgDate');
+  if (data.current_customer_swid && swidEl && !swidEl.value) {
+    swidEl.value = data.current_customer_swid;
+    if (data.customers?.clinic_name && clinicEl && !clinicEl.value) clinicEl.value = data.customers.clinic_name;
+  }
+  if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
+}
+
 async function submitCheckIn() {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
@@ -5066,9 +5153,10 @@ async function submitCheckIn() {
     clinic:document.getElementById('ciClinic').value.trim(),
     priority:document.getElementById('ciPrio').value,
     shock_reported:document.getElementById('ciShock').value,
+    manufacturing_date: document.getElementById('ciMfgDate').value || null,
     notes:document.getElementById('ciNotes').value, created_by:APP.session.name});
   if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
-  ['ciSn','ciSwid','ciClinic','ciShock','ciNotes'].forEach(i => document.getElementById(i).value='');
+  ['ciSn','ciSwid','ciClinic','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
   toast('Checked in — moved to Ready Queue');
 }
 
@@ -5240,6 +5328,87 @@ function renderSwidCoverage() {
 
 function exportBillingCSV() { toast('CSV export — enable via Apps Script'); }
 function exportCSV() { toast('CSV export — enable via Apps Script'); }
+
+// ══ MASTER SHEET EXPORT ═════════════════════════════════════════════════
+// Maps real Supabase data into the exact 13-column sequence of the client's
+// master Google Sheet template, for direct copy/paste back into it.
+// Manufacturing Date comes from applicators.manufacturing_date (Check-In
+// form / Quick Update panel). "Option 2" has no defined meaning anywhere in
+// the reference sheet or our schema and is left genuinely blank rather than
+// guessed at. First/Last name are split from customers.doctor_name (a
+// single combined field in our schema) on the first space -- a
+// display-only heuristic for this export, not a real first/last name split
+// anywhere else in the app.
+const MASTER_SHEET_COLUMNS = [
+  'Date Received', '% remaining', 'App SN', 'Manufacturing Date', 'Refurb / Repair',
+  'First name', 'Last Name', 'Email', 'Clinic', 'Notes', 'Ship Date', 'Sent to MTS Y/N', 'Option 2',
+];
+
+async function exportMasterSheetFormat() {
+  toast('Preparing export…');
+  const { data: rows, error } = await sb.from('service_requests')
+    .select('checked_in_at,app_sn,work_done,customer_reported_shock,tech_notes,sent_to_mts,swid,request_id')
+    .order('checked_in_at', {ascending:false})
+    .limit(3000);
+  if (error) { toast('Export failed: ' + error.message); return; }
+  if (!rows.length) { toast('Nothing to export'); return; }
+
+  const swids = [...new Set(rows.map(r=>r.swid).filter(Boolean))];
+  const { data: customers } = await sb.from('customers').select('swid,clinic_name,doctor_name,email').in('swid', swids);
+  const custBySwid = {}; (customers||[]).forEach(c => custBySwid[c.swid] = c);
+
+  const requestIds = rows.map(r=>r.request_id);
+  const { data: billing } = await sb.from('billing_entries').select('request_id,sent_out_at').in('request_id', requestIds);
+  const shipByReq = {}; (billing||[]).forEach(b => { if (b.sent_out_at) shipByReq[b.request_id] = b.sent_out_at.slice(0,10); });
+
+  const appSns = [...new Set(rows.map(r=>r.app_sn).filter(Boolean))];
+  const { data: apps } = await sb.from('applicators').select('app_sn,manufacturing_date').in('app_sn', appSns);
+  const appBySn = {}; (apps||[]).forEach(a => appBySn[a.app_sn] = a);
+
+  const dataRows = rows.map(r => {
+    const c = custBySwid[r.swid] || {};
+    const nameParts = (c.doctor_name || '').trim().split(/\s+/).filter(Boolean);
+    const firstName = nameParts[0] || '';
+    const lastName = nameParts.slice(1).join(' ');
+    return [
+      r.checked_in_at ? r.checked_in_at.slice(0,10) : '',
+      r.customer_reported_shock || '',
+      r.app_sn || '',
+      appBySn[r.app_sn]?.manufacturing_date || '',
+      r.work_done || '',
+      firstName,
+      lastName,
+      c.email || '',
+      c.clinic_name || '',
+      r.tech_notes || '',
+      shipByReq[r.request_id] || '',
+      r.sent_to_mts ? 'Y' : 'N',
+      '', // Option 2 -- undefined in the reference sheet
+    ];
+  });
+
+  const clean = v => String(v ?? '').replace(/\t/g, ' ').replace(/\r?\n/g, ' ');
+  const tsv = [MASTER_SHEET_COLUMNS.join('\t'), ...dataRows.map(row => row.map(clean).join('\t'))].join('\n');
+
+  try {
+    await navigator.clipboard.writeText(tsv);
+    toast(`Copied ${dataRows.length} rows — paste directly into Google Sheets`);
+  } catch (e) {
+    downloadMasterSheetCsv(dataRows);
+  }
+}
+
+function downloadMasterSheetCsv(dataRows) {
+  const esc = v => `"${String(v ?? '').replace(/"/g,'""')}"`;
+  const csv = [MASTER_SHEET_COLUMNS.map(esc).join(','), ...dataRows.map(row => row.map(esc).join(','))].join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `techflow-export-${new Date().toISOString().slice(0,10)}.csv`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  toast(`Downloaded ${dataRows.length} rows as CSV — clipboard copy wasn't available here`);
+}
 
 // ══ PRIORITY ═══════════════════════════════════════════════════════════════
 function openPriority() { document.getElementById('priorityModal').classList.add('show'); }
