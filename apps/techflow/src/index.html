@@ -350,8 +350,8 @@ input, select, textarea { font-family: var(--font); }
 }
 .btn-g:hover { background: var(--panel); color: var(--text); }
 .tb-btn {
-  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px;
-  border-radius: var(--r-sm); font-size: 12px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px;
+  border-radius: var(--r-pill); font-size: 12px; font-weight: 600; cursor: pointer;
   border: 1px solid var(--border2); background: var(--surface); color: var(--text2); transition: all .12s;
   box-shadow: var(--shadow-sm);
 }
@@ -567,7 +567,9 @@ input, select, textarea { font-family: var(--font); }
 .sidebar {
   width: var(--sw); background: var(--sb-bg);
   display: flex; flex-direction: column; flex-shrink: 0; height: 100vh;
+  overflow: hidden; transition: width .18s ease;
 }
+.sidebar.collapsed { width: 0; }
 .sb-logo {
   padding: 20px 18px 16px;
   display: flex; align-items: center; gap: 10px;
@@ -615,12 +617,21 @@ input, select, textarea { font-family: var(--font); }
 .u-out { font-size: 10px; color: var(--sb-text-dim); margin-left: auto; font-weight: 600; }
 
 /* ── TOPBAR ───────────────────────────────────────────────────────── */
-.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.main { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+/* Floats as its own card above the page background instead of sitting flush
+   edge-to-edge -- matches the rest of the redesign's card language. */
 .topbar {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0 24px; height: 56px; border-bottom: 1px solid var(--border);
+  padding: 0 20px; height: 56px;
+  margin: 16px 20px 0 20px; border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
   background: var(--surface); flex-shrink: 0;
 }
+.sb-toggle {
+  width: 40px; height: 40px; border-radius: var(--r-sm); border: none;
+  background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0; margin-right: 14px; transition: background .12s;
+}
+.sb-toggle:hover { background: var(--navy-h); }
 .crumb { font-size: 13px; color: var(--muted); }
 .crumb span { color: var(--text); font-weight: 600; }
 .tb-right { display: flex; align-items: center; gap: 10px; }
@@ -1438,7 +1449,10 @@ canvas { max-width: 100%; }
   </aside>
   <div class="main">
     <div class="topbar">
-      <div class="crumb">SoftWave / <span id="crumb">Live Room</span></div>
+      <div style="display:flex;align-items:center">
+        <button class="sb-toggle" id="sbToggleBtn" onclick="toggleSidebar()" title="Toggle sidebar"></button>
+        <div class="crumb">SoftWave / <span id="crumb">Live Room</span></div>
+      </div>
       <div class="tb-right">
         <div class="live-chip"><div class="ldot"></div>Live · <span id="clock">—</span></div>
         <button class="icon-btn-lg" id="themeToggleBtn" onclick="cycleTheme()" title="Switch theme"></button>
@@ -3683,6 +3697,7 @@ function iconSvg(inner, size=18) {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
 }
 const ICONS = {
+  grid:     iconSvg('<g fill="currentColor" stroke="none"><circle cx="5" cy="5" r="1.6"/><circle cx="12" cy="5" r="1.6"/><circle cx="19" cy="5" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/><circle cx="5" cy="19" r="1.6"/><circle cx="12" cy="19" r="1.6"/><circle cx="19" cy="19" r="1.6"/></g>', 20),
   live:     iconSvg('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
   mywork:   iconSvg('<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>'),
   tickets:  iconSvg('<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/>'),
@@ -7687,8 +7702,14 @@ function initTheme() {
   if (flagIcon) flagIcon.innerHTML = ICONS.flag;
   const syncIcon = document.querySelector('.tb-right .tb-btn:not(.priority) .ni-inline');
   if (syncIcon) syncIcon.innerHTML = ICONS.sync;
+  const sbToggleBtn = document.getElementById('sbToggleBtn');
+  if (sbToggleBtn) sbToggleBtn.innerHTML = ICONS.grid;
   const saved = localStorage.getItem('tf_theme') || 'light';
   if (saved !== 'light') document.documentElement.setAttribute('data-theme', saved);
+}
+
+function toggleSidebar() {
+  document.querySelector('.sidebar')?.classList.toggle('collapsed');
 }
 
 // ══ AVATAR COLOR SYSTEM ════════════════════════════════════════════════════
