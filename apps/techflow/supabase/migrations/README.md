@@ -62,6 +62,14 @@ and run each file in filename order (they're numbered for exactly this).
    `sheet_sync_config`: a one-time, admin-confirmed column mapping for the
    connected sheet, saved and reused on every sync instead of re-guessing
    column names (and potentially re-failing) every time.
+10. `20260701000010_recharge_count_history.sql` — rebuilds
+    `recharge_applicator_counters` on a composite `(applicator_type,
+    applicator_serial)` key instead of a concatenated string key, and makes
+    `increment_refurb_count` seed the count/anchor date from a real query
+    against `recharge_generations` (`COUNT` + `MIN(generated_at)`) the first
+    time a given applicator is seen, rather than a hardcoded placeholder
+    date — the printed "Recharge Count: #N since &lt;date&gt;" is now backed by
+    actual generation history, strictly matched on both type and serial.
 
 ## After running these
 

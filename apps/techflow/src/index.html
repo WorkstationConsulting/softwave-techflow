@@ -34,9 +34,12 @@
   --bg:       #F8FAFC;
   --surface:  #FFFFFF;
   --panel:    #F1F5F9;
-  --border:   #D9E2EC;
-  --border2:  #C8D6E5;
-  --divider:  #E5EDF5;
+  /* Borders are deliberately near-invisible — cards read as "clean" via
+     shadow/spacing, not hairlines. Low-opacity black scales naturally with
+     whatever's underneath instead of needing a hand-picked hex per surface. */
+  --border:   rgba(15,23,42,.08);
+  --border2:  rgba(15,23,42,.13);
+  --divider:  rgba(15,23,42,.05);
 
   /* Text */
   --text:     #0F172A;
@@ -130,15 +133,17 @@
 
 /* Dark mode */
 [data-theme="dark"] {
-  --bg:#0A0E18; --surface:#111827; --panel:#1A2035; --border:#243050; --border2:#2E3D60;
-  --divider:#1E2D48; --text:#E8EEF7; --text2:#B4C1D4; --muted:#64748B; --faint:#3D4E6B;
+  --bg:#0A0E18; --surface:#111827; --panel:#1A2035;
+  --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.14); --divider:rgba(255,255,255,.06);
+  --text:#E8EEF7; --text2:#B4C1D4; --muted:#64748B; --faint:#3D4E6B;
   --navy:#4A72D8; --navy-h:#5B83E8; --navy-s:rgba(74,114,216,.10); --navy-s2:rgba(74,114,216,.18);
   --ph:#3D4E6B; --s2:#1A2035; --s3:#222D45;
 }
 
 /* Gray mode */
 [data-theme="gray"] {
-  --bg:#DFE5EE; --surface:#EBF0F6; --panel:#D8E0EA; --border:#B8C5D6; --border2:#A8B8CC;
+  --bg:#DFE5EE; --surface:#EBF0F6; --panel:#D8E0EA;
+  --border:rgba(15,23,42,.10); --border2:rgba(15,23,42,.16); --divider:rgba(15,23,42,.07);
   --text:#0B1525; --text2:#1A2940; --muted:#4A5E75; --faint:#7A8FA6;
 }
 
@@ -651,7 +656,7 @@ input, select, textarea { font-family: var(--font); }
   gap: 14px; margin-bottom: 20px;
 }
 .kpi {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
+  background: var(--surface); border-radius: var(--r-lg);
   box-shadow: var(--shadow-sm); padding: 18px 20px;
   display: flex; flex-direction: column; gap: 5px;
 }
@@ -677,7 +682,7 @@ input, select, textarea { font-family: var(--font); }
 
 /* ── PANELS / CARDS ──────────────────────────────────────────────── */
 .panel, .card {
-  background: var(--surface); border: 1px solid var(--border);
+  background: var(--surface);
   border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden;
 }
 .p-hd {
@@ -840,7 +845,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 /* ── MODALS ─────────────────────────────────────────────────────── */
 .modal-bg { position: fixed; inset: 0; background: rgba(11,31,58,.55); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 800; }
 .modal-bg.show { display: flex; }
-.modal-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); width: 520px; max-height: 90vh; overflow-y: auto; box-shadow: 0 12px 40px rgba(11,31,58,.15); animation: fadeUp .18s ease; }
+.modal-card { background: var(--surface); border-radius: var(--r-lg); width: 520px; max-height: 90vh; overflow-y: auto; box-shadow: 0 12px 40px rgba(11,31,58,.15); animation: fadeUp .18s ease; }
 .modal-hd { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
 .modal-title { font-size: 14px; font-weight: 700; color: var(--text); }
 .modal-body { padding: 16px 18px; }
@@ -1045,7 +1050,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .chart-container { position: relative; width: 100%; height: 160px; }
 canvas { max-width: 100%; }
 .live-charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
-.mini-chart-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
+.mini-chart-panel { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
 .mini-chart-title { font-size: 12px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 14px; }
 
 
@@ -5711,7 +5716,8 @@ async function rcFillPdf(templateBytes, input) {
     size: 7, font: bold, color: rgb(0.85, 0.10, 0.10),
   });
   const cw = bold.widthOfTextAtSize(counterText, 7);
-  page.drawText('since May 9th 2026', {
+  const sinceText = `since ${input.refurbSinceDate || ''}`;
+  page.drawText(sinceText, {
     x: rect.x + 2 + cw + 3, y: rect.y + (rect.height - 7) / 2 + 1.5,
     size: 5, font: regular, color: rgb(0.75, 0.60, 0.0),
   });
@@ -5753,17 +5759,31 @@ function rcReadInput() {
   };
 }
 
+// MM/DD/YYYY, matching the printed format on the recharge sheet
+function rcFormatDate(isoOrDate) {
+  const d = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+  const mm = String(d.getMonth()+1).padStart(2,'0');
+  const dd = String(d.getDate()).padStart(2,'0');
+  return `${mm}/${dd}/${d.getFullYear()}`;
+}
+
 function rcOnAppIdentityChange() {
   const type = document.getElementById('rcAppType').value;
   const serial = document.getElementById('rcAppSerial').value.trim();
   const strip = document.getElementById('rcRefurbStrip');
   if (!type || !serial) { strip.textContent = ''; rcValidate(); return; }
-  const key = `${type}-${serial}`;
-  strip.textContent = 'Loading refurb count…';
-  sb.from('recharge_applicator_counters').select('refurb_count').eq('applicator_key', key).maybeSingle()
+  strip.textContent = 'Loading recharge count…';
+  // Preview only, queries the actual history directly (recharge_generations)
+  // rather than the counter table, so it's accurate even before a counter
+  // row exists for this applicator -- matches BOTH type and serial (never
+  // serial alone). Doesn't reserve anything; the real count is claimed
+  // atomically at Generate time via increment_refurb_count.
+  sb.from('recharge_generations').select('generated_at')
+    .eq('applicator_type', type).eq('applicator_serial', serial).order('generated_at', {ascending:true})
     .then(({ data }) => {
-      const count = (data?.refurb_count || 0) + 1;
-      strip.textContent = `Refurb count #${count} · for ${type}-${serial} · since May 9, 2026`;
+      const count = (data?.length || 0) + 1;
+      const since = data?.length ? rcFormatDate(data[0].generated_at) : rcFormatDate(new Date());
+      strip.textContent = `Recharge Count: #${count} since ${since} · ${type}-${serial}`;
     });
   rcValidate();
 }
@@ -5921,11 +5941,17 @@ async function rcConfirmGenerate() {
   btn.disabled = true; btn.textContent = 'Generating…';
   try {
     const input = rcReadInput();
-    const key = `${input.applicatorType}-${input.applicatorSerial}`;
 
-    const { data: newCount, error: incErr } = await withRetry(() => sb.rpc('increment_refurb_count', { p_applicator_key: key }), {label:'Refurb counter'});
-    if (incErr) { toast('Could not update refurb counter: ' + incErr.message); return; }
-    input.refurbCount = newCount;
+    // Atomically claims the next count for this exact type+serial pair --
+    // seeded from real history (recharge_generations) the first time this
+    // applicator is ever seen, so it's never just "started at 0."
+    const { data: countData, error: incErr } = await withRetry(
+      () => sb.rpc('increment_refurb_count', { p_applicator_type: input.applicatorType, p_applicator_serial: input.applicatorSerial }),
+      {label:'Recharge counter'}
+    );
+    if (incErr) { toast('Could not update recharge counter: ' + incErr.message); return; }
+    input.refurbCount = countData.count;
+    input.refurbSinceDate = rcFormatDate(countData.since);
 
     const res = await fetch('recharge_template.pdf');
     if (!res.ok) throw new Error('Could not load recharge_template.pdf (HTTP ' + res.status + ')');
