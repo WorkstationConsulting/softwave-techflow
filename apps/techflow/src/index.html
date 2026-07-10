@@ -637,28 +637,33 @@ input, select, textarea { font-family: var(--font); }
 .page { flex: 1; overflow-y: auto; }
 .page::-webkit-scrollbar { width: 4px; }
 .page::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
-.view { padding: 20px; display: none; }
+.view { padding: 28px 32px; display: none; }
 .view.on { display: block; }
 
-/* Page header — flat, no box */
+/* Page header — generous whitespace instead of a divider line does the
+   separating; a ruled line under every section header is part of what made
+   the page read as "boxes in a grid." */
 .pg-hd {
   display: flex; align-items: flex-start; justify-content: space-between;
-  margin-bottom: 20px; padding-bottom: 14px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 28px;
 }
-.pg-title { font-size: 18px; font-weight: 700; letter-spacing: -.025em; color: var(--text); }
-.pg-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.pg-title { font-size: 26px; font-weight: 700; letter-spacing: -.03em; color: var(--text); }
+.pg-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
 .pg-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ── KPI ROW — borderless metric strip ──────────────────────────── */
 .kpi-row {
   display: grid; grid-template-columns: repeat(4,1fr);
-  gap: 14px; margin-bottom: 20px;
+  gap: 14px; margin-bottom: 32px;
 }
 .kpi {
   background: var(--surface); border-radius: var(--r-lg);
-  box-shadow: var(--shadow-sm); padding: 18px 20px;
+  box-shadow: var(--shadow-sm); padding: 20px 20px 20px 18px;
   display: flex; flex-direction: column; gap: 5px;
+  border-left: 3px solid transparent; /* colored per variant below -- a flat
+    wall of identical white cards was part of what read as "grid"; this
+    single accent per card is enough to differentiate without adding another
+    box/border everywhere. */
 }
 /* Cards that include an icon badge (Live Room) lay out icon+body side by
    side; cards without one (billing/CS/audit KPI rows, which don't render a
@@ -669,6 +674,10 @@ input, select, textarea { font-family: var(--font); }
   display: flex; align-items: center; justify-content: center;
   background: var(--info-s); color: var(--info);
 }
+.kpi.kpi-ok         { border-left-color: var(--success); }
+.kpi.kpi-primary    { border-left-color: var(--info); }
+.kpi.kpi-warn       { border-left-color: var(--warning); }
+.kpi.kpi-purple     { border-left-color: var(--purple); }
 .kpi.kpi-ok .kpi-icon      { background: var(--success-s); color: var(--success); }
 .kpi.kpi-primary .kpi-icon { background: var(--info-s);    color: var(--info); }
 .kpi.kpi-warn .kpi-icon    { background: var(--warning-s); color: var(--warning); }
@@ -685,6 +694,13 @@ input, select, textarea { font-family: var(--font); }
   background: var(--surface);
   border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden;
 }
+/* Secondary/glanceable content (notices, alerts feeds) -- recedes against
+   the page instead of competing at the same visual weight as primary data
+   panels (tables, charts). No shadow, sits into the page background rather
+   than floating above it. Having every panel on a page look equally
+   "important" is exactly what reads as a flat grid of boxes. */
+.panel.panel-flat { background: var(--panel); box-shadow: none; }
+.panel.panel-flat .p-hd { background: var(--panel); }
 .p-hd {
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 18px; border-bottom: 1px solid var(--divider);
@@ -1049,7 +1065,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 /* ── CHARTS ───────────────────────────────────────────────────── */
 .chart-container { position: relative; width: 100%; height: 160px; }
 canvas { max-width: 100%; }
-.live-charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 18px; }
+.live-charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 32px; }
 .mini-chart-panel { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
 .mini-chart-title { font-size: 12px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 14px; }
 
@@ -1483,20 +1499,21 @@ canvas { max-width: 100%; }
               </table>
             </div>
           </div>
-          <!-- Right column -->
-          <div style="display:flex;flex-direction:column;gap:10px">
-            <div class="panel" id="announcementsPanel">
+          <!-- Right column — secondary/glanceable content, deliberately
+               recedes (panel-flat) against the primary order feed table -->
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <div class="panel panel-flat" id="announcementsPanel">
               <div class="p-hd">
                 <span class="p-title">Operational Notices</span>
                 <button class="tb-btn" id="postAnnounceBtn" onclick="openAnnounceModal()" style="display:none;padding:3px 9px;font-size:10px">+ Post</button>
               </div>
               <div id="announceFeed"></div>
             </div>
-            <div class="panel">
+            <div class="panel panel-flat">
               <div class="p-hd"><span class="p-title">Priority Alerts</span><span class="p-meta alert" id="priorityCount">— open</span></div>
               <div id="priorityFeed"></div>
             </div>
-            <div class="panel">
+            <div class="panel panel-flat">
               <div class="p-hd"><span class="p-title">Failed QC · Rework Required</span><span class="p-meta alert" id="failedCount">—</span></div>
               <div id="failedFeed"></div>
             </div>
