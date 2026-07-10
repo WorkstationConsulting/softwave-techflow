@@ -2798,12 +2798,15 @@ async function refreshServiceData() {
   const { data: qcRows } = await sb.from('qc_events').select('request_id,qc_stage,result').in('request_id', requestIds);
   const qcByReq = {};
   (qcRows||[]).forEach(e => { qcByReq[e.request_id] = qcByReq[e.request_id]||{}; qcByReq[e.request_id][e.qc_stage]=e.result; });
-  const { data: billRows } = await sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note').in('request_id', requestIds);
+  const { data: billRows } = await sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at').in('request_id', requestIds);
   const billByReq = {}; (billRows||[]).forEach(b => billByReq[b.request_id]=b);
   APP.data.service = rows.map(r => {
     const row = mapServiceRow(r, qcByReq[r.request_id]||{});
     const b = billByReq[r.request_id];
-    if (b) { row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||''; }
+    if (b) {
+      row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
+      row.shipped_date = b.sent_out_at ? b.sent_out_at.slice(0,10) : '';
+    }
     return row;
   });
 }
@@ -3008,8 +3011,13 @@ async function demoApi(action, p) {
   switch (action) {
     case 'list_users': return D.users.filter(u=>u.active);
     case 'live_kpis': {
+      // "Today" means today -- was previously unfiltered by date entirely
+      // (counted every shipment ever, all-time), which is not what the
+      // label says and not what "Shipped Today" needs to mean for a
+      // shop-floor dashboard someone glances at once a shift.
+      const todayStr = new Date().toISOString().slice(0,10);
       return {
-        apps_done_today: D.service.filter(r=>r.status==='Shipped').length,
+        apps_done_today: D.service.filter(r=>r.status==='Shipped' && r.shipped_date===todayStr).length,
         in_progress: D.service.filter(r=>r.status==='In Progress').length,
         pending_final_qc: D.service.filter(r=>r.status==='Pending Final QC').length,
         ready_queue: D.service.filter(r=>r.status==='Checked In').length,
@@ -7738,9 +7746,14 @@ function renderLiveCharts() {
       const d = new Date(Date.now() - i * 86400000);
       const ds = d.toISOString().slice(0,10);
       labels.push(d.toLocaleDateString('en-US',{weekday:'short'}));
-      // Seed realistic-looking data from actual service records + demo noise
-      const count = APP.data.service.filter(r => r.date === ds && r.status === 'Shipped').length;
-      data.push(count || Math.floor(Math.random() * 18 + 30)); // demo fallback
+      // Real count only -- a day with zero shipments is zero, not a random
+      // fake number (this used to fall back to Math.random() whenever the
+      // real count was 0, fabricating activity that directly contradicted
+      // the Shipped Today KPI card sitting right next to it). Filtered by
+      // shipped_date (billing_entries.sent_out_at, when tracking was
+      // actually added), not r.date (check-in date) -- a unit checked in
+      // Monday but shipped Thursday belongs on Thursday's bar, not Monday's.
+      data.push(APP.data.service.filter(r => r.status === 'Shipped' && r.shipped_date === ds).length);
     }
     try {
       window._charts.push(new Chart(trendCtx, {
