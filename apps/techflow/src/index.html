@@ -1272,6 +1272,20 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<div class="modal-bg" id="finalQcFailModal">
+  <div class="modal-card" style="width:440px">
+    <div class="modal-hd"><div class="modal-title">Final QC Fail — Return to Technician</div><button class="close-btn" onclick="closeModal('finalQcFailModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="fqFailSummary" style="font-size:12px;color:var(--muted);margin-bottom:12px"></div>
+      <div class="fg"><label class="fl">Reason for Failure *</label><textarea class="note-area" id="fqFailReason" placeholder="What needs to be fixed before this can pass?"></textarea></div>
+    </div>
+    <div class="modal-foot">
+      <button class="danger-action" style="margin:0;flex:1" onclick="confirmFinalQcFail()">✗ Fail + Return to Technician</button>
+      <button class="btn-g" onclick="closeModal('finalQcFailModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="priorityModal">
   <div class="modal-card" style="width:480px">
     <div class="modal-hd"><div class="modal-title">Flag Priority — Customer Call</div><button class="close-btn" onclick="closeModal('priorityModal')">✕</button></div>
@@ -1495,7 +1509,7 @@ canvas { max-width: 100%; }
         <div class="pg-hd">
           <div>
             <div class="pg-title">Technician Workstation</div>
-            <div class="pg-sub" id="myWorkSub">Claim a unit · Document work · Transfer to Room QC</div>
+            <div class="pg-sub" id="myWorkSub">Claim a unit · Document work · Transfer to Final QC</div>
           </div>
           <div class="score-strip" style="width:220px;margin:0">
             <div><div class="sc-l">FIRST-PASS YIELD · TODAY</div><div class="sc-s" id="myFtqDetail">—</div></div>
@@ -1569,7 +1583,7 @@ canvas { max-width: 100%; }
                 <div class="fg"><label class="fl">Tech Notes</label><textarea class="fi" id="quNote" style="min-height:60px"></textarea></div>
                 <div style="display:flex;gap:8px">
                   <button class="btn-p" onclick="saveQuickUpdate()" style="flex:1">Save Update →</button>
-                  <button class="btn-g" onclick="markJobDone()" id="quDoneBtn" style="display:none">Done → Room QC</button>
+                  <button class="btn-g" onclick="markJobDone()" id="quDoneBtn" style="display:none">Done → Final QC</button>
                 </div>
               </div>
             </div>
@@ -1609,7 +1623,7 @@ canvas { max-width: 100%; }
       <!-- ADMIN PANEL -->
       <div class="view" id="view-admin">
         <div class="pg-hd">
-          <div><div class="pg-title">Admin Panel</div><div class="pg-sub">Control station — Check-In · Room QC · Final QC · Activity Feed</div></div>
+          <div><div class="pg-title">Admin Panel</div><div class="pg-sub">Control station — Check-In · Final QC · Activity Feed</div></div>
           <div style="display:flex;gap:8px"><div class="gs-tag">⚡ Live Sync</div><button class="secondary-action" onclick="exportCSV()">↓ Export</button></div>
         </div>
 
@@ -1669,19 +1683,8 @@ canvas { max-width: 100%; }
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:11px">
-          <!-- Room QC -->
-          <div class="panel">
-            <div class="p-hd">
-              <div>
-                <span class="p-title">Room QC</span>
-                <div style="font-size:10px;color:var(--muted);margin-top:2px">Terence · Functional test</div>
-              </div>
-              <span class="p-meta warn" id="roomQcCount">0 pending</span>
-            </div>
-            <div id="roomQcList"></div>
-          </div>
-          <!-- Final QC -->
+        <div style="display:grid;grid-template-columns:1fr;gap:11px">
+          <!-- Final QC (Room QC stage removed -- techs send straight here) -->
           <div class="panel">
             <div class="p-hd">
               <div>
@@ -1693,7 +1696,7 @@ canvas { max-width: 100%; }
             <div id="finalQcList"></div>
           </div>
           <!-- Activity Feed -->
-          <div class="panel" style="grid-column:1/-1">
+          <div class="panel">
             <div class="p-hd"><span class="p-title">Activity Feed</span><span class="p-meta">auto-logged · real-time</span></div>
             <div class="log-feed" id="activityLog"></div>
           </div>
@@ -2616,7 +2619,7 @@ canvas { max-width: 100%; }
               </div>
               <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:7px;border-left:3px solid var(--navy)">
                 <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px">Admin / QC</div>
-                <div style="font-size:11px;color:var(--muted);line-height:1.55">Full access · Check-In · Room QC · Final QC · Team · All records</div>
+                <div style="font-size:11px;color:var(--muted);line-height:1.55">Full access · Check-In · Final QC · Team · All records</div>
               </div>
               <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:7px;border-left:3px solid var(--info)">
                 <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px">Billing / Final QC</div>
@@ -2650,10 +2653,6 @@ canvas { max-width: 100%; }
     <div class="fg" id="activeToggleGroup"><label class="fl">Status</label><select class="fi" id="editActive"><option value="true">Active</option><option value="false">Inactive</option></select></div>
     <div style="background:var(--panel);border:1px solid var(--border);border-radius:var(--r2);padding:12px;margin-top:4px">
       <div style="font-size:9px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);margin-bottom:10px">Permission Toggles (override role)</div>
-      <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);margin-bottom:8px;cursor:pointer">
-        <input type="checkbox" id="editCanRoomQC" style="accent-color:var(--navy);width:14px;height:14px">
-        Can perform Room QC (Functional test)
-      </label>
       <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer">
         <input type="checkbox" id="editCanFinalQC" style="accent-color:var(--navy);width:14px;height:14px">
         Can perform Final QC + create billing entries
@@ -2748,7 +2747,7 @@ const APP = {
 // shape — APP.data.service/applicators/customers/priorityAlerts/announcements
 // stay a live-refreshed cache in the shape the UI already understands.
 const STATUS_TO_DB = {
-  'Checked In':'checked_in', 'In Progress':'in_progress', 'Pending Room QC':'pending_room_qc',
+  'Checked In':'checked_in', 'In Progress':'in_progress',
   'Pending Final QC':'pending_final_qc', 'Pending Tracking':'pending_shipping',
   'Shipped':'shipped', 'Failed QC':'failed_qc', 'Voided':'voided',
   'Needs Sorting':'needs_sorting', 'Out of Order':'out_of_order', 'Stocked':'stocked',
@@ -2786,7 +2785,7 @@ async function refreshServiceData() {
   // "open orders" never silently truncate. History/Billing "all time" search
   // still only sees this same window — full historical search needs real
   // pagination as a follow-up, this isn't a complete fix for that screen.
-  const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_room_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order'];
+  const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order'];
   const [{ data: activeRows, error: activeErr }, { data: recentRows, error: recentErr }] = await Promise.all([
     sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false}),
     sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false}).limit(1500),
@@ -3012,14 +3011,12 @@ async function demoApi(action, p) {
       return {
         apps_done_today: D.service.filter(r=>r.status==='Shipped').length,
         in_progress: D.service.filter(r=>r.status==='In Progress').length,
-        pending_room_qc: D.service.filter(r=>r.status==='Pending Room QC').length,
         pending_final_qc: D.service.filter(r=>r.status==='Pending Final QC').length,
         ready_queue: D.service.filter(r=>r.status==='Checked In').length,
       };
     }
     case 'list_service_open': return D.service.filter(r=>r.status!=='Shipped').slice(0,50);
     case 'list_ready_queue': return D.service.filter(r=>r.status==='Checked In');
-    case 'list_room_qc': return D.service.filter(r=>r.status==='Pending Room QC');
     case 'list_final_qc': return D.service.filter(r=>r.status==='Pending Final QC');
     case 'list_billing': {
       const billing = D.service.filter(r=>r.qc_final==='pass'||r.status==='Shipped');
@@ -3090,7 +3087,7 @@ async function demoApi(action, p) {
     }
     case 'update_status': {
       const patch = {};
-      if (p.status === 'Done') patch.status = 'pending_room_qc';
+      if (p.status === 'Done') patch.status = 'pending_final_qc'; // Room QC stage removed -- straight to Final QC
       else if (p.status) patch.status = STATUS_TO_DB[p.status] || p.status;
       if (p.work_done) patch.work_done = p.work_done;
       if (p.parts_replaced) patch.parts_replaced = p.parts_replaced;
@@ -3104,30 +3101,30 @@ async function demoApi(action, p) {
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
-    case 'room_qc': {
-      const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'room', result:p.result, performed_by:APP.session.user_id}), {label:'Room QC'});
-      if (qcErr) { toast('Room QC failed: '+qcErr.message); return null; }
-      await sb.from('service_requests').update({
-        status: p.result==='pass' ? 'pending_final_qc' : 'failed_qc',
-        qc_by: APP.session.user_id, qc_at: new Date().toISOString(),
-      }).eq('request_id', p.request_id);
-      await refreshServiceData();
-      return D.service.find(r=>r.request_id===p.request_id);
-    }
     case 'final_qc': {
       // Pass now requires a tracking number up front (enforced client-side in
       // confirmFinalQc) so a job goes straight to Shipped/History instead of
       // sitting in the old "Pending Tracking" limbo state waiting for someone
       // to come back and enter it later.
+      //
+      // Fail requires a reason (enforced client-side in confirmFinalQcFail)
+      // and routes the job straight back to the technician who worked it --
+      // status becomes 'in_progress' (what makes it reappear as an editable
+      // card in their My Active Jobs), and the reason is prepended to
+      // tech_notes so it's visible right where they'll see it next, not
+      // buried in a log only admins can read.
       const isFinalPass = p.result === 'pass';
-      const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass}), {label:'Final QC'});
+      const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass, notes:p.reason||null}), {label:'Final QC'});
       if (qcErr) { toast('Final QC failed: '+qcErr.message); return null; }
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
       if (isFinalPass) {
         patch.status = p.tracking ? 'shipped' : 'pending_shipping';
         if (p.priority) patch.priority = PRIORITY_TO_DB[p.priority] || p.priority;
       } else {
-        patch.status = 'failed_qc';
+        patch.status = 'in_progress';
+        const current = D.service.find(r => r.request_id === p.request_id);
+        const priorNotes = current?.tech_notes || '';
+        patch.tech_notes = `QC FAILED: ${p.reason}${priorNotes ? ' | ' + priorNotes : ''}`;
       }
       await sb.from('service_requests').update(patch).eq('request_id', p.request_id);
       if (isFinalPass && (p.refurb_cost !== undefined || p.credit_note || p.cartridges || p.tracking)) {
@@ -3642,7 +3639,6 @@ function startSession(u, colorIdx=0) {
   buildNav(); goTo('live');
 }
 
-function canRoomQC()  { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && (u.role==='admin'||u.can_room_qc); }
 function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
 function canViewBilling() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
 function logout() {
@@ -3840,7 +3836,6 @@ function statusBadge(s) {
   const map = {
     'Checked In':       ['b-pending', 'CHECKED IN'],
     'In Progress':      ['b-wip',     'IN PROGRESS'],
-    'Pending Room QC':  ['b-wip',     'ROOM QC'],
     'Pending Final QC': ['b-final',   'FINAL QC'],
     'Pending Tracking': ['b-final',   'PENDING SHIP'],
     'Shipped':          ['b-shipped', 'SHIPPED'],
@@ -4088,7 +4083,7 @@ async function renderActiveJobs() {
   const me = APP.session.name;
   const myJobs = APP.data.service.filter(r => r.technician===me && r.status!=='Shipped');
   const active = myJobs.filter(r => r.status==='In Progress');
-  const pending = myJobs.filter(r => r.status==='Pending Room QC'||r.status==='Pending Final QC');
+  const pending = myJobs.filter(r => r.status==='Pending Final QC');
   document.getElementById('activeCount').textContent = active.length;
 
   const stats = {
@@ -4167,8 +4162,8 @@ async function renderActiveJobs() {
         <div class="inline-actions">
           <button class="inline-save" onclick="saveInlineUpdate('${r.request_id}',false)">Save Update</button>
           <div class="inline-done-wrap">
-            <button class="inline-done" onclick="saveInlineUpdate('${r.request_id}',true)">Transfer to Room QC →</button>
-            <div class="inline-done-label">Sends to Terence · functional test</div>
+            <button class="inline-done" onclick="saveInlineUpdate('${r.request_id}',true)">Transfer to Final QC →</button>
+            <div class="inline-done-label">Sends to Leithan · Final QC</div>
           </div>
         </div>
       </div>` : ''}
@@ -4217,7 +4212,7 @@ async function saveInlineUpdate(id, markDone) {
     const sr = APP.data.service.find(r=>r.request_id===id);
     logAudit('mts','Sent to MTS Germany',`App: ${sr?.app_sn||''} · ${document.getElementById('jmr-'+id)?.value||''}`,id,sr?.app_sn||'',APP.session.name);
   }
-  toast(markDone ? id+' → Room QC ✓' : 'Update saved · '+id);
+  toast(markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
   renderActiveJobs();
 }
 
@@ -4375,7 +4370,7 @@ async function saveQuickUpdate(markDone=false) {
   toggleWorkFields();
 
   toast(markDone
-    ? `${id} → Room QC queue`
+    ? `${id} → Final QC queue`
     : `Update saved · ${workDone||'status updated'}`);
   renderActiveJobs();
 }
@@ -4935,18 +4930,7 @@ function renderMyHistory() {
 
 // ══ ADMIN ══════════════════════════════════════════════════════════════════
 async function renderAdmin() {
-  const room = await api('list_room_qc');
   const final = await api('list_final_qc');
-
-  document.getElementById('roomQcCount').textContent = room.length+' pending';
-  document.getElementById('roomQcList').innerHTML = room.length === 0
-    ? '<div class="empty-state">No pending Room QC</div>'
-    : room.map(r => `<div class="qc-row">
-        <div class="qi"><div class="qi-id">${r.request_id} · ${r.app_sn}</div>
-        <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div></div>
-        <button class="qc-btn qc-pass" onclick="doRoomQC('${r.request_id}','pass')">✓ Pass</button>
-        <button class="qc-btn qc-fail" onclick="doRoomQC('${r.request_id}','fail')">✗ Fail</button>
-      </div>`).join('');
 
   document.getElementById('finalQcCount').textContent = final.length+' ready';
   document.getElementById('finalQcList').innerHTML = final.length === 0
@@ -4955,7 +4939,7 @@ async function renderAdmin() {
         <div class="qi"><div class="qi-id">${r.request_id} · ${r.app_sn}</div>
         <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div></div>
         <button class="qc-btn qc-final-pass" onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
-        <button class="qc-btn qc-fail" onclick="doFinalQC('${r.request_id}','fail')">✗ Fail</button>
+        <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
       </div>`).join('');
 
   await refreshAuditLog();
@@ -4967,14 +4951,28 @@ async function renderAdmin() {
   renderOutOfOrder();
 }
 
-async function doRoomQC(id, result) {
-  await api('room_qc', {request_id:id, result, user:APP.session.name});
-  toast(`Room QC ${result==='pass'?'Pass — moved to Final QC':'Fail — sent back'}`);
-  renderAdmin();
+// Fail routes the job straight back to the technician who worked it (status
+// -> in_progress, reappears as an editable card in their My Active Jobs) with
+// a mandatory reason instead of firing immediately with no explanation.
+let pendingFinalQcFail = null;
+function openFinalQcFail(id) {
+  const r = APP.data.service.find(s => s.request_id===id);
+  if (!r) return;
+  pendingFinalQcFail = r;
+  document.getElementById('fqFailSummary').textContent =
+    `${r.request_id} · ${r.app_sn||''} · ${r.clinic||''} — will return to ${r.technician || 'the assigned technician'}`;
+  document.getElementById('fqFailReason').value = '';
+  document.getElementById('finalQcFailModal').classList.add('show');
 }
-async function doFinalQC(id, result) {
-  await api('final_qc', {request_id:id, result, user:APP.session.name});
-  toast(`Final QC ${result}`); renderAdmin();
+async function confirmFinalQcFail() {
+  if (!pendingFinalQcFail) return;
+  const r = pendingFinalQcFail;
+  const reason = document.getElementById('fqFailReason').value.trim();
+  if (!reason) { toast('Reason for failure is required'); document.getElementById('fqFailReason').focus(); return; }
+  await api('final_qc', {request_id:r.request_id, result:'fail', reason, user:APP.session.name});
+  closeModal('finalQcFailModal');
+  toast(`${r.request_id} → returned to ${r.technician || 'technician'}`);
+  renderAdmin();
 }
 
 let pendingFinalQc = null;
@@ -5239,7 +5237,6 @@ async function renderUsers() {
 
 function openDrawer(userId) {
   document.getElementById('activeToggleGroup').style.display = userId ? 'block' : 'none';
-  const rqc = document.getElementById('editCanRoomQC');
   const fqc = document.getElementById('editCanFinalQC');
   if (userId) {
     const u = APP.data.users.find(x => x.user_id===userId);
@@ -5250,7 +5247,6 @@ function openDrawer(userId) {
     document.getElementById('editPin').value = '';
     document.getElementById('editPin').placeholder = 'Leave blank to keep PIN';
     document.getElementById('editActive').value = String(u.active);
-    if (rqc) rqc.checked = u.can_room_qc || u.role==='admin';
     if (fqc) fqc.checked = u.can_final_qc || u.role==='billing' || u.role==='admin';
   } else {
     document.getElementById('drawerTitle').textContent = 'Add Team Member';
@@ -5259,7 +5255,6 @@ function openDrawer(userId) {
     document.getElementById('editRole').value = 'tech';
     document.getElementById('editPin').value = '';
     document.getElementById('editPin').placeholder = '4-digit PIN';
-    if (rqc) rqc.checked = false;
     if (fqc) fqc.checked = false;
   }
   document.getElementById('userDrawer').classList.add('open');
@@ -5275,7 +5270,6 @@ async function saveUserAction() {
   const role = document.getElementById('editRole').value;
   const pin = document.getElementById('editPin').value.trim();
   const active = document.getElementById('editActive').value==='true';
-  const can_room_qc = document.getElementById('editCanRoomQC')?.checked || false;
   const can_final_qc = document.getElementById('editCanFinalQC')?.checked || false;
   if (!name) { toast('Name required'); return; }
   if (!id && (!pin||pin.length!==4||isNaN(pin))) { toast('PIN must be 4 digits'); return; }
@@ -5290,7 +5284,7 @@ async function saveUserAction() {
 
   const { data: targetId, error } = await sb.rpc('admin_upsert_user', {
     p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id || null,
-    p_name: name, p_role: role, p_active: active, p_can_room_qc: can_room_qc, p_can_final_qc: can_final_qc,
+    p_name: name, p_role: role, p_active: active, p_can_room_qc: false, p_can_final_qc: can_final_qc,
   });
   if (error) { toast('Save failed: ' + error.message); return; }
 
@@ -5298,7 +5292,7 @@ async function saveUserAction() {
     const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: targetId, p_new_pin: pin});
     if (pinErr) { toast('Saved, but PIN update failed: ' + pinErr.message); return; }
   }
-  await logAudit('system','User '+(id?'updated':'created')+': '+name,'Role: '+role+' · Room QC: '+can_room_qc+' · Final QC: '+can_final_qc,'','',APP.session?.name||'admin');
+  await logAudit('system','User '+(id?'updated':'created')+': '+name,'Role: '+role+' · Final QC: '+can_final_qc,'','',APP.session?.name||'admin');
   toast(name+(id?' updated':' added'));
   closeDrawer();
   await renderUsers();
