@@ -585,7 +585,14 @@ input, select, textarea { font-family: var(--font); }
 }
 .sb-mark {
   width: 32px; height: 32px; border-radius: var(--r-sm);
-  background: linear-gradient(135deg, #6366F1, #A855F7);
+  /* Was a stock indigo->purple gradient (Tailwind's default indigo-500/
+     purple-500) with no relation to this app's actual navy identity -- the
+     single most commonly cited "AI default" color choice. Fixed hex (not
+     var(--navy)) on purpose -- the sidebar is deliberately theme-independent
+     (see .sidebar above), and --navy itself is NOT (it swaps to a lighter
+     blue in dark theme); this keeps the mark's color the app's one real
+     brand navy, stable across every theme, matching how --sb-* is fixed too. */
+  background: linear-gradient(135deg, #0B1F3A, #0F2A52);
   display: flex; align-items: center; justify-content: center;
   font-family: var(--font); font-size: 13px; font-weight: 700; color: #fff; flex-shrink: 0;
 }
@@ -680,10 +687,13 @@ input, select, textarea { font-family: var(--font); }
   background: var(--surface); border-radius: var(--r-lg);
   box-shadow: var(--shadow-sm); padding: 20px 20px 20px 18px;
   display: flex; flex-direction: column; gap: 5px;
-  border-left: 3px solid transparent; /* colored per variant below -- a flat
-    wall of identical white cards was part of what read as "grid"; this
-    single accent per card is enough to differentiate without adding another
-    box/border everywhere. */
+  /* No colored left-border accent here on purpose -- a flat wall of
+     identical white cards was part of what read as "grid" (the reason this
+     accent bar was added in the first place), but a colored stripe down the
+     side of every stat card is one of the most recognizable "AI-generated
+     dashboard" tells there is. The color signal isn't gone: icon-badge cards
+     (Live Room) already carry it via the tinted icon, and cards without an
+     icon (billing/CS/audit) carry it on the number itself below. */
 }
 /* Cards that include an icon badge (Live Room) lay out icon+body side by
    side; cards without one (billing/CS/audit KPI rows, which don't render a
@@ -694,20 +704,31 @@ input, select, textarea { font-family: var(--font); }
   display: flex; align-items: center; justify-content: center;
   background: var(--info-s); color: var(--info);
 }
-.kpi.kpi-ok         { border-left-color: var(--success); }
-.kpi.kpi-primary    { border-left-color: var(--info); }
-.kpi.kpi-warn       { border-left-color: var(--warning); }
-.kpi.kpi-purple     { border-left-color: var(--purple); }
 .kpi.kpi-ok .kpi-icon      { background: var(--success-s); color: var(--success); }
 .kpi.kpi-primary .kpi-icon { background: var(--info-s);    color: var(--info); }
 .kpi.kpi-warn .kpi-icon    { background: var(--warning-s); color: var(--warning); }
 .kpi.kpi-purple .kpi-icon  { background: var(--purple-s);  color: var(--purple); }
+/* No-icon variant (billing/CS/audit): color moves onto the value itself --
+   a deliberate signal on the number that matters, not a decorative bar. */
+.kpi.kpi-ok:not(:has(.kpi-icon)) .kpi-val      { color: var(--success); }
+.kpi.kpi-primary:not(:has(.kpi-icon)) .kpi-val { color: var(--info); }
+.kpi.kpi-warn:not(:has(.kpi-icon)) .kpi-val    { color: var(--warning); }
+.kpi.kpi-purple:not(:has(.kpi-icon)) .kpi-val  { color: var(--purple); }
 .kpi-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .kpi-lbl { font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .kpi-val { font-family: var(--font); font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1; color: var(--text); }
 .kpi-d { font-size: 11px; font-weight: 500; color: var(--faint); }
 .kpi-d .up { color: var(--success); }
 .kpi-d .dn { color: var(--danger); }
+/* KPI Dashboard explicitly kept out of the border-left removal above -- its
+   3 cards (Functional/Cosmetic Fails, Current Backlog) reuse the same .kpi
+   classes as the rest of the app, but must render pixel-identical to how
+   they look today. Scoped to #view-kpidash only; nothing else changes. */
+#view-kpidash .kpi { border-left: 3px solid transparent; }
+#view-kpidash .kpi.kpi-ok      { border-left-color: var(--success); }
+#view-kpidash .kpi.kpi-primary { border-left-color: var(--info); }
+#view-kpidash .kpi.kpi-warn    { border-left-color: var(--warning); }
+#view-kpidash .kpi.kpi-purple  { border-left-color: var(--purple); }
 .kpi-3col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .calendar-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
 .calendar-tile { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow-sm); padding: 14px; }
@@ -8222,22 +8243,29 @@ const AV_COLORS = [
 // Assign consistent color per user index
 function userColorClass(idx) { return AV_COLORS[idx % AV_COLORS.length]; }
 // Inline gradient style for sidebar/PIN avatar
+// Was 15 generic Tailwind-default gradient pairs (rose/violet/cyan/lime/...)
+// unrelated to this app's real palette -- an uncoordinated second avatar-
+// color system living alongside the .av-c0-.av-c14 CSS classes below, which
+// already do this well (built from the app's actual navy/info/success/
+// warning/danger/purple tokens). Mirrors those same 15 pairs instead of
+// inventing a third palette, so every avatar in the app -- sidebar, PIN
+// tech-picker, Team management -- now draws from one real, considered set.
 const AV_GRADIENTS = [
-  'linear-gradient(135deg,#f43f5e,#ec4899)',
-  'linear-gradient(135deg,#8b5cf6,#6366f1)',
-  'linear-gradient(135deg,#06b6d4,#0ea5e9)',
-  'linear-gradient(135deg,#10b981,#059669)',
-  'linear-gradient(135deg,#f59e0b,#f97316)',
-  'linear-gradient(135deg,#ef4444,#dc2626)',
-  'linear-gradient(135deg,#a855f7,#7c3aed)',
-  'linear-gradient(135deg,#0F766E,#0D9488)',
-  'linear-gradient(135deg,#3b82f6,#2563eb)',
-  'linear-gradient(135deg,#84cc16,#65a30d)',
-  'linear-gradient(135deg,#f472b6,#e879f9)',
-  'linear-gradient(135deg,#fb923c,#f43f5e)',
-  'linear-gradient(135deg,#34d399,#06b6d4)',
-  'linear-gradient(135deg,#818cf8,#a78bfa)',
-  'linear-gradient(135deg,#fbbf24,#f59e0b)',
+  'linear-gradient(135deg,#B91C1C,#DC2626)',
+  'linear-gradient(135deg,#0B1F3A,#1E40AF)',
+  'linear-gradient(135deg,#166534,#15803D)',
+  'linear-gradient(135deg,#4C1D95,#6D28D9)',
+  'linear-gradient(135deg,#B45309,#D97706)',
+  'linear-gradient(135deg,#0F2A52,#1D4ED8)',
+  'linear-gradient(135deg,#7F1D1D,#B91C1C)',
+  'linear-gradient(135deg,#064E3B,#047857)',
+  'linear-gradient(135deg,#1E3A8A,#2563EB)',
+  'linear-gradient(135deg,#14532D,#166534)',
+  'linear-gradient(135deg,#581C87,#7C3AED)',
+  'linear-gradient(135deg,#78350F,#B45309)',
+  'linear-gradient(135deg,#0E3A5F,#0369A1)',
+  'linear-gradient(135deg,#3730A3,#4338CA)',
+  'linear-gradient(135deg,#92400E,#B45309)',
 ];
 function userGradient(idx) { return AV_GRADIENTS[idx % AV_GRADIENTS.length]; }
 
