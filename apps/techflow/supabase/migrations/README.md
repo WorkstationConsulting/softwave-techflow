@@ -79,6 +79,29 @@ and run each file in filename order (they're numbered for exactly this).
     called a function that didn't exist anywhere in the codebase) via a live
     lookup against `applicators`/`customers` by app_sn.
 
+12. `20260701000012_kpi_dashboard.sql` — backs the KPI Dashboard (Admin →
+    KPI Dashboard): weekly throughput, First Pass Yield, top repair drivers,
+    backlog, and a daily production calendar, all real Supabase aggregation
+    (no mock data). Three real gaps found and fixed along the way:
+    `service_requests.work_completed_at` (stamped when a tech marks a job
+    Done — `updated_at` looked like it could serve this but is never actually
+    written by any trigger or app code, confirmed by checking real rows), a
+    `fail_category` ('functional'/'cosmetic') column on `qc_events` (the
+    dashboard's Fail Categorization cards need a real structured field, not
+    text-parsing of the free-text notes), and a new `backlog_snapshots` table
+    (backlog is a point-in-time count that can't be reconstructed after the
+    fact — real snapshots start accumulating from `kpi_capture_backlog_snapshot()`,
+    called once per app load; the trend chart will only ever show genuine
+    history, never a backfilled guess). Nine `kpi_*` RPC functions do the
+    aggregation server-side (same locked-down pattern as
+    `increment_refurb_count`: `SECURITY DEFINER`, pinned `search_path`,
+    revoked from `PUBLIC`/`anon`, granted to `authenticated` only) so large
+    tables don't get scanned client-side as real usage grows. First Pass
+    Yield (`kpi_fpy`) only counts each job's *first* Final QC event — a job
+    can legitimately have more than one now that a Final QC fail routes the
+    job back to the technician for another attempt — counting every event
+    would understate FPY.
+
 ## After running these
 
 Auth still needs configuring on the target project (these migrations only

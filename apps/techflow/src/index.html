@@ -699,6 +699,12 @@ input, select, textarea { font-family: var(--font); }
 .kpi-d { font-size: 11px; font-weight: 500; color: var(--faint); }
 .kpi-d .up { color: var(--success); }
 .kpi-d .dn { color: var(--danger); }
+.kpi-3col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.calendar-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.calendar-tile { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow-sm); padding: 14px; }
+.calendar-tile-hd { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+.calendar-tile-row { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--text2); padding: 3px 0; }
+.calendar-tile-row b { font-size: 15px; color: var(--text); font-weight: 700; }
 
 /* ── PANELS / CARDS ──────────────────────────────────────────────── */
 .panel, .card {
@@ -1140,6 +1146,8 @@ canvas { max-width: 100%; }
   .two-col { grid-template-columns: 1fr; }
   .audit-kpi-row { grid-template-columns: repeat(2,1fr); }
   .two-col-billing { grid-template-columns: 1fr; }
+  .kpi-3col { grid-template-columns: 1fr; }
+  .calendar-grid { grid-template-columns: repeat(2,1fr); }
 
   /* Any remaining multi-column inline grid across the app, whatever view
      it's in -- stacks to one column rather than squeezing into a phone-
@@ -1393,6 +1401,17 @@ canvas { max-width: 100%; }
     <div class="modal-hd"><div class="modal-title">Final QC Fail — Return to Technician</div><button class="close-btn" onclick="closeModal('finalQcFailModal')">✕</button></div>
     <div class="modal-body">
       <div id="fqFailSummary" style="font-size:12px;color:var(--muted);margin-bottom:12px"></div>
+      <div class="fg">
+        <label class="fl">Fail Category *</label>
+        <div style="display:flex;gap:8px">
+          <label class="btn-g" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer">
+            <input type="radio" name="fqFailCategory" value="functional" style="margin:0"> Functional
+          </label>
+          <label class="btn-g" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer">
+            <input type="radio" name="fqFailCategory" value="cosmetic" style="margin:0"> Cosmetic
+          </label>
+        </div>
+      </div>
       <div class="fg"><label class="fl">Reason for Failure *</label><textarea class="note-area" id="fqFailReason" placeholder="What needs to be fixed before this can pass?"></textarea></div>
     </div>
     <div class="modal-foot">
@@ -1826,6 +1845,103 @@ canvas { max-width: 100%; }
             <div class="p-hd"><span class="p-title">Activity Feed</span><span class="p-meta">auto-logged · real-time</span></div>
             <div class="log-feed" id="activityLog"></div>
           </div>
+        </div>
+      </div>
+
+      <!-- KPI DASHBOARD -->
+      <div class="view" id="view-kpidash">
+        <div class="pg-hd" style="margin-bottom:14px">
+          <div><div class="pg-title">KPI Dashboard</div><div class="pg-sub">Real Supabase aggregation — no simulated data. Sparse charts reflect real, low current volume, not a bug.</div></div>
+        </div>
+
+        <!-- 1. Production Throughput & Part Drivers -->
+        <div class="panel" style="margin-bottom:14px">
+          <div class="p-hd"><span class="p-title">Production Throughput &amp; Part Drivers</span></div>
+          <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px">
+            <div class="mini-chart-panel">
+              <div class="mini-chart-title">Weekly Throughput by Work Type · Last 8 Weeks (by ship date)</div>
+              <div class="chart-container" style="height:220px"><canvas id="kpiThroughputChart"></canvas></div>
+            </div>
+            <div class="kpi-3col">
+              <div class="mini-chart-panel">
+                <div class="mini-chart-title">Top Repair / Part Drivers · Last 12 Weeks</div>
+                <div class="chart-container" style="height:260px"><canvas id="kpiTopDriversChart"></canvas></div>
+              </div>
+              <div class="mini-chart-panel">
+                <div class="mini-chart-title">Weekly Trend · Top 3 Drivers</div>
+                <div class="chart-container" style="height:260px"><canvas id="kpiDriverTrendChart"></canvas></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. First Pass Yield & QC Performance -->
+        <div class="panel" style="margin-bottom:14px">
+          <div class="p-hd">
+            <span class="p-title">First Pass Yield &amp; QC Performance</span>
+            <div class="ptabs" id="kpiFpyBucketTabs">
+              <button class="ptab on" onclick="setKpiFpyBucket(this,'day')">Daily</button>
+              <button class="ptab" onclick="setKpiFpyBucket(this,'week')">Weekly</button>
+            </div>
+          </div>
+          <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px">
+            <div class="mini-chart-panel">
+              <div class="mini-chart-title">First Pass Yield %</div>
+              <div class="chart-container" style="height:200px"><canvas id="kpiFpyChart"></canvas></div>
+            </div>
+            <div class="kpi-3col">
+              <div class="kpi kpi-warn">
+                <div class="kpi-body">
+                  <div class="kpi-lbl">Functional Fails</div>
+                  <div class="kpi-val" id="kpiFunctionalFails">0</div>
+                  <div class="kpi-d">last 30 days</div>
+                </div>
+              </div>
+              <div class="kpi kpi-purple">
+                <div class="kpi-body">
+                  <div class="kpi-lbl">Cosmetic Fails</div>
+                  <div class="kpi-val" id="kpiCosmeticFails">0</div>
+                  <div class="kpi-d">last 30 days</div>
+                </div>
+              </div>
+              <div class="mini-chart-panel" style="grid-column:span 1">
+                <div class="mini-chart-title">Daily Units Tested · Last 14 Days</div>
+                <div class="chart-container" style="height:140px"><canvas id="kpiUnitsTestedChart"></canvas></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Live Backlog Visibility -->
+        <div class="panel" style="margin-bottom:14px">
+          <div class="p-hd"><span class="p-title">Live Backlog Visibility</span></div>
+          <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px">
+            <div class="kpi-row" style="margin:0">
+              <div class="kpi kpi-primary">
+                <div class="kpi-body">
+                  <div class="kpi-lbl">Current Backlog</div>
+                  <div class="kpi-val" id="kpiCurrentBacklog">0</div>
+                  <div class="kpi-d">active, unshipped jobs</div>
+                </div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+              <div class="mini-chart-panel">
+                <div class="mini-chart-title">Backlog Trend · Real Snapshots Since Deploy</div>
+                <div class="chart-container" style="height:200px"><canvas id="kpiBacklogTrendChart"></canvas></div>
+              </div>
+              <div class="mini-chart-panel">
+                <div class="mini-chart-title">Backlog vs. Throughput · By Week</div>
+                <div class="chart-container" style="height:200px"><canvas id="kpiBacklogVsThroughputChart"></canvas></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Live Production Calendar -->
+        <div class="panel">
+          <div class="p-hd"><span class="p-title">Live Production Calendar</span><span class="p-meta" id="kpiCalendarWeekLabel">This Week</span></div>
+          <div class="pp"><div class="calendar-grid" id="kpiCalendarGrid"></div></div>
         </div>
       </div>
 
@@ -3243,7 +3359,7 @@ async function demoApi(action, p) {
     }
     case 'update_status': {
       const patch = {};
-      if (p.status === 'Done') patch.status = 'pending_final_qc'; // Room QC stage removed -- straight to Final QC
+      if (p.status === 'Done') { patch.status = 'pending_final_qc'; patch.work_completed_at = new Date().toISOString(); } // Room QC stage removed -- straight to Final QC
       else if (p.status) patch.status = STATUS_TO_DB[p.status] || p.status;
       if (p.work_done) patch.work_done = p.work_done;
       if (p.parts_replaced) patch.parts_replaced = p.parts_replaced;
@@ -3270,7 +3386,7 @@ async function demoApi(action, p) {
       // tech_notes so it's visible right where they'll see it next, not
       // buried in a log only admins can read.
       const isFinalPass = p.result === 'pass';
-      const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass, notes:p.reason||null}), {label:'Final QC'});
+      const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass, notes:p.reason||null, fail_category:isFinalPass ? null : (p.fail_category||null)}), {label:'Final QC'});
       if (qcErr) { toast('Final QC failed: '+qcErr.message); return null; }
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
       if (isFinalPass) {
@@ -3797,6 +3913,11 @@ function startSession(u, colorIdx=0) {
   document.getElementById('priorityBtn').style.display = (u.role==='admin'||u.role==='billing') ? 'inline-flex' : 'none';
   const impBtn = document.getElementById('importExcelBtn');
   if (impBtn) impBtn.style.display = (u.role==='admin') ? 'inline-flex' : 'none';
+  // Fire-and-forget: captures today's real backlog count for the KPI
+  // Dashboard's backlog trend chart. Not gated behind visiting that screen,
+  // so real history starts accumulating from the first sign-in each day
+  // rather than only from whenever someone happens to open the dashboard.
+  sb.rpc('kpi_capture_backlog_snapshot').catch(()=>{});
   buildNav(); goTo('live');
 }
 
@@ -3831,6 +3952,7 @@ const ICONS = {
   admin:    iconSvg('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>'),
   cs:       iconSvg('<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.72 1.6l-.468.36a1 1 0 0 0-.286 1.222 12.04 12.04 0 0 0 6.306 6.392Z"/>'),
   team:     iconSvg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
+  kpidash:  iconSvg('<line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/>'),
   sun:      iconSvg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'),
   sync:     iconSvg('<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>', 14),
   flag:     iconSvg('<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>', 14),
@@ -3862,6 +3984,7 @@ const NAV_SECTIONS = {
     ]},
     { section: 'ADMIN', items: [
       {id:'admin',   icon:'admin',label:'Admin Panel'},
+      {id:'kpidash', icon:'kpidash',label:'KPI Dashboard'},
       {id:'cs',      icon:'cs',label:'Customer Service'},
       {id:'users',   icon:'team',label:'Team'},
     ]},
@@ -3908,7 +4031,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Customer Service',voids:'Voids & Corrections'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Customer Service',voids:'Voids & Corrections',kpidash:'KPI Dashboard'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
@@ -3973,6 +4096,7 @@ function goTo(id, el) {
     if (id==='tickets') renderTickets();
     if (id==='cs') renderCS();
     if (id==='voids') renderVoids();
+    if (id==='kpidash') renderKpiDashboard();
   });
 }
 
@@ -5164,6 +5288,7 @@ function openFinalQcFail(id) {
   document.getElementById('fqFailSummary').textContent =
     `${r.request_id} · ${r.app_sn||''} · ${r.clinic||''} — will return to ${r.technician || 'the assigned technician'}`;
   document.getElementById('fqFailReason').value = '';
+  document.querySelectorAll('input[name="fqFailCategory"]').forEach(el => el.checked = false);
   document.getElementById('finalQcFailModal').classList.add('show');
 }
 async function confirmFinalQcFail() {
@@ -5171,7 +5296,9 @@ async function confirmFinalQcFail() {
   const r = pendingFinalQcFail;
   const reason = document.getElementById('fqFailReason').value.trim();
   if (!reason) { toast('Reason for failure is required'); document.getElementById('fqFailReason').focus(); return; }
-  await api('final_qc', {request_id:r.request_id, result:'fail', reason, user:APP.session.name});
+  const categoryEl = document.querySelector('input[name="fqFailCategory"]:checked');
+  if (!categoryEl) { toast('Select a fail category (Functional or Cosmetic)'); return; }
+  await api('final_qc', {request_id:r.request_id, result:'fail', reason, fail_category:categoryEl.value, user:APP.session.name});
   closeModal('finalQcFailModal');
   toast(`${r.request_id} → returned to ${r.technician || 'technician'}`);
   renderAdmin();
@@ -8088,6 +8215,197 @@ function renderLiveCharts() {
       }));
     } catch(e) {}
   }
+}
+
+// ══ KPI DASHBOARD ══════════════════════════════════════════════════════════
+// All numbers here come from real Supabase aggregation (kpi_* RPC functions,
+// see supabase/migrations/20260701000012_kpi_dashboard.sql) -- no simulated
+// fallback data, ever. Current real volume is low, so several of these will
+// legitimately render sparse/near-empty until more jobs flow through.
+window._kpiCharts = [];
+let kpiFpyBucket = 'day';
+function setKpiFpyBucket(el, bucket) {
+  kpiFpyBucket = bucket;
+  el.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
+  el.classList.add('on');
+  renderKpiDashboard();
+}
+
+async function renderKpiDashboard() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const gridColor = isDark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.06)';
+  const textColor = isDark ? '#565e78' : '#8892a4';
+  (window._kpiCharts||[]).forEach(c=>{try{c.destroy()}catch(e){}});
+  window._kpiCharts = [];
+
+  // Current backlog -- real-time, from the same APP.data.service cache every
+  // other screen already refreshes on navigation (no RPC needed for this one).
+  const ACTIVE = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','Stocked'];
+  document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r => ACTIVE.includes(r.status)).length;
+
+  const [
+    { data: throughput }, { data: drivers }, { data: fpy }, { data: failCats },
+    { data: unitsTested }, { data: backlogVsThroughput },
+  ] = await Promise.all([
+    sb.rpc('kpi_weekly_throughput', { p_weeks: 8 }),
+    sb.rpc('kpi_top_repair_drivers', { p_weeks: 12, p_limit: 10 }),
+    sb.rpc('kpi_fpy', { p_bucket: kpiFpyBucket, p_periods: kpiFpyBucket === 'day' ? 14 : 8 }),
+    sb.rpc('kpi_fail_categories', { p_days: 30 }),
+    sb.rpc('kpi_daily_units_tested', { p_days: 14 }),
+    sb.rpc('kpi_backlog_vs_throughput', { p_weeks: 8 }),
+  ]);
+
+  Chart.defaults.font.family = "'Inter', sans-serif";
+  Chart.defaults.font.size = 11;
+  const palette = ['#1D4ED8','#0B1F3A','#4C1D95','#B45309','#B91C1C','#166534','#0891B2'];
+  const wk = d => new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+
+  // 1a. Weekly throughput by work type -- stacked bar
+  const thCtx = document.getElementById('kpiThroughputChart');
+  if (thCtx) {
+    const rows = throughput||[];
+    const weeks = [...new Set(rows.map(r=>r.week_start))].sort();
+    const types = [...new Set(rows.map(r=>r.work_done))];
+    const datasets = types.map((t,i) => ({
+      label: t, backgroundColor: palette[i % palette.length], stack: 'wt',
+      data: weeks.map(w => rows.find(r=>r.week_start===w && r.work_done===t)?.unit_count || 0),
+    }));
+    try {
+      window._kpiCharts.push(new Chart(thCtx, {
+        type: 'bar',
+        data: { labels: weeks.map(wk), datasets },
+        options: { responsive:true, maintainAspectRatio:false,
+          plugins: { legend: { position:'bottom', labels:{color:textColor, boxWidth:10, font:{size:10}} } },
+          scales: { x:{stacked:true, grid:{display:false}, ticks:{color:textColor}}, y:{stacked:true, beginAtZero:true, grid:{color:gridColor}, ticks:{color:textColor}} } }
+      }));
+    } catch(e) {}
+  }
+
+  // 1b. Top repair/part drivers -- horizontal bar, ranked desc
+  const tdCtx = document.getElementById('kpiTopDriversChart');
+  let top3 = [];
+  if (tdCtx) {
+    const rows = drivers||[];
+    top3 = rows.slice(0,3).map(r=>r.tag);
+    try {
+      window._kpiCharts.push(new Chart(tdCtx, {
+        type: 'bar',
+        data: { labels: rows.map(r=>r.tag), datasets: [{ data: rows.map(r=>r.occurrences), backgroundColor:'#1D4ED8', borderRadius:4 }] },
+        options: { indexAxis:'y', responsive:true, maintainAspectRatio:false,
+          plugins:{legend:{display:false}},
+          scales:{ x:{beginAtZero:true, grid:{color:gridColor}, ticks:{color:textColor}}, y:{grid:{display:false}, ticks:{color:textColor, font:{size:9}}} } }
+      }));
+    } catch(e) {}
+  }
+
+  // 1c. Weekly trend for the top-3 drivers just learned above
+  const dtCtx = document.getElementById('kpiDriverTrendChart');
+  if (dtCtx && top3.length) {
+    const { data: trend } = await sb.rpc('kpi_driver_weekly_trend', { p_tags: top3, p_weeks: 12 });
+    const rows = trend||[];
+    const weeks = [...new Set(rows.map(r=>r.week_start))].sort();
+    const datasets = top3.map((tag,i) => ({
+      label: tag, borderColor: palette[i % palette.length], backgroundColor:'transparent', tension:.35, pointRadius:2,
+      data: weeks.map(w => rows.find(r=>r.week_start===w && r.tag===tag)?.occurrences || 0),
+    }));
+    try {
+      window._kpiCharts.push(new Chart(dtCtx, {
+        type:'line',
+        data:{ labels: weeks.map(wk), datasets },
+        options:{ responsive:true, maintainAspectRatio:false,
+          plugins:{legend:{position:'bottom', labels:{color:textColor, boxWidth:10, font:{size:10}}}},
+          scales:{ x:{grid:{display:false}, ticks:{color:textColor}}, y:{beginAtZero:true, grid:{color:gridColor}, ticks:{color:textColor}} } }
+      }));
+    } catch(e) {}
+  }
+
+  // 2a. First Pass Yield -- only counts each job's FIRST final QC event
+  // server-side (kpi_fpy), so a fail-then-pass retry doesn't double-count.
+  const fpyCtx = document.getElementById('kpiFpyChart');
+  if (fpyCtx) {
+    const rows = fpy||[];
+    try {
+      window._kpiCharts.push(new Chart(fpyCtx, {
+        type:'line',
+        data:{ labels: rows.map(r=>wk(r.period_start)),
+          datasets:[{ label:'FPY %', data: rows.map(r=> r.total ? Math.round((r.passed/r.total)*1000)/10 : 0),
+            borderColor:'#166534', backgroundColor: isDark?'rgba(22,101,52,.14)':'rgba(22,101,52,.08)', fill:true, tension:.35, pointRadius:3 }] },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+          scales:{ y:{beginAtZero:true, max:100, grid:{color:gridColor}, ticks:{color:textColor, callback:v=>v+'%'}}, x:{grid:{display:false}, ticks:{color:textColor}} } }
+      }));
+    } catch(e) {}
+  }
+
+  const fc = (failCats && failCats[0]) || {functional:0, cosmetic:0, uncategorized:0};
+  document.getElementById('kpiFunctionalFails').textContent = fc.functional || 0;
+  document.getElementById('kpiCosmeticFails').textContent = fc.cosmetic || 0;
+
+  // 2b. Daily units tested
+  const utCtx = document.getElementById('kpiUnitsTestedChart');
+  if (utCtx) {
+    const rows = unitsTested||[];
+    try {
+      window._kpiCharts.push(new Chart(utCtx, {
+        type:'bar',
+        data:{ labels: rows.map(r=>new Date(r.test_date).toLocaleDateString('en-US',{weekday:'short'})),
+          datasets:[{ data: rows.map(r=>r.unit_count), backgroundColor:'#1D4ED8', borderRadius:4 }] },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+          scales:{ y:{beginAtZero:true, grid:{color:gridColor}, ticks:{color:textColor, stepSize:1}}, x:{grid:{display:false}, ticks:{color:textColor}} } }
+      }));
+    } catch(e) {}
+  }
+
+  // 3a. Backlog trend -- real snapshots only (backlog_snapshots table),
+  // never backfilled -- history starts from whenever this shipped, no fake
+  // earlier data points.
+  const btCtx = document.getElementById('kpiBacklogTrendChart');
+  if (btCtx) {
+    const { data: snaps } = await sb.from('backlog_snapshots').select('*').order('snapshot_date', {ascending:true}).limit(120);
+    const rows = snaps||[];
+    try {
+      window._kpiCharts.push(new Chart(btCtx, {
+        type:'line',
+        data:{ labels: rows.map(r=>wk(r.snapshot_date)),
+          datasets:[{ data: rows.map(r=>r.backlog_count), borderColor:'#B45309', backgroundColor: isDark?'rgba(180,83,9,.14)':'rgba(180,83,9,.08)', fill:true, tension:.35, pointRadius:3 }] },
+        options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
+          scales:{ y:{beginAtZero:true, grid:{color:gridColor}, ticks:{color:textColor}}, x:{grid:{display:false}, ticks:{color:textColor}} } }
+      }));
+    } catch(e) {}
+  }
+
+  // 3b. Backlog vs throughput per week
+  const bvCtx = document.getElementById('kpiBacklogVsThroughputChart');
+  if (bvCtx) {
+    const rows = backlogVsThroughput||[];
+    try {
+      window._kpiCharts.push(new Chart(bvCtx, {
+        type:'bar',
+        data:{ labels: rows.map(r=>wk(r.week_start)),
+          datasets:[
+            { label:'Backlog', data: rows.map(r=>r.backlog), backgroundColor:'#B45309', borderRadius:4 },
+            { label:'Shipped', data: rows.map(r=>r.shipped), backgroundColor:'#1D4ED8', borderRadius:4 },
+          ] },
+        options:{ responsive:true, maintainAspectRatio:false,
+          plugins:{legend:{position:'bottom', labels:{color:textColor, boxWidth:10, font:{size:10}}}},
+          scales:{ x:{grid:{display:false}, ticks:{color:textColor}}, y:{beginAtZero:true, grid:{color:gridColor}, ticks:{color:textColor}} } }
+      }));
+    } catch(e) {}
+  }
+
+  // 4. Live production calendar -- current Mon-Fri week
+  const now = new Date();
+  const dow = now.getDay(); // 0=Sun
+  const monday = new Date(now); monday.setDate(now.getDate() + (dow === 0 ? -6 : 1 - dow));
+  const weekStartStr = monday.toISOString().slice(0,10);
+  const { data: calRows } = await sb.rpc('kpi_daily_calendar', { p_week_start: weekStartStr });
+  document.getElementById('kpiCalendarWeekLabel').textContent = `Week of ${wk(weekStartStr)}`;
+  document.getElementById('kpiCalendarGrid').innerHTML = (calRows||[]).map(r => `<div class="calendar-tile">
+      <div class="calendar-tile-hd">${new Date(r.day_date).toLocaleDateString('en-US',{weekday:'short'})} · ${wk(r.day_date)}</div>
+      <div class="calendar-tile-row">Intake <b>${r.intake}</b></div>
+      <div class="calendar-tile-row">Completed <b>${r.completed}</b></div>
+      <div class="calendar-tile-row">QC Pass <b>${r.qc_pass}</b></div>
+      <div class="calendar-tile-row">QC Fail <b>${r.qc_fail}</b></div>
+    </div>`).join('');
 }
 
 init();
