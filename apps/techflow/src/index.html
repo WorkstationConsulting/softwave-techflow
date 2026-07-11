@@ -2918,14 +2918,16 @@ canvas { max-width: 100%; }
 <div class="api-status demo" id="apiStatus">⚙ Loading…</div>
 <!-- Moved here from <head>, right before the script that needs them, in the
      same order -- was blocking the browser from parsing/painting any of the
-     HTML above until ~1-2MB of JS finished downloading and running. Nothing
-     above this point (all plain HTML/CSS) touches Chart/supabase/XLSX/
-     PDFLib, so this changes nothing about when the app becomes usable, only
-     how soon the page itself becomes visible while that happens. -->
+     HTML above until this JS finished downloading and running. Nothing
+     above this point (all plain HTML/CSS) touches Chart or supabase, so
+     this changes nothing about when the app becomes usable, only how soon
+     the page itself becomes visible while that happens.
+     xlsx (~700KB) and pdf-lib (~350KB) are NOT here -- they're only used by
+     Excel/CSV import, Google Sheet sync, and Recharge Sheet PDF generation,
+     none of which run on login. They're lazy-loaded on demand instead, see
+     ensureXLSX()/ensurePDFLib() below -- most sessions never pay for either. -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script>
 // ══ SUPABASE CLIENT ══════════════════════════════════════════════════════════
 // Auth boot used to hand-roll a localStorage purge here (inspecting raw
@@ -2984,6 +2986,34 @@ window.addEventListener('unhandledrejection', (e) => {
   console.error('Unhandled promise rejection:', e.reason);
   try { toast('Something went wrong — please try again. If this keeps happening, tell an admin.'); } catch {}
 });
+
+// ══ LAZY-LOADED LIBRARIES ═══════════════════════════════════════════════════
+// xlsx and pdf-lib together are ~1MB and only used by a few specific
+// actions (Excel/CSV import, Google Sheet sync, Recharge Sheet PDF
+// generation) that most sessions never touch. Loaded on first actual use
+// instead of unconditionally on every page load. Promise is cached so a
+// second call while the script is still loading (or after it's loaded)
+// reuses the same promise/no-op instead of re-injecting the tag.
+const _libLoadPromises = {};
+function loadExternalScript(url) {
+  if (_libLoadPromises[url]) return _libLoadPromises[url];
+  _libLoadPromises[url] = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = url;
+    s.onload = () => resolve();
+    s.onerror = () => { delete _libLoadPromises[url]; reject(new Error('Failed to load '+url)); };
+    document.head.appendChild(s);
+  });
+  return _libLoadPromises[url];
+}
+async function ensureXLSX() {
+  if (typeof XLSX !== 'undefined') return;
+  await loadExternalScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
+}
+async function ensurePDFLib() {
+  if (typeof PDFLib !== 'undefined') return;
+  await loadExternalScript('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
+}
 
 // Retries a Supabase call on transient network failure (wifi drop mid-action,
 // brief connectivity blip) with short exponential backoff — NOT a persistent
@@ -4741,10 +4771,11 @@ function openImportModal() {
 }
 function closeImportModal() { document.getElementById('importModal').classList.remove('show'); }
 
-function handleImportFile(event) {
+async function handleImportFile(event) {
   const file = event.target.files[0];
   if (!file) return;
   document.getElementById('impFileStatus').textContent = 'Reading ' + file.name + '…';
+  try { await ensureXLSX(); } catch(err) { document.getElementById('impFileStatus').textContent = 'Could not load the file-reading library: ' + err.message; return; }
   const reader = new FileReader();
   reader.onload = (e) => {
     try {
@@ -4958,6 +4989,7 @@ async function syncGoogleSheetNow() {
   const btn = document.getElementById('syncNowBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Syncing…'; }
   try {
+    await ensureXLSX();
     const res = await fetch(parsedUrl.csvUrl);
     if (!res.ok) throw new Error(`Could not fetch sheet (HTTP ${res.status}). Make sure sharing is set to "Anyone with the link".`);
     const csvText = await res.text();
@@ -5040,6 +5072,7 @@ async function openSheetMapModalManual() {
   const parsedUrl = sheetUrlToCsvExport(cfg.sheet_url);
   if (!parsedUrl) { toast('Saved sheet URL is invalid'); return; }
   try {
+    await ensureXLSX();
     const res = await fetch(parsedUrl.csvUrl);
     if (!res.ok) throw new Error(`Could not fetch sheet (HTTP ${res.status})`);
     const csvText = await res.text();
@@ -6392,6 +6425,7 @@ async function rcConfirmGenerate() {
   const btn = document.getElementById('rcConfirmBtn');
   btn.disabled = true; btn.textContent = 'Generating…';
   try {
+    await ensurePDFLib();
     const input = rcReadInput();
 
     // Atomically claims the next count for this exact type+serial pair --
@@ -6530,6 +6564,7 @@ async function rcRedownload() {
   const btn = document.getElementById('rcRedownloadBtn');
   btn.disabled = true; btn.textContent = 'Preparing…';
   try {
+    await ensurePDFLib();
     const res = await fetch('recharge_template.pdf');
     if (!res.ok) throw new Error('Could not load recharge_template.pdf');
     const templateBytes = await res.arrayBuffer();
