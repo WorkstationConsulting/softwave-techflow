@@ -74,6 +74,7 @@
   --mono:  'JetBrains Mono', 'Fira Code', monospace;
 
   /* Geometry — softer, rounder "SaaS dashboard" card language */
+  --r-xs:   3px;
   --r:      12px;
   --r-sm:   8px;
   --r-lg:   16px;
@@ -236,20 +237,20 @@ input, select, textarea { font-family: var(--font); }
   font-family: var(--mono); font-size: 9px; font-weight: 700;
   letter-spacing: .06em; text-transform: uppercase;
   color: var(--navy); background: var(--navy-s2);
-  border: 1px solid var(--navy-s2); border-radius: 3px; padding: 2px 6px;
+  border: 1px solid var(--navy-s2); border-radius: var(--r-xs); padding: 2px 6px;
 }
 .dhr-required-tag {
   display: inline-flex; align-items: center; gap: 4px;
   font-family: var(--mono); font-size: 9px; font-weight: 700;
   letter-spacing: .06em; text-transform: uppercase;
   color: var(--danger); background: var(--danger-s);
-  border: 1px solid rgba(185,28,28,.2); border-radius: 3px; padding: 2px 6px;
+  border: 1px solid rgba(185,28,28,.2); border-radius: var(--r-xs); padding: 2px 6px;
 }
 .compliance-impact-tag {
   display: inline-flex; align-items: center; gap: 4px;
   font-family: var(--mono); font-size: 9px; font-weight: 700;
   color: var(--warning); background: var(--warning-s);
-  border: 1px solid rgba(180,83,9,.2); border-radius: 3px; padding: 2px 6px;
+  border: 1px solid rgba(180,83,9,.2); border-radius: var(--r-xs); padding: 2px 6px;
   letter-spacing: .04em; text-transform: uppercase;
 }
 .dhr-tag { /* alias */
@@ -257,11 +258,11 @@ input, select, textarea { font-family: var(--font); }
   font-family: var(--mono); font-size: 9px; font-weight: 700;
   letter-spacing: .05em; text-transform: uppercase;
   color: var(--danger); background: var(--danger-s);
-  border: 1px solid rgba(185,28,28,.2); border-radius: 3px; padding: 2px 6px;
+  border: 1px solid rgba(185,28,28,.2); border-radius: var(--r-xs); padding: 2px 6px;
 }
 .gs-tag {
   display: inline-flex; align-items: center; gap: 4px;
-  background: var(--navy-s); border: 1px solid var(--navy-s2); border-radius: 3px;
+  background: var(--navy-s); border: 1px solid var(--navy-s2); border-radius: var(--r-xs);
   padding: 2px 6px; font-size: 9px; font-weight: 700;
   letter-spacing: .05em; text-transform: uppercase; color: var(--navy);
   font-family: var(--mono);
@@ -281,7 +282,7 @@ input, select, textarea { font-family: var(--font); }
 .signoff-block .sb-name { font-weight: 700; color: var(--text); }
 .signoff-block .sb-role {
   color: var(--muted); font-size: 10px; background: var(--surface);
-  border: 1px solid var(--border); border-radius: 3px; padding: 1px 5px;
+  border: 1px solid var(--border); border-radius: var(--r-xs); padding: 1px 5px;
 }
 .signoff-block .sb-ts { font-family: var(--mono); font-size: 10px; color: var(--success); font-weight: 600; }
 .signoff-block .sb-status {
@@ -306,13 +307,13 @@ input, select, textarea { font-family: var(--font); }
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
   color: var(--muted); background: var(--panel); border: 1px solid var(--border2);
-  border-radius: 3px; padding: 2px 6px; font-family: var(--mono);
+  border-radius: var(--r-xs); padding: 2px 6px; font-family: var(--mono);
 }
 
 /* ── BUTTONS ──────────────────────────────────────────────────── */
 .primary-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 9px 18px; border-radius: var(--r-sm);
+  padding: 8px 18px; border-radius: var(--r-sm);
   background: var(--navy); color: #fff; border: none;
   font-size: 13px; font-weight: 600; font-family: var(--font);
   cursor: pointer; letter-spacing: .01em; box-shadow: var(--shadow-sm);
@@ -338,7 +339,7 @@ input, select, textarea { font-family: var(--font); }
 .danger-action:hover { background: #991B1B; }
 .done-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 9px 20px; border-radius: var(--r-sm);
+  padding: 8px 20px; border-radius: var(--r-sm);
   background: var(--success); color: #fff; border: none;
   font-size: 13px; font-weight: 700; cursor: pointer;
   letter-spacing: .02em; transition: background .12s; box-shadow: var(--shadow-sm);
@@ -349,7 +350,7 @@ input, select, textarea { font-family: var(--font); }
 .btn-p {
   width: 100%; padding: 10px; border-radius: var(--r-sm);
   background: var(--navy); color: #fff; font-size: 13px; font-weight: 600;
-  border: none; cursor: pointer; transition: background .12s; margin-top: 3px; box-shadow: var(--shadow-sm);
+  border: none; cursor: pointer; transition: background .12s; box-shadow: var(--shadow-sm);
 }
 .btn-p:hover { background: var(--navy-h); }
 .btn-g {
@@ -401,7 +402,7 @@ input, select, textarea { font-family: var(--font); }
 }
 .ls-brand-logo {
   width: 36px; height: 36px;
-  background: #fff; border-radius: 6px;
+  background: #fff; border-radius: var(--r-sm);
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
@@ -463,7 +464,7 @@ input, select, textarea { font-family: var(--font); }
 .ls-welcome-sub { font-size: 13px; color: #64748B; margin-bottom: 32px; }
 /* Auth method buttons */
 .ls-btn {
-  width: 100%; height: 44px; border-radius: 6px;
+  width: 100%; height: 44px; border-radius: var(--r-sm);
   font-size: 13px; font-weight: 500; cursor: pointer;
   display: flex; align-items: center; justify-content: center; gap: 10px;
   border: 1px solid #D9E2EC; background: #fff; color: #0F172A;
@@ -506,7 +507,7 @@ input, select, textarea { font-family: var(--font); }
 .ls-tech-grid::-webkit-scrollbar-thumb { background: #D9E2EC; border-radius: 2px; }
 .ls-tech-chip {
   display: flex; align-items: center; gap: 8px;
-  padding: 6px 10px 6px 6px; border-radius: 99px;
+  padding: 6px 10px 6px 6px; border-radius: var(--r-pill);
   border: 1px solid #D9E2EC; background: #fff; cursor: pointer;
   transition: all .12s; user-select: none;
 }
@@ -525,7 +526,7 @@ input, select, textarea { font-family: var(--font); }
 .ls-pin-err { font-size: 11px; color: #B91C1C; min-height: 14px; margin-bottom: 8px; }
 .ls-pin-pad { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; max-width: 240px; }
 .ls-pin-key {
-  height: 52px; border-radius: 6px; border: 1px solid #D9E2EC;
+  height: 52px; border-radius: var(--r-sm); border: 1px solid #D9E2EC;
   background: #F8FAFC; font-family: var(--mono); font-size: 20px; font-weight: 600;
   color: #0F172A; cursor: pointer; transition: all .09s;
   display: flex; align-items: center; justify-content: center;
@@ -809,7 +810,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 }
 .stab:hover { color: var(--text); }
 .stab.on { color: var(--navy); border-bottom-color: var(--navy); font-weight: 600; }
-.stab-badge { background: var(--panel); color: var(--muted); font-size: 9px; font-weight: 700; font-family: var(--mono); padding: 1px 5px; border-radius: 99px; border: 1px solid var(--border); }
+.stab-badge { background: var(--panel); color: var(--muted); font-size: 9px; font-weight: 700; font-family: var(--mono); padding: 1px 5px; border-radius: var(--r-pill); border: 1px solid var(--border); }
 .stab.on .stab-badge { background: var(--navy); color: #fff; border-color: var(--navy); }
 .subview { display: none; }
 .subview.on { display: block; }
@@ -882,7 +883,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .app-sn { font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--navy); margin-bottom: 2px; }
 .app-clinic { font-size: 13px; font-weight: 600; color: var(--text); }
 .app-meta { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.swid-pill { display: inline-flex; align-items: center; background: var(--panel); border: 1px solid var(--border2); border-radius: 3px; padding: 1px 4px; font-family: var(--mono); font-size: 9px; font-weight: 700; color: var(--muted); }
+.swid-pill { display: inline-flex; align-items: center; background: var(--panel); border: 1px solid var(--border2); border-radius: var(--r-xs); padding: 1px 4px; font-family: var(--mono); font-size: 9px; font-weight: 700; color: var(--muted); }
 
 /* ── CASCADED GROUPING — Clinic → App SN ────────────────────────── */
 .cascade-group { border-bottom: 1px solid var(--divider); }
@@ -914,12 +915,12 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .tl-title { font-size: 12px; font-weight: 600; color: var(--text); }
 .tl-sub { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
 .tl-badges { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; align-items: center; }
-.tracking-link { display: inline-flex; align-items: center; gap: 3px; color: var(--navy); font-family: var(--mono); font-size: 10px; font-weight: 600; text-decoration: none; padding: 2px 5px; background: var(--navy-s); border-radius: 3px; }
+.tracking-link { display: inline-flex; align-items: center; gap: 3px; color: var(--navy); font-family: var(--mono); font-size: 10px; font-weight: 600; text-decoration: none; padding: 2px 5px; background: var(--navy-s); border-radius: var(--r-xs); }
 .tracking-link:hover { background: var(--navy-s2); }
 .track-edit { display: flex; gap: 5px; align-items: center; }
-.track-edit input { font-family: var(--mono); font-size: 11px; padding: 3px 6px; border-radius: 3px; border: 1px solid var(--border); background: var(--panel); color: var(--text); outline: none; width: 140px; }
+.track-edit input { font-family: var(--mono); font-size: 11px; padding: 3px 6px; border-radius: var(--r-xs); border: 1px solid var(--border); background: var(--panel); color: var(--text); outline: none; width: 140px; }
 .track-edit input:focus { border-color: var(--navy); background: var(--surface); }
-.track-save { padding: 3px 8px; border-radius: 3px; background: var(--navy); color: #fff; border: none; font-size: 10px; font-weight: 700; cursor: pointer; }
+.track-save { padding: 3px 8px; border-radius: var(--r-xs); background: var(--navy); color: #fff; border: none; font-size: 10px; font-weight: 700; cursor: pointer; }
 
 /* ── MODALS ─────────────────────────────────────────────────────── */
 .modal-bg { position: fixed; inset: 0; background: rgba(11,31,58,.55); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 800; }
@@ -953,7 +954,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .audit-body { flex: 1; min-width: 0; color: var(--text2); line-height: 1.4; }
 .audit-body b { color: var(--text); font-weight: 600; }
 .audit-body .ref { font-family: var(--mono); font-size: 10px; color: var(--navy); font-weight: 600; }
-.audit-cat-badge { font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: 3px; }
+.audit-cat-badge { font-size: 9px; font-weight: 700; padding: 2px 5px; border-radius: var(--r-xs); }
 .cat-qc     { background: var(--navy-s2);   color: var(--navy); }
 .cat-work   { background: var(--info-s);    color: var(--info); }
 .cat-ship   { background: var(--success-s); color: var(--success); }
@@ -984,7 +985,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .priority-row { padding: 8px 12px; border-bottom: 1px solid var(--divider); display: flex; gap: 9px; align-items: center; font-size: 12px; transition: background .07s; }
 .priority-row:last-child { border-bottom: none; }
 .priority-row:hover { background: rgba(11,31,58,.02); }
-.pr-icon { width: 20px; height: 20px; border-radius: 3px; background: var(--danger-s); color: var(--danger); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; font-family: var(--mono); }
+.pr-icon { width: 20px; height: 20px; border-radius: var(--r-xs); background: var(--danger-s); color: var(--danger); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; flex-shrink: 0; font-family: var(--mono); }
 .log-feed { overflow-y: auto; max-height: 300px; }
 .log-item { display: flex; gap: 9px; padding: 7px 12px; border-bottom: 1px solid var(--divider); font-size: 11px; }
 .log-item:last-child { border-bottom: none; }
@@ -1003,7 +1004,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .ur-body { flex: 1; min-width: 0; }
 .ur-nm { font-size: 13px; font-weight: 600; color: var(--text); }
 .ur-meta { font-size: 11px; color: var(--muted); margin-top: 1px; }
-.status-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; padding: 2px 5px; border-radius: 3px; }
+.status-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 600; padding: 2px 5px; border-radius: var(--r-xs); }
 .sp-active { background: var(--success-s); color: var(--success); }
 .sp-inactive { background: var(--panel); color: var(--faint); border: 1px solid var(--border); }
 .icon-btn { width: 24px; height: 24px; border-radius: var(--r-sm); border: 1px solid var(--border); background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--muted); font-size: 12px; transition: all .10s; }
@@ -1023,7 +1024,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .drawer-overlay.open { display: block; }
 
 /* ── API STATUS ─────────────────────────────────────────────────── */
-.api-status { position: fixed; bottom: 10px; right: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; padding: 4px 9px; font-size: 10px; color: var(--muted); font-family: var(--mono); display: flex; align-items: center; gap: 5px; z-index: 100; }
+.api-status { position: fixed; bottom: 10px; right: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 4px 9px; font-size: 10px; color: var(--muted); font-family: var(--mono); display: flex; align-items: center; gap: 5px; z-index: 100; }
 .api-status.connected { border-color: rgba(22,101,52,.3); color: var(--success); }
 .api-status.error { border-color: rgba(185,28,28,.3); color: var(--danger); }
 .api-status.demo { border-color: rgba(180,83,9,.3); color: var(--warning); }
@@ -1037,6 +1038,10 @@ textarea.fi { min-height: 70px; resize: vertical; }
 
 /* ── MISC ────────────────────────────────────────────────────────── */
 .empty-state { padding: 40px 20px; text-align: center; color: var(--faint); font-size: 12px; }
+/* Was ~7 different one-off inline padding overrides for the same component
+   doing the same job in different tables/lists -- collapsed to exactly one
+   documented second variant for dense contexts. */
+.empty-state.compact { padding: 16px 20px; }
 .ssel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text2); font-size: 11px; font-weight: 500; padding: 4px 8px; cursor: pointer; outline: none; font-family: var(--font); }
 .note-area { width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 7px 9px; font-family: var(--font); font-size: 12px; min-height: 70px; resize: vertical; outline: none; color: var(--text); }
 .note-area:focus { border-color: var(--navy); background: var(--surface); }
@@ -1058,7 +1063,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .sc-s { font-size: 10px; margin-top: 2px; font-family: var(--mono); color: var(--muted); }
 
 .ptabs { display: flex; gap: 2px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 2px; }
-.ptab { padding: 4px 10px; border-radius: 3px; font-size: 11px; font-weight: 500; cursor: pointer; border: none; background: transparent; color: var(--muted); transition: all .09s; }
+.ptab { padding: 4px 10px; border-radius: var(--r-xs); font-size: 11px; font-weight: 500; cursor: pointer; border: none; background: transparent; color: var(--muted); transition: all .09s; }
 .ptab.on { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
 
 .two-col { display: grid; grid-template-columns: 1fr 300px; gap: 16px; }
@@ -1097,7 +1102,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .wip-test-table { width: 100%; border-collapse: collapse; margin-bottom: 7px; font-size: 11px; }
 .wip-test-table th { background: var(--panel); padding: 4px 6px; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); font-weight: 700; text-align: left; border: 1px solid var(--border); }
 .wip-test-table td { padding: 4px 6px; border: 1px solid var(--border); vertical-align: middle; }
-.wip-test-table input { width: 70px; border: 1px solid var(--border); border-radius: 3px; padding: 2px 5px; font-family: var(--mono); font-size: 11px; background: var(--panel); outline: none; color: var(--text); }
+.wip-test-table input { width: 70px; border: 1px solid var(--border); border-radius: var(--r-xs); padding: 2px 5px; font-family: var(--mono); font-size: 11px; background: var(--panel); outline: none; color: var(--text); }
 .wip-test-table input:focus { border-color: var(--navy); background: var(--surface); }
 .ok-badge { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: var(--success-s); color: var(--success); font-size: 10px; font-weight: 700; }
 .step-complete-btn { width: 100%; padding: 8px; border-radius: var(--r-sm); background: var(--navy); color: #fff; font-size: 12px; font-weight: 700; border: none; cursor: pointer; margin-top: 7px; transition: background .11s; }
@@ -1113,11 +1118,11 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .ann-hd { display: flex; align-items: flex-start; gap: 6px; margin-bottom: 2px; }
 .ann-icon { font-size: 11px; line-height: 1.2; flex-shrink: 0; }
 .ann-title { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.35; flex: 1; min-width: 0; }
-.ann-pin-badge { font-size: 8px; font-weight: 700; background: var(--warning); color: #fff; padding: 1px 4px; border-radius: 2px; }
+.ann-pin-badge { font-size: 9px; font-weight: 700; background: var(--warning); color: #fff; padding: 1px 4px; border-radius: 2px; }
 .ann-body { font-size: 11px; color: var(--text2); line-height: 1.5; margin: 2px 0 4px; padding-left: 17px; }
 .ann-meta { display: flex; align-items: center; gap: 7px; font-size: 10px; color: var(--muted); padding-left: 17px; }
 .ann-by { font-weight: 600; color: var(--text2); }
-.ann-ack-btn { margin-left: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 3px; padding: 2px 6px; font-size: 10px; font-weight: 600; color: var(--muted); cursor: pointer; transition: all .09s; }
+.ann-ack-btn { margin-left: auto; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 2px 6px; font-size: 10px; font-weight: 600; color: var(--muted); cursor: pointer; transition: all .09s; }
 .ann-ack-btn:hover { background: var(--border); }
 .ann-ack-btn.acked { background: var(--success-s); color: var(--success); border-color: rgba(22,101,52,.2); cursor: default; }
 .ann-dismiss { background: none; border: none; color: var(--faint); cursor: pointer; font-size: 13px; padding: 0; line-height: 1; margin-left: auto; flex-shrink: 0; }
@@ -1342,7 +1347,7 @@ canvas { max-width: 100%; }
           Access restricted to authorized<br>
           <strong>@softwavetrt.com</strong> technicians.
         </div>
-        <div id="lsSsoStatus" style="display:none;margin-top:10px;padding:10px 12px;background:#FEE2E2;border:1px solid #B91C1C;border-radius:6px;font-size:11px;color:#7F1D1D;line-height:1.5;"></div>
+        <div id="lsSsoStatus" style="display:none;margin-top:10px;padding:10px 12px;background:#FEE2E2;border:1px solid #B91C1C;border-radius:var(--r-sm);font-size:11px;color:#7F1D1D;line-height:1.5;"></div>
       </div>
 
       <!-- Email link view -->
@@ -1351,7 +1356,7 @@ canvas { max-width: 100%; }
         <div class="ls-pin-who">Email sign-in</div>
         <div class="ls-pin-sub">Enter your @softwavetrt.com email and we'll send a magic link.</div>
         <input id="lsEmailInput" type="email" placeholder="you@softwavetrt.com"
-               style="width:100%;height:42px;border:1px solid #D9E2EC;border-radius:6px;padding:0 12px;font-size:13px;font-family:var(--font);outline:none;margin-bottom:10px;color:#0F172A;background:#F8FAFC;"
+               style="width:100%;height:42px;border:1px solid #D9E2EC;border-radius:var(--r-sm);padding:0 12px;font-size:13px;font-family:var(--font);outline:none;margin-bottom:10px;color:#0F172A;background:#F8FAFC;"
                onfocus="this.style.borderColor='#0B1F3A'" onblur="this.style.borderColor='#D9E2EC'">
         <button class="ls-btn primary" onclick="sendMagicLink()" style="margin-top:4px">Send magic link</button>
         <div id="lsEmailStatus" style="font-size:12px;color:#047857;margin-top:10px;min-height:16px;text-align:center"></div>
@@ -1482,7 +1487,7 @@ canvas { max-width: 100%; }
         </div>
         <div id="impMapGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:12px 0"></div>
         <div class="sh" style="margin-top:6px">Preview — first 5 rows</div>
-        <div class="tbl-wrap" style="max-height:220px;border:1px solid var(--border);border-radius:6px">
+        <div class="tbl-wrap" style="max-height:220px;border:1px solid var(--border);border-radius:var(--r-sm)">
           <table id="impPreviewTable" style="font-size:10px"></table>
         </div>
         <div id="impMapWarning" style="font-size:11px;color:var(--danger);margin-top:8px"></div>
@@ -2020,7 +2025,7 @@ canvas { max-width: 100%; }
             <div class="p-hd">
               <span class="p-title">All Billing Records</span>
               <div style="display:flex;gap:8px;align-items:center">
-                <input type="text" id="billingSearch" placeholder="Search clinic, SN, SWID, tech..." oninput="renderBillingTable()" style="padding:5px 10px;border-radius:6px;border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:200px">
+                <input type="text" id="billingSearch" placeholder="Search clinic, SN, SWID, tech..." oninput="renderBillingTable()" style="padding:5px 10px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:200px">
                 <span class="p-meta" id="billingCount">— records</span>
               </div>
             </div>
@@ -2077,7 +2082,7 @@ canvas { max-width: 100%; }
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end">
             <div class="fg" style="margin:0"><label class="fl">Electrode Serial *</label>
               <div style="display:flex;align-items:center;gap:6px">
-                <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 8px">SN-</span>
+                <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:6px 8px">SN-</span>
                 <input class="fi" id="rcElectrodeSerial" placeholder="Digits only, max 5" maxlength="5" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,5); rcValidate()">
               </div>
             </div>
@@ -2168,7 +2173,7 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Levels 11-16 Actual *</label><input class="fi" id="rcRef1116" placeholder="e.g. 100%" oninput="rcCheckRefDrive()"></div>
               <div class="fg" style="margin:0"><label class="fl">El_Pos *</label>
                 <div style="display:flex;align-items:center;gap:6px">
-                  <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 8px">−</span>
+                  <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:6px 8px">−</span>
                   <input class="fi" id="rcElPos" placeholder="21000" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,''); rcCheckRefDrive()">
                 </div>
               </div>
@@ -2513,7 +2518,7 @@ canvas { max-width: 100%; }
           <div>
             <div class="panel" id="ticketDetail">
               <div class="p-hd"><span class="p-title">Select a ticket to view</span></div>
-              <div class="empty-state" style="padding:48px">Click any ticket to view details and update status</div>
+              <div class="empty-state">Click any ticket to view details and update status</div>
             </div>
           </div>
         </div>
@@ -2590,7 +2595,7 @@ canvas { max-width: 100%; }
           </div>
           <div class="modal-body">
             <div class="alert-strip" id="voidStrip">This action voids the record. It stays in the database for audit purposes but is excluded from all reporting and KPIs.</div>
-            <div style="background:var(--panel);border:1px solid var(--border);border-radius:var(--r2);padding:10px 12px;margin-bottom:14px;font-size:11px">
+            <div style="background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-bottom:14px;font-size:11px">
               <div style="font-family:var(--mono);font-size:10px;color:var(--blue);font-weight:500;margin-bottom:2px" id="voidRecordId">—</div>
               <div style="font-size:13px;font-weight:500" id="voidRecordDesc">—</div>
             </div>
@@ -2635,7 +2640,7 @@ canvas { max-width: 100%; }
             <div class="fg"><label class="fl">Notes *</label>
               <textarea class="fi" id="voidNotes" style="min-height:70px" placeholder="Explain the reason fully — this note becomes part of the permanent audit record..."></textarea>
             </div>
-            <div style="background:var(--warning-s);border:1px solid rgba(230,119,0,.2);border-radius:var(--r2);padding:10px 12px;font-size:11px;color:var(--warn)">
+            <div style="background:var(--warning-s);border:1px solid rgba(230,119,0,.2);border-radius:var(--r);padding:10px 12px;font-size:11px;color:var(--warn)">
               ⚠️ <b>Cannot be undone.</b> This action is permanent and logged with your name and timestamp. Voided records remain visible to admins in the audit log.
             </div>
           </div>
@@ -2889,21 +2894,21 @@ canvas { max-width: 100%; }
                 <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px">Technician</div>
                 <div style="font-size:11px;color:var(--muted);line-height:1.55">Live Room · My Work · Recharge Sheet · Tickets · Client History</div>
               </div>
-              <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:7px;border-left:3px solid var(--navy)">
-                <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px">Admin / QC</div>
+              <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:7px">
+                <div style="font-size:12px;font-weight:700;color:var(--navy);margin-bottom:4px">Admin / QC</div>
                 <div style="font-size:11px;color:var(--muted);line-height:1.55">Full access · Check-In · Final QC · Team · All records</div>
               </div>
-              <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:7px;border-left:3px solid var(--info)">
-                <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px">Billing / Final QC</div>
+              <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:7px">
+                <div style="font-size:12px;font-weight:700;color:var(--info);margin-bottom:4px">Billing / Final QC</div>
                 <div style="font-size:11px;color:var(--muted);line-height:1.55">Final QC Queue · Billing Log · Recharge Sheet · Voids · Audit Log</div>
               </div>
-              <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;border-left:3px solid var(--purple)">
-                <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px">Customer Service</div>
+              <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px">
+                <div style="font-size:12px;font-weight:700;color:var(--purple);margin-bottom:4px">Customer Service</div>
                 <div style="font-size:11px;color:var(--muted);line-height:1.55">Live Room · Customer Service Dashboard · Tickets · Client History</div>
               </div>
             </div>
-            <div class="panel pp" style="border-left:3px solid var(--warning)">
-              <div style="font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:8px">Floating QC Note</div>
+            <div class="panel pp">
+              <div style="font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--warning);margin-bottom:8px">Floating QC Note</div>
               <div style="font-size:11px;color:var(--text2);line-height:1.6">Taylor can toggle QC permissions for Perry, Alex, or any tech when Terence or Leithan are unavailable. Permissions are logged in the Audit Log.</div>
             </div>
           </div>
@@ -2923,7 +2928,7 @@ canvas { max-width: 100%; }
     <div class="fg"><label class="fl">Role *</label><select class="fi" id="editRole"><option value="tech">Technician</option><option value="admin">Admin</option><option value="billing">Billing / Final QC</option><option value="cs">Customer Service</option></select></div>
     <div class="fg"><label class="fl">4-Digit PIN *</label><input class="fi" id="editPin" type="text" maxlength="4"></div>
     <div class="fg" id="activeToggleGroup"><label class="fl">Status</label><select class="fi" id="editActive"><option value="true">Active</option><option value="false">Inactive</option></select></div>
-    <div style="background:var(--panel);border:1px solid var(--border);border-radius:var(--r2);padding:12px;margin-top:4px">
+    <div style="background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-top:4px">
       <div style="font-size:9px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);margin-bottom:10px">Permission Toggles (override role)</div>
       <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer">
         <input type="checkbox" id="editCanFinalQC" style="accent-color:var(--navy);width:14px;height:14px">
@@ -3749,7 +3754,7 @@ async function buildLoginScreen() {
   if (!allUsers.length) {
     const { data: { session } } = await sb.auth.getSession();
     const box = document.createElement('div');
-    box.style.cssText = 'width:100%;padding:14px;background:#FEF3C7;border:1px solid #F59E0B;border-radius:6px;font-size:12px;color:#78350F;line-height:1.5;';
+    box.style.cssText = 'width:100%;padding:14px;background:#FEF3C7;border:1px solid #F59E0B;border-radius:var(--r-sm);font-size:12px;color:#78350F;line-height:1.5;';
     box.innerHTML = session
       ? `<b>No technicians loaded.</b><br>This device is signed in as <code>${session.user?.email||'unknown'}</code>, but that account can't read the users table — it's likely not on the temporary allowlist (or the allowlist got reverted). App auth state: deviceAuthed=${APP.deviceAuthed}.`
       : `<b>No technicians loaded.</b><br>This device has no active Supabase session (deviceAuthed=${APP.deviceAuthed}) — go back and sign in via email link or Microsoft first.`;
@@ -4327,7 +4332,7 @@ async function renderLiveRoom() {
       <td>${qcBadge(r.qc_room, r.qc_final)}</td>
       <td>${priorityBadge(r.priority)}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="8" class="empty-state" style="padding:20px">No open service orders</td></tr>';
+  }).join('') || '<tr><td colspan="8" class="empty-state compact">No open service orders</td></tr>';
 
   const alerts = await api('list_priority_alerts');
   const pf = document.getElementById('priorityFeed');
@@ -4345,7 +4350,7 @@ async function renderLiveRoom() {
   const failed = APP.data.service.filter(r => r.status==='Failed QC');
   document.getElementById('failedCount').textContent = failed.length;
   document.getElementById('failedFeed').innerHTML = failed.length === 0
-    ? '<div class="empty-state" style="padding:16px">No failed QC records ✓</div>'
+    ? '<div class="empty-state compact">No failed QC records ✓</div>'
     : failed.slice(0,5).map(r => `<div class="priority-row" style="border-left:3px solid var(--danger)">
         <div style="flex:1">
           <div style="font-family:var(--mono);font-size:10px;color:var(--danger);font-weight:700">${r.request_id}</div>
@@ -4377,7 +4382,7 @@ async function renderAnnouncements() {
 
   const feed = document.getElementById('announceFeed');
   if (announcements.length === 0) {
-    feed.innerHTML = '<div class="empty-state" style="padding:24px 16px">No announcements</div>';
+    feed.innerHTML = '<div class="empty-state compact">No announcements</div>';
     return;
   }
 
@@ -5258,7 +5263,7 @@ function renderCheckedInTriage() {
   if (!body) return;
 
   if (!rows.length) {
-    body.innerHTML = '<div class="empty-state" style="padding:24px">Nothing waiting — synced units will appear here</div>';
+    body.innerHTML = '<div class="empty-state compact">Nothing waiting — synced units will appear here</div>';
     return;
   }
 
@@ -5308,7 +5313,7 @@ function renderOutOfOrder() {
         </div>
       </td>
     </tr>
-  `).join('') : '<tr><td colspan="4" class="empty-state" style="padding:24px">Nothing out of order</td></tr>';
+  `).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing out of order</td></tr>';
 }
 
 // dest: 'REFURB'|'REPAIR' → into the Ready Queue (checked_in + work_done set,
@@ -5441,7 +5446,7 @@ function openFinalQc(id) {
       <div><div class="fl">Work</div><div>${workBadge(r.work_done)}</div></div>
       <div><div class="fl">Tech</div><div style="font-size:13px">${r.technician}</div></div>
     </div>
-    ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:6px;font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
+    ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="fg" style="margin:0"><label class="fl">Refurb Cost ($) *</label><input class="fi" id="fqCost" type="number" placeholder="1750"></div>
       <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
@@ -5945,7 +5950,7 @@ async function renderAuditLog(append=false) {
 
   document.getElementById('auditRowCount').textContent = entries.length + (auditHasMore ? '+' : '') + ' entries loaded';
   document.getElementById('auditLogBody').innerHTML = (entries.length === 0
-    ? '<div class="empty-state" style="padding:40px">No entries matching filters</div>'
+    ? '<div class="empty-state">No entries matching filters</div>'
     : entries.map(e => {
         const cat = AUDIT_CATEGORIES[e.category] || {label:e.category, cls:'cat-system'};
         const ts = new Date(e.timestamp).toLocaleString('en-US',{
@@ -6429,7 +6434,7 @@ function rcCheckRefDrive() {
 function rcRenderComplianceGrid() {
   const grid = document.getElementById('rcComplianceGrid');
   grid.innerHTML = Object.entries(RC_COMPLIANCE_GROUPS).map(([cat, def]) => `
-    <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:6px;cursor:pointer;font-size:12px">
+    <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--r-sm);cursor:pointer;font-size:12px">
       <input type="checkbox" id="rcComp_${cat}" onchange="document.getElementById('rcPreset').value='custom'">
       ${def.label}
     </label>`).join('');
@@ -6584,7 +6589,7 @@ function renderRechargeHistory() {
       <td class="mono">${s.elPos!=null&&s.elPos!==''?'-'+Math.abs(s.elPos):'—'}</td>
       <td>${techIdToName(r.technician)}</td>
     </tr>`;
-  }).join('') : '<tr><td colspan="6" class="empty-state" style="padding:24px">No recharge sheets generated yet</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty-state compact">No recharge sheets generated yet</td></tr>';
 }
 
 function rcDetailRow(label, value) {
@@ -7015,7 +7020,7 @@ async function renderTickets() {
   });
 
   document.getElementById('ticketList').innerHTML = filtered.length === 0
-    ? '<div class="empty-state" style="padding:48px">No tickets matching filters</div>'
+    ? '<div class="empty-state">No tickets matching filters</div>'
     : filtered.map(t => {
         const typ = TICKET_TYPES[t.type] || TICKET_TYPES.note;
         const stat = TICKET_STATUS[t.status] || TICKET_STATUS.open;
@@ -7082,7 +7087,7 @@ function viewTicket(id) {
     </div>
     <div style="padding:14px 18px;border-bottom:1px solid var(--border)">
       <div style="font-size:12px;color:var(--text2);line-height:1.6">${escapeHtml(t.details)}</div>
-      ${t.deviation_step?`<div style="margin-top:12px;background:var(--warning-s);border:1px solid rgba(230,119,0,.2);border-radius:6px;padding:10px 12px">
+      ${t.deviation_step?`<div style="margin-top:12px;background:var(--warning-s);border:1px solid rgba(230,119,0,.2);border-radius:var(--r-sm);padding:10px 12px">
         <div style="font-size:9px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--warn);margin-bottom:4px">⚠️ Deviation from Step</div>
         <div style="font-size:12px;font-weight:600;margin-bottom:4px">${t.deviation_step}</div>
         <div style="font-size:11px;color:var(--text2);line-height:1.5">${escapeHtml(t.deviation_reason||'')}</div>
@@ -7090,7 +7095,7 @@ function viewTicket(id) {
     </div>
     <div style="padding:12px 18px;border-bottom:1px solid var(--border)">
       <div style="font-size:9px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);margin-bottom:8px">Comments (${(t.comments||[]).length})</div>
-      ${(t.comments||[]).map(c=>`<div style="margin-bottom:8px;padding:8px 10px;background:var(--panel);border-radius:6px">
+      ${(t.comments||[]).map(c=>`<div style="margin-bottom:8px;padding:8px 10px;background:var(--panel);border-radius:var(--r-sm)">
         <div style="font-size:10px;color:var(--muted);margin-bottom:3px"><b style="color:var(--text2)">${c.by}</b> · ${relTime(c.ts)}</div>
         <div style="font-size:12px;color:var(--text2)">${escapeHtml(c.text)}</div>
       </div>`).join('')}
@@ -7990,8 +7995,8 @@ async function renderCS() {
         const color = pct > 5 ? 'var(--danger)' : pct > 2 ? 'var(--warning)' : 'var(--success)';
         return `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
           <div style="width:70px;font-size:12px;font-weight:500;color:var(--text2)">${r.tech}</div>
-          <div style="flex:1;background:var(--divider);border-radius:99px;height:8px;overflow:hidden">
-            <div style="height:100%;background:${color};border-radius:99px;width:${Math.min(pct*10,100)}%"></div>
+          <div style="flex:1;background:var(--divider);border-radius:var(--r-pill);height:8px;overflow:hidden">
+            <div style="height:100%;background:${color};border-radius:var(--r-pill);width:${Math.min(pct*10,100)}%"></div>
           </div>
           <div style="font-family:var(--mono);font-size:11px;font-weight:600;color:${color};width:48px;text-align:right">${r.rate}%</div>
           <div style="font-size:10px;color:var(--faint);width:60px">${r.comps} / ${r.shipped}</div>
@@ -8011,8 +8016,8 @@ async function renderCS() {
             <span style="color:var(--text2)">${type}</span>
             <span style="font-family:var(--mono);font-weight:600;color:var(--text2)">${count}</span>
           </div>
-          <div style="background:var(--divider);border-radius:99px;height:6px;overflow:hidden">
-            <div style="height:100%;background:var(--warn);border-radius:99px;width:${(count/maxCount)*100}%"></div>
+          <div style="background:var(--divider);border-radius:var(--r-pill);height:6px;overflow:hidden">
+            <div style="height:100%;background:var(--warn);border-radius:var(--r-pill);width:${(count/maxCount)*100}%"></div>
           </div>
         </div>`).join('');
 
@@ -8043,7 +8048,7 @@ async function renderCS() {
         ${c.status==='open'?`<button class="qc-btn qc-pass" style="font-size:9px" onclick="resolveComplaint('${c.id}')">✓ Resolve</button>`:''}
       </td>
     </tr>`;
-  }).join('') || '<tr><td colspan="9" class="empty-state" style="padding:24px">No complaints matching filters</td></tr>';
+  }).join('') || '<tr><td colspan="9" class="empty-state compact">No complaints matching filters</td></tr>';
 }
 
 function openNewComplaint() {
@@ -8157,7 +8162,7 @@ async function renderVoids() {
   document.getElementById('correctionCount').textContent = (D.corrections||[]).length + ' corrections';
 
   document.getElementById('voidTableBody').innerHTML = (D.voids||[]).length === 0
-    ? '<tr><td colspan="6" class="empty-state" style="padding:24px">No voided records</td></tr>'
+    ? '<tr><td colspan="6" class="empty-state compact">No voided records</td></tr>'
     : (D.voids||[]).map(v => `<tr>
         <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${new Date(v.date).toLocaleDateString()}</td>
         <td class="oid">${v.order_id||'—'}</td>
@@ -8168,7 +8173,7 @@ async function renderVoids() {
       </tr>`).join('');
 
   document.getElementById('correctionTableBody').innerHTML = (D.corrections||[]).length === 0
-    ? '<tr><td colspan="6" class="empty-state" style="padding:16px">No corrections yet</td></tr>'
+    ? '<tr><td colspan="6" class="empty-state compact">No corrections yet</td></tr>'
     : (D.corrections||[]).map(c => `<tr>
         <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${new Date(c.date).toLocaleDateString()}</td>
         <td class="oid">${c.order_id}</td>
@@ -8188,7 +8193,7 @@ function isVoided(requestId) {
 function undoableAction(actionFn, undoFn, message) {
   let timer;
   const t = document.getElementById('toast');
-  t.innerHTML = `${message} &nbsp; <button onclick="window._undoAction()" style="background:rgba(255,255,255,.15);border:none;color:#fff;padding:2px 10px;border-radius:99px;cursor:pointer;font-family:var(--sans);font-size:12px;font-weight:600">Undo</button>`;
+  t.innerHTML = `${message} &nbsp; <button onclick="window._undoAction()" style="background:rgba(255,255,255,.15);border:none;color:#fff;padding:2px 10px;border-radius:var(--r-pill);cursor:pointer;font-family:var(--sans);font-size:12px;font-weight:600">Undo</button>`;
   t.classList.add('show');
   window._undoAction = () => { clearTimeout(timer); undoFn(); t.classList.remove('show'); toast('Action undone'); };
   timer = setTimeout(() => { actionFn(); t.classList.remove('show'); t.innerHTML=''; }, 30000);
