@@ -3015,6 +3015,51 @@ async function ensurePDFLib() {
   await loadExternalScript('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
 }
 
+// ══ ERROR MESSAGES ══════════════════════════════════════════════════════════
+// Raw Postgres/network errors (e.g. "time zone displacement out of range")
+// mean nothing to non-technical staff and don't tell them what to do next.
+// This translates the common cases into plain language with an action, and
+// always logs the full original error to the console first -- nothing is
+// lost for debugging, it's just not what shows up as a toast on the shop
+// floor. Every existing `toast(label + error.message)` call site was
+// replaced with `toast(friendlyError(error, label))`, same label text as
+// before, so what failed is still exactly as specific as it always was --
+// only the raw database/network reason after it got clearer.
+function friendlyError(error, label) {
+  console.error(`[${label}]`, error);
+  return `${label} — ${friendlyReason(error)}`;
+}
+function friendlyReason(error) {
+  if (!error) return 'something went wrong. Try again, and if it keeps happening, let an admin know.';
+  const msg = error.message || '';
+  const code = error.code || '';
+  if (/fetch|network|timeout|NetworkError|Failed to fetch/i.test(msg)) {
+    return "couldn't reach the server. Check your internet connection and try again.";
+  }
+  if (code === '42501' || /permission denied|row-level security/i.test(msg)) {
+    return "you don't have permission to do that. Ask an admin if this seems wrong.";
+  }
+  if (code === '23505') {
+    return "that record already exists. Double-check you're not duplicating something.";
+  }
+  if (code === '23503') {
+    return "this is linked to something that isn't on file yet (e.g. an applicator or customer). Double-check the serial number/ID and try again.";
+  }
+  if (code === '23502') {
+    return 'a required field is missing. Check every field marked with * is filled in.';
+  }
+  if (code === '23514') {
+    return "one of the values entered isn't valid for this field. Double-check what you typed or selected.";
+  }
+  if (/time zone displacement|date\/time field value out of range|invalid input syntax for type (date|timestamp)/i.test(msg)) {
+    return 'one of the dates involved is invalid (often a bad date in an imported file or sheet). Check the date and try again.';
+  }
+  if (code === 'PGRST116') {
+    return "couldn't find that record. It may have been changed or removed by someone else — try refreshing.";
+  }
+  return "didn't go through. If this keeps happening, let an admin know what you were doing when it happened.";
+}
+
 // Retries a Supabase call on transient network failure (wifi drop mid-action,
 // brief connectivity blip) with short exponential backoff — NOT a persistent
 // offline queue that survives a page reload, just resilience against the
@@ -3117,7 +3162,7 @@ async function refreshServiceData() {
 
 async function refreshApplicatorsData() {
   const { data: rows, error } = await sb.from('applicators').select('*').limit(3000);
-  if (error) { toast('Load applicators failed: '+error.message); return; }
+  if (error) { toast(friendlyError(error, 'Load applicators failed')); return; }
   const custMap = {}; APP.data.customers.forEach(c=>custMap[c.swid]=c);
   const statsBySn = {};
   APP.data.service.forEach(r => {
@@ -3145,7 +3190,7 @@ async function refreshApplicatorsData() {
 
 async function refreshCustomersData() {
   const { data: rows, error } = await sb.from('customers').select('*').eq('account_type','clinic').limit(3000);
-  if (error) { toast('Load customers failed: '+error.message); return; }
+  if (error) { toast(friendlyError(error, 'Load customers failed')); return; }
   const billTotals = {};
   const { data: billRows } = await sb.from('billing_entries').select('swid, refurb_cost, shipping_cost');
   (billRows||[]).forEach(b => { billTotals[b.swid] = (billTotals[b.swid]||0) + (Number(b.refurb_cost)||0) + (Number(b.shipping_cost)||0); });
@@ -3160,7 +3205,7 @@ async function refreshCustomersData() {
 
 async function refreshPriorityAlerts() {
   const { data, error } = await sb.from('priority_alerts').select('*').eq('resolved', false).order('created_at',{ascending:false});
-  if (error) { toast('Load priority alerts failed: '+error.message); return; }
+  if (error) { toast(friendlyError(error, 'Load priority alerts failed')); return; }
   APP.data.priorityAlerts = (data||[]).map(a => ({
     alert_id: a.alert_id, timestamp: a.created_at, created_by: techIdToName(a.created_by),
     clinic: escapeHtml(a.clinic_name), app_sn: a.app_sn||'', swid: String(a.swid??''),
@@ -3170,7 +3215,7 @@ async function refreshPriorityAlerts() {
 
 async function refreshAnnouncementsData() {
   const { data, error } = await sb.from('announcements').select('*').order('posted_at',{ascending:false});
-  if (error) { toast('Load announcements failed: '+error.message); return; }
+  if (error) { toast(friendlyError(error, 'Load announcements failed')); return; }
   APP.data.announcements = (data||[]).map(a => ({
     ann_id: a.announcement_id, timestamp: a.posted_at, posted_by: techIdToName(a.posted_by),
     type: a.type, title: a.title, body: a.body||'', pinned: a.pinned,
@@ -3194,7 +3239,7 @@ async function refreshOperationalData(viewId) {
 // ── Screen-scoped refreshes (fetched only when that screen is viewed) ──────
 async function refreshTicketsData() {
   const { data: rows, error } = await sb.from('tickets').select('*').order('created_at', {ascending:false}).limit(2000);
-  if (error) { toast('Load tickets failed: '+error.message); return; }
+  if (error) { toast(friendlyError(error, 'Load tickets failed')); return; }
   const ids = (rows||[]).map(t=>t.ticket_id);
   const commentsByTicket = {};
   if (ids.length) {
@@ -3238,7 +3283,7 @@ async function refreshAuditLog(append=false) {
   const offset = append ? auditLoadedCount : 0;
   const pageCap = isFiltered ? 3000 : AUDIT_PAGE_SIZE;
   const { data, error } = await query.range(offset, offset + pageCap - 1);
-  if (error) { toast('Load audit log failed: '+error.message); return; }
+  if (error) { toast(friendlyError(error, 'Load audit log failed')); return; }
 
   const mapped = (data||[]).map(e => ({
     id: e.log_id, timestamp: e.created_at, category: e.category, action: e.action, detail: e.detail||'',
@@ -3259,7 +3304,7 @@ async function loadMoreAuditLog() {
 
 async function refreshComplaintsData() {
   const { data, error } = await sb.from('complaints').select('*').order('logged_at',{ascending:false}).limit(2000);
-  if (error) { toast('Load complaints failed: '+error.message); return; }
+  if (error) { toast(friendlyError(error, 'Load complaints failed')); return; }
   APP.data.complaints = (data||[]).map(c => ({
     id: c.complaint_id, date: c.logged_at, logged_by: techIdToName(c.logged_by),
     clinic: escapeHtml(c.clinic_name), app_sn: c.app_sn||'', order_id: c.request_id||'',
@@ -3290,7 +3335,7 @@ async function refreshVoidsData() {
 
 async function refreshRepairFormsData() {
   const { data, error } = await sb.from('repair_forms').select('*').order('record_date', {ascending:false}).limit(2000);
-  if (error) { toast('Load repair forms failed: '+error.message); return; }
+  if (error) { toast(friendlyError(error, 'Load repair forms failed')); return; }
   APP.data.repairForms = (data||[]).map(r => ({
     id: r.repair_id, date: r.record_date, app_sn: r.app_sn||'', device_sn: escapeHtml(r.device_sn),
     cart1: escapeHtml(r.cart1), cart2: escapeHtml(r.cart2), customer: escapeHtml(r.customer_name),
@@ -3378,7 +3423,7 @@ async function demoApi(action, p) {
         checked_in_by: APP.session.user_id,
         customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
       }).select().single(), {label:'Check-in'});
-      if (error) { toast('Check-in failed: '+error.message); return null; }
+      if (error) { toast(friendlyError(error, 'Check-in failed')); return null; }
       await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
         entity_type:'service_request', entity_id:data.request_id});
@@ -3395,7 +3440,7 @@ async function demoApi(action, p) {
         .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString()})
         .eq('request_id', p.request_id).eq('status', 'checked_in')
         .select(), {label:'Claim'});
-      if (error) { toast('Claim failed: '+error.message); return null; }
+      if (error) { toast(friendlyError(error, 'Claim failed')); return null; }
       if (!claimed || !claimed.length) {
         toast('Too late — someone else already claimed this job.');
         await refreshServiceData();
@@ -3418,7 +3463,7 @@ async function demoApi(action, p) {
       // NOTE: p.mts_date isn't captured yet — full MTS event lifecycle (mts_events
       // table) is out of scope for this pass; this only updates the fields above.
       const { error } = await withRetry(() => sb.from('service_requests').update(patch).eq('request_id', p.request_id), {label:'Job update'});
-      if (error) { toast('Update failed: '+error.message); return null; }
+      if (error) { toast(friendlyError(error, 'Update failed')); return null; }
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3462,7 +3507,7 @@ async function demoApi(action, p) {
     case 'add_tracking': {
       await withRetry(() => sb.from('billing_entries').update({tracking_number:p.tracking, shipping_cost:p.shipping_cost||null, sent_out_at:new Date().toISOString()}).eq('request_id', p.request_id), {label:'Tracking save'});
       const { error } = await withRetry(() => sb.from('service_requests').update({status:'shipped'}).eq('request_id', p.request_id), {label:'Tracking save'});
-      if (error) { toast('Tracking save failed: '+error.message); return null; }
+      if (error) { toast(friendlyError(error, 'Tracking save failed')); return null; }
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3471,7 +3516,7 @@ async function demoApi(action, p) {
         swid: p.swid ? parseInt(p.swid) : null, clinic_name: p.clinic||null, app_sn: p.app_sn||null,
         created_by: APP.session.user_id, priority_set: PRIORITY_TO_DB[p.priority_set]||p.priority_set, reason: p.reason,
       }).select().single();
-      if (error) { toast('Priority alert failed: '+error.message); return null; }
+      if (error) { toast(friendlyError(error, 'Priority alert failed')); return null; }
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===data.alert_id);
     }
@@ -3490,7 +3535,7 @@ async function demoApi(action, p) {
         pinned: p.pinned===true||p.pinned==='true',
         expires_at: hours > 0 ? new Date(Date.now()+hours*3600*1000).toISOString() : null,
       }).select().single();
-      if (error) { toast('Post failed: '+error.message); return null; }
+      if (error) { toast(friendlyError(error, 'Post failed')); return null; }
       await refreshAnnouncementsData();
       return D.announcements.find(a=>a.ann_id===data.announcement_id);
     }
@@ -3772,7 +3817,7 @@ async function initMicrosoftSSO() {
     provider: 'azure',
     options: { scopes: 'email profile openid', redirectTo: window.location.origin + window.location.pathname }
   });
-  if (error) toast('Sign-in error: ' + error.message);
+  if (error) toast(friendlyError(error, 'Sign-in error'));
 }
 
 // ── Magic link email ───────────────────────────────────
@@ -3810,7 +3855,7 @@ async function loadUsersFromSupabase() {
     .from('users')
     .select('user_id,name,initials,role,active,can_room_qc,can_final_qc,can_stage_ship,color_index')
     .order('color_index');
-  if (error) { toast('Could not load users: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Could not load users')); return; }
   if (!data.length) {
     // Session exists but can't actually read data (expired/invalid token that
     // didn't get caught by the pre-flight purge). Rather than leave a dead-end
@@ -3907,7 +3952,7 @@ function lsUpdateDots() {
 async function lsCheckPin() {
   if (!lsPinTarget) return;
   const { data: ok, error } = await sb.rpc('check_tech_pin', { p_user_id: lsPinTarget.user_id, p_pin: lsPinBuffer });
-  if (error) { toast('PIN check failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'PIN check failed')); return; }
   if (ok) {
     lsStopChars();
     document.getElementById('loginScreen').style.display='none';
@@ -4969,7 +5014,7 @@ async function saveSheetSyncUrl() {
   const { error } = await sb.from('sheet_sync_config')
     .update({ sheet_url: url, updated_by: APP.session.user_id, updated_at: new Date().toISOString() })
     .eq('id', 1);
-  if (error) { toast('Save failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Save failed')); return; }
   await loadSheetSyncConfig();
   toast('Sheet connected — click Sync Now to pull it in');
   renderCheckedInTriage();
@@ -5041,7 +5086,7 @@ async function syncGoogleSheetNow() {
 
     await runSheetSync(rows, mapping, parsedUrl);
   } catch (err) {
-    toast('Sync failed: ' + err.message);
+    toast(friendlyError(err, 'Sync failed'));
   } finally {
     sheetSyncBusy = false;
     if (btn) { btn.disabled = false; btn.textContent = '⟳ Sync Now'; }
@@ -5098,7 +5143,7 @@ async function openSheetMapModalManual() {
     sheetMapPending = { aoa, headerRowIdx, headerRow, mapping, parsedUrl };
     openSheetMapModal();
   } catch (err) {
-    toast('Could not load sheet: ' + err.message);
+    toast(friendlyError(err, 'Could not load sheet'));
   }
 }
 
@@ -5110,7 +5155,7 @@ async function confirmSheetMapping() {
   const { error } = await sb.from('sheet_sync_config')
     .update({ column_mapping: { headerRowIdx, mapping }, updated_by: APP.session.user_id, updated_at: new Date().toISOString() })
     .eq('id', 1);
-  if (error) { toast('Could not save mapping: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Could not save mapping')); return; }
   await loadSheetSyncConfig();
 
   const rows = aoa.slice(headerRowIdx + 1)
@@ -5162,7 +5207,7 @@ async function runSheetSync(rows, mapping, parsedUrl) {
     () => sb.from('service_requests').upsert(serviceRows, {onConflict:'sheet_row_key', ignoreDuplicates:true}).select('request_id,app_sn'),
     {label:'Sheet sync'}
   );
-  if (error) { toast('Sync failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Sync failed')); return; }
 
   if (inserted && inserted.length) {
     await sb.from('audit_log').insert(inserted.map(r => ({
@@ -5259,7 +5304,7 @@ async function sortTriageRow(requestId, dest) {
   else return;
 
   const { error } = await withRetry(() => sb.from('service_requests').update(update).eq('request_id', requestId), {label:'Sort'});
-  if (error) { toast('Sort failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Sort failed')); return; }
 
   if (dest === 'RTS' && row.app_sn) {
     await withRetry(() => sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', row.app_sn), {label:'Sort (applicator)'});
@@ -5632,7 +5677,7 @@ async function exportMasterSheetFormat() {
     .select('checked_in_at,app_sn,work_done,customer_reported_shock,tech_notes,sent_to_mts,swid,request_id')
     .order('checked_in_at', {ascending:false})
     .limit(3000);
-  if (error) { toast('Export failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Export failed')); return; }
   if (!rows.length) { toast('Nothing to export'); return; }
 
   const swids = [...new Set(rows.map(r=>r.swid).filter(Boolean))];
@@ -5777,7 +5822,7 @@ async function saveUserAction() {
     p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id || null,
     p_name: name, p_role: role, p_active: active, p_can_room_qc: false, p_can_final_qc: can_final_qc,
   });
-  if (error) { toast('Save failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Save failed')); return; }
 
   if (pin.length===4 && !isNaN(pin)) {
     const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: targetId, p_new_pin: pin});
@@ -5797,7 +5842,7 @@ async function toggleActive(id) {
     p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id,
     p_name: u.name, p_role: u.role, p_active: !u.active, p_can_room_qc: u.can_room_qc, p_can_final_qc: u.can_final_qc,
   });
-  if (error) { toast('Update failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Update failed')); return; }
   toast(u.name+' '+(!u.active?'reactivated':'deactivated'));
   await renderUsers();
 }
@@ -5844,7 +5889,7 @@ async function logAudit(category, action, detail, requestId='', appSn='', techNa
     request_id: requestId || null, app_sn: appSn || null,
     entity_type: requestId ? 'service_request' : null, entity_id: requestId || null,
   });
-  if (error) { toast('Audit log write failed: ' + error.message); return null; }
+  if (error) { toast(friendlyError(error, 'Audit log write failed')); return null; }
   return true;
 }
 
@@ -5913,7 +5958,7 @@ async function fetchAuditEntriesForMonth(monthVal) {
   const { data, error } = await sb.from('audit_log').select('*')
     .gte('created_at', monthVal+'-01').lt('created_at', new Date(y, m, 1).toISOString().slice(0,10))
     .order('created_at', {ascending:true}).limit(20000);
-  if (error) { toast('Export fetch failed: '+error.message); return null; }
+  if (error) { toast(friendlyError(error, 'Export fetch failed')); return null; }
   return (data||[]).map(e => ({
     id: e.log_id, timestamp: e.created_at, category: e.category, action: e.action, detail: e.detail||'',
     request_id: e.request_id||'', app_sn: e.app_sn||'', tech: techIdToName(e.actor), user_id: e.actor||'',
@@ -6477,7 +6522,7 @@ async function rcConfirmGenerate() {
     toast(`Generated ${filename}`);
     renderRechargeSheet();
   } catch (err) {
-    toast('Generate failed: ' + err.message);
+    toast(friendlyError(err, 'Generate failed'));
   } finally {
     rcGenerating = false;
     btn.disabled = false; btn.textContent = 'Confirm + Generate PDF';
@@ -6498,7 +6543,7 @@ function renderRechargeSheet() {
 
 async function refreshRechargeGenerations() {
   const { data, error } = await sb.from('recharge_generations').select('*').order('generated_at', {ascending:false}).limit(100);
-  if (error) { toast('Load recharge history failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Load recharge history failed')); return; }
   APP.data.rechargeGenerations = data || [];
 }
 
@@ -6579,7 +6624,7 @@ async function rcRedownload() {
     URL.revokeObjectURL(url);
     toast('Re-downloaded ' + rcDetailPending.filename);
   } catch (err) {
-    toast('Re-download failed: ' + err.message);
+    toast(friendlyError(err, 'Re-download failed'));
   } finally {
     btn.disabled = false; btn.textContent = '↓ Re-download PDF';
   }
@@ -6753,7 +6798,7 @@ async function submitRepairForm() {
     const { data, error: insErr } = await sb.from('repair_forms').insert({...row, created_by: APP.session.user_id}).select().single();
     error = insErr; requestId = data?.repair_id;
   }
-  if (error) { toast('Save failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Save failed')); return; }
 
   await logAudit('repair','Repair form '+(activeRepairId?'updated':'created'),`Fault: ${row.error_code||fault.slice(0,40)} · MTS: ${sentMts}`,'',sn,APP.session.name);
   if (sentMts==='yes') await logAudit('mts','Sent to MTS Germany',`App SN: ${sn} · ${row.mts_date||''} · ${row.error_code}`,'',sn,APP.session.name);
@@ -7074,7 +7119,7 @@ async function saveTicket() {
     deviation_reason: type==='deviation' ? document.getElementById('tkDeviationReason').value : null,
     compliance_impact: type==='deviation',
   }).select().single();
-  if (error) { toast('Ticket creation failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Ticket creation failed')); return; }
   await logAudit(type==='deviation'?'work':'system', `Ticket created: ${TICKET_TYPES[type]?.label}`, `${title} — ${orderId||appSn||'no order linked'}`, orderId, appSn, APP.session.name);
   closeModal('ticketModal');
   toast(`Ticket ${data.display_id} created`);
@@ -7087,7 +7132,7 @@ async function addComment(id) {
   const el = document.getElementById('commentText-'+id);
   if (!t || !el || !el.value.trim()) { toast('Enter a comment first'); return; }
   const { error } = await sb.from('ticket_comments').insert({ ticket_id: t._ticket_id, author: APP.session.user_id, body: el.value.trim() });
-  if (error) { toast('Comment failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Comment failed')); return; }
   await logAudit('system','Ticket comment added',`${id}: ${el.value.slice(0,60)}`,t.order_id,t.app_sn,APP.session.name);
   toast('Comment added');
   await refreshTicketsData();
@@ -7100,7 +7145,7 @@ async function updateTicketStatus(id, status) {
   const patch = { status };
   if (status === 'resolved') { patch.resolved_at = new Date().toISOString(); patch.resolved_by = APP.session.user_id; }
   const { error } = await sb.from('tickets').update(patch).eq('ticket_id', t._ticket_id);
-  if (error) { toast('Update failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Update failed')); return; }
   await logAudit('system',`Ticket ${status}`,`${id}: ${t.title.slice(0,50)}`,t.order_id,t.app_sn,APP.session.name);
   toast(`Ticket ${id} → ${TICKET_STATUS[status]?.label}`);
   await refreshTicketsData();
@@ -7791,7 +7836,7 @@ async function confirmVoid() {
     const { error } = await sb.from('service_requests').update({
       voided: true, voided_at: new Date().toISOString(), voided_by: APP.session.user_id, void_reason: reason,
     }).eq('request_id', pendingVoidId);
-    if (error) { toast('Void failed: ' + error.message); return; }
+    if (error) { toast(friendlyError(error, 'Void failed')); return; }
     await sb.from('void_records').insert({
       voided_by: APP.session.user_id, entity_type:'service_request', entity_id: pendingVoidId,
       reason_code: reason, notes,
@@ -7807,7 +7852,7 @@ async function confirmVoid() {
       corrected_by: APP.session.user_id, entity_type:'service_request', entity_id: pendingVoidId,
       field_name: corrReason, original_value: corrOld, corrected_value: corrNew, reason: notes,
     });
-    if (error) { toast('Correction failed: ' + error.message); return; }
+    if (error) { toast(friendlyError(error, 'Correction failed')); return; }
     // Cost/tracking corrections live on billing_entries, not service_requests
     const billPatch = {};
     if (corrReason.includes('cost') && corrNew) billPatch.refurb_cost = corrNew;
@@ -8008,7 +8053,7 @@ async function saveComplaint() {
     complaint_type: type, severity, description,
     action_taken: document.getElementById('csAction').value, tech_who_did_work: techWhoDidWork,
   }).select().single();
-  if (error) { toast('Complaint failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Complaint failed')); return; }
 
   // Auto-create a ticket for high/critical severity
   if (severity === 'high' || severity === 'critical') {
@@ -8031,7 +8076,7 @@ async function saveComplaint() {
 
 async function resolveComplaint(id) {
   const { error } = await sb.from('complaints').update({status:'resolved', resolved_at:new Date().toISOString(), resolved_by:APP.session.user_id}).eq('complaint_id', id);
-  if (error) { toast('Resolve failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Resolve failed')); return; }
   await refreshComplaintsData();
   toast('Complaint resolved'); renderCS();
 }
@@ -8068,7 +8113,7 @@ async function addCorrection() {
     corrected_by: APP.session.user_id, entity_type:'service_request', entity_id: orderId,
     field_name: field, original_value: original, corrected_value: corrected, reason,
   });
-  if (error) { toast('Correction failed: ' + error.message); return; }
+  if (error) { toast(friendlyError(error, 'Correction failed')); return; }
 
   const target = CORRECTION_FIELD_TABLE[field];
   if (target) {
