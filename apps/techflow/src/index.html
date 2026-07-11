@@ -3917,7 +3917,11 @@ function startSession(u, colorIdx=0) {
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
   // rather than only from whenever someone happens to open the dashboard.
-  sb.rpc('kpi_capture_backlog_snapshot').catch(()=>{});
+  // Supabase's query builder is only "thenable" (implements .then, not a
+  // real Promise) -- calling .catch() directly on it threw synchronously
+  // and broke every line after it in this function (blank sidebar/Live
+  // Room). Wrapping in an async IIFE with try/catch avoids that.
+  (async () => { try { await sb.rpc('kpi_capture_backlog_snapshot'); } catch(e) {} })();
   buildNav(); goTo('live');
 }
 
