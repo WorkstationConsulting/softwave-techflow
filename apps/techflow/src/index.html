@@ -4,10 +4,24 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TechFlow — SoftWave Ops</title>
+<!-- Preconnect: opens the DNS/TCP/TLS connection to each CDN origin before
+     the browser actually requests anything from it, in parallel with
+     everything else -- pure network-layer win, no behavior/order change. -->
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<!-- Was a @import inside the <style> block below -- the browser couldn't
+     discover it until it had already fetched and started parsing that
+     stylesheet, adding a serial round-trip before any text could render in
+     the right font. A <link> here is found immediately by the browser's
+     preload scanner, in parallel with everything else. Same font, same URL,
+     just discovered earlier. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
 /* ═══════════════════════════════════════════════════════════════
    TECHFLOW v5 — Authoritative Enterprise Operations System
@@ -20,7 +34,6 @@
    - Use BOXES only when necessary
    No nested containers. No decorative UI. No teal.
 ═══════════════════════════════════════════════════════════════ */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 /* ── DESIGN TOKENS ────────────────────────────────────────────── */
 :root {
@@ -3970,6 +3983,7 @@ const ICONS = {
 const NAV_SECTIONS = {
   admin: [
     { section: 'OPERATIONS', items: [
+      {id:'kpidash',icon:'kpidash',label:'KPI Dashboard'},
       {id:'live',   icon:'live',label:'Live Room'},
       {id:'mywork', icon:'mywork',label:'My Work'},
       {id:'tickets',icon:'tickets',label:'Tickets'},
@@ -3988,7 +4002,6 @@ const NAV_SECTIONS = {
     ]},
     { section: 'ADMIN', items: [
       {id:'admin',   icon:'admin',label:'Admin Panel'},
-      {id:'kpidash', icon:'kpidash',label:'KPI Dashboard'},
       {id:'cs',      icon:'cs',label:'Customer Service'},
       {id:'users',   icon:'team',label:'Team'},
     ]},
