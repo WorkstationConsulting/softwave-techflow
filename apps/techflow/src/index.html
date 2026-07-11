@@ -11,10 +11,6 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <!-- Was a @import inside the <style> block below -- the browser couldn't
      discover it until it had already fetched and started parsing that
      stylesheet, adding a serial round-trip before any text could render in
@@ -2920,6 +2916,16 @@ canvas { max-width: 100%; }
 
 <div class="toast" id="toast"></div>
 <div class="api-status demo" id="apiStatus">⚙ Loading…</div>
+<!-- Moved here from <head>, right before the script that needs them, in the
+     same order -- was blocking the browser from parsing/painting any of the
+     HTML above until ~1-2MB of JS finished downloading and running. Nothing
+     above this point (all plain HTML/CSS) touches Chart/supabase/XLSX/
+     PDFLib, so this changes nothing about when the app becomes usable, only
+     how soon the page itself becomes visible while that happens. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script>
 // ══ SUPABASE CLIENT ══════════════════════════════════════════════════════════
 // Auth boot used to hand-roll a localStorage purge here (inspecting raw
