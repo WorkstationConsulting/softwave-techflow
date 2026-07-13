@@ -1695,9 +1695,9 @@ canvas { max-width: 100%; }
         </div>
         <div class="subtabs">
           <div class="stab on" onclick="setSub(this,'sub-ready')">Ready Queue <span class="stab-badge" id="readyCount">0</span></div>
-          <div class="stab" onclick="setSub(this,'sub-active')">My Active Jobs <span class="stab-badge" id="activeCount">0</span></div>
-          <div class="stab" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
-          <div class="stab" onclick="setSub(this,'sub-history')">My History</div>
+          <div class="stab" id="stabActive" onclick="setSub(this,'sub-active')">My Active Jobs <span class="stab-badge" id="activeCount">0</span></div>
+          <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
+          <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -4035,6 +4035,14 @@ function startSession(u, colorIdx=0) {
   document.getElementById('priorityBtn').style.display = (u.role==='admin'||u.role==='billing') ? 'inline-flex' : 'none';
   const impBtn = document.getElementById('importExcelBtn');
   if (impBtn) impBtn.style.display = (u.role==='admin') ? 'inline-flex' : 'none';
+  // Taylor's job is check-in/triage, not hands-on repair work -- her My Work
+  // view only needs Ready Queue. Specific to her by name (not the admin
+  // role generally), since Terence -- also admin -- does QC/repair-adjacent
+  // work and needs the other tabs same as a technician would.
+  ['stabActive','stabAdhoc','stabHistory'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = (u.name === 'Taylor') ? 'none' : '';
+  });
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
