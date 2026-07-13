@@ -102,6 +102,11 @@ and run each file in filename order (they're numbered for exactly this).
     job back to the technician for another attempt — counting every event
     would understate FPY.
 
+13. `20260701000013_priority_na.sql` — widens `service_requests.priority`'s
+    CHECK constraint to allow `'n_a'`, for units that genuinely don't have a
+    shipping priority yet (or ever) at intake. Added to the Check-In form's
+    Priority dropdown alongside Regular/2-Day/Overnight/Early AM Overnight.
+
 ## After running these
 
 Auth still needs configuring on the target project (these migrations only

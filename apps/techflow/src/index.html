@@ -1654,7 +1654,7 @@ canvas { max-width: 100%; }
             <div class="tbl-wrap" style="max-height:360px">
               <table id="orderFeed">
                 <thead><tr>
-                  <th>Order ID</th><th>Applicator SN</th><th>App Type</th>
+                  <th>Applicator SN</th><th>App Type</th>
                   <th>Technician</th><th>Work</th><th>Status</th><th>QC</th><th>Priority</th>
                 </tr></thead>
                 <tbody id="orderFeedBody"></tbody>
@@ -1795,7 +1795,7 @@ canvas { max-width: 100%; }
         <div class="subview" id="sub-history">
           <div class="panel">
             <div class="p-hd"><span class="p-title">My History</span></div>
-            <div class="tbl-wrap"><table><thead><tr><th>ID</th><th>App SN</th><th>Clinic</th><th>Work</th><th>QC</th><th>Date</th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
+            <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>QC</th><th>Date</th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
           </div>
         </div>
       </div>
@@ -1818,7 +1818,7 @@ canvas { max-width: 100%; }
             <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ciSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwid()"></div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…"></div>
-            <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option></select></div>
+            <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>N/A</option></select></div>
             <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="ciShock" placeholder="e.g. 42%"></div>
             <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="ciMfgDate"></div>
             <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
@@ -2811,7 +2811,7 @@ canvas { max-width: 100%; }
             </div>
             <div style="border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--surface)">
               <div class="tbl-wrap" style="max-height:420px">
-                <table><thead><tr><th>Timestamp</th><th>Order ID</th><th>App SN</th><th>Voided By</th><th>Reason</th><th>Was</th></tr></thead>
+                <table><thead><tr><th>Timestamp</th><th>App SN</th><th>Voided By</th><th>Reason</th><th>Was</th></tr></thead>
                 <tbody id="voidTableBody"></tbody></table>
               </div>
             </div>
@@ -3132,7 +3132,7 @@ const STATUS_TO_DB = {
   'Needs Sorting':'needs_sorting', 'Out of Order':'out_of_order', 'Stocked':'stocked',
 };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
-const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup'};
+const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup','N/A':'n_a'};
 const PRIORITY_FROM_DB = Object.fromEntries(Object.entries(PRIORITY_TO_DB).map(([k,v])=>[v,k]));
 
 function techIdToName(id) { const u = APP.data.users.find(x=>x.user_id===id); return u ? escapeHtml(u.name) : ''; }
@@ -3177,14 +3177,14 @@ async function refreshServiceData() {
   const { data: qcRows } = await sb.from('qc_events').select('request_id,qc_stage,result').in('request_id', requestIds);
   const qcByReq = {};
   (qcRows||[]).forEach(e => { qcByReq[e.request_id] = qcByReq[e.request_id]||{}; qcByReq[e.request_id][e.qc_stage]=e.result; });
-  const { data: billRows } = await sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at').in('request_id', requestIds);
+  const { data: billRows } = await sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent').in('request_id', requestIds);
   const billByReq = {}; (billRows||[]).forEach(b => billByReq[b.request_id]=b);
   APP.data.service = rows.map(r => {
     const row = mapServiceRow(r, qcByReq[r.request_id]||{});
     const b = billByReq[r.request_id];
     if (b) {
       row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
-      row.shipped_date = b.sent_out_at ? b.sent_out_at.slice(0,10) : '';
+      row.shipped_date = b.sent_out_at ? b.sent_out_at.slice(0,10) : ''; row.cartridges_sent = b.cartridges_sent||'';
     }
     return row;
   });
@@ -4273,6 +4273,7 @@ function qcBadge(r, f) {
 }
 function priorityBadge(p) {
   if (!p || p === 'Regular') return '<span class="badge b-regular">STANDARD</span>';
+  if (p === 'N/A')           return '<span class="badge b-pending">N/A</span>';
   if (p === 'Overnight')     return '<span class="badge b-overnight">OVERNIGHT</span>';
   if (p === 'Early AM Overnight') return '<span class="badge b-overnight">EARLY AM</span>';
   if (p === '2-Day')         return '<span class="badge b-rts">2-DAY</span>';
@@ -4327,7 +4328,6 @@ async function renderLiveRoom() {
     const isVoided = r.status === 'Voided';
     const rowExtra = isVoided ? 'opacity:.45;' : '';
     return `<tr style="${rowStyle}${rowExtra}">
-      <td class="oid">${r.request_id||'—'}</td>
       <td class="sn">${r.app_sn||'—'}</td>
       <td style="font-size:11px;color:var(--muted)">${r.app_type||'OP155'}</td>
       <td style="font-size:12px;font-weight:500;color:var(--text)">${r.technician||'<span style="color:var(--faint)">—</span>'}</td>
@@ -4336,7 +4336,7 @@ async function renderLiveRoom() {
       <td>${qcBadge(r.qc_room, r.qc_final)}</td>
       <td>${priorityBadge(r.priority)}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="8" class="empty-state compact">No open service orders</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="empty-state compact">No open service orders</td></tr>';
 
   const alerts = await api('list_priority_alerts');
   const pf = document.getElementById('priorityFeed');
@@ -4357,8 +4357,7 @@ async function renderLiveRoom() {
     ? '<div class="empty-state compact">No failed QC records ✓</div>'
     : failed.slice(0,5).map(r => `<div class="priority-row" style="border-left:3px solid var(--danger)">
         <div style="flex:1">
-          <div style="font-family:var(--mono);font-size:10px;color:var(--danger);font-weight:700">${r.request_id}</div>
-          <div style="font-size:12px;color:var(--text2);margin-top:2px">${r.clinic} · <span class="sn">${r.app_sn}</span></div>
+          <div style="font-size:12px;color:var(--text2);font-weight:700">${r.clinic} · <span class="sn">${r.app_sn}</span></div>
         </div>
         <div style="font-size:11px;color:var(--muted);font-weight:500">${r.technician||'—'}</div>
       </div>`).join('');
@@ -4541,9 +4540,9 @@ async function renderActiveJobs() {
       <div class="job-card-hd" onclick="toggleJobCard('${r.request_id}')">
         <span class="dot ${r.status==='In Progress'?'dy':'dg'}"></span>
         <div class="jb">
-          <div class="j-id">${r.request_id} · ${r.app_sn||''}</div>
+          <div class="j-id">${r.app_sn||''}</div>
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}</div>
-          <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill">SWID ${r.swid}</span>`:''}</div>
+          <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill">SWID ${r.swid}</span>`:''} ${r.cartridges_sent?`<span class="swid-pill" title="Cartridges">🧪 ${r.cartridges_sent}</span>`:''}</div>
         </div>
         ${canUpdate
           ? `<div class="job-expand-btn" title="Expand to update">▾</div>`
@@ -4819,17 +4818,37 @@ async function saveQuickUpdate(markDone=false) {
 // header names), previews, then creates the same customers/applicators/
 // service_requests rows a manual check-in would -- new units land in the
 // Ready Queue exactly like they did before.
+//
+// Field list matches the real Master Tracking Sheet's 13 headers exactly
+// (see MASTER_SHEET_COLUMNS) -- was a mismatched, unrelated 9-field list
+// (SWID/App Type/Priority/etc.) that didn't correspond to anything actually
+// in that sheet. SWID and App Type are gone as a result (the master sheet
+// never had them); rows land with a placeholder customer (swid=1) and
+// '(unknown)' app type, same fallback this pipeline already used whenever
+// those weren't mapped. Ship Date and Option 2 are accepted here (so the
+// mapping picker matches the sheet exactly) but not written anywhere yet --
+// Ship Date implies creating/updating a billing_entries record and changing
+// status, and Option 2's meaning isn't defined anywhere in the reference
+// sheet (see exportMasterSheetFormat) -- both need a real decision, not a
+// guess, before they're wired to something.
 const IMPORT_FIELDS = [
-  {key:'app_sn',    label:'Applicator SN *', required:true,  guesses:['app sn','applicator sn','app_sn','serial','sn']},
-  {key:'swid',      label:'SWID',            required:false, guesses:['swid','customer id']},
-  {key:'clinic',    label:'Clinic Name',     required:false, guesses:['clinic','clinic name','customer','customer name']},
-  {key:'doctor',    label:'Doctor',          required:false, guesses:['doctor','doctor name','physician']},
-  {key:'app_type',  label:'App Type',        required:false, guesses:['app type','applicator type','type']},
-  {key:'priority',  label:'Priority',        required:false, guesses:['priority']},
-  {key:'shock',     label:'Shock Reported %',required:false, guesses:['shock reported','shock %','shock']},
-  {key:'notes',     label:'Notes',           required:false, guesses:['notes','tech notes','comment','comments']},
-  {key:'date',      label:'Check-in Date',   required:false, guesses:['date','checked in','check-in date','check in date']},
+  {key:'app_sn',        label:'App SN *',           required:true,  guesses:['app sn','applicator sn','app_sn','serial','sn']},
+  {key:'date_received',  label:'Date Received',      required:false, guesses:['date received','date','checked in','check-in date']},
+  {key:'pct_remaining',  label:'% remaining',        required:false, guesses:['% remaining','percent remaining','remaining','shock']},
+  {key:'mfg_date',       label:'Manufacturing Date', required:false, guesses:['manufacturing date','mfg date','manufacture date']},
+  {key:'refurb_repair',  label:'Refurb / Repair',    required:false, guesses:['refurb / repair','refurb/repair','refurb repair','work done']},
+  {key:'first_name',     label:'First name',         required:false, guesses:['first name','firstname','first']},
+  {key:'last_name',      label:'Last Name',          required:false, guesses:['last name','lastname','last']},
+  {key:'email',          label:'Email',              required:false, guesses:['email','e-mail']},
+  {key:'clinic',         label:'Clinic',             required:false, guesses:['clinic','clinic name','customer','customer name']},
+  {key:'notes',          label:'Notes',              required:false, guesses:['notes','tech notes','comment','comments']},
+  {key:'ship_date',      label:'Ship Date',          required:false, guesses:['ship date','shipped date','date shipped']},
+  {key:'sent_to_mts',    label:'Sent to MTS Y/N',    required:false, guesses:['sent to mts','sent to mts y/n','mts']},
+  {key:'option_2',       label:'Option 2',           required:false, guesses:['option 2','option2']},
 ];
+const WORK_DONE_VALUES = ['REFURB','REPAIR','REPAIR-REFURB','REPAIR-REPLACEMENT','REPAIR-SENT TO MTS','SCRAP','RETURN TO STOCK','NEW APP','BAD CHIP','REPLACEMENT','REPLACEMENT FOR APP NOT HERE','CHECKED/CLEANED'];
+function normalizeWorkDone(v) { const u = (v||'').trim().toUpperCase(); return WORK_DONE_VALUES.includes(u) ? u : null; }
+function parseYN(v) { const u = (v||'').trim().toUpperCase(); return u === 'Y' || u === 'YES'; }
 let impHeaders = [];
 let impRows = [];
 let impMapping = {};
@@ -4909,7 +4928,7 @@ function renderImportPreview() {
 
 async function runImport() {
   const snCol = impMapping.app_sn;
-  if (!snCol) { document.getElementById('impMapWarning').textContent = 'Applicator SN is required — map that column before importing.'; return; }
+  if (!snCol) { document.getElementById('impMapWarning').textContent = 'App SN is required — map that column before importing.'; return; }
   document.getElementById('impMapWarning').textContent = '';
 
   const get = (row, key) => { const col = impMapping[key]; return col ? String(row[col] ?? '').trim() : ''; };
@@ -4918,12 +4937,15 @@ async function runImport() {
   const skipped = [];
   impRows.forEach((row, i) => {
     const app_sn = get(row, 'app_sn').toUpperCase();
-    if (!app_sn) { skipped.push({row: i+2, reason: 'No Applicator SN'}); return; }
+    if (!app_sn) { skipped.push({row: i+2, reason: 'No App SN'}); return; }
+    const firstName = get(row,'first_name'), lastName = get(row,'last_name');
     parsed.push({
-      app_sn, swid: get(row,'swid'), clinic: get(row,'clinic') || 'Unknown',
-      doctor: get(row,'doctor'), app_type: get(row,'app_type') || '(unknown)',
-      priority: get(row,'priority'), shock: get(row,'shock'), notes: get(row,'notes'),
-      date: get(row,'date'),
+      app_sn, clinic: get(row,'clinic') || 'Unknown',
+      doctor: [firstName, lastName].filter(Boolean).join(' '),
+      pct_remaining: get(row,'pct_remaining'), notes: get(row,'notes'),
+      date_received: get(row,'date_received'), mfg_date: get(row,'mfg_date'),
+      work_done: normalizeWorkDone(get(row,'refurb_repair')),
+      sent_to_mts: parseYN(get(row,'sent_to_mts')),
     });
   });
 
@@ -4931,40 +4953,42 @@ async function runImport() {
     document.getElementById('impStepMap').style.display = 'none';
     document.getElementById('impStepResult').style.display = '';
     document.getElementById('impImportBtn').style.display = 'none';
-    document.getElementById('impResultBody').innerHTML = `<div class="alert-strip">Nothing to import — every row was missing an Applicator SN.</div>`;
+    document.getElementById('impResultBody').innerHTML = `<div class="alert-strip">Nothing to import — every row was missing an App SN.</div>`;
     return;
   }
 
   document.getElementById('impImportBtn').disabled = true;
   document.getElementById('impImportBtn').textContent = 'Importing…';
 
-  // Batch-upsert customers/applicators first (one round trip each) so the
-  // service_requests batch insert below never hits a missing-FK error.
-  const customersByS = new Map();
-  parsed.forEach(p => {
-    const swid = p.swid ? parseInt(p.swid) : null;
-    if (swid && !customersByS.has(swid)) customersByS.set(swid, {swid, clinic_name: p.clinic, doctor_name: p.doctor || null});
-  });
-  if (customersByS.size) await withRetry(() => sb.from('customers').upsert([...customersByS.values()], {onConflict:'swid', ignoreDuplicates:true}), {label:'Import (customers)'});
-
+  // No SWID column on the master sheet -- rows can't be matched to a
+  // specific clinic account by ID, only by the Clinic name text captured
+  // below, so every row lands on the shared "Unknown" customer (swid=1)
+  // like an unmatched sheet-sync row already does.
   const applicatorsBySn = new Map();
   parsed.forEach(p => {
     if (!applicatorsBySn.has(p.app_sn)) applicatorsBySn.set(p.app_sn, {
-      app_sn: p.app_sn, app_type: p.app_type, current_customer_swid: p.swid ? parseInt(p.swid) : null, status: 'in_service',
+      app_sn: p.app_sn, app_type: '(unknown)', status: 'in_service',
     });
   });
   await withRetry(() => sb.from('applicators').upsert([...applicatorsBySn.values()], {onConflict:'app_sn', ignoreDuplicates:true}), {label:'Import (applicators)'});
+  // Manufacturing date backfill -- separate, unconditional update (mirrors
+  // Check-In's pattern) so it applies even to an applicator that already
+  // exists and was skipped by the ignoreDuplicates upsert above.
+  for (const p of parsed) {
+    if (p.mfg_date) await sb.from('applicators').update({manufacturing_date: p.mfg_date}).eq('app_sn', p.app_sn);
+  }
 
   const serviceRows = parsed.map(p => {
-    const swid = p.swid ? parseInt(p.swid) : null;
     const row = {
-      app_sn: p.app_sn, swid: swid || 1, clinic_name: p.clinic, doctor_name: p.doctor || null,
-      app_type: p.app_type, series: seriesFromSn(p.app_sn),
-      priority: PRIORITY_TO_DB[p.priority] || 'regular', status: 'checked_in',
+      app_sn: p.app_sn, swid: 1, clinic_name: p.clinic, doctor_name: p.doctor || null,
+      app_type: '(unknown)', series: seriesFromSn(p.app_sn),
+      priority: 'regular', status: 'checked_in',
       checked_in_by: APP.session.user_id,
-      customer_reported_shock: p.shock || null, tech_notes: p.notes || null,
+      customer_reported_shock: p.pct_remaining || null, tech_notes: p.notes || null,
+      sent_to_mts: p.sent_to_mts,
     };
-    if (p.date) { const d = new Date(p.date); if (!isNaN(d)) row.checked_in_at = d.toISOString(); }
+    if (p.work_done) row.work_done = p.work_done;
+    if (p.date_received) { const d = new Date(p.date_received); if (!isNaN(d)) row.checked_in_at = d.toISOString(); }
     return row;
   });
 
@@ -4990,7 +5014,7 @@ async function runImport() {
   document.getElementById('impImportBtn').style.display = 'none';
   document.getElementById('impResultBody').innerHTML = `
     <div class="confirm-strip">✓ Imported ${inserted.length} unit${inserted.length===1?'':'s'} into the Ready Queue.</div>
-    ${skipped.length ? `<div class="alert-strip" style="margin-top:10px">${skipped.length} row(s) skipped (no Applicator SN): rows ${skipped.map(s=>s.row).join(', ')}</div>` : ''}
+    ${skipped.length ? `<div class="alert-strip" style="margin-top:10px">${skipped.length} row(s) skipped (no App SN): rows ${skipped.map(s=>s.row).join(', ')}</div>` : ''}
   `;
   toast(`Imported ${inserted.length} units from spreadsheet`);
 }
@@ -5080,7 +5104,7 @@ async function syncGoogleSheetNow() {
     // Prefer a previously confirmed mapping over guessing again, so a sheet
     // only ever needs mapping once (not re-guessed and possibly re-failed
     // on every sync). Only trust it if that header row still contains the
-    // saved Applicator SN column -- if the sheet's structure changed,
+    // saved App SN column -- if the sheet's structure changed,
     // fall through to guessing / manual mapping again.
     let headerRowIdx, headerRow, mapping;
     const saved = cfg.column_mapping;
@@ -5140,7 +5164,7 @@ function openSheetMapModal() {
 function closeSheetMapModal() { document.getElementById('sheetMapModal').classList.remove('show'); sheetMapPending = null; }
 
 // Proactive mapping edit — lets an admin fix or review the mapping any time,
-// not just when a sync fails to find Applicator SN on its own.
+// not just when a sync fails to find App SN on its own.
 async function openSheetMapModalManual() {
   const cfg = APP.data.sheetSync || await loadSheetSyncConfig();
   if (!cfg || !cfg.sheet_url) { toast('Connect a Google Sheet first'); return; }
@@ -5180,7 +5204,7 @@ async function openSheetMapModalManual() {
 async function confirmSheetMapping() {
   if (!sheetMapPending) return;
   const { aoa, headerRowIdx, headerRow, mapping, parsedUrl } = sheetMapPending;
-  if (!mapping.app_sn) { toast('Applicator SN is required — map that column before saving'); return; }
+  if (!mapping.app_sn) { toast('App SN is required — map that column before saving'); return; }
 
   const { error } = await sb.from('sheet_sync_config')
     .update({ column_mapping: { headerRowIdx, mapping }, updated_by: APP.session.user_id, updated_at: new Date().toISOString() })
@@ -5203,33 +5227,38 @@ async function runSheetSync(rows, mapping, parsedUrl) {
   rows.forEach((row, i) => {
     const app_sn = get(row,'app_sn').toUpperCase();
     if (!app_sn) return;
+    const firstName = get(row,'first_name'), lastName = get(row,'last_name');
     parsed.push({
-      app_sn, swid: get(row,'swid'), clinic: get(row,'clinic') || 'Unknown',
-      doctor: get(row,'doctor'), app_type: get(row,'app_type') || '(unknown)',
-      priority: get(row,'priority'), shock: get(row,'shock'), notes: get(row,'notes'),
-      date: get(row,'date'), sheet_row_key: `${parsedUrl.fileId}__${i}`,
+      app_sn, clinic: get(row,'clinic') || 'Unknown',
+      doctor: [firstName, lastName].filter(Boolean).join(' '),
+      pct_remaining: get(row,'pct_remaining'), notes: get(row,'notes'),
+      date_received: get(row,'date_received'), mfg_date: get(row,'mfg_date'),
+      work_done: normalizeWorkDone(get(row,'refurb_repair')),
+      sent_to_mts: parseYN(get(row,'sent_to_mts')),
+      sheet_row_key: `${parsedUrl.fileId}__${i}`,
     });
   });
-  if (!parsed.length) { toast('No rows with an Applicator SN found'); return; }
+  if (!parsed.length) { toast('No rows with an App SN found'); return; }
 
-  const customersByS = new Map();
-  parsed.forEach(p => { const swid = p.swid?parseInt(p.swid):null; if (swid && !customersByS.has(swid)) customersByS.set(swid,{swid, clinic_name:p.clinic, doctor_name:p.doctor||null}); });
-  if (customersByS.size) await withRetry(() => sb.from('customers').upsert([...customersByS.values()], {onConflict:'swid', ignoreDuplicates:true}), {label:'Sheet sync (customers)'});
-
+  // No SWID column on the master sheet -- see runImport() for the same note.
   const applicatorsBySn = new Map();
-  parsed.forEach(p => { if (!applicatorsBySn.has(p.app_sn)) applicatorsBySn.set(p.app_sn, {app_sn:p.app_sn, app_type:p.app_type, current_customer_swid:p.swid?parseInt(p.swid):null, status:'in_service'}); });
+  parsed.forEach(p => { if (!applicatorsBySn.has(p.app_sn)) applicatorsBySn.set(p.app_sn, {app_sn:p.app_sn, app_type:'(unknown)', status:'in_service'}); });
   await withRetry(() => sb.from('applicators').upsert([...applicatorsBySn.values()], {onConflict:'app_sn', ignoreDuplicates:true}), {label:'Sheet sync (applicators)'});
+  for (const p of parsed) {
+    if (p.mfg_date) await sb.from('applicators').update({manufacturing_date: p.mfg_date}).eq('app_sn', p.app_sn);
+  }
 
   const serviceRows = parsed.map(p => {
-    const swid = p.swid ? parseInt(p.swid) : null;
     const row = {
-      app_sn: p.app_sn, swid: swid || 1, clinic_name: p.clinic, doctor_name: p.doctor || null,
-      app_type: p.app_type, series: seriesFromSn(p.app_sn),
-      priority: PRIORITY_TO_DB[p.priority] || 'regular', status: 'needs_sorting',
-      checked_in_by: APP.session.user_id, customer_reported_shock: p.shock || null,
+      app_sn: p.app_sn, swid: 1, clinic_name: p.clinic, doctor_name: p.doctor || null,
+      app_type: '(unknown)', series: seriesFromSn(p.app_sn),
+      priority: 'regular', status: 'needs_sorting',
+      checked_in_by: APP.session.user_id, customer_reported_shock: p.pct_remaining || null,
       tech_notes: p.notes || null, sheet_row_key: p.sheet_row_key,
+      sent_to_mts: p.sent_to_mts,
     };
-    if (p.date) { const d = new Date(p.date); if (!isNaN(d)) row.checked_in_at = d.toISOString(); }
+    if (p.work_done) row.work_done = p.work_done;
+    if (p.date_received) { const d = new Date(p.date_received); if (!isNaN(d)) row.checked_in_at = d.toISOString(); }
     return row;
   });
 
@@ -5377,9 +5406,9 @@ function renderMyHistory() {
   const me = APP.session.name;
   const h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.qc_final==='pass')).slice(0,30);
   document.getElementById('myHistoryBody').innerHTML = h.length === 0
-    ? '<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
+    ? '<tr><td colspan="5" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
     : h.map(r => `<tr>
-        <td class="oid">${r.request_id}</td><td class="sn">${r.app_sn}</td><td>${r.clinic}</td>
+        <td class="sn">${r.app_sn}</td><td>${r.clinic}</td>
         <td>${workBadge(r.work_done)}</td><td>${qcBadge(r.qc_room,r.qc_final)}</td>
         <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${r.date}</td>
       </tr>`).join('');
@@ -5393,7 +5422,7 @@ async function renderAdmin() {
   document.getElementById('finalQcList').innerHTML = final.length === 0
     ? '<div class="empty-state">No pending Final QC</div>'
     : final.map(r => `<div class="qc-row">
-        <div class="qi"><div class="qi-id">${r.request_id} · ${r.app_sn}</div>
+        <div class="qi"><div class="qi-id">${r.app_sn}</div>
         <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div></div>
         <button class="qc-btn qc-final-pass" onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
         <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
@@ -5417,7 +5446,7 @@ function openFinalQcFail(id) {
   if (!r) return;
   pendingFinalQcFail = r;
   document.getElementById('fqFailSummary').textContent =
-    `${r.request_id} · ${r.app_sn||''} · ${r.clinic||''} — will return to ${r.technician || 'the assigned technician'}`;
+    `${r.app_sn||''} · ${r.clinic||''} — will return to ${r.technician || 'the assigned technician'}`;
   document.getElementById('fqFailReason').value = '';
   document.querySelectorAll('input[name="fqFailCategory"]').forEach(el => el.checked = false);
   document.getElementById('finalQcFailModal').classList.add('show');
@@ -5431,7 +5460,7 @@ async function confirmFinalQcFail() {
   if (!categoryEl) { toast('Select a fail category (Functional or Cosmetic)'); return; }
   await api('final_qc', {request_id:r.request_id, result:'fail', reason, fail_category:categoryEl.value, user:APP.session.name});
   closeModal('finalQcFailModal');
-  toast(`${r.request_id} → returned to ${r.technician || 'technician'}`);
+  toast(`${r.app_sn||'Unit'} → returned to ${r.technician || 'technician'}`);
   renderAdmin();
 }
 
@@ -5443,7 +5472,6 @@ function openFinalQc(id) {
   document.getElementById('finalQcBody').innerHTML = `
     <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
-      <div><div class="fl">Order ID</div><div class="oid" style="font-size:13px">${r.request_id}</div></div>
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
       <div><div class="fl">Clinic</div><div style="font-size:13px;font-weight:500">${r.clinic}</div></div>
       <div><div class="fl">SWID</div><div class="sn">${r.swid||'<span style="color:var(--faint)">— assign after</span>'}</div></div>
@@ -5475,7 +5503,7 @@ async function confirmFinalQc() {
     tracking,
     user:APP.session.name});
   closeModal('finalQcModal');
-  toast(`✓ ${r.request_id} → Shipped · Tracking ${tracking}`);
+  toast(`✓ ${r.app_sn||'Unit'} → Shipped · Tracking ${tracking}`);
   renderAdmin();
 }
 
@@ -5601,7 +5629,7 @@ function renderTimelineEvent(e) {
       <div class="tl-badges">
         ${workBadge(e.work_done)}
         ${e.priority?priorityBadge(e.priority):''}
-        ${e.refurb_cost?`<span style="font-family:var(--mono);font-size:10px;color:var(--success);font-weight:500">$${e.refurb_cost}</span>`:''}
+        ${e.refurb_cost&&canViewBilling()?`<span style="font-family:var(--mono);font-size:10px;color:var(--success);font-weight:500">$${e.refurb_cost}</span>`:''}
         ${trackHtml}
       </div>
     </div></div>`;
@@ -5962,8 +5990,7 @@ async function renderAuditLog(append=false) {
           hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false
         }).replace(',','');
         const ids = [
-          e.request_id ? `<span class="ref">#${e.request_id}</span>` : '',
-          e.app_sn     ? `<span class="ref">${e.app_sn}</span>` : '',
+          e.app_sn ? `<span class="ref">${e.app_sn}</span>` : '',
         ].filter(Boolean).join(' · ');
         return `<div class="audit-row" style="padding:8px 12px">
           <div class="audit-ts">${ts}</div>
@@ -7044,7 +7071,6 @@ async function renderTickets() {
           </div>
           <div style="font-size:12.5px;font-weight:600;line-height:1.35;margin-bottom:4px;color:var(--text)">${escapeHtml(t.title)}</div>
           <div style="display:flex;align-items:center;gap:7px;font-size:10px;color:var(--muted)">
-            ${t.order_id?`<span class="mono" style="color:var(--navy);font-size:10px;font-weight:600">#${t.order_id}</span>`:''}
             ${t.app_sn?`<span class="mono" style="font-size:10px">${t.app_sn}</span>`:''}
             <span>by ${t.created_by}</span>
             <span style="margin-left:auto">${t.due_date?`Due ${t.due_date}`:relTime(t.created_at)}</span>
@@ -7082,7 +7108,6 @@ function viewTicket(id) {
         <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--muted)">
           <span>Status: <b style="color:${stat.color}">${stat.label}</b></span>
           <span>Priority: <b style="color:${pri.color}">${pri.label}</b></span>
-          ${t.order_id?`<span>Order: <span class="ref">#${t.order_id}</span></span>`:''}
           ${t.app_sn?`<span>App: <span class="sn">${t.app_sn}</span></span>`:''}
           <span>Assigned: <b>${t.assigned_to||'Unassigned'}</b></span>
           ${t.due_date?`<span>Due: <b>${t.due_date}</b></span>`:''}
@@ -8166,10 +8191,9 @@ async function renderVoids() {
   document.getElementById('correctionCount').textContent = (D.corrections||[]).length + ' corrections';
 
   document.getElementById('voidTableBody').innerHTML = (D.voids||[]).length === 0
-    ? '<tr><td colspan="6" class="empty-state compact">No voided records</td></tr>'
+    ? '<tr><td colspan="5" class="empty-state compact">No voided records</td></tr>'
     : (D.voids||[]).map(v => `<tr>
         <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${new Date(v.date).toLocaleDateString()}</td>
-        <td class="oid">${v.order_id||'—'}</td>
         <td class="sn">${v.app_sn||'—'}</td>
         <td style="font-size:12px">${v.voided_by}</td>
         <td style="font-size:11px;color:var(--text2)">${v.reason}</td>
