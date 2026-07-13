@@ -886,6 +886,8 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .app-clinic { font-size: 13px; font-weight: 600; color: var(--text); }
 .app-meta { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .swid-pill { display: inline-flex; align-items: center; background: var(--panel); border: 1px solid var(--border2); border-radius: var(--r-xs); padding: 1px 4px; font-family: var(--mono); font-size: 9px; font-weight: 700; color: var(--muted); }
+.history-section-label { padding: 7px 10px; margin-top: 6px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 9px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text2); font-family: var(--mono); }
+mark { background: var(--warning-s); color: var(--text); border-radius: 2px; padding: 0 1px; }
 
 /* ── CASCADED GROUPING — Clinic → App SN ────────────────────────── */
 .cascade-group { border-bottom: 1px solid var(--divider); }
@@ -1992,7 +1994,7 @@ canvas { max-width: 100%; }
           </div>
         </div>
         <div class="history-search-bar">
-          <div class="search-input-wrap"><span class="search-icon">⌕</span><input type="text" id="historySearch" placeholder="Type SWID, clinic, OP155 serial, or doctor..." oninput="searchHistory()"></div>
+          <div class="search-input-wrap"><span class="search-icon">⌕</span><input type="text" id="historySearch" placeholder="Type SWID, clinic, OP155 serial, or doctor..." oninput="debouncedSearchHistory()"></div>
           <div class="history-filters">
             <button class="hf-btn on" onclick="setHistFilter(this,'all')">All</button>
             <button class="hf-btn" onclick="setHistFilter(this,'refurb')">Refurb</button>
@@ -4433,6 +4435,27 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 }
 
+// Wraps the substring of `text` that matches `query` in <mark> -- text is
+// escaped first so this is safe to use on user/DB-sourced strings.
+function highlightMatch(text, query) {
+  const safe = escapeHtml(text);
+  if (!query) return safe;
+  const idx = safe.toLowerCase().indexOf(escapeHtml(query).toLowerCase());
+  if (idx === -1) return safe;
+  return safe.slice(0, idx) + '<mark>' + safe.slice(idx, idx + query.length) + '</mark>' + safe.slice(idx + query.length);
+}
+
+// Standard 300ms debounce -- the sweet spot for search-as-you-type (waits
+// for a pause in typing before actually re-filtering/re-rendering, instead
+// of doing it on every single keystroke).
+function debounce(fn, ms = 300) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+// searchHistory is a function declaration, hoisted -- safe to reference
+// here even though it's defined later in the file.
+const debouncedSearchHistory = debounce(() => searchHistory(), 300);
+
 function relTime(ts) {
   if (!ts) return '';
   const diff = (Date.now() - new Date(ts).getTime()) / 1000;
@@ -5563,13 +5586,26 @@ function setHistFilter(btn, f) {
   document.querySelectorAll('.hf-btn').forEach(b => b.classList.remove('on'));
   btn.classList.add('on'); APP.ui.historyFilter = f; searchHistory();
 }
+// Clicking a customer/clinic result (no applicator of its own yet, or
+// matched by doctor name) pivots the search to their clinic name -- reuses
+// the exact same applicator search/render path below rather than building
+// a second detail view, so "click a clinic -> see their applicators" just
+// works via the existing flow.
+function pivotToClinic(clinicName) {
+  const input = document.getElementById('historySearch');
+  input.value = clinicName;
+  searchHistory();
+  input.focus();
+}
+
 async function searchHistory() {
   const q = document.getElementById('historySearch').value.trim();
   if (!q) { renderHistorySearch(); return; }
   const result = await api('search_history', {q});
   const apps = result.applicators||[];
+  const customers = result.customers||[];
   document.getElementById('historyListLabel').textContent =
-    `${apps.length} applicator${apps.length!==1?'s':''}`;
+    `${apps.length} applicator${apps.length!==1?'s':''}${customers.length?` · ${customers.length} clinic${customers.length!==1?'s':''}`:''}`;
   const filtered = APP.ui.historyFilter==='all' ? apps :
     apps.filter(a => {
       const f = APP.ui.historyFilter;
@@ -5578,18 +5614,40 @@ async function searchHistory() {
       if (f==='repair') return parseInt(a.repair_count||0) > 0;
       return true;
     });
-  document.getElementById('historyList').innerHTML = filtered.length === 0
-    ? '<div class="empty-state">No matches</div>'
-    : filtered.slice(0,50).map(a => `<div class="app-card ${APP.ui.selectedAppSn===a.app_sn?'selected':''}" onclick="showAppHistory('${a.app_sn}')">
-        <div class="app-sn">${a.app_sn}</div>
-        <div class="app-clinic">${a.current_owner_clinic||'—'}</div>
+
+  if (filtered.length === 0 && customers.length === 0) {
+    document.getElementById('historyList').innerHTML = '<div class="empty-state">No matches</div>';
+    return;
+  }
+
+  const appsHtml = filtered.slice(0,50).map(a => `<div class="app-card ${APP.ui.selectedAppSn===a.app_sn?'selected':''}" onclick="showAppHistory('${a.app_sn}')">
+        <div class="app-sn">${highlightMatch(a.app_sn, q)}</div>
+        <div class="app-clinic">${highlightMatch(a.current_owner_clinic||'—', q)}</div>
         <div class="app-meta">
-          ${a.current_owner_swid?`<span class="swid-pill">SWID ${a.current_owner_swid}</span>`:''}
+          ${a.current_owner_swid?`<span class="swid-pill">SWID ${highlightMatch(a.current_owner_swid, q)}</span>`:''}
           <span>${a.service_count||0} services</span>
           ${parseInt(a.refurb_count||0)>0?`<span style="color:var(--blue)">${a.refurb_count} refurb</span>`:''}
           ${parseInt(a.repair_count||0)>0?`<span style="color:var(--warn)">${a.repair_count} repair</span>`:''}
           ${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">At MTS</span>':''}
         </div></div>`).join('');
+
+  // Customer/clinic matches -- previously fetched by the API and silently
+  // dropped here, so a doctor-name search (advertised in the search bar's
+  // own placeholder) or a clinic with no applicators on file yet returned
+  // zero visible results even when a real match existed. Shown as its own
+  // section since a customer isn't an applicator and doesn't have refurb/
+  // repair/MTS counts -- clicking pivots into that clinic's applicators.
+  const custHtml = customers.length === 0 ? '' : `
+    <div class="history-section-label">Clinics / Customers</div>
+    ${customers.map(c => `<div class="app-card" onclick="pivotToClinic('${escapeHtml(c.clinic).replace(/'/g,"\\'")}')">
+        <div class="app-sn">${c.primary_doctor ? highlightMatch(c.primary_doctor, q) : 'No doctor on file'}</div>
+        <div class="app-clinic">${highlightMatch(c.clinic||'—', q)}</div>
+        <div class="app-meta">
+          ${c.swid?`<span class="swid-pill">SWID ${highlightMatch(c.swid, q)}</span>`:''}
+          <span>${c.service_count||0} service records</span>
+        </div></div>`).join('')}`;
+
+  document.getElementById('historyList').innerHTML = appsHtml + custHtml;
 }
 
 async function showAppHistory(sn) {
