@@ -6235,11 +6235,22 @@ async function rcFillPdf(templateBytes, input) {
   rcSetText(form, 'Text11', input.shotsLevel16);
   rcSetText(form, 'Text35', input.cartridgeNA ? 'N/A' : input.cartridgeSerial);
 
-  // 4. Technician date + initials (shared field — one write fills every
-  // dated cell). Format: "2026-07-09 - IN" per client spec.
+  // 4. Technician date + initials. Format: "2026-07-09 - IN" per client
+  // spec. NOTE: "Date15_af_date" is NOT unique to one blank line -- it's an
+  // Adobe auto-detection artifact shared by 23 separate signature/date
+  // blanks scattered across all 4 pages of this template (confirmed by
+  // inspecting the AcroForm widgets directly). Writing through the form
+  // field stamped this value into all 23 spots at once (the overlapping
+  // duplicate "2026-07-12 - TI" stamps reported by the client). Fixed by
+  // never writing to that shared field at all -- every one of those 23
+  // blanks now stays genuinely blank -- and instead drawing the stamp
+  // directly onto the one correct location (widget index 3: the technician
+  // recharge date, right next to the "Remaining shots Level 10/16" fields
+  // this function already fills above) via a page overlay after flatten,
+  // same technique already used below for the recharge-count overlay.
+  let technicianStampRect = null;
   if (input.technicianDate) {
-    const stamp = input.technicianInitials ? `${input.technicianDate} - ${input.technicianInitials}` : input.technicianDate;
-    rcSetText(form, 'Date15_af_date', stamp);
+    technicianStampRect = form.getField('Date15_af_date').acroField.getWidgets()[3].getRectangle();
   }
 
   // 5. Shipping / billing — "Invoice" itself has no field (decorative art on
@@ -6308,6 +6319,15 @@ async function rcFillPdf(templateBytes, input) {
     x: rect.x + 2 + cw + 3, y: rect.y + (rect.height - 7) / 2 + 1.5,
     size: 5, font: regular, color: rgb(0.75, 0.60, 0.0),
   });
+
+  // 13. Technician date + initials overlay -- see note at step 4 above.
+  if (input.technicianDate && technicianStampRect) {
+    const stamp = input.technicianInitials ? `${input.technicianDate} - ${input.technicianInitials}` : input.technicianDate;
+    pdfDoc.getPages()[0].drawText(stamp, {
+      x: technicianStampRect.x + 2, y: technicianStampRect.y + (technicianStampRect.height - 6) / 2 + 1,
+      size: 6, font: regular, color: rgb(0, 0, 0),
+    });
+  }
 
   return pdfDoc;
 }
