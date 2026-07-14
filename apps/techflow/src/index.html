@@ -2023,6 +2023,21 @@ canvas { max-width: 100%; }
             <button class="btn-g" onclick="exportBillingCSV()">↓ Full CSV</button>
           </div>
         </div>
+        <!-- Accounting Sheet Sync -->
+        <div class="panel" style="margin-bottom:11px">
+          <div class="p-hd"><span class="p-title">Accounting Sheet Sync</span><span class="p-meta" id="billingSyncStatus">—</span></div>
+          <div style="padding:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+            <div class="fg" style="margin:0;flex:1;min-width:280px">
+              <label class="fl">Apps Script Web App URL</label>
+              <input class="fi" id="billingWebhookUrl" placeholder="https://script.google.com/macros/s/…/exec">
+            </div>
+            <div class="fg" style="margin:0;min-width:200px">
+              <label class="fl">Shared Secret</label>
+              <input class="fi" id="billingWebhookSecret" type="password" placeholder="Matches the Apps Script's SHARED_SECRET">
+            </div>
+            <button class="tb-btn dark" onclick="saveBillingSyncConfig()" id="saveBillingSyncBtn">Save + Test</button>
+          </div>
+        </div>
         <div class="kpi-row" id="billingKpis"></div>
         <div class="two-col-billing">
           <div class="panel">
@@ -3562,6 +3577,10 @@ async function demoApi(action, p) {
         if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
       }
       await refreshServiceData();
+      // Fire-and-forget, deliberately not awaited -- a slow or failing
+      // accounting-sheet push must never delay or block the QC pass the
+      // shop floor is waiting on. See pushFinalQcRowToAccountingSheet.
+      if (isFinalPass) pushFinalQcRowToAccountingSheet(p.request_id).catch(()=>{});
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'add_tracking': {
@@ -5805,6 +5824,16 @@ function renderTimelineEvent(e) {
 
 // ══ BILLING ════════════════════════════════════════════════════════════════
 async function renderBilling() {
+  loadBillingSyncConfig().then(cfg => {
+    const urlInput = document.getElementById('billingWebhookUrl');
+    const secretInput = document.getElementById('billingWebhookSecret');
+    if (urlInput && document.activeElement !== urlInput) urlInput.value = cfg?.webhook_url || '';
+    if (secretInput && document.activeElement !== secretInput) secretInput.value = cfg?.shared_secret || '';
+    const statusEl = document.getElementById('billingSyncStatus');
+    if (statusEl) statusEl.textContent = cfg?.webhook_url
+      ? `Connected · last saved ${cfg.updated_at ? new Date(cfg.updated_at).toLocaleString() : '—'}`
+      : 'Not connected — every Final QC Pass will skip the sheet push until this is set up';
+  });
   const data = await api('list_billing');
   const rows = data.rows||[];
   const totalRev = rows.reduce((s,r) => s+(parseFloat(r.refurb_cost)||0), 0);
@@ -8114,48 +8143,130 @@ async function confirmVoid() {
   renderBillingTable();
 }
 
-// ══ ACCOUNTING SYNC (Google Sheets simplified view) ══════════════════════════
-// When wired to Supabase/Apps Script, this function pushes a simplified
-// row to an "Accounting" Google Sheet every time a billing entry is created.
-// In demo mode it shows what would be synced.
+// ══ ACCOUNTING SYNC (Google Sheets) ═══════════════════════════════════════
+// Every Final QC Pass pushes one row to a real Google Sheet automatically,
+// via a Google Apps Script Web App the client deploys on their own sheet
+// (see docs/BILLING_SHEET_SYNC_GUIDE.md) -- a browser can't write to
+// Sheets directly without a full OAuth flow, so this is the lightweight
+// webhook alternative. Config (URL + shared secret) lives in
+// billing_sync_config, editable from Billing Log.
+
+function accountingRowFields(r) {
+  return {
+    date: r.date,
+    order_id: r.request_id,
+    swid: r.swid,
+    clinic: r.clinic,
+    app_sn: r.app_sn,
+    app_type: r.app_type,
+    work_done: r.work_done,
+    technician: r.technician,
+    refurb_cost: r.refurb_cost ? '$'+r.refurb_cost : '—',
+    shipping_cost: r.shipping_cost ? '$'+r.shipping_cost : '—',
+    tracking: r.tracking || 'Pending',
+    status: r.status,
+    corrections: (r.corrections||[]).length > 0 ? 'YES — '+r.corrections.length : '',
+  };
+}
+const ACCOUNTING_HEADERS = ['Date','Order ID','SWID','Clinic','App SN','App Type','Work','Tech','Refurb $','Ship $','Tracking','Status','Corrections'];
+const ACCOUNTING_KEYS = ['date','order_id','swid','clinic','app_sn','app_type','work_done','technician','refurb_cost','shipping_cost','tracking','status','corrections'];
 
 function getAccountingRows() {
   return APP.data.service
     .filter(r => r.qc_final==='pass'||r.status==='Shipped' || r.status==='Pending Tracking')
     .filter(r => r.status !== 'Voided')
-    .map(r => ({
-      date: r.date,
-      order_id: r.request_id,
-      swid: r.swid,
-      clinic: r.clinic,
-      app_sn: r.app_sn,
-      app_type: r.app_type,
-      work_done: r.work_done,
-      technician: r.technician,
-      refurb_cost: r.refurb_cost ? '$'+r.refurb_cost : '—',
-      shipping_cost: r.shipping_cost ? '$'+r.shipping_cost : '—',
-      tracking: r.tracking || 'Pending',
-      status: r.status,
-      corrections: (r.corrections||[]).length > 0 ? 'YES — '+r.corrections.length : '',
-    }));
+    .map(accountingRowFields);
 }
 
 function exportAccountingSheet() {
-  // Generates the simplified accounting CSV that mirrors what would auto-sync to Google Sheets
   const rows = getAccountingRows();
-  const headers = ['Date','Order ID','SWID','Clinic','App SN','App Type','Work','Tech','Refurb $','Ship $','Tracking','Status','Corrections'];
-  const csv = [headers.join(','),
-    ...rows.map(r => headers.map((h,i) => {
-      const keys = ['date','order_id','swid','clinic','app_sn','app_type','work_done','technician','refurb_cost','shipping_cost','tracking','status','corrections'];
-      return `"${String(r[keys[i]]||'').replace(/"/g,'""')}"`;
-    }).join(','))
+  const csv = [ACCOUNTING_HEADERS.join(','),
+    ...rows.map(r => ACCOUNTING_KEYS.map(k => `"${String(r[k]||'').replace(/"/g,'""')}"`).join(','))
   ].join('\n');
   const blob = new Blob([csv], {type:'text/csv'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href=url; a.download=`SoftWave_Accounting_${new Date().toISOString().slice(0,10)}.csv`; a.click();
   URL.revokeObjectURL(url);
-  toast('Accounting export downloaded — this is what auto-syncs to your Google Sheet');
+  toast('Accounting export downloaded');
+}
+
+async function loadBillingSyncConfig() {
+  const { data, error } = await sb.from('billing_sync_config').select('*').eq('id', 1).single();
+  if (error) { APP.data.billingSync = null; return null; }
+  APP.data.billingSync = data;
+  return data;
+}
+
+async function saveBillingSyncConfig() {
+  const url = document.getElementById('billingWebhookUrl').value.trim();
+  const secret = document.getElementById('billingWebhookSecret').value.trim();
+  if (!url || !secret) { toast('Enter both the Web App URL and the shared secret'); return; }
+  const btn = document.getElementById('saveBillingSyncBtn');
+  btn.disabled = true; btn.textContent = 'Testing…';
+  try {
+    const { error } = await sb.from('billing_sync_config')
+      .update({ webhook_url: url, shared_secret: secret, updated_by: APP.session.user_id, updated_at: new Date().toISOString() })
+      .eq('id', 1);
+    if (error) { toast(friendlyError(error, 'Save failed')); return; }
+    await loadBillingSyncConfig();
+    // One test row so a bad URL/secret/tab-name is caught right here, not
+    // discovered the next time someone passes Final QC.
+    const testRow = ACCOUNTING_HEADERS.map(h => h === 'Order ID' ? 'TEST-PING' : h === 'Date' ? new Date().toISOString().slice(0,10) : '(connection test)');
+    const result = await pushRowToAccountingSheet(testRow);
+    if (result.ok) {
+      document.getElementById('billingSyncStatus').textContent = 'Connected · test row sent successfully';
+      toast('Connected — check your sheet for a TEST-PING row, then delete it');
+    } else {
+      document.getElementById('billingSyncStatus').textContent = 'Saved, but the test push failed: ' + result.error;
+      toast('Saved, but the connection test failed: ' + result.error);
+    }
+  } finally {
+    btn.disabled = false; btn.textContent = 'Save + Test';
+  }
+}
+
+// Low-level: POSTs one row to the configured webhook. Returns {ok, error?}
+// rather than throwing, so callers (the live QC-pass push, and the test
+// ping above) can both decide for themselves how loud to be about a
+// failure -- a spreadsheet hiccup must never block the actual QC/billing
+// action that triggered it.
+async function pushRowToAccountingSheet(row) {
+  const cfg = APP.data.billingSync || await loadBillingSyncConfig();
+  if (!cfg || !cfg.webhook_url || !cfg.shared_secret) return { ok:false, error:'Accounting sheet sync isn\'t configured yet' };
+  try {
+    // Content-Type: text/plain (not application/json) is deliberate --
+    // Apps Script Web Apps don't handle the CORS preflight (OPTIONS
+    // request) that a real application/json fetch triggers, which makes
+    // the request fail before it ever reaches doPost. text/plain is a
+    // CORS "simple request" (no preflight); Apps Script still receives and
+    // JSON.parses the raw body exactly the same either way.
+    const res = await fetch(cfg.webhook_url, {
+      method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'},
+      body: JSON.stringify({ secret: cfg.shared_secret, row }),
+    });
+    const result = await res.json().catch(() => null);
+    if (!result || !result.ok) return { ok:false, error: result?.error || ('HTTP '+res.status) };
+    return { ok:true };
+  } catch (err) {
+    return { ok:false, error: 'Could not reach the webhook (' + err.message + ')' };
+  }
+}
+
+// Fired from Final QC Pass -- never awaited by the caller (see case
+// 'final_qc' in demoApi), so a slow or failing sheet push can't delay or
+// block the QC pass itself. Silent on success (the QC-pass toast already
+// confirmed the action); shows its own toast only on failure, since that's
+// genuinely new information the admin/billing user needs.
+async function pushFinalQcRowToAccountingSheet(requestId) {
+  const cfg = APP.data.billingSync || await loadBillingSyncConfig();
+  if (!cfg || !cfg.webhook_url) return; // not configured -- nothing to push to, not an error
+  const r = APP.data.service.find(s => s.request_id === requestId);
+  if (!r) return;
+  const fields = accountingRowFields(r);
+  const row = ACCOUNTING_KEYS.map(k => fields[k]);
+  const result = await pushRowToAccountingSheet(row);
+  if (!result.ok) toast('Billing sheet push failed (QC pass itself was saved): ' + result.error);
 }
 
 

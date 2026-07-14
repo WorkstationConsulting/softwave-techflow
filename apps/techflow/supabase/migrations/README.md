@@ -106,6 +106,15 @@ and run each file in filename order (they're numbered for exactly this).
     CHECK constraint to allow `'n_a'`, for units that genuinely don't have a
     shipping priority yet (or ever) at intake. Added to the Check-In form's
     Priority dropdown alongside Regular/2-Day/Overnight/Early AM Overnight.
+14. `20260701000014_billing_sync_config.sql` — single-row config holding a
+    Google Apps Script Web App URL + shared secret for the outbound
+    accounting/billing sheet. Mirrors `sheet_sync_config`'s exact pattern
+    (that one is inbound, for the master tracking sheet; this one is
+    outbound — the app POSTs a row to it automatically every time Final QC
+    Pass creates a billing entry). The Apps Script itself lives outside this
+    repo (deployed by the client on script.google.com) since Google Sheets
+    doesn't accept direct writes from a browser without either a full OAuth
+    flow or exactly this kind of lightweight webhook.
 
 ## After running these
 
