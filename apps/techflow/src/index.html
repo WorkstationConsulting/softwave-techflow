@@ -1431,7 +1431,7 @@ canvas { max-width: 100%; }
   <div class="modal-card">
     <div class="modal-hd"><div class="modal-title">Final QC Pass → Auto-Create Billing Entry</div><button class="close-btn" onclick="closeModal('finalQcModal')">✕</button></div>
     <div class="modal-body" id="finalQcBody"></div>
-    <div class="modal-foot"><button class="btn-p" style="margin:0;flex:1" onclick="confirmFinalQc()">✓ Confirm Final QC + Create Billing</button><button class="btn-g" onclick="closeModal('finalQcModal')">Cancel</button></div>
+    <div class="modal-foot"><button class="btn-p" id="confirmFinalQcBtn" style="margin:0;flex:1" onclick="confirmFinalQc()">✓ Confirm Final QC + Create Billing</button><button class="btn-g" onclick="closeModal('finalQcModal')">Cancel</button></div>
   </div>
 </div>
 
@@ -1454,7 +1454,7 @@ canvas { max-width: 100%; }
       <div class="fg"><label class="fl">Reason for Failure *</label><textarea class="note-area" id="fqFailReason" placeholder="What needs to be fixed before this can pass?"></textarea></div>
     </div>
     <div class="modal-foot">
-      <button class="danger-action" style="margin:0;flex:1" onclick="confirmFinalQcFail()">✗ Fail + Return to Technician</button>
+      <button class="danger-action" id="confirmFinalQcFailBtn" style="margin:0;flex:1" onclick="confirmFinalQcFail()">✗ Fail + Return to Technician</button>
       <button class="btn-g" onclick="closeModal('finalQcFailModal')">Cancel</button>
     </div>
   </div>
@@ -1803,12 +1803,12 @@ canvas { max-width: 100%; }
       <!-- ADMIN PANEL -->
       <div class="view" id="view-admin">
         <div class="pg-hd">
-          <div><div class="pg-title">Admin Panel</div><div class="pg-sub">Control station — Check-In · Final QC · Activity Feed</div></div>
-          <div style="display:flex;gap:8px"><div class="gs-tag">⚡ Live Sync</div><button class="secondary-action" onclick="exportCSV()">↓ Export</button></div>
+          <div><div class="pg-title" id="adminPanelTitle">Admin Panel</div><div class="pg-sub" id="adminPanelSub">Control station — Check-In · Final QC · Activity Feed</div></div>
+          <div style="display:flex;gap:8px" id="adminExportBtnWrap"><div class="gs-tag">⚡ Live Sync</div><button class="secondary-action" onclick="exportCSV()">↓ Export</button></div>
         </div>
 
         <!-- Check-In -->
-        <div class="panel" style="margin-bottom:11px">
+        <div class="panel" style="margin-bottom:11px" id="adminCheckInPanel">
           <div class="p-hd">
             <span class="p-title">Check-In · Taylor</span>
             <span class="p-meta">Scan or type applicator serial → auto-lookup SWID and clinic</span>
@@ -1828,7 +1828,7 @@ canvas { max-width: 100%; }
         </div>
 
         <!-- Google Sheet Sync -->
-        <div class="panel" style="margin-bottom:11px">
+        <div class="panel" style="margin-bottom:11px" id="adminSheetSyncPanel">
           <div class="p-hd"><span class="p-title">Google Sheet Sync</span><span class="p-meta" id="sheetSyncStatus">—</span></div>
           <div style="padding:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
             <div class="fg" style="margin:0;flex:1;min-width:280px">
@@ -1841,7 +1841,7 @@ canvas { max-width: 100%; }
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr;gap:11px;margin-bottom:11px">
+        <div style="display:grid;grid-template-columns:1fr;gap:11px;margin-bottom:11px" id="adminTriageGrid">
           <!-- Needs Sorting -- cascaded: grouped by Clinic, then App SN,
                matching the master tracking sheet's organization instead of
                a flat one-row-per-unit table -->
@@ -3492,8 +3492,19 @@ async function demoApi(action, p) {
       if (p.replacement_sn) patch.replacement_sn = p.replacement_sn;
       // NOTE: p.mts_date isn't captured yet — full MTS event lifecycle (mts_events
       // table) is out of scope for this pass; this only updates the fields above.
-      const { error } = await withRetry(() => sb.from('service_requests').update(patch).eq('request_id', p.request_id), {label:'Job update'});
+      // Guards against editing a record after it's been voided in another
+      // tab -- voiding is supposed to freeze a record for audit purposes,
+      // but a save already in flight (or started just before the void)
+      // could otherwise silently overwrite fields on it afterward.
+      const { data: updated, error } = await withRetry(() => sb.from('service_requests')
+        .update(patch).eq('request_id', p.request_id).eq('voided', false)
+        .select(), {label:'Job update'});
       if (error) { toast(friendlyError(error, 'Update failed')); return null; }
+      if (!updated || !updated.length) {
+        toast('This record was voided and can no longer be edited.');
+        await refreshServiceData();
+        return D.service.find(r=>r.request_id===p.request_id);
+      }
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3510,8 +3521,6 @@ async function demoApi(action, p) {
       // tech_notes so it's visible right where they'll see it next, not
       // buried in a log only admins can read.
       const isFinalPass = p.result === 'pass';
-      const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass, notes:p.reason||null, fail_category:isFinalPass ? null : (p.fail_category||null)}), {label:'Final QC'});
-      if (qcErr) { toast('Final QC failed: '+qcErr.message); return null; }
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
       if (isFinalPass) {
         patch.status = p.tracking ? 'shipped' : 'pending_shipping';
@@ -3522,14 +3531,35 @@ async function demoApi(action, p) {
         const priorNotes = current?.tech_notes || '';
         patch.tech_notes = `QC FAILED: ${p.reason}${priorNotes ? ' | ' + priorNotes : ''}`;
       }
-      await sb.from('service_requests').update(patch).eq('request_id', p.request_id);
+      // Optimistic-lock guard, same pattern already proven on grab_order:
+      // the conditional status-update happens FIRST and only proceeds to
+      // log the QC event if it actually changed a row. Without this, a
+      // double-click or two people opening the same job's QC modal both
+      // succeed -- creating two qc_events rows for one unit (a real
+      // DHR-record duplication, not just a UI glitch) and letting the
+      // second submitter's tracking/refurb cost silently overwrite the
+      // first's.
+      // Also guards against QC'ing a record that's been voided in another
+      // tab, same reasoning as update_status above.
+      const { data: locked, error: lockErr } = await withRetry(() => sb.from('service_requests')
+        .update(patch).eq('request_id', p.request_id).eq('status', 'pending_final_qc').eq('voided', false)
+        .select(), {label:'Final QC'});
+      if (lockErr) { toast(friendlyError(lockErr, 'Final QC failed')); return null; }
+      if (!locked || !locked.length) {
+        toast('This job already left Final QC (or was voided) — someone else may have just acted on it. Refreshed to the current state.');
+        await refreshServiceData();
+        return D.service.find(r=>r.request_id===p.request_id);
+      }
+      const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass, notes:p.reason||null, fail_category:isFinalPass ? null : (p.fail_category||null)}), {label:'Final QC event log'});
+      if (qcErr) toast(friendlyError(qcErr, 'QC recorded, but writing the event log failed'));
       if (isFinalPass && (p.refurb_cost !== undefined || p.credit_note || p.cartridges || p.tracking)) {
         const billPatch = {};
         if (p.refurb_cost !== undefined) billPatch.refurb_cost = p.refurb_cost || null;
         if (p.credit_note) billPatch.credit_note = p.credit_note;
         if (p.cartridges) billPatch.cartridges_sent = p.cartridges;
         if (p.tracking) { billPatch.tracking_number = p.tracking; billPatch.sent_out_at = new Date().toISOString(); }
-        await sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id);
+        const { error: billErr } = await withRetry(() => sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id), {label:'Final QC billing update'});
+        if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
       }
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
@@ -4058,7 +4088,14 @@ function startSession(u, colorIdx=0) {
 }
 
 function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
-function canViewBilling() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
+// Was byte-identical to canFinalQC(), so delegating Final QC capability to
+// a tech (a real, distinct permission granted via Team management) also
+// silently gave them revenue visibility -- two conceptually different
+// permissions accidentally fused into one check. Billing visibility now
+// depends only on role, matching how it's actually granted in Team
+// management (there's no separate "can view billing" toggle -- it's role-
+// gated by design).
+function canViewBilling() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && (u.role==='billing'||u.role==='admin'); }
 function logout() {
   sessionStorage.removeItem('tf_session'); APP.session=null;
   document.getElementById('app').classList.remove('show');
@@ -4172,7 +4209,14 @@ const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'C
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
   const role = APP.session.role;
-  const sections = NAV_SECTIONS[role] || NAV_SECTIONS.tech;
+  let sections = NAV_SECTIONS[role] || NAV_SECTIONS.tech;
+  // A technician can be individually granted Final QC capability via Team
+  // management's per-user toggle, without being promoted to the admin/
+  // billing role. Copy, not mutate -- NAV_SECTIONS is shared across every
+  // login, not just this session's.
+  if (role === 'tech' && canFinalQC()) {
+    sections = [...sections, { section: 'DELEGATED', items: [{id:'admin', icon:'admin', label:'Final QC Queue'}] }];
+  }
   nav.innerHTML = '';
   sections.forEach(sec => {
     const secEl = document.createElement('div');
@@ -4445,6 +4489,25 @@ function highlightMatch(text, query) {
   return safe.slice(0, idx) + '<mark>' + safe.slice(idx, idx + query.length) + '</mark>' + safe.slice(idx + query.length);
 }
 
+// Validates a spreadsheet-sourced date string actually represents a
+// plausible real-world date, not just "doesn't produce NaN" -- an
+// unformatted Excel cell (e.g. a raw serial number like "45852", what a
+// date cell becomes when it isn't text-formatted) parses via `new Date()`
+// into a technically-valid but nonsensical date (year 45851 for that
+// example) instead of throwing, so an isNaN check alone silently lets it
+// through into the database. Rejects anything outside a sane real-world
+// range for this app's data (units checked in/manufactured), returning
+// null instead of writing garbage.
+function parseSaneDate(str) {
+  if (!str) return null;
+  const d = new Date(str);
+  if (isNaN(d)) return null;
+  const year = d.getFullYear();
+  const thisYear = new Date().getFullYear();
+  if (year < 1990 || year > thisYear + 2) return null;
+  return d.toISOString();
+}
+
 // Standard 300ms debounce -- the sweet spot for search-as-you-type (waits
 // for a pause in typing before actually re-filtering/re-rendering, instead
 // of doing it on every single keystroke).
@@ -4523,7 +4586,13 @@ async function renderReadyQueue() {
 }
 
 async function grabOrder(id) {
-  await api('grab_order', {request_id:id, technician:APP.session.name});
+  const result = await api('grab_order', {request_id:id, technician:APP.session.name});
+  // grab_order already has a DB-level claim lock -- on a lost race it
+  // returns the job (now claimed by whoever won), not null, so a bare
+  // `if (!result) return` wouldn't catch it. Only the actual winner's name
+  // matching means this device's claim went through; the case handler
+  // already showed its own "Too late" or error toast for every other case.
+  if (!result || result.technician !== APP.session.name) return;
   toast(id+' added to your active jobs');
   renderReadyQueue(); renderActiveJobs();
 }
@@ -4656,7 +4725,8 @@ async function saveInlineUpdate(id, markDone) {
     user: APP.session.name,
   };
   if (markDone) params.status = 'Done';
-  await api('update_status', params);
+  const result = await api('update_status', params);
+  if (!result) return; // demoApi's case already toasted the real error -- don't also claim success
   if (NEEDS_MTS.has(wu)) {
     const sr = APP.data.service.find(r=>r.request_id===id);
     logAudit('mts','Sent to MTS Germany',`App: ${sr?.app_sn||''} · ${document.getElementById('jmr-'+id)?.value||''}`,id,sr?.app_sn||'',APP.session.name);
@@ -5004,7 +5074,7 @@ async function runImport() {
   // Check-In's pattern) so it applies even to an applicator that already
   // exists and was skipped by the ignoreDuplicates upsert above.
   for (const p of parsed) {
-    if (p.mfg_date) await sb.from('applicators').update({manufacturing_date: p.mfg_date}).eq('app_sn', p.app_sn);
+    const saneMfgDate = parseSaneDate(p.mfg_date); if (saneMfgDate) await sb.from('applicators').update({manufacturing_date: saneMfgDate.slice(0,10)}).eq('app_sn', p.app_sn);
   }
 
   const serviceRows = parsed.map(p => {
@@ -5017,7 +5087,7 @@ async function runImport() {
       sent_to_mts: p.sent_to_mts,
     };
     if (p.work_done) row.work_done = p.work_done;
-    if (p.date_received) { const d = new Date(p.date_received); if (!isNaN(d)) row.checked_in_at = d.toISOString(); }
+    const saneDate = parseSaneDate(p.date_received); if (saneDate) row.checked_in_at = saneDate;
     return row;
   });
 
@@ -5274,7 +5344,7 @@ async function runSheetSync(rows, mapping, parsedUrl) {
   parsed.forEach(p => { if (!applicatorsBySn.has(p.app_sn)) applicatorsBySn.set(p.app_sn, {app_sn:p.app_sn, app_type:'(unknown)', status:'in_service'}); });
   await withRetry(() => sb.from('applicators').upsert([...applicatorsBySn.values()], {onConflict:'app_sn', ignoreDuplicates:true}), {label:'Sheet sync (applicators)'});
   for (const p of parsed) {
-    if (p.mfg_date) await sb.from('applicators').update({manufacturing_date: p.mfg_date}).eq('app_sn', p.app_sn);
+    const saneMfgDate = parseSaneDate(p.mfg_date); if (saneMfgDate) await sb.from('applicators').update({manufacturing_date: saneMfgDate.slice(0,10)}).eq('app_sn', p.app_sn);
   }
 
   const serviceRows = parsed.map(p => {
@@ -5287,7 +5357,7 @@ async function runSheetSync(rows, mapping, parsedUrl) {
       sent_to_mts: p.sent_to_mts,
     };
     if (p.work_done) row.work_done = p.work_done;
-    if (p.date_received) { const d = new Date(p.date_received); if (!isNaN(d)) row.checked_in_at = d.toISOString(); }
+    const saneDate = parseSaneDate(p.date_received); if (saneDate) row.checked_in_at = saneDate;
     return row;
   });
 
@@ -5445,6 +5515,20 @@ function renderMyHistory() {
 
 // ══ ADMIN ══════════════════════════════════════════════════════════════════
 async function renderAdmin() {
+  // Team management's per-user "Final QC" toggle (can_final_qc) previously
+  // saved to the database but had no effect anywhere -- a tech granted it
+  // had no nav path to this screen at all. Now that buildNav() adds a
+  // "Final QC Queue" nav item for a delegated tech, they land on this same
+  // view -- scoped down to just Final QC + Activity Feed, not the full
+  // Check-In/Sheet-Sync/Triage admin toolkit a tech was never meant to see.
+  const isFullAdmin = APP.session.role !== 'tech';
+  ['adminCheckInPanel','adminSheetSyncPanel','adminTriageGrid','adminExportBtnWrap'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = isFullAdmin ? '' : 'none';
+  });
+  document.getElementById('adminPanelTitle').textContent = isFullAdmin ? 'Admin Panel' : 'Final QC Queue';
+  document.getElementById('adminPanelSub').textContent = isFullAdmin ? 'Control station — Check-In · Final QC · Activity Feed' : 'Pre-ship review + billing trigger';
+
   const final = await api('list_final_qc');
 
   document.getElementById('finalQcCount').textContent = final.length+' ready';
@@ -5480,17 +5564,27 @@ function openFinalQcFail(id) {
   document.querySelectorAll('input[name="fqFailCategory"]').forEach(el => el.checked = false);
   document.getElementById('finalQcFailModal').classList.add('show');
 }
+let finalQcFailBusy = false;
 async function confirmFinalQcFail() {
-  if (!pendingFinalQcFail) return;
+  if (!pendingFinalQcFail || finalQcFailBusy) return;
   const r = pendingFinalQcFail;
   const reason = document.getElementById('fqFailReason').value.trim();
   if (!reason) { toast('Reason for failure is required'); document.getElementById('fqFailReason').focus(); return; }
   const categoryEl = document.querySelector('input[name="fqFailCategory"]:checked');
   if (!categoryEl) { toast('Select a fail category (Functional or Cosmetic)'); return; }
-  await api('final_qc', {request_id:r.request_id, result:'fail', reason, fail_category:categoryEl.value, user:APP.session.name});
-  closeModal('finalQcFailModal');
-  toast(`${r.app_sn||'Unit'} → returned to ${r.technician || 'technician'}`);
-  renderAdmin();
+  finalQcFailBusy = true;
+  const btn = document.getElementById('confirmFinalQcFailBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; }
+  try {
+    const result = await api('final_qc', {request_id:r.request_id, result:'fail', reason, fail_category:categoryEl.value, user:APP.session.name});
+    if (!result) return; // demoApi's case already toasted the real error/race outcome
+    closeModal('finalQcFailModal');
+    toast(`${r.app_sn||'Unit'} → returned to ${r.technician || 'technician'}`);
+    renderAdmin();
+  } finally {
+    finalQcFailBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = '✗ Fail + Return to Technician'; }
+  }
 }
 
 let pendingFinalQc = null;
@@ -5519,21 +5613,31 @@ function openFinalQc(id) {
   document.getElementById('finalQcModal').classList.add('show');
 }
 
+let finalQcBusy = false;
 async function confirmFinalQc() {
-  if (!pendingFinalQc) return;
+  if (!pendingFinalQc || finalQcBusy) return;
   const r = pendingFinalQc;
   const tracking = document.getElementById('fqTracking').value.trim();
   if (!tracking) { toast('Tracking number is required to pass Final QC'); document.getElementById('fqTracking').focus(); return; }
-  await api('final_qc', {request_id:r.request_id, result:'pass',
-    refurb_cost:document.getElementById('fqCost').value,
-    credit_note:document.getElementById('fqCredit').value,
-    cartridges:document.getElementById('fqCarts').value,
-    priority:document.getElementById('fqPrio').value||r.priority,
-    tracking,
-    user:APP.session.name});
-  closeModal('finalQcModal');
-  toast(`✓ ${r.app_sn||'Unit'} → Shipped · Tracking ${tracking}`);
-  renderAdmin();
+  finalQcBusy = true;
+  const btn = document.getElementById('confirmFinalQcBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Confirming…'; }
+  try {
+    const result = await api('final_qc', {request_id:r.request_id, result:'pass',
+      refurb_cost:document.getElementById('fqCost').value,
+      credit_note:document.getElementById('fqCredit').value,
+      cartridges:document.getElementById('fqCarts').value,
+      priority:document.getElementById('fqPrio').value||r.priority,
+      tracking,
+      user:APP.session.name});
+    if (!result) return; // demoApi's case already toasted the real error/race outcome
+    closeModal('finalQcModal');
+    toast(`✓ ${r.app_sn||'Unit'} → Shipped · Tracking ${tracking}`);
+    renderAdmin();
+  } finally {
+    finalQcBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = '✓ Confirm Final QC + Create Billing'; }
+  }
 }
 
 // Debounced -- was previously wired to an oninput handler for a function
@@ -6652,12 +6756,13 @@ async function rcConfirmGenerate() {
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
 
-    await sb.from('recharge_generations').insert({
+    const { error: genErr } = await sb.from('recharge_generations').insert({
       filename, technician: APP.session.user_id,
       applicator_type: input.applicatorType, applicator_serial: input.applicatorSerial,
-      refurb_count: newCount, status: 'complete', form_snapshot: input,
+      refurb_count: input.refurbCount, status: 'complete', form_snapshot: input,
     });
-    await logAudit('work', 'Recharge sheet generated', `${filename} · refurb #${newCount}`, '', key, APP.session.name);
+    if (genErr) { toast(friendlyError(genErr, 'PDF downloaded, but saving the generation record failed')); return; }
+    await logAudit('work', 'Recharge sheet generated', `${filename} · refurb #${input.refurbCount}`, '', input.applicatorSerial, APP.session.name);
 
     closeModal('rcConfirmModal');
     toast(`Generated ${filename}`);
