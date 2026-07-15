@@ -84,12 +84,20 @@ stop the shop floor.
 
 ## Row format
 
-Matches the columns `exportAccountingSheet()` already downloads as a CSV,
-so the header row you should have on the `Accounting` tab is:
+Matches the real billing spreadsheet's own column layout (the one with the
+"Provider Form"/Backup Sheets column), so the header row on your sheet tab
+should read, left to right:
 
 ```
-Date | Order ID | SWID | Clinic | App SN | App Type | Work | Tech | Refurb $ | Ship $ | Tracking | Status | Corrections
+Date | Technician | Clinic Name | Dr. Name | Type of Applicator | Applicator Serial Number | Customer Reported Shock Count | Actual Shock Count | What was done? | Parts Replaced/Reason for Repair | Replacement SN | Outgoing Shock Count | Technician Notes | Cartridges Sent | Backup Sheets
 ```
+
+Rows are appended positionally (by column order, not header name), so the
+tab's actual columns must be in exactly this order for the values to land
+in the right place. "Date" reflects when the work was marked done, not
+when the unit was checked in. "Backup Sheets" is a link to the Recharge
+Sheet PDF generated for that job, if a technician generated one and tagged
+it with the job's App SN — left blank otherwise.
 
 ## Rotating the secret later
 

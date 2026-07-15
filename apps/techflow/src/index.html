@@ -1744,6 +1744,7 @@ canvas { max-width: 100%; }
                   </select>
                 </div>
                 <div class="fg"><label class="fl">Actual Shock Count</label><input class="fi" id="quShock" placeholder="e.g. 340,000"></div>
+                <div class="fg"><label class="fl">Outgoing Shock Count</label><input class="fi" id="quShockOut" placeholder="e.g. 340,000"></div>
                 <div class="fg"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="quMfgDate"></div>
                 <div class="fg"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
 
@@ -2097,6 +2098,7 @@ canvas { max-width: 100%; }
                 <option value="OP155S">OP155S</option>
               </select>
             </div>
+            <div class="fg" style="margin:0"><label class="fl">App SN (optional — links this PDF to a job for billing)</label><input class="fi" id="rcAppSn" placeholder="e.g. OP155S009002"></div>
           </div>
           <div id="rcRefurbStrip" style="margin-top:10px;font-size:11px;color:var(--muted);font-family:var(--mono)"></div>
         </div>
@@ -3010,6 +3012,7 @@ canvas { max-width: 100%; }
 const SUPABASE_URL = 'https://vqgdqjiobsxktkdalsgb.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZxZ2RxamlvYnN4a3RrZGFsc2diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMyODk3NTQsImV4cCI6MjA5ODg2NTc1NH0.6AO7IbLr0XTbQeQbETiH5YglpevAy6swSp7eYdwc7QY';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const RECHARGE_BUCKET = 'recharge-sheets';
 
 // Without this, any uncaught error (a null DOM reference, a bad date parse,
 // anything outside the Supabase {data,error} pattern) fails completely
@@ -3166,6 +3169,7 @@ function mapServiceRow(r, qc) {
     swid: String(r.swid ?? ''), clinic: escapeHtml(r.clinic_name), doctor: escapeHtml(r.doctor_name),
     app_type: r.app_type, app_sn: r.app_sn || '',
     shock_reported: escapeHtml(r.customer_reported_shock), shock_actual: escapeHtml(r.actual_shock_count),
+    shock_outgoing: escapeHtml(r.outgoing_shock_count), work_completed_at: r.work_completed_at||'',
     work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
@@ -3509,6 +3513,7 @@ async function demoApi(action, p) {
       if (p.work_done) patch.work_done = p.work_done;
       if (p.parts_replaced) patch.parts_replaced = p.parts_replaced;
       if (p.shock_actual !== undefined) patch.actual_shock_count = p.shock_actual;
+      if (p.shock_outgoing !== undefined) patch.outgoing_shock_count = p.shock_outgoing;
       if (p.tech_notes) patch.tech_notes = p.tech_notes;
       if (p.replacement_sn) patch.replacement_sn = p.replacement_sn;
       // NOTE: p.mts_date isn't captured yet — full MTS event lifecycle (mts_events
@@ -4685,6 +4690,10 @@ async function renderActiveJobs() {
             <div class="wip-label">Actual Shock Count</div>
             <input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}">
           </div>
+          <div class="wip-field">
+            <div class="wip-label">Outgoing Shock Count</div>
+            <input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}">
+          </div>
           <div class="wip-field inline-grid single">
             <div class="wip-label">Parts Replaced / Reason</div>
             <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced)}</div>
@@ -4744,6 +4753,7 @@ async function saveInlineUpdate(id, markDone) {
     request_id: id,
     work_done: w,
     shock_actual: document.getElementById('js-'+id)?.value||'',
+    shock_outgoing: document.getElementById('jso-'+id)?.value||'',
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
     replacement_sn: replSn,
@@ -4831,6 +4841,8 @@ function fillUpdateForm(requestId) {
       }
       const shockEl = document.getElementById('quShock');
       if (shockEl && sr.shock_actual) shockEl.value = sr.shock_actual;
+      const shockOutEl = document.getElementById('quShockOut');
+      if (shockOutEl && sr.shock_outgoing) shockOutEl.value = sr.shock_outgoing;
       if (sr.parts_replaced) setRepairTags('quPartsTags', sr.parts_replaced);
       const replEl = document.getElementById('quReplacementSn');
       if (replEl && sr.replacement_sn) replEl.value = sr.replacement_sn;
@@ -4884,6 +4896,7 @@ async function saveQuickUpdate(markDone=false) {
     request_id: id,
     work_done: workDone,
     shock_actual: document.getElementById('quShock').value,
+    shock_outgoing: document.getElementById('quShockOut').value,
     parts_replaced: getRepairTags('quPartsTags'),
     tech_notes: document.getElementById('quNote').value,
     replacement_sn: replacementSn,
@@ -4924,7 +4937,7 @@ async function saveQuickUpdate(markDone=false) {
   }
 
   // Clear form
-  ['quOrderId','quShock','quMfgDate','quNote','quReplacementSn','quMtsReason','quScrapReason']
+  ['quOrderId','quShock','quShockOut','quMfgDate','quNote','quReplacementSn','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
   setRepairTags('quPartsTags', '');
   document.getElementById('quWorkDone').value='';
@@ -6547,6 +6560,7 @@ function rcReadInput() {
   return {
     applicatorType: document.getElementById('rcAppType').value,
     applicatorSerial: document.getElementById('rcAppSerial').value.trim(),
+    appSn: document.getElementById('rcAppSn').value.trim().toUpperCase(),
     swid: document.getElementById('rcSwid').value.trim(),
     customerName: document.getElementById('rcCustomerName').value.trim(),
     electrodeSerial: document.getElementById('rcElectrodeSerial').value.trim(),
@@ -6791,9 +6805,23 @@ async function rcConfirmGenerate() {
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     URL.revokeObjectURL(url);
 
+    // Upload to Storage so this generation gets a real, permanent URL --
+    // used by the billing sheet's Backup Sheets column when appSn is filled
+    // in, and lets any past sheet be re-downloaded from anywhere. Best
+    // effort: a failed upload doesn't block the generation the tech is
+    // waiting on, it just means no URL gets attached to this row.
+    let pdfPath = null, pdfUrl = null;
+    const { data: uploadData, error: uploadErr } = await sb.storage.from(RECHARGE_BUCKET).upload(filename, outBytes, {contentType:'application/pdf'});
+    if (!uploadErr) {
+      pdfPath = uploadData.path;
+      const { data: signed } = await sb.storage.from(RECHARGE_BUCKET).createSignedUrl(pdfPath, 315360000); // 10 years
+      pdfUrl = signed?.signedUrl || null;
+    }
+
     const { error: genErr } = await sb.from('recharge_generations').insert({
       filename, technician: APP.session.user_id,
       applicator_type: input.applicatorType, applicator_serial: input.applicatorSerial,
+      app_sn: input.appSn || null, pdf_path: pdfPath, pdf_url: pdfUrl,
       refurb_count: input.refurbCount, status: 'complete', form_snapshot: input,
     });
     if (genErr) { toast(friendlyError(genErr, 'PDF downloaded, but saving the generation record failed')); return; }
@@ -8157,25 +8185,30 @@ async function confirmVoid() {
 // webhook alternative. Config (URL + shared secret) lives in
 // billing_sync_config, editable from Billing Log.
 
+// Field order/shape matches the real billing/accounting Google Sheet
+// exactly (see docs/BILLING_SHEET_SYNC_GUIDE.md) -- not the app's own
+// billing-log columns, which differ.
 function accountingRowFields(r) {
   return {
-    date: r.date,
-    order_id: r.request_id,
-    swid: r.swid,
-    clinic: r.clinic,
-    app_sn: r.app_sn,
-    app_type: r.app_type,
-    work_done: r.work_done,
+    date: (r.work_completed_at||'').slice(0,10) || r.date,
     technician: r.technician,
-    refurb_cost: r.refurb_cost ? '$'+r.refurb_cost : '—',
-    shipping_cost: r.shipping_cost ? '$'+r.shipping_cost : '—',
-    tracking: r.tracking || 'Pending',
-    status: r.status,
-    corrections: (r.corrections||[]).length > 0 ? 'YES — '+r.corrections.length : '',
+    clinic: r.clinic,
+    doctor: r.doctor,
+    app_type: r.app_type,
+    app_sn: r.app_sn,
+    shock_reported: r.shock_reported,
+    shock_actual: r.shock_actual,
+    work_done: r.work_done,
+    parts_replaced: r.parts_replaced,
+    replacement_sn: r.replacement_sn,
+    shock_outgoing: r.shock_outgoing,
+    tech_notes: r.tech_notes,
+    cartridges_sent: r.cartridges_sent || '',
+    backup_sheets: r.backup_sheets_url || '',
   };
 }
-const ACCOUNTING_HEADERS = ['Date','Order ID','SWID','Clinic','App SN','App Type','Work','Tech','Refurb $','Ship $','Tracking','Status','Corrections'];
-const ACCOUNTING_KEYS = ['date','order_id','swid','clinic','app_sn','app_type','work_done','technician','refurb_cost','shipping_cost','tracking','status','corrections'];
+const ACCOUNTING_HEADERS = ['Date','Technician','Clinic Name','Dr. Name','Type of Applicator','Applicator Serial Number','Customer Reported Shock Count','Actual Shock Count','What was done?','Parts Replaced/Reason for Repair','Replacement SN','Outgoing Shock Count','Technician Notes','Cartridges Sent','Backup Sheets'];
+const ACCOUNTING_KEYS = ['date','technician','clinic','doctor','app_type','app_sn','shock_reported','shock_actual','work_done','parts_replaced','replacement_sn','shock_outgoing','tech_notes','cartridges_sent','backup_sheets'];
 
 function getAccountingRows() {
   return APP.data.service
@@ -8218,7 +8251,7 @@ async function saveBillingSyncConfig() {
     await loadBillingSyncConfig();
     // One test row so a bad URL/secret/tab-name is caught right here, not
     // discovered the next time someone passes Final QC.
-    const testRow = ACCOUNTING_HEADERS.map(h => h === 'Order ID' ? 'TEST-PING' : h === 'Date' ? new Date().toISOString().slice(0,10) : '(connection test)');
+    const testRow = ACCOUNTING_HEADERS.map(h => h === 'Date' ? new Date().toISOString().slice(0,10) : h === 'Technician' ? 'TEST-PING' : '(connection test)');
     const result = await pushRowToAccountingSheet(testRow);
     if (result.ok) {
       document.getElementById('billingSyncStatus').textContent = 'Connected · test row sent successfully';
@@ -8269,7 +8302,17 @@ async function pushFinalQcRowToAccountingSheet(requestId) {
   if (!cfg || !cfg.webhook_url) return; // not configured -- nothing to push to, not an error
   const r = APP.data.service.find(s => s.request_id === requestId);
   if (!r) return;
-  const fields = accountingRowFields(r);
+  // Best-effort lookup of a Recharge Sheet PDF tagged with this job's App SN
+  // (see rcConfirmGenerate/rcAppSn) -- most recent match wins; blank if the
+  // tech never generated one or never tagged it.
+  let backupSheetsUrl = '';
+  if (r.app_sn) {
+    const { data: rc } = await sb.from('recharge_generations')
+      .select('pdf_url').eq('app_sn', r.app_sn).not('pdf_url', 'is', null)
+      .order('generated_at', {ascending:false}).limit(1);
+    backupSheetsUrl = (rc && rc[0] && rc[0].pdf_url) || '';
+  }
+  const fields = accountingRowFields({ ...r, backup_sheets_url: backupSheetsUrl });
   const row = ACCOUNTING_KEYS.map(k => fields[k]);
   const result = await pushRowToAccountingSheet(row);
   if (!result.ok) toast('Billing sheet push failed (QC pass itself was saved): ' + result.error);

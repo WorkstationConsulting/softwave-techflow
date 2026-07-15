@@ -115,6 +115,28 @@ and run each file in filename order (they're numbered for exactly this).
     repo (deployed by the client on script.google.com) since Google Sheets
     doesn't accept direct writes from a browser without either a full OAuth
     flow or exactly this kind of lightweight webhook.
+15. `20260701000015_outgoing_shock_count.sql` — adds
+    `service_requests.outgoing_shock_count` (same shape as
+    `actual_shock_count`): the shock count measured on a unit at the time
+    it ships back out, filled in by techs alongside Actual Shock Count.
+    Needed once the accounting-sheet push (file 14) was corrected to match
+    the real 15-column billing spreadsheet, which has separate Actual and
+    Outgoing Shock Count columns.
+16. `20260701000016_recharge_storage_link.sql` — adds `app_sn`, `pdf_path`,
+    `pdf_url` to `recharge_generations`. The Recharge Sheet PDF generator is
+    a standalone tool keyed only on a short 4-digit MTS serial (a different
+    identifier namespace than the app's own `app_sn`, e.g. `OP155S009002`
+    — see the comment in file 8); `app_sn` is an optional tag a tech can
+    add so a generated PDF can later be found by job, and `pdf_path`/
+    `pdf_url` record where the file landed once Storage upload was added
+    (file 17). Used by the billing sheet push's "Backup Sheets" column.
+17. `20260701000017_recharge_sheets_storage_bucket.sql` — creates the
+    private `recharge-sheets` Storage bucket, plus SELECT/INSERT policies
+    on `storage.objects` gated by the same `is_softwavetrt_user()` check
+    every other table uses. Recharge Sheet PDFs previously only ever
+    existed as a one-time local browser download; this gives every
+    generation a real, permanent, re-downloadable URL (private + signed,
+    not public, since these are FDA-adjacent device service records).
 
 ## After running these
 
