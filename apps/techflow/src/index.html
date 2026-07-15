@@ -1706,6 +1706,8 @@ canvas { max-width: 100%; }
           <div class="stab" id="stabActive" onclick="setSub(this,'sub-active')">My Active Jobs <span class="stab-badge" id="activeCount">0</span></div>
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
+          <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Backlog <span class="stab-badge" id="backlogTabCount">0</span></div>
+          <div class="stab" id="stabHeld" style="display:none" onclick="setSub(this,'sub-held')">RTS / Credit Hold / OOO <span class="stab-badge" id="heldTabCount">0</span></div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -1803,6 +1805,30 @@ canvas { max-width: 100%; }
           <div class="panel">
             <div class="p-hd"><span class="p-title">My History</span></div>
             <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>QC</th><th>Date</th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
+          </div>
+        </div>
+
+        <div class="subview" id="sub-backlog">
+          <div class="panel">
+            <div class="p-hd"><span class="p-title">Backlog</span><span class="p-meta">grabbed, then deferred · not assigned to anyone</span></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Work</th><th></th></tr></thead>
+                <tbody id="backlogTabBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="subview" id="sub-held">
+          <div class="panel">
+            <div class="p-hd"><span class="p-title">RTS / Credit Hold / OOO</span><span class="p-meta">held units · not in the Ready Queue</span></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Status</th><th></th></tr></thead>
+                <tbody id="heldTabBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -3154,6 +3180,7 @@ const STATUS_TO_DB = {
   'Pending Final QC':'pending_final_qc', 'Pending Tracking':'pending_shipping',
   'Shipped':'shipped', 'Failed QC':'failed_qc', 'Voided':'voided',
   'Needs Sorting':'needs_sorting', 'Out of Order':'out_of_order', 'Stocked':'stocked',
+  'Backlog':'backlog', 'Credit Hold':'credit_hold',
 };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
 const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup','N/A':'n_a'};
@@ -3189,7 +3216,7 @@ async function refreshServiceData() {
   // "open orders" never silently truncate. History/Billing "all time" search
   // still only sees this same window — full historical search needs real
   // pagination as a follow-up, this isn't a complete fix for that screen.
-  const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order'];
+  const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order','backlog','credit_hold'];
   const [{ data: activeRows, error: activeErr }, { data: recentRows, error: recentErr }] = await Promise.all([
     sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false}),
     sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false}).limit(1500),
@@ -3503,6 +3530,27 @@ async function demoApi(action, p) {
       }
       await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Job claimed', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id});
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===p.request_id);
+    }
+    // Taylor's job is check-in/triage, not hands-on repair work (see
+    // startSession) -- her Grab click must never claim a job under her own
+    // name. This diverts it to a Backlog holding status instead, same
+    // optimistic-lock guard as grab_order so it can't race a real
+    // technician's simultaneous claim.
+    case 'move_to_backlog': {
+      const { data: moved, error } = await withRetry(() => sb.from('service_requests')
+        .update({status:'backlog'})
+        .eq('request_id', p.request_id).eq('status', 'checked_in')
+        .select(), {label:'Move to backlog'});
+      if (error) { toast(friendlyError(error, 'Move to backlog failed')); return null; }
+      if (!moved || !moved.length) {
+        toast('Too late — someone else already claimed this job.');
+        await refreshServiceData();
+        return D.service.find(r=>r.request_id===p.request_id);
+      }
+      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+        action:'Moved to Backlog', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -4105,6 +4153,12 @@ function startSession(u, colorIdx=0) {
     const el = document.getElementById(id);
     if (el) el.style.display = (u.name === 'Taylor') ? 'none' : '';
   });
+  // Inverse of the above -- Backlog and RTS/Credit Hold/OOO are Taylor's own
+  // triage-management tabs, shown only for her.
+  ['stabBacklog','stabHeld'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = (u.name === 'Taylor') ? '' : 'none';
+  });
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
@@ -4593,7 +4647,10 @@ async function dismissAnnouncement(id) {
 }
 
 // ══ MY WORK ════════════════════════════════════════════════════════════════
-function renderMyWork() { renderReadyQueue(); renderActiveJobs(); renderMyHistory(); }
+function renderMyWork() {
+  renderReadyQueue(); renderActiveJobs(); renderMyHistory();
+  if (APP.session.name === 'Taylor') { renderBacklogTab(); renderHeldTab(); }
+}
 
 async function renderReadyQueue() {
   const ready = await api('list_ready_queue');
@@ -4616,6 +4673,15 @@ async function renderReadyQueue() {
 }
 
 async function grabOrder(id) {
+  // Taylor's job is check-in/triage, not hands-on repair -- her Grab click
+  // diverts to Backlog instead of claiming the job under her own name.
+  if (APP.session.name === 'Taylor') {
+    const result = await api('move_to_backlog', {request_id:id});
+    if (!result || result.status !== 'Backlog') return; // case already toasted the real error
+    toast(id+' moved to Backlog');
+    renderReadyQueue(); renderBacklogTab();
+    return;
+  }
   const result = await api('grab_order', {request_id:id, technician:APP.session.name});
   // grab_order already has a DB-level claim lock -- on a lost race it
   // returns the job (now claimed by whoever won), not null, so a bare
@@ -4625,6 +4691,46 @@ async function grabOrder(id) {
   if (!result || result.technician !== APP.session.name) return;
   toast(id+' added to your active jobs');
   renderReadyQueue(); renderActiveJobs();
+}
+
+// Backs the two Taylor-only tabs (see the visibility toggle in startSession).
+function renderBacklogTab() {
+  const rows = APP.data.service.filter(r => r.status === 'Backlog');
+  const countEl = document.getElementById('backlogTabCount');
+  if (countEl) countEl.textContent = rows.length;
+  const body = document.getElementById('backlogTabBody');
+  if (!body) return;
+  body.innerHTML = rows.length ? rows.map(r => `
+    <tr>
+      <td>${r.clinic||'Unknown'}</td>
+      <td class="mono">${r.app_sn||'—'}</td>
+      <td>${r.swid||''}</td>
+      <td>${r.work_done||''}</td>
+      <td><button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','READY')">→ Ready Queue</button></td>
+    </tr>
+  `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing in Backlog</td></tr>';
+}
+
+function renderHeldTab() {
+  const rows = APP.data.service.filter(r => ['Stocked','Credit Hold','Out of Order'].includes(r.status));
+  const countEl = document.getElementById('heldTabCount');
+  if (countEl) countEl.textContent = rows.length;
+  const body = document.getElementById('heldTabBody');
+  if (!body) return;
+  body.innerHTML = rows.length ? rows.map(r => `
+    <tr>
+      <td>${r.clinic||'Unknown'}</td>
+      <td class="mono">${r.app_sn||'—'}</td>
+      <td>${r.swid||''}</td>
+      <td>${statusBadge(r.status)}</td>
+      <td>
+        <div style="display:flex;gap:5px">
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
+        </div>
+      </td>
+    </tr>
+  `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing held</td></tr>';
 }
 
 async function renderActiveJobs() {
@@ -5457,6 +5563,7 @@ function renderCheckedInTriage() {
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">Repair</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">RTS</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">OOO</button>
+            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">Credit Hold</button>
             <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="logComplaintFor('${r.request_id}')">⚠</button>
           </div>
         </div>
@@ -5490,6 +5597,10 @@ function renderOutOfOrder() {
 // so techs see Repair/Refurb immediately, matching the new triage workflow).
 // 'RTS' → returns to stock, never enters the Ready Queue. 'OOO' → holds in
 // the Out of Order tab until someone here or on that screen re-sorts it.
+// 'CREDIT_HOLD' → holds in the RTS/Credit Hold/OOO tab, same idea as OOO.
+// 'READY' → releases a Backlog item back into the Ready Queue (work_done is
+// left untouched -- it was already set from whatever it was sorted into
+// before landing in Backlog).
 async function sortTriageRow(requestId, dest) {
   const row = APP.data.service.find(r => r.request_id === requestId);
   if (!row) return;
@@ -5497,6 +5608,8 @@ async function sortTriageRow(requestId, dest) {
   if (dest === 'REFURB' || dest === 'REPAIR') update = { status: 'checked_in', work_done: dest };
   else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK' };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
+  else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
+  else if (dest === 'READY') update = { status: 'checked_in' };
   else return;
 
   const { error } = await withRetry(() => sb.from('service_requests').update(update).eq('request_id', requestId), {label:'Sort'});
@@ -5506,11 +5619,14 @@ async function sortTriageRow(requestId, dest) {
     await withRetry(() => sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', row.app_sn), {label:'Sort (applicator)'});
   }
 
-  const destLabel = dest==='RTS' ? 'RTS / TRT Stock' : dest==='OOO' ? 'Out of Order' : dest;
+  const destLabel = dest==='RTS' ? 'RTS / TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold' : dest==='READY' ? 'Ready Queue' : dest;
   await logAudit('system', `Sorted → ${destLabel}`, '', requestId, row.app_sn||'', APP.session.name);
   await refreshServiceData();
   renderCheckedInTriage();
   renderOutOfOrder();
+  renderBacklogTab();
+  renderHeldTab();
+  if (dest === 'READY') renderReadyQueue();
   toast(`${requestId} sorted → ${destLabel}`);
 }
 
@@ -8753,7 +8869,7 @@ async function renderKpiDashboard() {
 
   // Current backlog -- real-time, from the same APP.data.service cache every
   // other screen already refreshes on navigation (no RPC needed for this one).
-  const ACTIVE = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','Stocked'];
+  const ACTIVE = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','Stocked','Backlog','Credit Hold'];
   document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r => ACTIVE.includes(r.status)).length;
 
   const [

@@ -137,6 +137,15 @@ and run each file in filename order (they're numbered for exactly this).
     existed as a one-time local browser download; this gives every
     generation a real, permanent, re-downloadable URL (private + signed,
     not public, since these are FDA-adjacent device service records).
+18. `20260701000018_backlog_credit_hold.sql` — widens the status enum with
+    `backlog` and `credit_hold`, mirroring the exact pattern file 7 already
+    used for `needs_sorting`/`out_of_order`/`stocked`. `backlog` is where
+    Taylor's "Grab" click now diverts a Ready Queue unit instead of
+    claiming it under her own name (her job is check-in/triage, not
+    hands-on repair — see the comment in `startSession`); it holds until
+    manually re-sorted back into the Ready Queue, same as `out_of_order`
+    already works. `credit_hold` is a 5th triage disposition alongside
+    Refurb/Repair/RTS/OOO on the Needs Sorting grid.
 
 ## After running these
 
