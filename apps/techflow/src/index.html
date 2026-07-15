@@ -852,16 +852,22 @@ textarea.fi { min-height: 70px; resize: vertical; }
   color: #fff; font-size: 12px; font-weight: 600; border: none; cursor: pointer; transition: background .11s;
 }
 .inline-save:hover { background: var(--navy-h); }
-.inline-done {
+/* Was targeting ".inline-done" as a wrapper div containing a plain
+   <button>, and a ".inline-done-hint" label -- but the actual markup (see
+   the job card template) has "inline-done" ON the button itself, wrapped
+   in "inline-done-wrap", with the caption as "inline-done-label". The
+   class names never matched, so this button and its caption fell back to
+   completely unstyled browser defaults. Retargeted to the real structure. */
+.inline-done-wrap {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
-.inline-done button {
+.inline-done {
   padding: 7px 16px; border-radius: var(--r-sm); background: var(--success);
   color: #fff; font-size: 12px; font-weight: 700; border: none; cursor: pointer;
   letter-spacing: .02em; transition: background .11s; white-space: nowrap;
 }
-.inline-done button:hover { background: #14532D; }
-.inline-done-hint { font-size: 9px; color: var(--muted); font-family: var(--mono); text-align: center; }
+.inline-done:hover { background: #14532D; }
+.inline-done-label { font-size: 9px; color: var(--muted); font-family: var(--mono); text-align: center; }
 
 /* ── HISTORY ───────────────────────────────────────────────────────── */
 .history-search-bar { display: flex; gap: 9px; margin-bottom: 16px; align-items: center; }
