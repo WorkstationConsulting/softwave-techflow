@@ -5906,6 +5906,7 @@ async function submitCheckIn() {
   if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
   ['ciSn','ciSwid','ciClinic','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
   toast('Checked in — moved to Ready Queue');
+  renderAdmin();
 }
 
 // ══ HISTORY ════════════════════════════════════════════════════════════════
