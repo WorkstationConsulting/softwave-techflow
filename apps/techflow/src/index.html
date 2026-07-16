@@ -732,6 +732,13 @@ input, select, textarea { font-family: var(--font); }
 #view-kpidash .kpi.kpi-primary { border-left-color: var(--info); }
 #view-kpidash .kpi.kpi-warn    { border-left-color: var(--warning); }
 #view-kpidash .kpi.kpi-purple  { border-left-color: var(--purple); }
+/* Admin Panel's stacked panels (Check-In, Sheet Sync, Triage, Final QC,
+   Activity Feed) relied on shadow + gap alone to separate sections, which
+   read as one continuous flow instead of distinct panels. A visible border
+   (the same --border2 token already used for "this needs to stand out"
+   containers elsewhere, e.g. the Corrections form) gives each one a hard
+   edge. Scoped to #view-admin only; nothing else changes. */
+#view-admin .panel { border: 1px solid var(--border2); }
 .kpi-3col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .calendar-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
 .calendar-tile { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow-sm); padding: 14px; }
@@ -1897,6 +1904,16 @@ canvas { max-width: 100%; }
               <table>
                 <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Re-sort Into</th></tr></thead>
                 <tbody id="outOfOrderBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <!-- RTS / Returned to Stock -->
+          <div class="panel">
+            <div class="p-hd"><span class="p-title">RTS / Returned to Stock</span><span class="p-meta" id="rtsCount">—</span></div>
+            <div class="tbl-wrap" style="max-height:320px">
+              <table>
+                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Re-sort Into</th></tr></thead>
+                <tbody id="rtsBody"></tbody>
               </table>
             </div>
           </div>
@@ -5656,6 +5673,27 @@ function renderOutOfOrder() {
   `).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing out of order</td></tr>';
 }
 
+function renderRtsPanel() {
+  const rows = APP.data.service.filter(r => r.status === 'Stocked');
+  const countEl = document.getElementById('rtsCount');
+  if (countEl) countEl.textContent = `${rows.length} in stock`;
+  const body = document.getElementById('rtsBody');
+  if (!body) return;
+  body.innerHTML = rows.length ? rows.map(r => `
+    <tr>
+      <td>${r.clinic||'Unknown'}</td>
+      <td class="mono">${r.app_sn||'—'}</td>
+      <td>${r.swid||''}</td>
+      <td>
+        <div style="display:flex;gap:5px">
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
+        </div>
+      </td>
+    </tr>
+  `).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing RTS\'d</td></tr>';
+}
+
 // dest: 'REFURB'|'REPAIR' → into the Ready Queue (checked_in + work_done set,
 // so techs see Repair/Refurb immediately, matching the new triage workflow).
 // 'RTS' → returns to stock, never enters the Ready Queue. 'OOO' → holds in
@@ -5687,6 +5725,7 @@ async function sortTriageRow(requestId, dest) {
   await refreshServiceData();
   renderCheckedInTriage();
   renderOutOfOrder();
+  renderRtsPanel();
   renderBacklogTab();
   renderHeldTab();
   if (dest === 'READY') renderReadyQueue();
@@ -5751,7 +5790,9 @@ async function renderAdmin() {
   // "Final QC Queue" nav item for a delegated tech, they land on this same
   // view -- scoped down to just Final QC + Activity Feed, not the full
   // Check-In/Sheet-Sync/Triage admin toolkit a tech was never meant to see.
-  const isFullAdmin = APP.session.role !== 'tech';
+  // Leithan (role 'billing') gets the same scoped view -- her job is Final
+  // QC + billing trigger, not check-in/triage, same reasoning as a tech.
+  const isFullAdmin = APP.session.role !== 'tech' && APP.session.role !== 'billing';
   ['adminCheckInPanel','adminSheetSyncPanel','adminTriageGrid','adminExportBtnWrap'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isFullAdmin ? '' : 'none';
@@ -5778,6 +5819,7 @@ async function renderAdmin() {
 
   renderCheckedInTriage();
   renderOutOfOrder();
+  renderRtsPanel();
 }
 
 // Fail routes the job straight back to the technician who worked it (status
