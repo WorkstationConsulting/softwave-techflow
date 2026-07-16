@@ -5196,7 +5196,12 @@ async function handleImportFile(event) {
   const reader = new FileReader();
   reader.onload = (e) => {
     try {
-      const wb = XLSX.read(e.target.result, {type:'array'});
+      // cellDates:true is required here -- without it, a real Excel date
+      // cell (e.g. Date Received) comes through as a raw internal serial
+      // number, not a date. String(that number) then fails to parse as a
+      // real date in parseSaneDate(), so the row silently falls back to
+      // today's date instead of the actual historical date on the sheet.
+      const wb = XLSX.read(e.target.result, {type:'array', cellDates:true});
       const sheet = wb.Sheets[wb.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json(sheet, {defval:''});
       if (!rows.length) { document.getElementById('impFileStatus').textContent = 'No rows found in that file.'; return; }
