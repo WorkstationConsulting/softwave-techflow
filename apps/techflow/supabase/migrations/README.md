@@ -146,6 +146,14 @@ and run each file in filename order (they're numbered for exactly this).
     manually re-sorted back into the Ready Queue, same as `out_of_order`
     already works. `credit_hold` is a 5th triage disposition alongside
     Refurb/Repair/RTS/OOO on the Needs Sorting grid.
+19. `20260701000019_provider_form_link.sql` — adds
+    `service_requests.provider_form_link` (same shape as `tech_notes`): a
+    link a tech pastes in during work, filled from Quick Update or the
+    Active Jobs inline editor. Feeds the billing sheet push's "Backup
+    Sheets" column directly, replacing the Recharge-Sheet-PDF-based lookup
+    added in files 16/17 — the real mechanism turned out to be simpler than
+    guessed: a link the tech already has, not something auto-derived from a
+    different tool.
 
 ## After running these
 

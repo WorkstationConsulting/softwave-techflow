@@ -1771,6 +1771,7 @@ canvas { max-width: 100%; }
                 </div>
 
                 <div class="fg"><label class="fl">Tech Notes</label><textarea class="fi" id="quNote" style="min-height:60px"></textarea></div>
+                <div class="fg"><label class="fl">Provider Form Link</label><input class="fi" id="quProviderLink" placeholder="Paste the provider form URL..."></div>
                 <div style="display:flex;gap:8px">
                   <button class="btn-p" onclick="saveQuickUpdate()" style="flex:1">Save Update →</button>
                   <button class="btn-g" onclick="markJobDone()" id="quDoneBtn" style="display:none">Done → Final QC</button>
@@ -2886,7 +2887,9 @@ canvas { max-width: 100%; }
               <div class="compliance-note" style="margin-bottom:12px">
                 <strong>This creates a new record and does not overwrite the original value.</strong> Both values are stored with your name and timestamp.
               </div>
-              <div class="fg"><label class="fl">Order ID *</label><input class="fi" id="corrOrderId" placeholder="SW-XXXX" style="font-family:var(--mono)"></div>
+              <div class="fg"><label class="fl">Clinic Name *</label><input class="fi" id="corrClinic" placeholder="Start typing a clinic name..." oninput="debouncedSearchClinicForCorrection()"></div>
+              <div id="corrClinicResults" style="margin-bottom:10px"></div>
+              <div id="corrSelectedOrder" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:10px;font-size:12px"></div>
               <div class="fg"><label class="fl">Field corrected</label>
                 <select class="fi" id="corrField" style="font-family:var(--mono)">
                   <option>refurb_cost</option><option>shipping_cost</option><option>tracking_number</option>
@@ -3202,6 +3205,7 @@ function mapServiceRow(r, qc) {
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
     tech_notes: escapeHtml(r.tech_notes), replacement_sn: r.replacement_sn||'',
+    provider_form_link: escapeHtml(r.provider_form_link),
     qc_room: qc.room||'', qc_final: qc.final||'',
     status: r.voided ? 'Voided' : (STATUS_FROM_DB[r.status] || r.status),
     _rawStatus: STATUS_FROM_DB[r.status] || r.status, // status ignoring the voided flag — used by the Voids screen
@@ -3277,12 +3281,20 @@ async function refreshCustomersData() {
   const billTotals = {};
   const { data: billRows } = await sb.from('billing_entries').select('swid, refurb_cost, shipping_cost');
   (billRows||[]).forEach(b => { billTotals[b.swid] = (billTotals[b.swid]||0) + (Number(b.refurb_cost)||0) + (Number(b.shipping_cost)||0); });
-  const svcCounts = {};
-  APP.data.service.forEach(r => { const s = Number(r.swid); if(!s) return; svcCounts[s]=(svcCounts[s]||0)+1; });
+  const svcCounts = {}, svcLast = {};
+  APP.data.service.forEach(r => {
+    const s = Number(r.swid); if (!s) return;
+    svcCounts[s] = (svcCounts[s]||0)+1;
+    // Keep whichever row has the latest date of arrival for this clinic --
+    // APP.data.service isn't guaranteed globally sorted (active + recent
+    // windows are fetched as two separate queries), so compare explicitly.
+    if (!svcLast[s] || (r.date||'') > (svcLast[s].date||'')) svcLast[s] = { date: r.date, technician: r.technician };
+  });
   APP.data.customers = (rows||[]).map(c => ({
     swid: String(c.swid), clinic: escapeHtml(c.clinic_name), primary_doctor: escapeHtml(c.doctor_name),
     first_seen: (c.created_at||'').slice(0,10), last_seen: (c.updated_at||'').slice(0,10),
     service_count: String(svcCounts[c.swid]||0), total_billed: String(billTotals[c.swid]||0),
+    last_arrival: svcLast[c.swid]?.date || '', last_technician: svcLast[c.swid]?.technician || '',
   }));
 }
 
@@ -3564,7 +3576,13 @@ async function demoApi(action, p) {
       if (p.shock_actual !== undefined) patch.actual_shock_count = p.shock_actual;
       if (p.shock_outgoing !== undefined) patch.outgoing_shock_count = p.shock_outgoing;
       if (p.tech_notes) patch.tech_notes = p.tech_notes;
+      if (p.provider_form_link !== undefined) patch.provider_form_link = p.provider_form_link;
       if (p.replacement_sn) patch.replacement_sn = p.replacement_sn;
+      // Quick Update can claim a job by typing its App SN rather than
+      // clicking Grab first (see saveQuickUpdate) -- the client already
+      // refuses to do this if the job is actively claimed by someone else,
+      // so this is safe to apply unconditionally here.
+      if (p.technician) patch.technician = techNameToId(p.technician) || undefined;
       // NOTE: p.mts_date isn't captured yet — full MTS event lifecycle (mts_events
       // table) is out of scope for this pass; this only updates the fields above.
       // Guards against editing a record after it's been voided in another
@@ -4813,6 +4831,10 @@ async function renderActiveJobs() {
             <div class="wip-label">Tech Notes</div>
             <input class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." value="${r.tech_notes||''}">
           </div>
+          <div class="wip-field">
+            <div class="wip-label">Provider Form Link</div>
+            <input class="wip-val" id="jpl-${r.request_id}" placeholder="Paste the provider form URL..." value="${r.provider_form_link||''}">
+          </div>
         </div>
         <div class="wip-field" id="jr-${r.request_id}" style="margin-bottom:7px;display:${needsReplSn?'block':'none'}">
           <div class="wip-label">Replacement SN *</div>
@@ -4867,6 +4889,7 @@ async function saveInlineUpdate(id, markDone) {
     shock_outgoing: document.getElementById('jso-'+id)?.value||'',
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
+    provider_form_link: document.getElementById('jpl-'+id)?.value||'',
     replacement_sn: replSn,
     user: APP.session.name,
   };
@@ -4966,6 +4989,8 @@ function fillUpdateForm(requestId) {
       if (sr.parts_replaced) setRepairTags('quPartsTags', sr.parts_replaced);
       const replEl = document.getElementById('quReplacementSn');
       if (replEl && sr.replacement_sn) replEl.value = sr.replacement_sn;
+      const linkEl = document.getElementById('quProviderLink');
+      if (linkEl && sr.provider_form_link) linkEl.value = sr.provider_form_link;
     }
     // Scroll update form into view
     el.closest('.panel')?.scrollIntoView({behavior:'smooth', block:'start'});
@@ -5009,6 +5034,15 @@ async function markJobDone() {
 async function saveQuickUpdate(markDone=false) {
   const id = quMatchedRequestId;
   if (!id) { toast('Enter an Applicator Serial Number that matches an open job'); return; }
+  const sr = APP.data.service.find(r => r.request_id === id);
+  // Someone else's actively-claimed job -- don't silently take it over just
+  // because its serial was typed in here. Everything else (Ready Queue,
+  // Backlog, Credit Hold, Out of Order, Needs Sorting, unclaimed) is fair
+  // game: saving here claims it, same as clicking Grab would.
+  if (sr && sr.status === 'In Progress' && sr.technician && sr.technician !== APP.session.name) {
+    toast(`Already claimed by ${sr.technician} — ask them to update it, or Grab it yourself from the Ready Queue.`);
+    return;
+  }
   const workDone = document.getElementById('quWorkDone').value;
   const replacementSn = document.getElementById('quReplacementSn')?.value.trim().toUpperCase()||'';
   const w = workDone.toUpperCase();
@@ -5027,8 +5061,10 @@ async function saveQuickUpdate(markDone=false) {
     shock_outgoing: document.getElementById('quShockOut').value,
     parts_replaced: getRepairTags('quPartsTags'),
     tech_notes: document.getElementById('quNote').value,
+    provider_form_link: document.getElementById('quProviderLink')?.value||'',
     replacement_sn: replacementSn,
     user: APP.session.name,
+    technician: APP.session.name,
   };
 
   // MTS fields
@@ -5043,6 +5079,10 @@ async function saveQuickUpdate(markDone=false) {
   }
 
   if (markDone) params.status = 'Done';
+  // Not already this tech's active job -- claim it into Active Jobs at the
+  // same time as saving the work, instead of leaving it sitting wherever it
+  // was (Ready Queue/Backlog/etc.) under the old status.
+  else if (!sr || sr.status !== 'In Progress') params.status = 'In Progress';
 
   await api('update_status', params);
 
@@ -5051,21 +5091,19 @@ async function saveQuickUpdate(markDone=false) {
   // shared with saveInlineUpdate/updateJobStatus and is service_request-
   // shaped) rather than changing that shared handler's contract.
   const mfgDate = document.getElementById('quMfgDate')?.value || '';
-  if (mfgDate) {
-    const sr = APP.data.service.find(r => r.request_id === id);
-    if (sr?.app_sn) await sb.from('applicators').update({manufacturing_date: mfgDate}).eq('app_sn', sr.app_sn);
+  if (mfgDate && sr?.app_sn) {
+    await sb.from('applicators').update({manufacturing_date: mfgDate}).eq('app_sn', sr.app_sn);
   }
 
   // Auto-log MTS event if REPAIR-SENT TO MTS
   if (NEEDS_MTS.has(w)) {
-    const sr = APP.data.service.find(r => r.request_id === id);
     logAudit('mts', 'Sent to MTS Germany',
       `App SN: ${sr?.app_sn||''} · Reason: ${params.mts_reason}`,
       id, sr?.app_sn||'', APP.session.name);
   }
 
   // Clear form
-  ['quAppSn','quClinicName','quShock','quShockOut','quMfgDate','quNote','quReplacementSn','quMtsReason','quScrapReason']
+  ['quAppSn','quClinicName','quShock','quShockOut','quMfgDate','quNote','quProviderLink','quReplacementSn','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
   quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
@@ -5940,6 +5978,7 @@ async function searchHistory() {
         <div class="app-meta">
           ${c.swid?`<span class="swid-pill">SWID ${highlightMatch(c.swid, q)}</span>`:''}
           <span>${c.service_count||0} service records</span>
+          ${c.last_arrival?`<span>Arrived ${c.last_arrival}${c.last_technician?' · '+c.last_technician:''}</span>`:''}
         </div></div>`).join('')}`;
 
   document.getElementById('historyList').innerHTML = appsHtml + custHtml;
@@ -8357,7 +8396,7 @@ function accountingRowFields(r) {
     shock_outgoing: r.shock_outgoing,
     tech_notes: r.tech_notes,
     cartridges_sent: r.cartridges_sent || '',
-    backup_sheets: r.backup_sheets_url || '',
+    backup_sheets: r.provider_form_link || '',
   };
 }
 const ACCOUNTING_HEADERS = ['Date','Technician','Clinic Name','Dr. Name','Type of Applicator','Applicator Serial Number','Customer Reported Shock Count','Actual Shock Count','What was done?','Parts Replaced/Reason for Repair','Replacement SN','Outgoing Shock Count','Technician Notes','Cartridges Sent','Backup Sheets'];
@@ -8455,17 +8494,7 @@ async function pushFinalQcRowToAccountingSheet(requestId) {
   if (!cfg || !cfg.webhook_url) return; // not configured -- nothing to push to, not an error
   const r = APP.data.service.find(s => s.request_id === requestId);
   if (!r) return;
-  // Best-effort lookup of a Recharge Sheet PDF tagged with this job's App SN
-  // (see rcConfirmGenerate/rcAppSn) -- most recent match wins; blank if the
-  // tech never generated one or never tagged it.
-  let backupSheetsUrl = '';
-  if (r.app_sn) {
-    const { data: rc } = await sb.from('recharge_generations')
-      .select('pdf_url').eq('app_sn', r.app_sn).not('pdf_url', 'is', null)
-      .order('generated_at', {ascending:false}).limit(1);
-    backupSheetsUrl = (rc && rc[0] && rc[0].pdf_url) || '';
-  }
-  const fields = accountingRowFields({ ...r, backup_sheets_url: backupSheetsUrl });
+  const fields = accountingRowFields(r);
   const row = ACCOUNTING_KEYS.map(k => fields[k]);
   const result = await pushRowToAccountingSheet(row);
   if (!result.ok) toast('Billing sheet push failed (QC pass itself was saved): ' + result.error);
@@ -8657,13 +8686,54 @@ const CORRECTION_FIELD_TABLE = {
   clinic: {table:'service_requests', column:'clinic_name'},
 };
 
+// Clinic Name isn't a unique key -- a clinic can have dozens of past
+// orders -- so this searches then requires picking the exact one, rather
+// than a direct match, to keep a correction record from ever landing on
+// the wrong order.
+let corrMatchedRequestId = null;
+const debouncedSearchClinicForCorrection = debounce(() => searchClinicForCorrection(), 250);
+
+function searchClinicForCorrection() {
+  const q = document.getElementById('corrClinic')?.value.trim().toLowerCase();
+  const resultsEl = document.getElementById('corrClinicResults');
+  if (!resultsEl) return;
+  corrMatchedRequestId = null;
+  const box = document.getElementById('corrSelectedOrder');
+  if (box) box.style.display = 'none';
+  if (!q) { resultsEl.innerHTML = ''; return; }
+  const matches = APP.data.service
+    .filter(r => (r.clinic||'').toLowerCase().includes(q))
+    .sort((a,b) => (b.date||'').localeCompare(a.date||''))
+    .slice(0, 15);
+  resultsEl.innerHTML = matches.length === 0
+    ? '<div class="empty-state compact">No matching orders</div>'
+    : matches.map(r => `<div class="app-card" style="cursor:pointer" onclick="selectCorrectionOrder('${r.request_id}')">
+        <div class="app-sn">${r.app_sn||'—'} <span style="font-weight:400;color:var(--muted)">· ${r.date||'—'}</span></div>
+        <div class="app-clinic">${r.clinic||'Unknown'}</div>
+        <div class="app-meta"><span>${r.work_done||'—'}</span><span>${r.status||''}</span></div>
+      </div>`).join('');
+}
+
+function selectCorrectionOrder(requestId) {
+  const r = APP.data.service.find(x => x.request_id === requestId);
+  if (!r) return;
+  corrMatchedRequestId = requestId;
+  const box = document.getElementById('corrSelectedOrder');
+  if (box) {
+    box.style.display = '';
+    box.innerHTML = `Correcting <b>${requestId}</b> · ${r.app_sn||'—'} · ${r.clinic||'Unknown'} · ${r.date||'—'} · ${r.work_done||'—'}`;
+  }
+  document.getElementById('corrClinicResults').innerHTML = '';
+}
+
 async function addCorrection() {
-  const orderId = document.getElementById('corrOrderId').value.trim();
+  const orderId = corrMatchedRequestId;
   const field = document.getElementById('corrField').value;
   const original = document.getElementById('corrOriginal').value.trim();
   const corrected = document.getElementById('corrCorrected').value.trim();
   const reason = document.getElementById('corrReason').value.trim();
-  if (!orderId || !corrected || !reason) { toast('Order ID, corrected value, and reason required'); return; }
+  if (!orderId) { toast('Search a clinic name and pick the specific order to correct'); return; }
+  if (!corrected || !reason) { toast('Corrected value and reason required'); return; }
 
   const sr = APP.data.service.find(r => r.request_id === orderId);
   const { error } = await sb.from('correction_records').insert({
@@ -8679,7 +8749,11 @@ async function addCorrection() {
   }
 
   await logAudit('void', 'Correction record added', `${orderId} · ${field}: "${original}" → "${corrected}" · ${reason}`, orderId, sr?.app_sn||'', APP.session.name);
-  ['corrOrderId','corrOriginal','corrCorrected','corrReason'].forEach(id => document.getElementById(id).value='');
+  ['corrClinic','corrOriginal','corrCorrected','corrReason'].forEach(id => document.getElementById(id).value='');
+  document.getElementById('corrClinicResults').innerHTML = '';
+  const selBox = document.getElementById('corrSelectedOrder');
+  if (selBox) selBox.style.display = 'none';
+  corrMatchedRequestId = null;
   toast(`Correction added to ${orderId}`);
   await refreshServiceData();
   await refreshVoidsData();
