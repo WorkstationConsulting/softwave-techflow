@@ -3254,15 +3254,15 @@ async function refreshApplicatorsData() {
   const statsBySn = {};
   APP.data.service.forEach(r => {
     if (!r.app_sn) return;
-    const s = statsBySn[r.app_sn] || (statsBySn[r.app_sn] = {count:0, refurb:0, repair:0, last:'', lastShock:''});
+    const s = statsBySn[r.app_sn] || (statsBySn[r.app_sn] = {count:0, refurb:0, repair:0, last:'', lastShock:'', lastTech:''});
     s.count++;
     if (/REFURB/.test(r.work_done)) s.refurb++;
     if (/REPAIR/.test(r.work_done)) s.repair++;
-    if (!s.last || r.date > s.last) { s.last = r.date; s.lastShock = r.shock_actual; }
+    if (!s.last || r.date > s.last) { s.last = r.date; s.lastShock = r.shock_actual; s.lastTech = r.technician; }
   });
   APP.data.applicators = (rows||[]).map(a => {
     const c = custMap[a.current_customer_swid];
-    const st = statsBySn[a.app_sn] || {count:0, refurb:0, repair:0, last:'', lastShock:''};
+    const st = statsBySn[a.app_sn] || {count:0, refurb:0, repair:0, last:'', lastShock:'', lastTech:''};
     return {
       app_sn: a.app_sn, app_type: a.app_type,
       current_owner_swid: String(a.current_customer_swid ?? ''),
@@ -3271,6 +3271,7 @@ async function refreshApplicatorsData() {
       last_shock_actual: st.lastShock, service_count: String(st.count),
       refurb_count: String(st.refurb), repair_count: String(st.repair),
       last_status: a.status==='in_service' ? 'Shipped' : a.status, at_mts: a.status==='at_mts' ? 'True':'False',
+      last_technician: st.lastTech || '',
     };
   });
 }
@@ -5962,6 +5963,7 @@ async function searchHistory() {
           ${parseInt(a.refurb_count||0)>0?`<span style="color:var(--blue)">${a.refurb_count} refurb</span>`:''}
           ${parseInt(a.repair_count||0)>0?`<span style="color:var(--warn)">${a.repair_count} repair</span>`:''}
           ${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">At MTS</span>':''}
+          ${a.last_serviced?`<span>Arrived ${a.last_serviced}${a.last_technician?' · '+a.last_technician:''}</span>`:''}
         </div></div>`).join('');
 
   // Customer/clinic matches -- previously fetched by the API and silently
