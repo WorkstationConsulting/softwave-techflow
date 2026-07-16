@@ -1728,7 +1728,8 @@ canvas { max-width: 100%; }
               <div class="panel pp">
                 <div class="p-title" style="margin-bottom:4px">Quick Update</div>
                 <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Select a work type — extra fields appear automatically</div>
-                <div class="fg"><label class="fl">Order ID *</label><input class="fi" id="quOrderId" placeholder="SW-XXXX" oninput="lookupOrderForUpdate()"></div>
+                <div class="fg"><label class="fl">Applicator Serial Number *</label><input class="fi" id="quAppSn" placeholder="OP155S..." oninput="lookupOrderForUpdate()"></div>
+                <div class="fg"><label class="fl">Clinic Name</label><input class="fi" id="quClinicName" placeholder="Auto-fills once found"></div>
                 <div class="fg"><label class="fl">Work Done *</label>
                   <select class="fi" id="quWorkDone" onchange="toggleWorkFields()">
                     <option value="">Select work type...</option>
@@ -1804,7 +1805,7 @@ canvas { max-width: 100%; }
         <div class="subview" id="sub-history">
           <div class="panel">
             <div class="p-hd"><span class="p-title">My History</span></div>
-            <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>QC</th><th>Date</th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
+            <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Status</th><th>Date</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
           </div>
         </div>
 
@@ -4757,7 +4758,11 @@ async function renderActiveJobs() {
   document.getElementById('myFtqValue').textContent = ftq+'%';
   document.getElementById('myFtqDetail').textContent = `${stats.done} done · ${stats.failed} failed`;
 
-  const combined = active.concat(pending);
+  // Pending Final QC jobs no longer render as cards here -- once a tech
+  // sends a job to QC it moves to My History (with a way back if Leithan
+  // hasn't gotten to it yet), so Active Jobs stays limited to work actually
+  // in progress. The "Pending QC" stat above still counts them.
+  const combined = active;
   const container = document.getElementById('activeJobs');
   if (combined.length === 0) {
     container.innerHTML = '<div class="empty-state">Nothing active. Grab one from the Ready Queue.</div>';
@@ -4874,6 +4879,7 @@ async function saveInlineUpdate(id, markDone) {
   }
   toast(markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
   renderActiveJobs();
+  renderMyHistory();
 }
 
 async function updateJobStatus(id, status) {
@@ -4932,13 +4938,21 @@ function toggleWorkFields() {
   }
 }
 
+// The typed Applicator Serial Number isn't itself a unique key (a unit can
+// have multiple past service_requests), so lookupOrderForUpdate/
+// fillUpdateForm resolve it to a specific request_id here -- every save
+// function reads this instead of re-deriving it from the input.
+let quMatchedRequestId = null;
+
 function fillUpdateForm(requestId) {
-  // Click a job card to auto-fill the order ID in the update form
-  const el = document.getElementById('quOrderId');
+  // Click a job card to auto-fill the update form
+  const el = document.getElementById('quAppSn');
+  const clinicEl = document.getElementById('quClinicName');
   if (el) {
-    el.value = requestId;
-    // Also pre-fill work type if already set on the record
     const sr = APP.data.service.find(r => r.request_id === requestId);
+    el.value = sr?.app_sn || '';
+    if (clinicEl) clinicEl.value = sr?.clinic || '';
+    quMatchedRequestId = requestId;
     if (sr) {
       const wdEl = document.getElementById('quWorkDone');
       if (wdEl && sr.work_done) {
@@ -4960,10 +4974,19 @@ function fillUpdateForm(requestId) {
 }
 
 async function lookupOrderForUpdate() {
-  const id = document.getElementById('quOrderId')?.value.trim();
-  if (!id || id.length < 5) return;
-  const sr = APP.data.service.find(r => r.request_id === id);
+  const sn = document.getElementById('quAppSn')?.value.trim().toUpperCase();
+  const clinicEl = document.getElementById('quClinicName');
+  quMatchedRequestId = null;
+  if (clinicEl) clinicEl.value = '';
+  if (!sn) return;
+  // A unit can have multiple past service_requests -- only one should ever
+  // be open at a time, so prefer the most recently checked-in match that
+  // isn't already Shipped/Voided.
+  const matches = APP.data.service.filter(r => r.app_sn && r.app_sn.toUpperCase() === sn && r.status !== 'Shipped' && r.status !== 'Voided');
+  const sr = matches.sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
   if (!sr) return;
+  quMatchedRequestId = sr.request_id;
+  if (clinicEl) clinicEl.value = sr.clinic || '';
   const wdEl = document.getElementById('quWorkDone');
   if (wdEl && sr.work_done && !wdEl.value) {
     wdEl.value = sr.work_done;
@@ -4979,14 +5002,13 @@ async function lookupOrderForUpdate() {
 }
 
 async function markJobDone() {
-  const id = document.getElementById('quOrderId')?.value.trim();
-  if (!id) { toast('Enter an Order ID first'); return; }
+  if (!quMatchedRequestId) { toast('Enter an Applicator Serial Number that matches an open job first'); return; }
   await saveQuickUpdate(true);
 }
 
 async function saveQuickUpdate(markDone=false) {
-  const id = document.getElementById('quOrderId').value.trim();
-  if (!id) { toast('Enter Order ID'); return; }
+  const id = quMatchedRequestId;
+  if (!id) { toast('Enter an Applicator Serial Number that matches an open job'); return; }
   const workDone = document.getElementById('quWorkDone').value;
   const replacementSn = document.getElementById('quReplacementSn')?.value.trim().toUpperCase()||'';
   const w = workDone.toUpperCase();
@@ -5043,8 +5065,9 @@ async function saveQuickUpdate(markDone=false) {
   }
 
   // Clear form
-  ['quOrderId','quShock','quShockOut','quMfgDate','quNote','quReplacementSn','quMtsReason','quScrapReason']
+  ['quAppSn','quClinicName','quShock','quShockOut','quMfgDate','quNote','quReplacementSn','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
+  quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
   document.getElementById('quWorkDone').value='';
   toggleWorkFields();
@@ -5053,6 +5076,7 @@ async function saveQuickUpdate(markDone=false) {
     ? `${id} → Final QC queue`
     : `Update saved · ${workDone||'status updated'}`);
   renderActiveJobs();
+  renderMyHistory();
 }
 
 // ══ EXCEL QUEUE IMPORT ══════════════════════════════════════════════════════
@@ -5657,14 +5681,27 @@ async function submitAdHoc() {
 
 function renderMyHistory() {
   const me = APP.session.name;
-  const h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.qc_final==='pass')).slice(0,30);
+  // Includes jobs the tech has already sent to QC (even before Leithan gets
+  // to them) as well as fully resolved ones -- Active Jobs only shows work
+  // actually in progress now, so this is where a sent-off job lives until
+  // it ships. Still-pending rows get a way back in case it was sent early.
+  const h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass')).slice(0,30);
   document.getElementById('myHistoryBody').innerHTML = h.length === 0
-    ? '<tr><td colspan="5" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
+    ? '<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
     : h.map(r => `<tr>
         <td class="sn">${r.app_sn}</td><td>${r.clinic}</td>
-        <td>${workBadge(r.work_done)}</td><td>${qcBadge(r.qc_room,r.qc_final)}</td>
+        <td>${workBadge(r.work_done)}</td><td>${statusBadge(r.status)}</td>
         <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${r.date}</td>
+        <td>${r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="moveBackToActive('${r.request_id}')">→ Active Jobs</button>` : ''}</td>
       </tr>`).join('');
+}
+
+async function moveBackToActive(requestId) {
+  const result = await api('update_status', {request_id: requestId, status: 'In Progress', user: APP.session.name});
+  if (!result) return; // demoApi's case already toasted the real error
+  toast(requestId+' moved back to Active Jobs');
+  renderMyHistory();
+  renderActiveJobs();
 }
 
 // ══ ADMIN ══════════════════════════════════════════════════════════════════
