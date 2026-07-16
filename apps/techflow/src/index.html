@@ -5420,7 +5420,12 @@ async function syncGoogleSheetNow() {
     const res = await fetch(parsedUrl.csvUrl);
     if (!res.ok) throw new Error(`Could not fetch sheet (HTTP ${res.status}). Make sure sharing is set to "Anyone with the link".`);
     const csvText = await res.text();
-    const wb = XLSX.read(csvText, {type:'string'});
+    // cellDates:true -- same fix as the Excel file import: SheetJS's own
+    // type inference recognizes date-looking text (even in CSV) and
+    // converts it to a raw internal serial number by default. Without this,
+    // parseSaneDate() can't parse that number and Date Received silently
+    // falls back to today's date instead of the sheet's real date.
+    const wb = XLSX.read(csvText, {type:'string', cellDates:true});
     const sheet = wb.Sheets[wb.SheetNames[0]];
 
     // Dashboard-style sheets (title row, blank rows, KPI totals above the
@@ -5434,9 +5439,18 @@ async function syncGoogleSheetNow() {
     // on every sync). Only trust it if that header row still contains the
     // saved App SN column -- if the sheet's structure changed,
     // fall through to guessing / manual mapping again.
+    // Also require every key in the saved mapping to still be a real
+    // IMPORT_FIELDS key -- a mapping saved under an older field-key schema
+    // (e.g. 'date'/'shock' before a rename to 'date_received'/
+    // 'pct_remaining') would otherwise keep getting silently trusted
+    // forever, quietly blanking those fields on every sync with no error
+    // and no visible sign anything was wrong. This is exactly how Date of
+    // Arrival and Shock % went unmapped for every synced row until now.
     let headerRowIdx, headerRow, mapping;
     const saved = cfg.column_mapping;
-    if (saved && aoa[saved.headerRowIdx]) {
+    const validFieldKeys = new Set(IMPORT_FIELDS.map(f => f.key));
+    const savedMappingKeysValid = saved?.mapping && Object.keys(saved.mapping).every(k => validFieldKeys.has(k));
+    if (saved && aoa[saved.headerRowIdx] && savedMappingKeysValid) {
       const candidateHeaderRow = aoa[saved.headerRowIdx].map(h => String(h).trim());
       if (saved.mapping?.app_sn && candidateHeaderRow.includes(saved.mapping.app_sn)) {
         headerRowIdx = saved.headerRowIdx; headerRow = candidateHeaderRow; mapping = saved.mapping;
@@ -5503,14 +5517,25 @@ async function openSheetMapModalManual() {
     const res = await fetch(parsedUrl.csvUrl);
     if (!res.ok) throw new Error(`Could not fetch sheet (HTTP ${res.status})`);
     const csvText = await res.text();
-    const wb = XLSX.read(csvText, {type:'string'});
+    // cellDates:true -- same fix as the Excel file import: SheetJS's own
+    // type inference recognizes date-looking text (even in CSV) and
+    // converts it to a raw internal serial number by default. Without this,
+    // parseSaneDate() can't parse that number and Date Received silently
+    // falls back to today's date instead of the sheet's real date.
+    const wb = XLSX.read(csvText, {type:'string', cellDates:true});
     const sheet = wb.Sheets[wb.SheetNames[0]];
     const aoa = XLSX.utils.sheet_to_json(sheet, {header:1, defval:''});
     if (!aoa.length) { toast('Sheet has no rows'); return; }
 
     let headerRowIdx, headerRow, mapping;
     const saved = cfg.column_mapping;
-    if (saved && aoa[saved.headerRowIdx]) {
+    // Same stale-key guard as syncGoogleSheetNow -- a mapping saved under an
+    // old field-key schema would otherwise pre-fill this review modal with
+    // keys the UI doesn't recognize, silently showing real columns as
+    // "not in sheet" instead of letting the admin catch and fix it.
+    const validFieldKeys = new Set(IMPORT_FIELDS.map(f => f.key));
+    const savedMappingKeysValid = saved?.mapping && Object.keys(saved.mapping).every(k => validFieldKeys.has(k));
+    if (saved && aoa[saved.headerRowIdx] && savedMappingKeysValid) {
       headerRowIdx = saved.headerRowIdx;
       headerRow = aoa[headerRowIdx].map(h => String(h).trim());
       mapping = { ...saved.mapping };
