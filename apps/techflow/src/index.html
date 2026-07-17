@@ -1473,6 +1473,19 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<div class="modal-bg" id="noProviderFormModal">
+  <div class="modal-card" style="width:420px">
+    <div class="modal-hd"><div class="modal-title">No Provider Form Link</div><button class="close-btn" onclick="cancelNoProviderFormConfirm()">✕</button></div>
+    <div class="modal-body">
+      <div class="alert-strip">This job is being sent to Final QC without a Provider Form Link attached. Is that intentional?</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-g" style="margin:0;flex:1" onclick="cancelNoProviderFormConfirm()">← Go Back</button>
+      <button class="btn-p" style="margin:0;flex:1" onclick="confirmNoProviderForm()">Continue Anyway →</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="priorityModal">
   <div class="modal-card" style="width:480px">
     <div class="modal-hd"><div class="modal-title">Flag Priority — Customer Call</div><button class="close-btn" onclick="closeModal('priorityModal')">✕</button></div>
@@ -4971,7 +4984,7 @@ function onInlineWorkChange(id) {
   if (mtsGroup) mtsGroup.style.display = NEEDS_MTS.has(w) ? 'block' : 'none';
 }
 
-async function saveInlineUpdate(id, markDone) {
+async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   const appType = document.getElementById('jt-'+id)?.value||'';
   if (!appType) { toast('App Type required'); return; }
   const w = document.getElementById('jw-'+id)?.value||'';
@@ -4984,6 +4997,12 @@ async function saveInlineUpdate(id, markDone) {
   if (NEEDS_REPLACEMENT_SN.has(wu) && !replType) {
     toast('Replacement App Type required for ' + w); return;
   }
+  const providerLink = document.getElementById('jpl-'+id)?.value.trim()||'';
+  if (markDone && !providerLink && !skipProviderCheck) {
+    const sr = APP.data.service.find(r=>r.request_id===id);
+    openNoProviderFormConfirm(id, sr?.app_sn||'', () => saveInlineUpdate(id, markDone, true));
+    return;
+  }
   const params = {
     request_id: id,
     app_type: appType,
@@ -4992,7 +5011,7 @@ async function saveInlineUpdate(id, markDone) {
     shock_outgoing: document.getElementById('jso-'+id)?.value||'',
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
-    provider_form_link: document.getElementById('jpl-'+id)?.value||'',
+    provider_form_link: providerLink,
     replacement_sn: replSn,
     replacement_app_type: replType,
     user: APP.session.name,
@@ -5140,7 +5159,7 @@ async function markJobDone() {
   await saveQuickUpdate(true);
 }
 
-async function saveQuickUpdate(markDone=false) {
+async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   const id = quMatchedRequestId;
   if (!id) { toast('Enter an Applicator Serial Number that matches an open job'); return; }
   const sr = APP.data.service.find(r => r.request_id === id);
@@ -5170,6 +5189,12 @@ async function saveQuickUpdate(markDone=false) {
     return;
   }
 
+  const providerLink = document.getElementById('quProviderLink')?.value.trim()||'';
+  if (markDone && !providerLink && !skipProviderCheck) {
+    openNoProviderFormConfirm(id, sr?.app_sn||'', () => saveQuickUpdate(markDone, true));
+    return;
+  }
+
   const params = {
     request_id: id,
     app_type: appType,
@@ -5178,7 +5203,7 @@ async function saveQuickUpdate(markDone=false) {
     shock_outgoing: document.getElementById('quShockOut').value,
     parts_replaced: getRepairTags('quPartsTags'),
     tech_notes: document.getElementById('quNote').value,
-    provider_form_link: document.getElementById('quProviderLink')?.value||'',
+    provider_form_link: providerLink,
     replacement_sn: replacementSn,
     replacement_app_type: replacementType,
     user: APP.session.name,
@@ -6003,6 +6028,30 @@ async function confirmFinalQcFail() {
     finalQcFailBusy = false;
     if (btn) { btn.disabled = false; btn.textContent = '✗ Fail + Return to Technician'; }
   }
+}
+
+// Soft check, not a hard requirement like App Type/Doctor Name/Email --
+// a tech CAN send a job to Final QC with no Provider Form Link, but has to
+// explicitly confirm that's intentional first, and the confirmation itself
+// gets logged so there's a trace it was a deliberate choice, not a missed
+// field. onConfirm re-runs the same save with a bypass flag so it doesn't
+// loop back into this same check.
+let pendingNoProviderConfirm = null;
+function openNoProviderFormConfirm(requestId, appSn, onConfirm) {
+  pendingNoProviderConfirm = { requestId, appSn, onConfirm };
+  document.getElementById('noProviderFormModal').classList.add('show');
+}
+function cancelNoProviderFormConfirm() {
+  pendingNoProviderConfirm = null;
+  closeModal('noProviderFormModal');
+}
+async function confirmNoProviderForm() {
+  const pending = pendingNoProviderConfirm;
+  pendingNoProviderConfirm = null;
+  closeModal('noProviderFormModal');
+  if (!pending) return;
+  await logAudit('work', 'Confirmed no provider form needed', '', pending.requestId, pending.appSn||'', APP.session.name);
+  await pending.onConfirm();
 }
 
 let pendingFinalQc = null;
