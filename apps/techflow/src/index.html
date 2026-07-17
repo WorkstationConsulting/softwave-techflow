@@ -1731,6 +1731,7 @@ canvas { max-width: 100%; }
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Backlog <span class="stab-badge" id="backlogTabCount">0</span></div>
           <div class="stab" id="stabHeld" style="display:none" onclick="setSub(this,'sub-held')">RTS / Credit Hold / OOO <span class="stab-badge" id="heldTabCount">0</span></div>
+          <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -1853,6 +1854,13 @@ canvas { max-width: 100%; }
         <div class="subview" id="sub-held">
           <div class="panel">
             <div class="p-hd"><span class="p-title">RTS / Credit Hold / OOO</span><span class="p-meta">held units · not in the Ready Queue</span></div>
+            <div style="padding:10px 16px 0">
+              <div class="ptabs">
+                <button class="ptab on" onclick="setHeldFilter(this,'Stocked')">RTS</button>
+                <button class="ptab" onclick="setHeldFilter(this,'Credit Hold')">Credit Hold</button>
+                <button class="ptab" onclick="setHeldFilter(this,'Out of Order')">OOO</button>
+              </div>
+            </div>
             <div class="tbl-wrap">
               <table>
                 <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Status</th><th></th></tr></thead>
@@ -1860,6 +1868,30 @@ canvas { max-width: 100%; }
               </table>
             </div>
           </div>
+        </div>
+
+        <div class="subview" id="sub-checkin">
+          <div style="max-width:820px"><div class="panel pp">
+            <div class="p-title" style="margin-bottom:4px">Check-In</div>
+            <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Scan or type applicator serial → auto-lookup SWID, clinic, doctor + email</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
+              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="mwCiSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwidMyWork()"></div>
+              <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
+              <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…"></div>
+              <div class="fg" style="margin:0"><label class="fl">App Type *</label>
+                <select class="fi" id="mwCiType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+              </div>
+              <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
+              <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="mwCiEmail" placeholder="Auto-fills if on file"></div>
+              <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="mwCiPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>N/A</option></select></div>
+              <div class="fg" style="margin:0"><label class="fl">Date of Arrival</label><input class="fi" type="date" id="mwCiDateArrival"></div>
+              <div class="fg" style="margin:0"><label class="fl">Cartridges Received</label><input class="fi" id="mwCiCartridges" placeholder="e.g. 2 Blue, 1 Clear"></div>
+              <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="mwCiShock" placeholder="e.g. 42%"></div>
+              <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="mwCiMfgDate"></div>
+              <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="mwCiNotes" placeholder="Any notes at intake…"></div>
+            </div>
+            <button class="primary-action" onclick="submitCheckInMyWork()">Check In + Mark Ready →</button>
+          </div></div>
         </div>
       </div>
 
@@ -4269,12 +4301,18 @@ function startSession(u, colorIdx=0) {
     const el = document.getElementById(id);
     if (el) el.style.display = (u.name === 'Taylor') ? 'none' : '';
   });
-  // Inverse of the above -- Backlog and RTS/Credit Hold/OOO are Taylor's own
-  // triage-management tabs, shown only for her.
+  // Inverse of the above -- Backlog and RTS/Credit Hold/OOO started as
+  // Taylor-only triage-management tabs, now also open to any technician
+  // (e.g. to pull a unit back from Backlog themselves) -- but not to
+  // billing/admin roles, which have their own dedicated views already.
   ['stabBacklog','stabHeld'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.style.display = (u.name === 'Taylor') ? '' : 'none';
+    if (el) el.style.display = (u.name === 'Taylor' || u.role === 'tech') ? '' : 'none';
   });
+  // Check-In in My Work stays Taylor-only -- it's a genuine duplicate of
+  // her Admin Panel form, not a general technician tool.
+  const stabCheckInEl = document.getElementById('stabCheckIn');
+  if (stabCheckInEl) stabCheckInEl.style.display = (u.name === 'Taylor') ? '' : 'none';
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
@@ -4765,7 +4803,14 @@ async function dismissAnnouncement(id) {
 // ══ MY WORK ════════════════════════════════════════════════════════════════
 function renderMyWork() {
   renderReadyQueue(); renderActiveJobs(); renderMyHistory();
-  if (APP.session.name === 'Taylor') { renderBacklogTab(); renderHeldTab(); }
+  if (APP.session.name === 'Taylor' || APP.session.role === 'tech') { renderBacklogTab(); renderHeldTab(); }
+  // Same today-default as the Admin Panel's Check-In (see renderAdmin) --
+  // Taylor only has to touch this to backdate an entry, and it's re-applied
+  // here since submitCheckInMyWork() clears the form after every submit.
+  if (APP.session.name === 'Taylor') {
+    const mwDateArrivalEl = document.getElementById('mwCiDateArrival');
+    if (mwDateArrivalEl && !mwDateArrivalEl.value) mwDateArrivalEl.value = new Date().toISOString().slice(0,10);
+  }
 }
 
 async function renderReadyQueue() {
@@ -4827,12 +4872,23 @@ function renderBacklogTab() {
   `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing in Backlog</td></tr>';
 }
 
+// RTS/Credit Hold/OOO filter buttons -- same .ptabs/.ptab toggle pattern
+// as Live Room's Day/Week/Month, but this one actually re-filters (that one
+// is cosmetic-only). 'Stocked' is the real status value RTS sorts into.
+let heldTabFilter = 'Stocked';
+function setHeldFilter(btn, status) {
+  btn.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  heldTabFilter = status;
+  renderHeldTab();
+}
 function renderHeldTab() {
-  const rows = APP.data.service.filter(r => ['Stocked','Credit Hold','Out of Order'].includes(r.status));
+  const allHeld = APP.data.service.filter(r => ['Stocked','Credit Hold','Out of Order'].includes(r.status));
   const countEl = document.getElementById('heldTabCount');
-  if (countEl) countEl.textContent = rows.length;
+  if (countEl) countEl.textContent = allHeld.length;
   const body = document.getElementById('heldTabBody');
   if (!body) return;
+  const rows = allHeld.filter(r => r.status === heldTabFilter);
   body.innerHTML = rows.length ? rows.map(r => `
     <tr>
       <td>${r.clinic||'Unknown'}</td>
@@ -6162,6 +6218,59 @@ async function submitCheckIn() {
   ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
   toast('Checked in — moved to Ready Queue');
   renderAdmin();
+}
+
+// Taylor's My Work also has its own Check-In (see plan) -- a genuine
+// second copy, not shared logic with the Admin Panel version above, same
+// as Quick Update and the Active Jobs inline editor already don't share
+// logic despite overlapping a lot. Both call the exact same 'check_in' API
+// action underneath.
+let mwCiLookupTimer = null;
+function autoLookupSwidMyWork() {
+  clearTimeout(mwCiLookupTimer);
+  mwCiLookupTimer = setTimeout(doAutoLookupSwidMyWork, 300);
+}
+async function doAutoLookupSwidMyWork() {
+  const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
+  if (sn.length < 5) return;
+  const { data } = await sb.from('applicators').select('app_type,current_customer_swid,manufacturing_date,customers(clinic_name,doctor_name,email)').eq('app_sn', sn).maybeSingle();
+  if (!data) return;
+  const swidEl = document.getElementById('mwCiSwid'), clinicEl = document.getElementById('mwCiClinic'), mfgEl = document.getElementById('mwCiMfgDate');
+  const doctorEl = document.getElementById('mwCiDoctor'), emailEl = document.getElementById('mwCiEmail'), typeEl = document.getElementById('mwCiType');
+  if (data.current_customer_swid && swidEl && !swidEl.value) {
+    swidEl.value = data.current_customer_swid;
+    if (data.customers?.clinic_name && clinicEl && !clinicEl.value) clinicEl.value = data.customers.clinic_name;
+    if (data.customers?.doctor_name && doctorEl && !doctorEl.value) doctorEl.value = data.customers.doctor_name;
+    if (data.customers?.email && emailEl && !emailEl.value) emailEl.value = data.customers.email;
+  }
+  if (data.app_type && typeEl && !typeEl.value) typeEl.value = data.app_type;
+  if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
+}
+
+async function submitCheckInMyWork() {
+  const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
+  if (!sn) { toast('Applicator SN required'); return; }
+  const appType = document.getElementById('mwCiType').value;
+  if (!appType) { toast('App Type required'); return; }
+  const doctor = document.getElementById('mwCiDoctor').value.trim();
+  if (!doctor) { toast('Doctor name required'); return; }
+  const email = document.getElementById('mwCiEmail').value.trim();
+  if (!email) { toast('Clinic email required'); return; }
+  if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  const result = await api('check_in', {app_sn:sn, swid:document.getElementById('mwCiSwid').value.trim(),
+    clinic:document.getElementById('mwCiClinic').value.trim(),
+    app_type: appType,
+    doctor, email,
+    priority:document.getElementById('mwCiPrio').value,
+    date_arrival: document.getElementById('mwCiDateArrival').value || null,
+    cartridges: document.getElementById('mwCiCartridges').value,
+    shock_reported:document.getElementById('mwCiShock').value,
+    manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
+    notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name});
+  if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
+  ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
+  toast('Checked in — moved to Ready Queue');
+  renderMyWork();
 }
 
 // ══ HISTORY ════════════════════════════════════════════════════════════════
