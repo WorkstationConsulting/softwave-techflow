@@ -1946,6 +1946,18 @@ canvas { max-width: 100%; }
             </div>
             <div id="finalQcList"></div>
           </div>
+          <!-- Awaiting Shipping — Perry only. Passed Final QC, not yet boxed
+               up / tracking entered. -->
+          <div class="panel" id="awaitingShippingPanel" style="display:none">
+            <div class="p-hd">
+              <div>
+                <span class="p-title">Awaiting Shipping — Box &amp; Ship</span>
+                <div style="font-size:10px;color:var(--muted);margin-top:2px">Perry · Confirm boxed, add tracking + shipping cost</div>
+              </div>
+              <span class="p-meta warn" id="awaitingShippingCount">0</span>
+            </div>
+            <div id="awaitingShippingList"></div>
+          </div>
           <!-- Activity Feed -->
           <div class="panel">
             <div class="p-hd"><span class="p-title">Activity Feed</span><span class="p-meta">auto-logged · real-time</span></div>
@@ -5920,6 +5932,13 @@ async function renderAdmin() {
   document.getElementById('adminPanelTitle').textContent = isFullAdmin ? 'Admin Panel' : 'Final QC Queue';
   document.getElementById('adminPanelSub').textContent = isFullAdmin ? 'Control station — Check-In · Final QC · Activity Feed' : 'Pre-ship review + billing trigger';
 
+  // Separate, additive rule on top of the tech/billing scoping above --
+  // Perry is a delegated-QC tech like any other and already gets this same
+  // cut-down view, but he specifically also owns the boxed/shipped
+  // checkpoint, so only he sees this panel within it.
+  const awaitingShippingPanelEl = document.getElementById('awaitingShippingPanel');
+  if (awaitingShippingPanelEl) awaitingShippingPanelEl.style.display = APP.session.name === 'Perry' ? '' : 'none';
+
   // Defaults to today so same-day check-ins need no action -- Taylor only
   // has to touch this to backdate an entry. Re-applied here (not just once
   // on load) since submitCheckIn() clears the form after every submit.
@@ -5946,6 +5965,7 @@ async function renderAdmin() {
   renderCheckedInTriage();
   renderOutOfOrder();
   renderRtsPanel();
+  renderAwaitingShipping();
 }
 
 // Fail routes the job straight back to the technician who worked it (status
@@ -5991,7 +6011,7 @@ function openFinalQc(id) {
   if (!r) return;
   pendingFinalQc = r;
   document.getElementById('finalQcBody').innerHTML = `
-    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry.</div>
+    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and move the unit to Awaiting Shipping — Perry boxes it up and adds tracking separately.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
       <div><div class="fl">Clinic</div><div style="font-size:13px;font-weight:500">${r.clinic}</div></div>
@@ -6005,7 +6025,6 @@ function openFinalQc(id) {
       <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..."></div>
       <div class="fg" style="margin:0"><label class="fl">Priority Override</label><select class="fi" id="fqPrio"><option value="">Keep (${r.priority})</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
-      <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Tracking Number *</label><input class="fi" id="fqTracking" placeholder="1Z999AA10123456784"></div>
     </div>
     <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>`;
   document.getElementById('finalQcModal').classList.add('show');
@@ -6015,22 +6034,23 @@ let finalQcBusy = false;
 async function confirmFinalQc() {
   if (!pendingFinalQc || finalQcBusy) return;
   const r = pendingFinalQc;
-  const tracking = document.getElementById('fqTracking').value.trim();
-  if (!tracking) { toast('Tracking number is required to pass Final QC'); document.getElementById('fqTracking').focus(); return; }
   finalQcBusy = true;
   const btn = document.getElementById('confirmFinalQcBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Confirming…'; }
   try {
+    // No tracking sent from here -- case 'final_qc' already does
+    // `patch.status = p.tracking ? 'shipped' : 'pending_shipping'`, so
+    // omitting it lands every fresh pass in Awaiting Shipping. Perry adds
+    // tracking (and Shipping Cost) separately once the unit is boxed.
     const result = await api('final_qc', {request_id:r.request_id, result:'pass',
       refurb_cost:document.getElementById('fqCost').value,
       credit_note:document.getElementById('fqCredit').value,
       cartridges:document.getElementById('fqCarts').value,
       priority:document.getElementById('fqPrio').value||r.priority,
-      tracking,
       user:APP.session.name});
     if (!result) return; // demoApi's case already toasted the real error/race outcome
     closeModal('finalQcModal');
-    toast(`✓ ${r.app_sn||'Unit'} → Shipped · Tracking ${tracking}`);
+    toast(`✓ ${r.app_sn||'Unit'} → Awaiting Shipping`);
     renderAdmin();
   } finally {
     finalQcBusy = false;
@@ -6283,11 +6303,22 @@ function renderBillingTable() {
 }
 
 async function saveTracking(id) {
-  const inp = document.getElementById('trk-'+id) || document.getElementById('pt-'+id);
-  if (!inp||!inp.value.trim()) { toast('Enter tracking #'); return; }
-  await api('add_tracking', {request_id:id, tracking:inp.value.trim(), user:APP.session.name});
+  // The same record can show in up to three places at once (Billing Table,
+  // Pending Tracking widget, Awaiting Shipping panel) -- all three inputs
+  // exist in the DOM simultaneously (just hidden if you're not on that
+  // view), so pick whichever one actually has a value typed into it rather
+  // than assuming a fixed priority order.
+  const candidates = ['trk-'+id, 'pt-'+id, 'as-trk-'+id].map(i => document.getElementById(i)).filter(Boolean);
+  const inp = candidates.find(el => el.value.trim());
+  if (!inp) { toast('Enter tracking #'); return; }
+  // Shipping Cost input only exists on the "Awaiting Shipping" panel (Perry)
+  // -- the two Billing Log call sites have no such input, so this is
+  // undefined there and shipping_cost stays unset, exactly as before.
+  const shipInp = document.getElementById('as-ship-'+id);
+  await api('add_tracking', {request_id:id, tracking:inp.value.trim(), shipping_cost: shipInp?.value||undefined, user:APP.session.name});
   toast(`Tracking saved for ${id}`);
   renderBilling();
+  renderAwaitingShipping();
 }
 
 function renderPendingTrack() {
@@ -6301,6 +6332,31 @@ function renderPendingTrack() {
         </div>
         <div style="font-size:12px;font-weight:500;margin-bottom:6px">${r.clinic}</div>
         <div class="track-edit"><input type="text" placeholder="UPS #" id="pt-${r.request_id}" maxlength="30"><button class="track-save" onclick="saveTracking('${r.request_id}')">Save</button></div>
+      </div>`).join('');
+}
+
+// Perry-only panel in the Admin Panel -- same underlying data/action as
+// renderPendingTrack() (both call the shared saveTracking()), just scoped
+// to his workflow and with Shipping Cost added, since that's naturally
+// known at pack/ship time, not at Final QC time.
+function renderAwaitingShipping() {
+  const body = document.getElementById('awaitingShippingList');
+  if (!body) return;
+  const pending = APP.data.service.filter(r => (r.qc_final==='pass'||r.status==='Pending Tracking')&&!r.tracking).slice(0,20);
+  const countEl = document.getElementById('awaitingShippingCount');
+  if (countEl) countEl.textContent = pending.length;
+  body.innerHTML = pending.length === 0
+    ? '<div style="padding:20px;font-size:12px;color:var(--faint);text-align:center">Nothing waiting to ship ✓</div>'
+    : pending.map(r => `<div style="padding:10px 16px;border-bottom:1px solid var(--border)">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+          <span class="sn">${r.app_sn}</span><span style="font-size:10px;color:var(--faint)">${r.date}</span>
+        </div>
+        <div style="font-size:12px;font-weight:500;margin-bottom:6px">${r.clinic}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+          <input class="fi" style="margin:0" type="number" placeholder="Shipping $" id="as-ship-${r.request_id}">
+          <input class="fi" style="margin:0" type="text" placeholder="UPS #" id="as-trk-${r.request_id}" maxlength="30">
+        </div>
+        <button class="track-save" style="width:100%" onclick="saveTracking('${r.request_id}')">Mark Boxed &amp; Shipped →</button>
       </div>`).join('');
 }
 
