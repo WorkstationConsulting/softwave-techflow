@@ -154,6 +154,11 @@ and run each file in filename order (they're numbered for exactly this).
     added in files 16/17 — the real mechanism turned out to be simpler than
     guessed: a link the tech already has, not something auto-derived from a
     different tool.
+20. `20260701000020_cartridges_received.sql` — adds
+    `service_requests.cartridges_received`, captured on the Check-In form.
+    Distinct from the pre-existing `cartridges_sent` (set later, at Final
+    QC/ship-out time) — this is what came in with the unit at intake, not
+    what goes back out with it.
 
 ## After running these
 

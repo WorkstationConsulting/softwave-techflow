@@ -1853,14 +1853,18 @@ canvas { max-width: 100%; }
         <div class="panel" style="margin-bottom:11px" id="adminCheckInPanel">
           <div class="p-hd">
             <span class="p-title">Check-In · Taylor</span>
-            <span class="p-meta">Scan or type applicator serial → auto-lookup SWID and clinic</span>
+            <span class="p-meta">Scan or type applicator serial → auto-lookup SWID, clinic, doctor + email</span>
           </div>
           <div class="pp">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
             <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ciSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwid()"></div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…"></div>
+            <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
+            <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="ciEmail" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>N/A</option></select></div>
+            <div class="fg" style="margin:0"><label class="fl">Date of Arrival</label><input class="fi" type="date" id="ciDateArrival"></div>
+            <div class="fg" style="margin:0"><label class="fl">Cartridges Received</label><input class="fi" id="ciCartridges" placeholder="e.g. 2 Blue, 1 Clear"></div>
             <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="ciShock" placeholder="e.g. 42%"></div>
             <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="ciMfgDate"></div>
             <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
@@ -3518,7 +3522,20 @@ async function demoApi(action, p) {
     case 'check_in': {
       const swid = p.swid ? parseInt(p.swid) : null;
       const clinicName = p.clinic || 'Unknown';
-      if (swid) await sb.from('customers').upsert({swid, clinic_name: clinicName}, {onConflict:'swid', ignoreDuplicates:true});
+      if (swid) {
+        await sb.from('customers').upsert({swid, clinic_name: clinicName, doctor_name: p.doctor || null, email: p.email || null}, {onConflict:'swid', ignoreDuplicates:true});
+        // Separate, unconditional update -- same reasoning as the
+        // manufacturing_date fix below: the upsert's ignoreDuplicates means
+        // it never touches a customer that already exists, which would
+        // otherwise silently drop a doctor name/email entered now for a
+        // clinic record that predates these fields being required.
+        if (p.doctor || p.email) {
+          const custPatch = {};
+          if (p.doctor) custPatch.doctor_name = p.doctor;
+          if (p.email) custPatch.email = p.email;
+          await sb.from('customers').update(custPatch).eq('swid', swid);
+        }
+      }
       if (p.app_sn) {
         await sb.from('applicators').upsert({app_sn:p.app_sn, app_type:p.app_type||'(unknown)', current_customer_swid: swid, status:'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
         // Separate, unconditional update -- the upsert above uses
@@ -3529,13 +3546,20 @@ async function demoApi(action, p) {
         // this field existed. This always applies it if one was provided.
         if (p.manufacturing_date) await sb.from('applicators').update({manufacturing_date: p.manufacturing_date}).eq('app_sn', p.app_sn);
       }
-      const { data, error } = await withRetry(() => sb.from('service_requests').insert({
+      const checkInPatch = {
         app_sn: p.app_sn || null, swid: swid || 1, clinic_name: clinicName,
+        doctor_name: p.doctor || null,
         app_type: p.app_type || '(unknown)', series: seriesFromSn(p.app_sn),
         priority: PRIORITY_TO_DB[p.priority] || 'regular', status: 'checked_in',
         checked_in_by: APP.session.user_id,
         customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
-      }).select().single(), {label:'Check-in'});
+        cartridges_received: p.cartridges || null,
+      };
+      // Date of Arrival -- only override the DEFAULT NOW() when Taylor
+      // actually entered one; parseSaneDate rejects nonsense years the same
+      // way the sheet-sync/Excel import paths already do.
+      const saneArrival = parseSaneDate(p.date_arrival); if (saneArrival) checkInPatch.checked_in_at = saneArrival;
+      const { data, error } = await withRetry(() => sb.from('service_requests').insert(checkInPatch).select().single(), {label:'Check-in'});
       if (error) { toast(friendlyError(error, 'Check-in failed')); return null; }
       await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
@@ -5830,6 +5854,12 @@ async function renderAdmin() {
   document.getElementById('adminPanelTitle').textContent = isFullAdmin ? 'Admin Panel' : 'Final QC Queue';
   document.getElementById('adminPanelSub').textContent = isFullAdmin ? 'Control station — Check-In · Final QC · Activity Feed' : 'Pre-ship review + billing trigger';
 
+  // Defaults to today so same-day check-ins need no action -- Taylor only
+  // has to touch this to backdate an entry. Re-applied here (not just once
+  // on load) since submitCheckIn() clears the form after every submit.
+  const dateArrivalEl = document.getElementById('ciDateArrival');
+  if (dateArrivalEl && !dateArrivalEl.value) dateArrivalEl.value = new Date().toISOString().slice(0,10);
+
   const final = await api('list_final_qc');
 
   document.getElementById('finalQcCount').textContent = final.length+' ready';
@@ -5956,12 +5986,15 @@ function autoLookupSwid() {
 async function doAutoLookupSwid() {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   if (sn.length < 5) return;
-  const { data } = await sb.from('applicators').select('current_customer_swid,manufacturing_date,customers(clinic_name)').eq('app_sn', sn).maybeSingle();
+  const { data } = await sb.from('applicators').select('current_customer_swid,manufacturing_date,customers(clinic_name,doctor_name,email)').eq('app_sn', sn).maybeSingle();
   if (!data) return;
   const swidEl = document.getElementById('ciSwid'), clinicEl = document.getElementById('ciClinic'), mfgEl = document.getElementById('ciMfgDate');
+  const doctorEl = document.getElementById('ciDoctor'), emailEl = document.getElementById('ciEmail');
   if (data.current_customer_swid && swidEl && !swidEl.value) {
     swidEl.value = data.current_customer_swid;
     if (data.customers?.clinic_name && clinicEl && !clinicEl.value) clinicEl.value = data.customers.clinic_name;
+    if (data.customers?.doctor_name && doctorEl && !doctorEl.value) doctorEl.value = data.customers.doctor_name;
+    if (data.customers?.email && emailEl && !emailEl.value) emailEl.value = data.customers.email;
   }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
 }
@@ -5969,14 +6002,22 @@ async function doAutoLookupSwid() {
 async function submitCheckIn() {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
+  const doctor = document.getElementById('ciDoctor').value.trim();
+  if (!doctor) { toast('Doctor name required'); return; }
+  const email = document.getElementById('ciEmail').value.trim();
+  if (!email) { toast('Clinic email required'); return; }
+  if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
   const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ciSwid').value.trim(),
     clinic:document.getElementById('ciClinic').value.trim(),
+    doctor, email,
     priority:document.getElementById('ciPrio').value,
+    date_arrival: document.getElementById('ciDateArrival').value || null,
+    cartridges: document.getElementById('ciCartridges').value,
     shock_reported:document.getElementById('ciShock').value,
     manufacturing_date: document.getElementById('ciMfgDate').value || null,
     notes:document.getElementById('ciNotes').value, created_by:APP.session.name});
   if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
-  ['ciSn','ciSwid','ciClinic','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
+  ['ciSn','ciSwid','ciClinic','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
   toast('Checked in — moved to Ready Queue');
   renderAdmin();
 }
