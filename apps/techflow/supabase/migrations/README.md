@@ -165,6 +165,13 @@ and run each file in filename order (they're numbered for exactly this).
     so App Type is only required client-side when a SN is actually entered
     — consistent with Check-In's requirement without breaking the
     "SN if known" flexibility this form depends on.
+22. `20260701000022_drop_sheet_sync.sql` — drops `sheet_sync_config`. The
+    inbound Google Sheet Sync feature (added in file 7, column mapping added
+    in file 9) was removed entirely — Check-In is the only intake path now.
+    The outbound accounting/billing sheet push (`billing_sync_config`, file
+    14) is a separate feature and was not touched. `service_requests.
+    sheet_row_key` is left in place (inert, historical) since it isn't
+    referenced by this table.
 
 ## After running these
 
