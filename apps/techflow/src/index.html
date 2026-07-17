@@ -1737,6 +1737,9 @@ canvas { max-width: 100%; }
                 <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Select a work type — extra fields appear automatically</div>
                 <div class="fg"><label class="fl">Applicator Serial Number *</label><input class="fi" id="quAppSn" placeholder="OP155S..." oninput="lookupOrderForUpdate()"></div>
                 <div class="fg"><label class="fl">Clinic Name</label><input class="fi" id="quClinicName" placeholder="Auto-fills once found"></div>
+                <div class="fg"><label class="fl">App Type *</label>
+                  <select class="fi" id="quAppType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                </div>
                 <div class="fg"><label class="fl">Work Done *</label>
                   <select class="fi" id="quWorkDone" onchange="toggleWorkFields()">
                     <option value="">Select work type...</option>
@@ -1800,7 +1803,7 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic"></div>
-              <div class="fg" style="margin:0"><label class="fl">App Type *</label><select class="fi" id="ahType"><option value="">Select</option><option>100 APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select></div>
+              <div class="fg" style="margin:0"><label class="fl">App Type *</label><select class="fi" id="ahType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ahPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Shock Reported %</label><input class="fi" id="ahShock"></div>
               <div class="fg" style="margin:0"><label class="fl">Arrival Condition</label><select class="fi" id="ahCond"><option>Good</option><option>Damaged Packaging</option><option>Physically Damaged</option><option>Unknown</option></select></div>
@@ -1860,6 +1863,9 @@ canvas { max-width: 100%; }
             <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ciSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwid()"></div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…"></div>
+            <div class="fg" style="margin:0"><label class="fl">App Type *</label>
+              <select class="fi" id="ciType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+            </div>
             <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="ciEmail" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>N/A</option></select></div>
@@ -3614,6 +3620,7 @@ async function demoApi(action, p) {
       if (p.status === 'Done') { patch.status = 'pending_final_qc'; patch.work_completed_at = new Date().toISOString(); } // Room QC stage removed -- straight to Final QC
       else if (p.status) patch.status = STATUS_TO_DB[p.status] || p.status;
       if (p.work_done) patch.work_done = p.work_done;
+      if (p.app_type) patch.app_type = p.app_type;
       if (p.parts_replaced) patch.parts_replaced = p.parts_replaced;
       if (p.shock_actual !== undefined) patch.actual_shock_count = p.shock_actual;
       if (p.shock_outgoing !== undefined) patch.outgoing_shock_count = p.shock_outgoing;
@@ -4851,6 +4858,13 @@ async function renderActiveJobs() {
       <div class="job-inline-update" id="ju-${r.request_id}">
         <div class="inline-grid">
           <div class="wip-field">
+            <div class="wip-label">App Type *</div>
+            <select class="wip-val" id="jt-${r.request_id}">
+              <option value="">Select</option>
+              ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o=>`<option value="${o}" ${r.app_type===o?'selected':''}>${o}</option>`).join('')}
+            </select>
+          </div>
+          <div class="wip-field">
             <div class="wip-label">Work Done *</div>
             <select class="wip-val" id="jw-${r.request_id}" onchange="onInlineWorkChange('${r.request_id}')">
               <option value="">Select type...</option>
@@ -4918,6 +4932,8 @@ function onInlineWorkChange(id) {
 }
 
 async function saveInlineUpdate(id, markDone) {
+  const appType = document.getElementById('jt-'+id)?.value||'';
+  if (!appType) { toast('App Type required'); return; }
   const w = document.getElementById('jw-'+id)?.value||'';
   const wu = w.toUpperCase();
   const replSn = document.getElementById('jrsn-'+id)?.value.trim().toUpperCase()||'';
@@ -4926,6 +4942,7 @@ async function saveInlineUpdate(id, markDone) {
   }
   const params = {
     request_id: id,
+    app_type: appType,
     work_done: w,
     shock_actual: document.getElementById('js-'+id)?.value||'',
     shock_outgoing: document.getElementById('jso-'+id)?.value||'',
@@ -5017,6 +5034,8 @@ function fillUpdateForm(requestId) {
     const sr = APP.data.service.find(r => r.request_id === requestId);
     el.value = sr?.app_sn || '';
     if (clinicEl) clinicEl.value = sr?.clinic || '';
+    const typeEl = document.getElementById('quAppType');
+    if (typeEl) typeEl.value = sr?.app_type || '';
     quMatchedRequestId = requestId;
     if (sr) {
       const wdEl = document.getElementById('quWorkDone');
@@ -5043,8 +5062,10 @@ function fillUpdateForm(requestId) {
 async function lookupOrderForUpdate() {
   const sn = document.getElementById('quAppSn')?.value.trim().toUpperCase();
   const clinicEl = document.getElementById('quClinicName');
+  const typeEl = document.getElementById('quAppType');
   quMatchedRequestId = null;
   if (clinicEl) clinicEl.value = '';
+  if (typeEl) typeEl.value = '';
   if (!sn) return;
   // A unit can have multiple past service_requests -- only one should ever
   // be open at a time, so prefer the most recently checked-in match that
@@ -5054,6 +5075,7 @@ async function lookupOrderForUpdate() {
   if (!sr) return;
   quMatchedRequestId = sr.request_id;
   if (clinicEl) clinicEl.value = sr.clinic || '';
+  if (typeEl) typeEl.value = sr.app_type || '';
   const wdEl = document.getElementById('quWorkDone');
   if (wdEl && sr.work_done && !wdEl.value) {
     wdEl.value = sr.work_done;
@@ -5085,6 +5107,8 @@ async function saveQuickUpdate(markDone=false) {
     toast(`Already claimed by ${sr.technician} — ask them to update it, or Grab it yourself from the Ready Queue.`);
     return;
   }
+  const appType = document.getElementById('quAppType').value;
+  if (!appType) { toast('App Type required'); return; }
   const workDone = document.getElementById('quWorkDone').value;
   const replacementSn = document.getElementById('quReplacementSn')?.value.trim().toUpperCase()||'';
   const w = workDone.toUpperCase();
@@ -5098,6 +5122,7 @@ async function saveQuickUpdate(markDone=false) {
 
   const params = {
     request_id: id,
+    app_type: appType,
     work_done: workDone,
     shock_actual: document.getElementById('quShock').value,
     shock_outgoing: document.getElementById('quShockOut').value,
@@ -5145,7 +5170,7 @@ async function saveQuickUpdate(markDone=false) {
   }
 
   // Clear form
-  ['quAppSn','quClinicName','quShock','quShockOut','quMfgDate','quNote','quProviderLink','quReplacementSn','quMtsReason','quScrapReason']
+  ['quAppSn','quClinicName','quAppType','quShock','quShockOut','quMfgDate','quNote','quProviderLink','quReplacementSn','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
   quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
@@ -5797,17 +5822,19 @@ function logComplaintFor(requestId) {
 async function submitAdHoc() {
   const sn = document.getElementById('ahSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
+  const appType = document.getElementById('ahType').value;
+  if (!appType) { toast('App Type required'); return; } // field already showed "*" but was never actually enforced
   // Only clear the form on confirmed success — clearing unconditionally
   // meant a failed submit (network blip, validation error) silently threw
   // away everything the tech just typed, with no way to recover it.
   const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ahSwid').value.trim(),
     clinic:document.getElementById('ahClinic').value.trim(),
-    app_type:document.getElementById('ahType').value,
+    app_type: appType,
     priority:document.getElementById('ahPrio').value,
     shock_reported:document.getElementById('ahShock').value,
     notes:document.getElementById('ahNotes').value, created_by:APP.session.name});
   if (!result) return; // demoApi already toasted the specific error
-  ['ahSn','ahSwid','ahClinic','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
+  ['ahSn','ahSwid','ahClinic','ahType','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
   toast('Ad-hoc entry created'); renderReadyQueue();
 }
 
@@ -5986,22 +6013,28 @@ function autoLookupSwid() {
 async function doAutoLookupSwid() {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   if (sn.length < 5) return;
-  const { data } = await sb.from('applicators').select('current_customer_swid,manufacturing_date,customers(clinic_name,doctor_name,email)').eq('app_sn', sn).maybeSingle();
+  const { data } = await sb.from('applicators').select('app_type,current_customer_swid,manufacturing_date,customers(clinic_name,doctor_name,email)').eq('app_sn', sn).maybeSingle();
   if (!data) return;
   const swidEl = document.getElementById('ciSwid'), clinicEl = document.getElementById('ciClinic'), mfgEl = document.getElementById('ciMfgDate');
-  const doctorEl = document.getElementById('ciDoctor'), emailEl = document.getElementById('ciEmail');
+  const doctorEl = document.getElementById('ciDoctor'), emailEl = document.getElementById('ciEmail'), typeEl = document.getElementById('ciType');
   if (data.current_customer_swid && swidEl && !swidEl.value) {
     swidEl.value = data.current_customer_swid;
     if (data.customers?.clinic_name && clinicEl && !clinicEl.value) clinicEl.value = data.customers.clinic_name;
     if (data.customers?.doctor_name && doctorEl && !doctorEl.value) doctorEl.value = data.customers.doctor_name;
     if (data.customers?.email && emailEl && !emailEl.value) emailEl.value = data.customers.email;
   }
+  // Only auto-fills for a unit checked in since App Type became a real
+  // field -- older records saved '(unknown)', which just won't match any
+  // option here (safe no-op, not an error).
+  if (data.app_type && typeEl && !typeEl.value) typeEl.value = data.app_type;
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
 }
 
 async function submitCheckIn() {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
+  const appType = document.getElementById('ciType').value;
+  if (!appType) { toast('App Type required'); return; }
   const doctor = document.getElementById('ciDoctor').value.trim();
   if (!doctor) { toast('Doctor name required'); return; }
   const email = document.getElementById('ciEmail').value.trim();
@@ -6009,6 +6042,7 @@ async function submitCheckIn() {
   if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
   const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ciSwid').value.trim(),
     clinic:document.getElementById('ciClinic').value.trim(),
+    app_type: appType,
     doctor, email,
     priority:document.getElementById('ciPrio').value,
     date_arrival: document.getElementById('ciDateArrival').value || null,
@@ -6017,7 +6051,7 @@ async function submitCheckIn() {
     manufacturing_date: document.getElementById('ciMfgDate').value || null,
     notes:document.getElementById('ciNotes').value, created_by:APP.session.name});
   if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
-  ['ciSn','ciSwid','ciClinic','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
+  ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
   toast('Checked in — moved to Ready Queue');
   renderAdmin();
 }
@@ -6124,7 +6158,13 @@ async function showAppHistory(sn) {
 }
 
 function renderTimelineEvent(e) {
-  const w = (e.work_done||'').toUpperCase();
+  // Not yet picked up/worked on -- no real work_done yet, so show the
+  // record's actual current status (e.g. "Checked In") instead of a
+  // generic "Service Event" placeholder that implies work already
+  // happened. status only exists on real service_request events (not the
+  // synthetic MTS-log entries, which already carry a real work_done).
+  const label = e.work_done || e.status || 'Service Event';
+  const w = label.toUpperCase();
   let dc = 'var(--faint)';
   if (w.includes('REFURB')&&w.includes('REPAIR')) dc='var(--purple)';
   else if (w.includes('REFURB')) dc='var(--blue)';
@@ -6135,13 +6175,13 @@ function renderTimelineEvent(e) {
     <div class="tl-dot" style="background:${dc}"></div>
     <div class="tl-body">
       <div class="tl-date">${e.date||'—'}${e.technician?' · '+e.technician:''}</div>
-      <div class="tl-title">${e.work_done||'Service Event'}</div>
+      <div class="tl-title">${label}</div>
       ${(e.shock_reported||e.shock_actual)?`<div class="tl-sub">Shock: ${e.shock_reported||'?'} → ${e.shock_actual||'?'}</div>`:''}
       ${e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
       ${e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
       ${e.tech_notes?`<div class="tl-sub">${e.tech_notes}</div>`:''}
       <div class="tl-badges">
-        ${workBadge(e.work_done)}
+        ${workBadge(label)}
         ${e.priority?priorityBadge(e.priority):''}
         ${e.refurb_cost&&canViewBilling()?`<span style="font-family:var(--mono);font-size:10px;color:var(--success);font-weight:500">$${e.refurb_cost}</span>`:''}
         ${trackHtml}
