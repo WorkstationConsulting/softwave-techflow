@@ -159,6 +159,12 @@ and run each file in filename order (they're numbered for exactly this).
     Distinct from the pre-existing `cartridges_sent` (set later, at Final
     QC/ship-out time) — this is what came in with the unit at intake, not
     what goes back out with it.
+21. `20260701000021_priority_alert_app_type.sql` — adds
+    `priority_alerts.app_type`. Flag Priority's App SN field is optional
+    (a priority call can come in before staff know which unit is involved),
+    so App Type is only required client-side when a SN is actually entered
+    — consistent with Check-In's requirement without breaking the
+    "SN if known" flexibility this form depends on.
 
 ## After running these
 

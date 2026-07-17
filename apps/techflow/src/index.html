@@ -1480,6 +1480,9 @@ canvas { max-width: 100%; }
       <div class="alert-strip">Use this when a customer calls about an urgent need. This bumps the priority on an existing order or creates a new alert.</div>
       <div class="fg"><label class="fl">Clinic / SWID</label><input class="fi" id="prClinic" placeholder="Type clinic name or SWID..."></div>
       <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX"></div>
+      <div class="fg"><label class="fl">App Type (required if SN entered)</label>
+        <select class="fi" id="prType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+      </div>
       <div class="fg"><label class="fl">Priority Level</label><select class="fi" id="prLevel"><option>Overnight</option><option>Early AM Overnight</option><option>2-Day</option><option>Pickup</option></select></div>
       <div class="fg"><label class="fl">Reason</label><textarea class="note-area" id="prReason" placeholder="What did they need? Any context..."></textarea></div>
     </div>
@@ -3718,8 +3721,16 @@ async function demoApi(action, p) {
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'add_priority_alert': {
+      if (p.app_sn && p.app_type) {
+        // Same two-step pattern as Check-In: upsert first in case this SN
+        // has never been seen before, then an unconditional update since
+        // ignoreDuplicates would otherwise silently skip setting the type
+        // on an applicator that already exists.
+        await sb.from('applicators').upsert({app_sn: p.app_sn, app_type: p.app_type, status:'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
+        await sb.from('applicators').update({app_type: p.app_type}).eq('app_sn', p.app_sn);
+      }
       const { data, error } = await sb.from('priority_alerts').insert({
-        swid: p.swid ? parseInt(p.swid) : null, clinic_name: p.clinic||null, app_sn: p.app_sn||null,
+        swid: p.swid ? parseInt(p.swid) : null, clinic_name: p.clinic||null, app_sn: p.app_sn||null, app_type: p.app_type||null,
         created_by: APP.session.user_id, priority_set: PRIORITY_TO_DB[p.priority_set]||p.priority_set, reason: p.reason,
       }).select().single();
       if (error) { toast(friendlyError(error, 'Priority alert failed')); return null; }
@@ -6364,11 +6375,18 @@ function openPriority() { document.getElementById('priorityModal').classList.add
 async function submitPriority() {
   const clinic = document.getElementById('prClinic').value.trim();
   if (!clinic) { toast('Clinic required'); return; }
-  const result = await api('add_priority_alert', {clinic, swid:'', app_sn:document.getElementById('prSn').value.trim().toUpperCase(),
+  const appSn = document.getElementById('prSn').value.trim().toUpperCase();
+  const appType = document.getElementById('prType').value;
+  // Only required once a specific unit is named -- a priority call can
+  // legitimately come in before anyone knows which applicator is involved,
+  // and forcing a type pick with no unit to attach it to would just be
+  // friction with no real data behind it.
+  if (appSn && !appType) { toast('App Type required when Applicator SN is entered'); return; }
+  const result = await api('add_priority_alert', {clinic, swid:'', app_sn:appSn, app_type:appType,
     priority_set:document.getElementById('prLevel').value,
     reason:document.getElementById('prReason').value, created_by:APP.session.name});
   if (!result) return;
-  ['prClinic','prSn','prReason'].forEach(i => document.getElementById(i).value='');
+  ['prClinic','prSn','prType','prReason'].forEach(i => document.getElementById(i).value='');
   closeModal('priorityModal');
   toast('Priority alert created');
   renderLiveRoom();
