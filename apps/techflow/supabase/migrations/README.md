@@ -172,6 +172,10 @@ and run each file in filename order (they're numbered for exactly this).
     14) is a separate feature and was not touched. `service_requests.
     sheet_row_key` is left in place (inert, historical) since it isn't
     referenced by this table.
+23. `20260701000023_priority_alert_cart_count.sql` — adds
+    `priority_alerts.cart_count`. Shown on Flag Priority only when App Type
+    is a cartridge type (100 CART / S CART) — same free-text shape as
+    cartridges_received/cartridges_sent elsewhere.
 
 ## After running these
 

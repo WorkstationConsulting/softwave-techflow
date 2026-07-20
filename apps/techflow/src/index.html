@@ -1494,8 +1494,9 @@ canvas { max-width: 100%; }
       <div class="fg"><label class="fl">Clinic / SWID</label><input class="fi" id="prClinic" placeholder="Type clinic name or SWID..."></div>
       <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX"></div>
       <div class="fg"><label class="fl">App Type (required if SN entered)</label>
-        <select class="fi" id="prType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+        <select class="fi" id="prType" onchange="togglePriorityCartCount()"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
       </div>
+      <div class="fg" id="prCartCountWrap" style="display:none"><label class="fl">Cartridge Count</label><input class="fi" id="prCartCount" placeholder="e.g. 2 Blue, 1 Clear"></div>
       <div class="fg"><label class="fl">Priority Level</label><select class="fi" id="prLevel"><option>Overnight</option><option>Early AM Overnight</option><option>2-Day</option><option>Pickup</option></select></div>
       <div class="fg"><label class="fl">Reason</label><textarea class="note-area" id="prReason" placeholder="What did they need? Any context..."></textarea></div>
     </div>
@@ -3367,6 +3368,7 @@ async function refreshPriorityAlerts() {
     alert_id: a.alert_id, timestamp: a.created_at, created_by: techIdToName(a.created_by),
     clinic: escapeHtml(a.clinic_name), app_sn: a.app_sn||'', swid: String(a.swid??''),
     priority_set: PRIORITY_FROM_DB[a.priority_set]||a.priority_set, reason: escapeHtml(a.reason), resolved:false,
+    cart_count: a.cart_count||'',
   }));
 }
 
@@ -3781,6 +3783,7 @@ async function demoApi(action, p) {
       }
       const { data, error } = await sb.from('priority_alerts').insert({
         swid: p.swid ? parseInt(p.swid) : null, clinic_name: p.clinic||null, app_sn: p.app_sn||null, app_type: p.app_type||null,
+        cart_count: p.cart_count||null,
         created_by: APP.session.user_id, priority_set: PRIORITY_TO_DB[p.priority_set]||p.priority_set, reason: p.reason,
       }).select().single();
       if (error) { toast(friendlyError(error, 'Priority alert failed')); return null; }
@@ -4617,7 +4620,7 @@ async function renderLiveRoom() {
         <div class="pr-icon" style="font-family:var(--mono);font-size:9px;font-weight:700">!</div>
         <div style="flex:1;min-width:0">
           <div style="font-weight:600;font-size:12px;color:var(--text)">${a.clinic}</div>
-          <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px">${a.priority_set} · Flagged by ${a.created_by}</div>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px">${a.priority_set} · Flagged by ${a.created_by}${a.cart_count?` · 🧪 ${a.cart_count}`:''}</div>
           <div style="font-size:11px;color:var(--text2);margin-top:3px;line-height:1.4">${a.reason||''}</div>
         </div></div>`).join('');
   document.getElementById('priorityCount').textContent = alerts.length + ' open';
@@ -6308,7 +6311,17 @@ function downloadMasterSheetCsv(dataRows) {
 }
 
 // ══ PRIORITY ═══════════════════════════════════════════════════════════════
-function openPriority() { document.getElementById('priorityModal').classList.add('show'); }
+function openPriority() { document.getElementById('priorityModal').classList.add('show'); togglePriorityCartCount(); }
+// Cartridge count only makes sense once a cartridge App Type is picked --
+// same conditional-visibility idea as Replacement SN elsewhere, just driven
+// live off this select since the modal is static markup, not re-rendered
+// per record.
+function togglePriorityCartCount() {
+  const type = document.getElementById('prType').value;
+  const isCart = type === '100 CART' || type === 'S CART';
+  document.getElementById('prCartCountWrap').style.display = isCart ? '' : 'none';
+  if (!isCart) document.getElementById('prCartCount').value = '';
+}
 async function submitPriority() {
   const clinic = document.getElementById('prClinic').value.trim();
   if (!clinic) { toast('Clinic required'); return; }
@@ -6319,11 +6332,14 @@ async function submitPriority() {
   // and forcing a type pick with no unit to attach it to would just be
   // friction with no real data behind it.
   if (appSn && !appType) { toast('App Type required when Applicator SN is entered'); return; }
+  const cartCount = document.getElementById('prCartCount').value.trim();
   const result = await api('add_priority_alert', {clinic, swid:'', app_sn:appSn, app_type:appType,
+    cart_count: (appType==='100 CART'||appType==='S CART') ? cartCount : '',
     priority_set:document.getElementById('prLevel').value,
     reason:document.getElementById('prReason').value, created_by:APP.session.name});
   if (!result) return;
-  ['prClinic','prSn','prType','prReason'].forEach(i => document.getElementById(i).value='');
+  ['prClinic','prSn','prType','prCartCount','prReason'].forEach(i => document.getElementById(i).value='');
+  togglePriorityCartCount();
   closeModal('priorityModal');
   toast('Priority alert created');
   renderLiveRoom();
