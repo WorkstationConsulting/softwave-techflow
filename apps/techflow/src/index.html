@@ -2100,7 +2100,7 @@ canvas { max-width: 100%; }
         </div>
         <div class="history-result-grid">
           <div class="history-list-col">
-            <div style="padding:7px 10px;background:var(--panel);border-bottom:1px solid var(--border);font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text2);font-family:var(--mono)" id="historyListLabel">Type to search</div>
+            <div style="padding:7px 10px;background:var(--panel);border-bottom:1px solid var(--border);font-size:9px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text2);font-family:var(--mono)" id="historyListLabel">Recent</div>
             <div id="historyList"></div>
           </div>
           <div class="history-detail" id="historyDetail">
@@ -3538,7 +3538,16 @@ async function demoApi(action, p) {
     }
     case 'search_history': {
       const q = (p.q||'').toLowerCase();
-      if (!q) return {applicators:[], customers:[]};
+      if (!q) {
+        // No query yet -- show the most recently active applicators (every
+        // check-in writes a service_requests row, which is what feeds
+        // last_serviced below) instead of leaving the panel blank until
+        // someone types something.
+        const recent = D.applicators.filter(a => a.last_serviced)
+          .sort((a,b) => (b.last_serviced||'').localeCompare(a.last_serviced||''))
+          .slice(0,25);
+        return {applicators: recent, customers: [], isRecent: true};
+      }
       return {
         applicators: D.applicators.filter(a =>
           (a.app_sn||'').toLowerCase().includes(q) ||
@@ -4477,7 +4486,7 @@ function goTo(id, el) {
     if (id==='live') renderLiveRoom();
     if (id==='mywork') renderMyWork();
     if (id==='admin') renderAdmin();
-    if (id==='history') renderHistorySearch();
+    if (id==='history') { renderHistorySearch(); searchHistory(); }
     if (id==='billing') renderBilling();
     if (id==='users') renderUsers();
     if (id==='recharge') renderRechargeSheet();
@@ -4917,8 +4926,14 @@ async function renderActiveJobs() {
     const workOptions = ['REFURB','REPAIR','REPAIR-REFURB','REPAIR-REPLACEMENT','REPAIR-SENT TO MTS','SCRAP','RETURN TO STOCK','NEW APP','BAD CHIP','REPLACEMENT','REPLACEMENT FOR APP NOT HERE'];
     const needsReplSn = NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase());
     const needsMts = NEEDS_MTS.has((r.work_done||'').toUpperCase());
+    // Final QC fail routes the job straight back here (see 'final_qc' in
+    // demoApi) and prepends "QC FAILED: <reason>" to tech_notes -- surfaced
+    // as a red alert right on the card instead of buried in the Tech Notes
+    // input, so it can't be missed.
+    const qcFailMatch = /^QC FAILED: (.*?)(?: \| |$)/.exec(r.tech_notes||'');
 
     return `<div class="job-card" id="jcard-${r.request_id}">
+      ${qcFailMatch ? `<div class="alert-strip">⚠ QC FAILED — ${escapeHtml(qcFailMatch[1])}</div>` : ''}
       <div class="job-card-hd" onclick="toggleJobCard('${r.request_id}')">
         <span class="dot ${r.status==='In Progress'?'dy':'dg'}"></span>
         <div class="jb">
@@ -5955,9 +5970,8 @@ async function submitCheckInMyWork() {
 function renderHistorySearch() {
   document.getElementById('historyRecordCount').textContent =
     `${APP.data.applicators.length} applicators · ${APP.data.customers.length} customers`;
-  document.getElementById('historyList').innerHTML = '';
   document.getElementById('historyDetail').innerHTML =
-    '<div class="no-selection"><div class="no-sel-icon">⊙</div><div>Type to search by SWID, clinic, SN, or doctor</div></div>';
+    '<div class="no-selection"><div class="no-sel-icon">⊙</div><div>Select an applicator or clinic to view full history</div></div>';
 }
 function setHistFilter(btn, f) {
   document.querySelectorAll('.hf-btn').forEach(b => b.classList.remove('on'));
@@ -5977,12 +5991,12 @@ function pivotToClinic(clinicName) {
 
 async function searchHistory() {
   const q = document.getElementById('historySearch').value.trim();
-  if (!q) { renderHistorySearch(); return; }
   const result = await api('search_history', {q});
   const apps = result.applicators||[];
   const customers = result.customers||[];
-  document.getElementById('historyListLabel').textContent =
-    `${apps.length} applicator${apps.length!==1?'s':''}${customers.length?` · ${customers.length} clinic${customers.length!==1?'s':''}`:''}`;
+  document.getElementById('historyListLabel').textContent = q
+    ? `${apps.length} applicator${apps.length!==1?'s':''}${customers.length?` · ${customers.length} clinic${customers.length!==1?'s':''}`:''}`
+    : `Recent · ${apps.length} applicator${apps.length!==1?'s':''}`;
   const filtered = APP.ui.historyFilter==='all' ? apps :
     apps.filter(a => {
       const f = APP.ui.historyFilter;
@@ -5993,7 +6007,9 @@ async function searchHistory() {
     });
 
   if (filtered.length === 0 && customers.length === 0) {
-    document.getElementById('historyList').innerHTML = '<div class="empty-state">No matches</div>';
+    document.getElementById('historyList').innerHTML = q
+      ? '<div class="empty-state">No matches</div>'
+      : '<div class="empty-state">No recent activity yet</div>';
     return;
   }
 
