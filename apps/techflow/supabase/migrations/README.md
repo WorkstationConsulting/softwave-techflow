@@ -176,6 +176,10 @@ and run each file in filename order (they're numbered for exactly this).
     `priority_alerts.cart_count`. Shown on Flag Priority only when App Type
     is a cartridge type (100 CART / S CART) — same free-text shape as
     cartridges_received/cartridges_sent elsewhere.
+24. `20260701000024_billing_shipped_by.sql` — adds `billing_entries.
+    shipped_by`. Perry's whole job is packing/shipping, not hands-on repair,
+    so he never appears as a job's `technician` — his My History needed a
+    real way to show what he's shipped instead of always being empty.
 
 ## After running these
 

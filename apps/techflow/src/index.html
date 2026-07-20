@@ -1712,7 +1712,7 @@ canvas { max-width: 100%; }
           </div>
         </div>
         <div class="subtabs">
-          <div class="stab on" onclick="setSub(this,'sub-ready')">Ready Queue <span class="stab-badge" id="readyCount">0</span></div>
+          <div class="stab on" id="stabReady" onclick="setSub(this,'sub-ready')">Ready Queue <span class="stab-badge" id="readyCount">0</span></div>
           <div class="stab" id="stabActive" onclick="setSub(this,'sub-active')">My Active Jobs <span class="stab-badge" id="activeCount">0</span></div>
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
@@ -3266,12 +3266,12 @@ function mapServiceRow(r, qc) {
     app_type: r.app_type, app_sn: r.app_sn || '',
     shock_reported: escapeHtml(r.customer_reported_shock), shock_actual: escapeHtml(r.actual_shock_count),
     shock_outgoing: escapeHtml(r.outgoing_shock_count), work_completed_at: r.work_completed_at||'',
-    work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'',
+    work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'', shipped_by:'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
     tech_notes: escapeHtml(r.tech_notes), replacement_sn: r.replacement_sn||'',
     provider_form_link: escapeHtml(r.provider_form_link),
-    qc_room: qc.room||'', qc_final: qc.final||'',
+    qc_room: qc.room||'', qc_final: qc.final||'', qc_final_ever_failed: !!qc.final_ever_failed,
     status: r.voided ? 'Voided' : (STATUS_FROM_DB[r.status] || r.status),
     _rawStatus: STATUS_FROM_DB[r.status] || r.status, // status ignoring the voided flag — used by the Voids screen
   };
@@ -3298,8 +3298,16 @@ async function refreshServiceData() {
 
   const { data: qcRows } = await sb.from('qc_events').select('request_id,qc_stage,result').in('request_id', requestIds);
   const qcByReq = {};
-  (qcRows||[]).forEach(e => { qcByReq[e.request_id] = qcByReq[e.request_id]||{}; qcByReq[e.request_id][e.qc_stage]=e.result; });
-  const { data: billRows } = await sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent').in('request_id', requestIds);
+  (qcRows||[]).forEach(e => {
+    qcByReq[e.request_id] = qcByReq[e.request_id]||{};
+    qcByReq[e.request_id][e.qc_stage]=e.result;
+    // A retry that later passes overwrites qc_stage's result above (correct
+    // for "current QC status"), but First Pass Yield needs to know it EVER
+    // failed, not just its latest outcome -- tracked separately so a later
+    // pass doesn't erase the fail from FTQ math.
+    if (e.qc_stage === 'final' && e.result === 'fail') qcByReq[e.request_id].final_ever_failed = true;
+  });
+  const { data: billRows } = await sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by').in('request_id', requestIds);
   const billByReq = {}; (billRows||[]).forEach(b => billByReq[b.request_id]=b);
   APP.data.service = rows.map(r => {
     const row = mapServiceRow(r, qcByReq[r.request_id]||{});
@@ -3307,6 +3315,11 @@ async function refreshServiceData() {
     if (b) {
       row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
       row.shipped_date = b.sent_out_at ? b.sent_out_at.slice(0,10) : ''; row.cartridges_sent = b.cartridges_sent||'';
+      // Who clicked "Mark Boxed & Shipped" -- distinct from technician (who
+      // did the refurb/repair work). Needed for Perry's My History, which
+      // shows what he shipped, not what he worked on (he's never a job's
+      // technician, only its shipper).
+      row.shipped_by = b.shipped_by ? techIdToName(b.shipped_by) : '';
     }
     return row;
   });
@@ -3769,7 +3782,7 @@ async function demoApi(action, p) {
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'add_tracking': {
-      await withRetry(() => sb.from('billing_entries').update({tracking_number:p.tracking, shipping_cost:p.shipping_cost||null, sent_out_at:new Date().toISOString()}).eq('request_id', p.request_id), {label:'Tracking save'});
+      await withRetry(() => sb.from('billing_entries').update({tracking_number:p.tracking, shipping_cost:p.shipping_cost||null, sent_out_at:new Date().toISOString(), shipped_by:APP.session.user_id}).eq('request_id', p.request_id), {label:'Tracking save'});
       const { error } = await withRetry(() => sb.from('service_requests').update({status:'shipped'}).eq('request_id', p.request_id), {label:'Tracking save'});
       if (error) { toast(friendlyError(error, 'Tracking save failed')); return null; }
       await refreshServiceData();
@@ -4288,6 +4301,19 @@ function startSession(u, colorIdx=0) {
     const el = document.getElementById(id);
     if (el) el.style.display = (u.name === 'Taylor') ? 'none' : '';
   });
+  // Perry's whole job is Final QC packing/shipping (see the Awaiting
+  // Shipping panel in Admin Panel) -- he never grabs jobs from Ready Queue,
+  // never has active hands-on work, and doesn't log ad-hoc entries. My
+  // History stays visible but is re-scoped to what he's shipped (see
+  // renderMyHistory) instead of what he's worked on.
+  ['stabReady','stabActive','stabAdhoc'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = (u.name === 'Perry') ? 'none' : '';
+  });
+  if (u.name === 'Perry') {
+    const historyTab = document.getElementById('stabHistory');
+    if (historyTab) setSub(historyTab, 'sub-history');
+  }
   // Inverse of the above -- Backlog and RTS/Credit Hold/OOO started as
   // Taylor-only triage-management tabs, now also open to any technician
   // (e.g. to pull a unit back from Backlog themselves) -- but not to
@@ -4899,11 +4925,20 @@ async function renderActiveJobs() {
   const pending = myJobs.filter(r => r.status==='Pending Final QC');
   document.getElementById('activeCount').textContent = active.length;
 
+  // A QC fail routes the job straight back to 'in_progress' (see 'final_qc'
+  // in demoApi) -- it never actually persists as 'Failed QC' status, so
+  // counting by status here always found zero fails and First Pass Yield
+  // was always 100% no matter what actually happened. qc_final_ever_failed
+  // (set from qc_events, not the mutable row status) survives a later
+  // retry+pass, so it's the only reliable signal that a fail happened at all.
+  const myAllJobs = APP.data.service.filter(r => r.technician===me);
+  const shippedJobs = myAllJobs.filter(r => r.status==='Shipped');
+  const everFailedJobs = myAllJobs.filter(r => r.qc_final_ever_failed);
   const stats = {
-    done: APP.data.service.filter(r => r.technician===me && r.status==='Shipped').length,
+    done: shippedJobs.length,
     inProg: active.length,
     pending: pending.length,
-    failed: APP.data.service.filter(r => r.technician===me && r.status==='Failed QC').length,
+    failed: everFailedJobs.length,
   };
   document.getElementById('myStats').innerHTML = `
     <div class="smc"><div class="smc-v" style="color:var(--success)">${stats.done}</div><div class="smc-l">Shipped</div></div>
@@ -4911,8 +4946,13 @@ async function renderActiveJobs() {
     <div class="smc"><div class="smc-v" style="color:var(--navy)">${stats.pending}</div><div class="smc-l">Pending QC</div></div>
     <div class="smc"><div class="smc-v" style="color:var(--danger)">${stats.failed}</div><div class="smc-l">Failed</div></div>`;
 
-  const total = stats.done + stats.failed;
-  const ftq = total > 0 ? Math.round((stats.done/total)*100) : 100;
+  // First Pass Yield: of every job that's completed Final QC at least once
+  // (shipped, or currently stuck in rework after a fail), what fraction
+  // passed clean with no fail at all -- deduped via request_id since a job
+  // that failed then later shipped must only count once in the total.
+  const qcCompletedIds = new Set([...shippedJobs, ...everFailedJobs].map(r => r.request_id));
+  const firstPassClean = shippedJobs.filter(r => !r.qc_final_ever_failed).length;
+  const ftq = qcCompletedIds.size > 0 ? Math.round((firstPassClean/qcCompletedIds.size)*100) : 100;
   document.getElementById('myFtqValue').textContent = ftq+'%';
   document.getElementById('myFtqDetail').textContent = `${stats.done} done · ${stats.failed} failed`;
 
@@ -5671,11 +5711,14 @@ async function submitAdHoc() {
 
 function renderMyHistory() {
   const me = APP.session.name;
-  // Includes jobs the tech has already sent to QC (even before Leithan gets
-  // to them) as well as fully resolved ones -- Active Jobs only shows work
-  // actually in progress now, so this is where a sent-off job lives until
-  // it ships. Still-pending rows get a way back in case it was sent early.
-  const h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass')).slice(0,30);
+  // Perry never appears as a job's technician -- his whole job is boxing
+  // and shipping, not hands-on repair -- so filtering by technician here
+  // would always be empty for him. His My History instead shows what he
+  // personally shipped (shipped_by, set when he clicks "Mark Boxed &
+  // Shipped"), not what he worked on.
+  const h = me === 'Perry'
+    ? APP.data.service.filter(r => r.shipped_by===me && r.status==='Shipped').slice(0,30)
+    : APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass')).slice(0,30);
   document.getElementById('myHistoryBody').innerHTML = h.length === 0
     ? '<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
     : h.map(r => `<tr>
@@ -6239,7 +6282,7 @@ function renderAwaitingShipping() {
           <input class="fi" style="margin:0" type="number" placeholder="Shipping $" id="as-ship-${r.request_id}">
           <input class="fi" style="margin:0" type="text" placeholder="UPS #" id="as-trk-${r.request_id}" maxlength="30">
         </div>
-        <button class="track-save" style="width:100%" onclick="saveTracking('${r.request_id}')">Mark Boxed &amp; Shipped →</button>
+        <div style="text-align:right"><button class="track-save" onclick="saveTracking('${r.request_id}')">Mark Boxed &amp; Shipped →</button></div>
       </div>`).join('');
 }
 
