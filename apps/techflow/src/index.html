@@ -2116,6 +2116,9 @@ canvas { max-width: 100%; }
           <div><div class="pg-title">Billing Log</div><div class="pg-sub">Auto-populated on Final QC Pass · Leithan adds shipping + tracking</div></div>
           <div style="display:flex;gap:8px;align-items:center">
             <div class="gs-tag">⚡ Live · Sheets</div>
+            <input type="date" id="acctExportFrom" title="Export from date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+            <span style="font-size:11px;color:var(--muted)">to</span>
+            <input type="date" id="acctExportTo" title="Export to date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
             <button class="btn-g" onclick="exportAccountingSheet()">↓ Accounting Export</button>
             <button class="btn-g" onclick="exportBillingCSV()">↓ Full CSV</button>
           </div>
@@ -8593,22 +8596,30 @@ function accountingRowFields(r) {
 const ACCOUNTING_HEADERS = ['Date','Technician','Clinic Name','Dr. Name','Type of Applicator','Applicator Serial Number','Customer Reported Shock Count','Actual Shock Count','What was done?','Parts Replaced/Reason for Repair','Replacement SN','Outgoing Shock Count','Technician Notes','Cartridges Sent','Backup Sheets'];
 const ACCOUNTING_KEYS = ['date','technician','clinic','doctor','app_type','app_sn','shock_reported','shock_actual','work_done','parts_replaced','replacement_sn','shock_outgoing','tech_notes','cartridges_sent','backup_sheets'];
 
-function getAccountingRows() {
+function getAccountingRows(from, to) {
   return APP.data.service
     .filter(r => r.qc_final==='pass'||r.status==='Shipped' || r.status==='Pending Tracking')
     .filter(r => r.status !== 'Voided')
-    .map(accountingRowFields);
+    .map(accountingRowFields)
+    // from/to filter on the same "Date" (work_completed_at, falling back to
+    // checked_in_at) already shown in the export -- optional, so leaving
+    // both blank exports everything same as before.
+    .filter(r => (!from || r.date >= from) && (!to || r.date <= to));
 }
 
 function exportAccountingSheet() {
-  const rows = getAccountingRows();
+  const from = document.getElementById('acctExportFrom').value;
+  const to = document.getElementById('acctExportTo').value;
+  const rows = getAccountingRows(from, to);
+  if (!rows.length) { toast('No records in that date range'); return; }
   const csv = [ACCOUNTING_HEADERS.join(','),
     ...rows.map(r => ACCOUNTING_KEYS.map(k => `"${String(r[k]||'').replace(/"/g,'""')}"`).join(','))
   ].join('\n');
   const blob = new Blob([csv], {type:'text/csv'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href=url; a.download=`SoftWave_Accounting_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+  const rangeSuffix = from||to ? `_${from||'start'}_to_${to||'today'}` : '';
+  a.href=url; a.download=`SoftWave_Accounting_${new Date().toISOString().slice(0,10)}${rangeSuffix}.csv`; a.click();
   URL.revokeObjectURL(url);
   toast('Accounting export downloaded');
 }
