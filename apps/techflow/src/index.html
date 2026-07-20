@@ -6116,10 +6116,11 @@ async function renderBilling() {
   const rows = data.rows||[];
   const totalRev = rows.reduce((s,r) => s+(parseFloat(r.refurb_cost)||0), 0);
   const totalShip = rows.reduce((s,r) => s+(parseFloat(r.shipping_cost)||0), 0);
+  const totalBilling = totalRev + totalShip;
   const pending = rows.filter(r => !r.tracking).length;
   document.getElementById('billingKpis').innerHTML = `
     <div class="kpi"><div class="kpi-lbl">Total Records</div><div class="kpi-val">${rows.length}</div><div class="kpi-d">all time</div></div>
-    <div class="kpi"><div class="kpi-lbl">Refurb Revenue</div><div class="kpi-val">$${totalRev.toLocaleString('en',{maximumFractionDigits:0})}</div><div class="kpi-d">seed data</div></div>
+    <div class="kpi"><div class="kpi-lbl">Total Billing</div><div class="kpi-val">$${totalBilling.toLocaleString('en',{maximumFractionDigits:0})}</div><div class="kpi-d">service + shipping</div></div>
     <div class="kpi"><div class="kpi-lbl">Shipping Logged</div><div class="kpi-val">$${totalShip.toLocaleString('en',{maximumFractionDigits:0})}</div><div class="kpi-d">total</div></div>
     <div class="kpi"><div class="kpi-lbl">Pending Tracking</div><div class="kpi-val" style="color:${pending>0?'var(--warning)':'var(--text)'}">${pending}</div><div class="kpi-d">need UPS #</div></div>`;
   renderBillingTable(); renderPendingTrack(); renderSwidCoverage();
