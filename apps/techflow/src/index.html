@@ -6683,6 +6683,32 @@ function rcSetGroupState(pdfDoc, form, fieldName, on) {
     dict.set(PDFName.of('AS'), val);
   }
 }
+// Resolves every widget of a shared multi-kid field to {pageIndex, rect} by
+// matching each Kid ref against every page's own /Annots array -- pdf-lib's
+// widget objects don't expose which page they live on directly. Used to
+// stamp text at every one of Date15_af_date's 23 locations (see rcFillPdf
+// step 4) without writing through the shared form field itself.
+function rcWidgetPageRects(pdfDoc, form, fieldName) {
+  const { PDFName } = PDFLib;
+  const pages = pdfDoc.getPages();
+  const refToPageIdx = new Map();
+  pages.forEach((page, pageIdx) => {
+    const annots = page.node.lookup(PDFName.of('Annots'));
+    if (annots?.array) annots.array.forEach(ref => refToPageIdx.set(ref.toString(), pageIdx));
+  });
+  const field = form.getField(fieldName);
+  const kids = field.acroField.dict.lookup(PDFName.of('Kids'));
+  const refs = kids?.array || [];
+  return refs.map(ref => {
+    const pageIdx = refToPageIdx.get(ref.toString());
+    const kidDict = pdfDoc.context.lookup(ref);
+    const rectArr = kidDict.lookup(PDFName.of('Rect'));
+    const nums = rectArr.array.map(n => n.asNumber());
+    const [x1, y1, x2, y2] = nums;
+    const rect = { x: Math.min(x1,x2), y: Math.min(y1,y2), width: Math.abs(x2-x1), height: Math.abs(y2-y1) };
+    return { pageIdx, rect };
+  }).filter(w => w.pageIdx != null);
+}
 function rcSetKidExclusive(pdfDoc, form, fieldName, kidIndex) {
   const { PDFName } = PDFLib;
   const field = form.getField(fieldName);
@@ -6742,18 +6768,23 @@ async function rcFillPdf(templateBytes, input) {
   // Adobe auto-detection artifact shared by 23 separate signature/date
   // blanks scattered across all 4 pages of this template (confirmed by
   // inspecting the AcroForm widgets directly). Writing through the form
-  // field stamped this value into all 23 spots at once (the overlapping
-  // duplicate "2026-07-12 - TI" stamps reported by the client). Fixed by
-  // never writing to that shared field at all -- every one of those 23
-  // blanks now stays genuinely blank -- and instead drawing the stamp
-  // directly onto the one correct location (widget index 3: the technician
-  // recharge date, right next to the "Remaining shots Level 10/16" fields
-  // this function already fills above) via a page overlay after flatten,
-  // same technique already used below for the recharge-count overlay.
-  let technicianStampRect = null;
+  // field itself stamped this value into all 23 spots using the template's
+  // default field rendering, which produced garbled overlapping text in the
+  // narrower boxes (the "2026-07-12 - TI" complaint). Client now wants every
+  // blank filled, so it's drawn as 23 separate, precisely positioned page
+  // overlays after flatten (full control over size/placement per box) --
+  // same technique already used below for the recharge-count overlay --
+  // rather than ever writing through the shared field again.
+  let technicianStampWidgets = [];
   if (input.technicianDate) {
-    technicianStampRect = form.getField('Date15_af_date').acroField.getWidgets()[3].getRectangle();
+    technicianStampWidgets = rcWidgetPageRects(pdfDoc, form, 'Date15_af_date');
   }
+
+  // "Date incoming good" (section 1) -- a genuine standalone single-widget
+  // field, not part of the Date15_af_date group, so it's safe to fill
+  // directly. No separate intake date is collected on this form, so it
+  // reuses the technician date (recharge is assumed same-day as intake).
+  if (input.technicianDate) rcSetText(form, 'Date14_af_date', rcFormatDate(input.technicianDate));
 
   // 5. Shipping / billing — "Invoice" itself has no field (decorative art on
   // the template, implied default); only Warranty/Demo are real checkboxes.
@@ -6822,12 +6853,21 @@ async function rcFillPdf(templateBytes, input) {
     size: 5, font: regular, color: rgb(0.75, 0.60, 0.0),
   });
 
-  // 13. Technician date + initials overlay -- see note at step 4 above.
-  if (input.technicianDate && technicianStampRect) {
+  // 13. Technician date + initials overlay, stamped at every Date/Signature
+  // blank -- see note at step 4 above. Box widths vary across the template
+  // (as narrow as ~53pt on page 1 vs ~61pt elsewhere), so the font size
+  // shrinks per box just enough to keep the stamp from overflowing.
+  if (input.technicianDate && technicianStampWidgets.length) {
     const stamp = input.technicianInitials ? `${input.technicianDate} - ${input.technicianInitials}` : input.technicianDate;
-    pdfDoc.getPages()[0].drawText(stamp, {
-      x: technicianStampRect.x + 2, y: technicianStampRect.y + (technicianStampRect.height - 6) / 2 + 1,
-      size: 6, font: regular, color: rgb(0, 0, 0),
+    const stampPages = pdfDoc.getPages();
+    technicianStampWidgets.forEach(({ pageIdx, rect }) => {
+      const maxWidth = rect.width - 4;
+      let size = 6;
+      while (size > 4 && regular.widthOfTextAtSize(stamp, size) > maxWidth) size -= 0.5;
+      stampPages[pageIdx].drawText(stamp, {
+        x: rect.x + 2, y: rect.y + (rect.height - size) / 2 + 1,
+        size, font: regular, color: rgb(0, 0, 0),
+      });
     });
   }
 
