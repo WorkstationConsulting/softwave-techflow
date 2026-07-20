@@ -6054,7 +6054,25 @@ async function showAppHistory(sn) {
   const data = await api('get_applicator', {app_sn:sn});
   const a = data.applicator;
   if (!a) { document.getElementById('historyDetail').innerHTML = '<div class="no-selection">Not found</div>'; return; }
-  const events = (data.history||[]).concat((data.mts||[]).map(m => ({date:m.date, work_done:m.event, source:'mts'})));
+  // Each service_requests row is one visit, but a visit has two distinct,
+  // separately-dated facts worth showing on their own: the intake itself
+  // (checked_in_at) and, once work is actually finished (work_completed_at),
+  // the work that was done. Splitting into two timeline entries instead of
+  // one keeps the original check-in fact visible instead of letting the
+  // completed-work label silently overwrite it -- closer to a real DHR
+  // record. While a job is still in progress (no work_completed_at yet),
+  // only the intake entry exists and it shows the live current status, same
+  // as before.
+  const checkinEvents = (data.history||[]).map(r => ({
+    ...r, _kind: 'checkin',
+    work_done: r.work_completed_at ? 'Checked In' : r.work_done,
+    tech_notes: r.work_completed_at ? '' : r.tech_notes,
+  }));
+  const workEvents = (data.history||[]).filter(r => r.work_completed_at).map(r => ({
+    ...r, _kind: 'work', date: (r.work_completed_at||'').slice(0,10),
+  }));
+  const events = checkinEvents.concat(workEvents)
+    .concat((data.mts||[]).map(m => ({date:m.date, work_done:m.event, source:'mts'})));
   events.sort((a,b) => (b.date||'').localeCompare(a.date||''));
   document.getElementById('historyDetail').innerHTML = `
     <div class="detail-header">
@@ -6085,20 +6103,26 @@ function renderTimelineEvent(e) {
   else if (w.includes('REPAIR')) dc='var(--warning)';
   else if (w.includes('MTS')||w.includes('SENT')) dc='var(--danger)';
   const trackHtml = e.tracking ? `<a href="https://www.ups.com/track?tracknum=${e.tracking}" target="_blank" class="tracking-link">🚚 ${e.tracking}</a>` : '';
+  // checkin/work split (see showAppHistory): the intake entry shows
+  // intake-time facts (reported shock, notes at drop-off); the completed-
+  // work entry shows work-time facts (measured shock, parts, cost,
+  // tracking) -- avoids showing the same row's data twice under both dates.
+  const isCheckin = e._kind === 'checkin';
   return `<div class="tl-item">
     <div class="tl-dot" style="background:${dc}"></div>
     <div class="tl-body">
       <div class="tl-date">${e.date||'—'}${e.technician?' · '+e.technician:''}</div>
       <div class="tl-title">${label}</div>
-      ${(e.shock_reported||e.shock_actual)?`<div class="tl-sub">Shock: ${e.shock_reported||'?'} → ${e.shock_actual||'?'}</div>`:''}
-      ${e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
-      ${e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
+      ${isCheckin && e.shock_reported?`<div class="tl-sub">Reported Shock: ${e.shock_reported}</div>`:''}
+      ${!isCheckin && (e.shock_reported||e.shock_actual)?`<div class="tl-sub">Shock: ${e.shock_reported||'?'} → ${e.shock_actual||'?'}</div>`:''}
+      ${!isCheckin && e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
+      ${!isCheckin && e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
       ${e.tech_notes?`<div class="tl-sub">${e.tech_notes}</div>`:''}
       <div class="tl-badges">
         ${workBadge(label)}
         ${e.priority?priorityBadge(e.priority):''}
-        ${e.refurb_cost&&canViewBilling()?`<span style="font-family:var(--mono);font-size:10px;color:var(--success);font-weight:500">$${e.refurb_cost}</span>`:''}
-        ${trackHtml}
+        ${!isCheckin && e.refurb_cost&&canViewBilling()?`<span style="font-family:var(--mono);font-size:10px;color:var(--success);font-weight:500">$${e.refurb_cost}</span>`:''}
+        ${!isCheckin?trackHtml:''}
       </div>
     </div></div>`;
 }
