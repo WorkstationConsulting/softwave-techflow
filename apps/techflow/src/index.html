@@ -2125,11 +2125,11 @@ canvas { max-width: 100%; }
           <div style="padding:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
             <div class="fg" style="margin:0;flex:1;min-width:280px">
               <label class="fl">Apps Script Web App URL</label>
-              <input class="fi" id="billingWebhookUrl" placeholder="https://script.google.com/macros/s/…/exec">
+              <input class="fi" id="billingWebhookUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
             </div>
             <div class="fg" style="margin:0;min-width:200px">
               <label class="fl">Shared Secret</label>
-              <input class="fi" id="billingWebhookSecret" type="password" placeholder="Matches the Apps Script's SHARED_SECRET">
+              <input class="fi" id="billingWebhookSecret" type="password" placeholder="Matches the Apps Script's SHARED_SECRET" autocomplete="new-password" data-lpignore="true" data-form-type="other">
             </div>
             <button class="tb-btn dark" onclick="saveBillingSyncConfig()" id="saveBillingSyncBtn">Save + Test</button>
           </div>
