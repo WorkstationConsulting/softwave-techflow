@@ -1665,7 +1665,10 @@ canvas { max-width: 100%; }
                 <span class="p-title">Service Order Feed</span>
                 <span class="p-meta live">● Live</span>
               </div>
-              <span class="p-meta mono" style="font-size:9px" id="orderFeedCount">—</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <input type="text" id="orderFeedSearch" placeholder="Search serial number…" oninput="renderOrderFeedBody()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
+                <span class="p-meta mono" style="font-size:9px" id="orderFeedCount">—</span>
+              </div>
             </div>
             <div class="tbl-wrap" style="max-height:360px">
               <table id="orderFeed">
@@ -1725,7 +1728,8 @@ canvas { max-width: 100%; }
           <div class="panel">
             <div class="p-hd"><span class="p-title">Ready to Work · Sorted by Priority</span>
               <span class="p-meta">checked in · unclaimed</span>
-              <button class="tb-btn" id="importExcelBtn" style="margin-left:auto;display:none" onclick="openImportModal()">⇪ Import from Excel</button>
+              <input type="text" id="readyQueueSearch" placeholder="Search serial number…" oninput="renderReadyQueueBody()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
+              <button class="tb-btn" id="importExcelBtn" style="display:none" onclick="openImportModal()">⇪ Import from Excel</button>
             </div>
             <div id="readyList"></div>
           </div>
@@ -4584,6 +4588,32 @@ function priorityBadge(p) {
 }
 
 // ══ LIVE ROOM ══════════════════════════════════════════════════════════════
+// Cached separately from APP.data.service since list_service_open is its
+// own live query (not the same shape/scope) -- lets the search box filter
+// instantly without re-fetching on every keystroke.
+let orderFeedCache = [];
+function renderOrderFeedBody() {
+  const q = (document.getElementById('orderFeedSearch')?.value||'').trim().toLowerCase();
+  const filtered = q ? orderFeedCache.filter(r => (r.app_sn||'').toLowerCase().includes(q)) : orderFeedCache;
+  const feedCount = document.getElementById('orderFeedCount');
+  if (feedCount) feedCount.textContent = `${filtered.length} open order${filtered.length!==1?'s':''}`;
+  document.getElementById('orderFeedBody').innerHTML = filtered.slice(0,20).map(r => {
+    const isOvernight = r.priority === 'Overnight' || r.priority === 'Early AM Overnight';
+    const rowStyle = isOvernight ? 'background:rgba(185,28,28,.04);' : '';
+    const isVoided = r.status === 'Voided';
+    const rowExtra = isVoided ? 'opacity:.45;' : '';
+    return `<tr style="${rowStyle}${rowExtra}">
+      <td class="sn">${r.app_sn||'—'}</td>
+      <td style="font-size:11px;color:var(--muted)">${r.app_type||'OP155'}</td>
+      <td style="font-size:12px;font-weight:500;color:var(--text)">${r.technician||'<span style="color:var(--faint)">—</span>'}</td>
+      <td>${workBadge(r.work_done)}</td>
+      <td>${statusBadge(r.status)}</td>
+      <td>${qcBadge(r.qc_room, r.qc_final)}</td>
+      <td>${priorityBadge(r.priority)}</td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="7" class="empty-state compact">${q ? 'No matching serial number' : 'No open service orders'}</td></tr>`;
+}
+
 async function renderLiveRoom() {
   const k = await api('live_kpis');
   const today = new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -4622,24 +4652,8 @@ async function renderLiveRoom() {
       </div>
     </div>`;
 
-  const open = await api('list_service_open');
-  const feedCount = document.getElementById('orderFeedCount');
-  if (feedCount) feedCount.textContent = `${open.length} open orders`;
-  document.getElementById('orderFeedBody').innerHTML = open.slice(0,20).map(r => {
-    const isOvernight = r.priority === 'Overnight' || r.priority === 'Early AM Overnight';
-    const rowStyle = isOvernight ? 'background:rgba(185,28,28,.04);' : '';
-    const isVoided = r.status === 'Voided';
-    const rowExtra = isVoided ? 'opacity:.45;' : '';
-    return `<tr style="${rowStyle}${rowExtra}">
-      <td class="sn">${r.app_sn||'—'}</td>
-      <td style="font-size:11px;color:var(--muted)">${r.app_type||'OP155'}</td>
-      <td style="font-size:12px;font-weight:500;color:var(--text)">${r.technician||'<span style="color:var(--faint)">—</span>'}</td>
-      <td>${workBadge(r.work_done)}</td>
-      <td>${statusBadge(r.status)}</td>
-      <td>${qcBadge(r.qc_room, r.qc_final)}</td>
-      <td>${priorityBadge(r.priority)}</td>
-    </tr>`;
-  }).join('') || '<tr><td colspan="7" class="empty-state compact">No open service orders</td></tr>';
+  orderFeedCache = await api('list_service_open');
+  renderOrderFeedBody();
 
   const alerts = await api('list_priority_alerts');
   const pf = document.getElementById('priorityFeed');
@@ -4826,13 +4840,19 @@ function renderMyWork() {
   }
 }
 
+let readyQueueCache = [];
 async function renderReadyQueue() {
-  const ready = await api('list_ready_queue');
-  document.getElementById('readyCount').textContent = ready.length;
+  readyQueueCache = await api('list_ready_queue');
+  document.getElementById('readyCount').textContent = readyQueueCache.length;
+  renderReadyQueueBody();
+}
+function renderReadyQueueBody() {
+  const q = (document.getElementById('readyQueueSearch')?.value||'').trim().toLowerCase();
+  const ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q)) : readyQueueCache.slice();
   const order = {'Overnight':0,'Early AM Overnight':0,'2-Day':1,'Pickup':2,'Regular':3,'Ground':3};
   ready.sort((a,b) => (order[a.priority]??3) - (order[b.priority]??3));
   document.getElementById('readyList').innerHTML = ready.length === 0
-    ? '<div class="empty-state">Nothing in the queue</div>'
+    ? `<div class="empty-state">${q ? 'No matching serial number' : 'Nothing in the queue'}</div>`
     : ready.map(r => {
         const dc = r.priority==='Overnight'||r.priority==='Early AM Overnight' ? 'dr' : r.priority==='2-Day' ? 'dy' : 'dg';
         return `<div class="ready-row">
