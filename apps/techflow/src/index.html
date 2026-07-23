@@ -1492,10 +1492,10 @@ canvas { max-width: 100%; }
     <div class="modal-body">
       <div class="alert-strip">Use this when a customer calls about an urgent need. This bumps the priority on an existing order or creates a new alert.</div>
       <div class="fg"><label class="fl">Clinic / SWID</label><input class="fi" id="prClinic" placeholder="Type clinic name or SWID..."></div>
-      <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX"></div>
       <div class="fg"><label class="fl">App Type (required if SN entered)</label>
-        <select class="fi" id="prType" onchange="togglePriorityCartCount()"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+        <select class="fi" id="prType" onchange="togglePriorityCartCount();applySnCap('prSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
       </div>
+      <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX" maxlength="12"></div>
       <div class="fg" id="prCartCountWrap" style="display:none"><label class="fl">Cartridge Count</label><input class="fi" id="prCartCount" placeholder="e.g. 2 Blue, 1 Clear"></div>
       <div class="fg"><label class="fl">Priority Level</label><select class="fi" id="prLevel"><option>Overnight</option><option>Early AM Overnight</option><option>2-Day</option><option>Pickup</option></select></div>
       <div class="fg"><label class="fl">Reason</label><textarea class="note-area" id="prReason" placeholder="What did they need? Any context..."></textarea></div>
@@ -1771,11 +1771,11 @@ canvas { max-width: 100%; }
 
                 <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK -->
                 <div class="fg" id="quReplacementGroup" style="display:none">
-                  <label class="fl">Replacement App SN *</label>
-                  <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
-                  <div style="font-size:10px;color:var(--muted);margin-bottom:8px">The SN of the unit being sent to replace the customer's unit</div>
                   <label class="fl">Replacement App Type *</label>
-                  <select class="fi" id="quReplacementType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                  <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                  <label class="fl" style="margin-top:8px">Replacement App SN *</label>
+                  <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)" maxlength="12">
+                  <div style="font-size:10px;color:var(--muted);margin-bottom:8px">The SN of the unit being sent to replace the customer's unit</div>
                 </div>
 
                 <!-- MTS fields — shows for REPAIR-SENT TO MTS -->
@@ -1810,10 +1810,10 @@ canvas { max-width: 100%; }
             <div class="p-title" style="margin-bottom:4px">Ad-Hoc Entry</div>
             <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Applicator arrived without a portal service request. Use this for walk-ins or unexpected returns.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
-              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX"></div>
+              <div class="fg" style="margin:0"><label class="fl">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
+              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" maxlength="12"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic"></div>
-              <div class="fg" style="margin:0"><label class="fl">App Type *</label><select class="fi" id="ahType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ahPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Shock Reported %</label><input class="fi" id="ahShock"></div>
               <div class="fg" style="margin:0"><label class="fl">Arrival Condition</label><select class="fi" id="ahCond"><option>Good</option><option>Damaged Packaging</option><option>Physically Damaged</option><option>Unknown</option></select></div>
@@ -1866,11 +1866,11 @@ canvas { max-width: 100%; }
             <div class="p-title" style="margin-bottom:4px">Check-In</div>
             <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Scan or type applicator serial → auto-lookup SWID, clinic, doctor + email</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
-              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="mwCiSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwidMyWork()"></div>
+              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="mwCiSn" placeholder="OP155XXXXXXX" maxlength="12" oninput="autoLookupSwidMyWork()"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
               <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…"></div>
               <div class="fg" style="margin:0"><label class="fl">App Type *</label>
-                <select class="fi" id="mwCiType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
               </div>
               <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="mwCiEmail" placeholder="Auto-fills if on file"></div>
@@ -1901,11 +1901,11 @@ canvas { max-width: 100%; }
           </div>
           <div class="pp">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
-            <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ciSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwid()"></div>
+            <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ciSn" placeholder="OP155XXXXXXX" maxlength="12" oninput="autoLookupSwid()"></div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…"></div>
             <div class="fg" style="margin:0"><label class="fl">App Type *</label>
-              <select class="fi" id="ciType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+              <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
             </div>
             <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="ciEmail" placeholder="Auto-fills if on file"></div>
@@ -3263,6 +3263,20 @@ function techIdToName(id) { const u = APP.data.users.find(x=>x.user_id===id); re
 function techNameToId(name) { const u = APP.data.users.find(x=>x.name===name); return u ? u.user_id : null; }
 function seriesFromSn(sn) { return sn && sn.startsWith('OP155S') ? 'S_series' : (sn && sn.startsWith('OP155') ? '100_series' : 'other'); }
 
+// Serial number character cap by App Type -- 100-series serials are 11
+// characters (e.g. OP155002435), S-series are 12 (e.g. OP155S009002),
+// mirroring the exact OP155/OP155S prefix distinction seriesFromSn() above
+// already uses. Defaults to 12 (the more permissive cap) until a type is
+// actually picked, so typing isn't blocked before then.
+function snMaxLenForType(appType) { return appType && appType.includes('S') ? 12 : 11; }
+function applySnCap(snInputId, appType) {
+  const el = document.getElementById(snInputId);
+  if (!el) return;
+  const max = appType ? snMaxLenForType(appType) : 12;
+  el.maxLength = max;
+  if (el.value.length > max) el.value = el.value.slice(0, max);
+}
+
 function mapServiceRow(r, qc) {
   return {
     request_id: r.request_id, date: (r.checked_in_at||'').slice(0,10),
@@ -3336,19 +3350,25 @@ async function refreshApplicatorsData() {
   const statsBySn = {};
   APP.data.service.forEach(r => {
     if (!r.app_sn) return;
-    const s = statsBySn[r.app_sn] || (statsBySn[r.app_sn] = {count:0, refurb:0, repair:0, last:'', lastShock:'', lastTech:''});
+    const s = statsBySn[r.app_sn] || (statsBySn[r.app_sn] = {count:0, refurb:0, repair:0, last:'', lastShock:'', lastTech:'', lastClinic:''});
     s.count++;
     if (/REFURB/.test(r.work_done)) s.refurb++;
     if (/REPAIR/.test(r.work_done)) s.repair++;
-    if (!s.last || r.date > s.last) { s.last = r.date; s.lastShock = r.shock_actual; s.lastTech = r.technician; }
+    if (!s.last || r.date > s.last) { s.last = r.date; s.lastShock = r.shock_actual; s.lastTech = r.technician; s.lastClinic = r.clinic; }
   });
   APP.data.applicators = (rows||[]).map(a => {
     const c = custMap[a.current_customer_swid];
-    const st = statsBySn[a.app_sn] || {count:0, refurb:0, repair:0, last:'', lastShock:'', lastTech:''};
+    const st = statsBySn[a.app_sn] || {count:0, refurb:0, repair:0, last:'', lastShock:'', lastTech:'', lastClinic:''};
+    // The swid->customers join is only reliable when a real SWID was
+    // entered at check-in -- Ad-Hoc Entry's SWID is optional, so it's
+    // often blank, leaving this join empty even though the clinic name the
+    // tech actually typed is sitting right there on the service_requests
+    // row. Fall back to that instead of showing a bare "Unknown".
+    const clinicName = c ? c.clinic_name : st.lastClinic;
     return {
       app_sn: a.app_sn, app_type: a.app_type,
       current_owner_swid: String(a.current_customer_swid ?? ''),
-      current_owner_clinic: c ? escapeHtml(c.clinic_name) : '',
+      current_owner_clinic: clinicName ? escapeHtml(clinicName) : '',
       first_seen: (a.created_at||'').slice(0,10), last_serviced: st.last,
       last_shock_actual: st.lastShock, service_count: String(st.count),
       refurb_count: String(st.refurb), repair_count: String(st.repair),
@@ -5050,13 +5070,13 @@ async function renderActiveJobs() {
           </div>
         </div>
         <div class="wip-field" id="jr-${r.request_id}" style="margin-bottom:7px;display:${needsReplSn?'block':'none'}">
-          <div class="wip-label">Replacement SN *</div>
-          <input class="wip-val" id="jrsn-${r.request_id}" placeholder="OP155S… unit going to customer" value="${r.replacement_sn||''}">
-          <div class="wip-label" style="margin-top:8px">Replacement App Type *</div>
-          <select class="wip-val" id="jrat-${r.request_id}">
+          <div class="wip-label">Replacement App Type *</div>
+          <select class="wip-val" id="jrat-${r.request_id}" onchange="applySnCap('jrsn-${r.request_id}',this.value)">
             <option value="">Select</option>
             ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o=>`<option value="${o}">${o}</option>`).join('')}
           </select>
+          <div class="wip-label" style="margin-top:8px">Replacement SN *</div>
+          <input class="wip-val" id="jrsn-${r.request_id}" placeholder="OP155S… unit going to customer" value="${r.replacement_sn||''}" maxlength="12">
         </div>
         <div class="wip-field" id="jm-${r.request_id}" style="margin-bottom:7px;display:${needsMts?'block':'none'}">
           <div class="wip-label">MTS Reason</div>
@@ -5952,7 +5972,7 @@ async function doAutoLookupSwid() {
   // Only auto-fills for a unit checked in since App Type became a real
   // field -- older records saved '(unknown)', which just won't match any
   // option here (safe no-op, not an error).
-  if (data.app_type && typeEl && !typeEl.value) typeEl.value = data.app_type;
+  if (data.app_type && typeEl && !typeEl.value) { typeEl.value = data.app_type; applySnCap('ciSn', data.app_type); }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
 }
 
@@ -6005,7 +6025,7 @@ async function doAutoLookupSwidMyWork() {
     if (data.customers?.doctor_name && doctorEl && !doctorEl.value) doctorEl.value = data.customers.doctor_name;
     if (data.customers?.email && emailEl && !emailEl.value) emailEl.value = data.customers.email;
   }
-  if (data.app_type && typeEl && !typeEl.value) typeEl.value = data.app_type;
+  if (data.app_type && typeEl && !typeEl.value) { typeEl.value = data.app_type; applySnCap('mwCiSn', data.app_type); }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
 }
 
