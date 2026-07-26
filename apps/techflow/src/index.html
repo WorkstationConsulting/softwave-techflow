@@ -6198,16 +6198,25 @@ function renderTimelineEvent(e) {
   // serial can cycle through different clinics across its service life, so
   // each event shows its own clinic here, not just the single "current
   // owner" clinic in the detail header above.
+  //
+  // A live checkin entry (job not yet marked Done, so no paired work entry
+  // exists yet) shouldn't hide repair details a tech already entered mid-
+  // job -- parts replaced, actual shock, a replacement SN -- just because
+  // Final QC hasn't happened. Once the job completes, this entry freezes to
+  // "Checked In" and a separate work entry takes over showing these same
+  // facts, so they're suppressed here again to avoid showing them twice.
+  const isLiveCheckin = isCheckin && !e.work_completed_at;
+  const showWorkFacts = !isCheckin || isLiveCheckin;
   return `<div class="tl-item">
     <div class="tl-dot" style="background:${dc}"></div>
     <div class="tl-body">
       <div class="tl-date">${e.date||'—'}${e.technician?' · '+e.technician:''}</div>
       ${e.clinic?`<div style="font-size:12px;font-weight:600;color:var(--navy);margin-bottom:1px">${e.clinic}</div>`:''}
       <div class="tl-title">${label}</div>
-      ${isCheckin && e.shock_reported?`<div class="tl-sub">Reported Shock: ${e.shock_reported}</div>`:''}
-      ${!isCheckin && (e.shock_reported||e.shock_actual)?`<div class="tl-sub">Shock: ${e.shock_reported||'?'} → ${e.shock_actual||'?'}</div>`:''}
-      ${!isCheckin && e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
-      ${!isCheckin && e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
+      ${isCheckin && e.shock_reported && !(isLiveCheckin && e.shock_actual)?`<div class="tl-sub">Reported Shock: ${e.shock_reported}</div>`:''}
+      ${showWorkFacts && e.shock_actual?`<div class="tl-sub">Shock: ${e.shock_reported||'?'} → ${e.shock_actual}</div>`:''}
+      ${showWorkFacts && e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
+      ${showWorkFacts && e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
       ${e.tech_notes?`<div class="tl-sub">${e.tech_notes}</div>`:''}
       <div class="tl-badges">
         ${workBadge(label)}
