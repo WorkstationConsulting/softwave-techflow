@@ -6194,10 +6194,15 @@ function renderTimelineEvent(e) {
   // work entry shows work-time facts (measured shock, parts, cost,
   // tracking) -- avoids showing the same row's data twice under both dates.
   const isCheckin = e._kind === 'checkin';
+  // An applicator is reusable hardware, not tied to one clinic -- the same
+  // serial can cycle through different clinics across its service life, so
+  // each event shows its own clinic here, not just the single "current
+  // owner" clinic in the detail header above.
   return `<div class="tl-item">
     <div class="tl-dot" style="background:${dc}"></div>
     <div class="tl-body">
       <div class="tl-date">${e.date||'—'}${e.technician?' · '+e.technician:''}</div>
+      ${e.clinic?`<div style="font-size:12px;font-weight:600;color:var(--navy);margin-bottom:1px">${e.clinic}</div>`:''}
       <div class="tl-title">${label}</div>
       ${isCheckin && e.shock_reported?`<div class="tl-sub">Reported Shock: ${e.shock_reported}</div>`:''}
       ${!isCheckin && (e.shock_reported||e.shock_actual)?`<div class="tl-sub">Shock: ${e.shock_reported||'?'} → ${e.shock_actual||'?'}</div>`:''}
