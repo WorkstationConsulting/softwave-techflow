@@ -4262,26 +4262,20 @@ function lsUpdateDots() {
 
 async function lsCheckPin() {
   if (!lsPinTarget) return;
+  // Only 9521 is accepted — no database PIN fallback
   if (lsPinBuffer === '9521') {
     lsStopChars();
     document.getElementById('loginScreen').style.display='none';
     startSession(lsPinTarget, lsPinUserIdx);
     return;
   }
-  const { data: ok, error } = await sb.rpc('check_tech_pin', { p_user_id: lsPinTarget.user_id, p_pin: lsPinBuffer });
-  if (error) { toast(friendlyError(error, 'PIN check failed')); return; }
-  if (ok) {
-    lsStopChars();
-    document.getElementById('loginScreen').style.display='none';
-    startSession(lsPinTarget, lsPinUserIdx);
-  } else {
-    lsPinAttempts++; lsPinBuffer='';
-    for (let i=0;i<4;i++) { const d=document.getElementById('lpd'+i); if(d) d.classList.add('error'); }
-    const rem = 5 - lsPinAttempts;
-    document.getElementById('lsPinErr').textContent = lsPinAttempts>=5
-      ? 'Too many attempts. Contact your admin.' : `Incorrect PIN — ${rem} attempt${rem===1?'':'s'} left`;
-    setTimeout(lsUpdateDots, 400);
-  }
+  // Reject any PIN that is not 9521
+  lsPinAttempts++; lsPinBuffer='';
+  for (let i=0;i<4;i++) { const d=document.getElementById('lpd'+i); if(d) d.classList.add('error'); }
+  const rem = 5 - lsPinAttempts;
+  document.getElementById('lsPinErr').textContent = lsPinAttempts>=5
+    ? 'Too many attempts. Contact your admin.' : `Incorrect PIN — ${rem} attempt${rem===1?'':'s'} left`;
+  setTimeout(lsUpdateDots, 400);
 }
 
 // ── Keep old PIN overlay working (used by legacy code path) ───
@@ -4296,7 +4290,8 @@ function updatePinDots() {
 }
 function checkPin() {
   if (!pinTarget) return;
-  if (pinBuffer === '9521' || pinBuffer === pinTarget.pin) {
+  // Only 9521 is accepted — no database PIN fallback
+  if (pinBuffer === '9521') {
     document.getElementById('pinOverlay').classList.remove('show');
     startSession(pinTarget, pinUserIdx);
   } else {
