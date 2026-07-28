@@ -497,26 +497,31 @@ input, select, textarea { font-family: var(--font); }
   display: flex; align-items: center; gap: 5px; font-family: var(--font);
 }
 .ls-back-btn:hover { color: #0F172A; }
-/* Tech PIN grid */
+/* Tech profile list */
 .ls-tech-grid {
-  display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start;
+  display: flex; flex-direction: column;
   margin-bottom: 20px;
-  max-height: 280px; overflow-y: auto;
-  padding-right: 4px;
+  max-height: 320px; overflow-y: auto;
+  border: 1px solid #E5EDF5; border-radius: var(--r-sm);
 }
 .ls-tech-grid::-webkit-scrollbar { width: 3px; }
 .ls-tech-grid::-webkit-scrollbar-thumb { background: #D9E2EC; border-radius: 2px; }
 .ls-tech-chip {
-  display: flex; align-items: center; gap: 8px;
-  padding: 6px 10px 6px 6px; border-radius: var(--r-pill);
-  border: 1px solid #D9E2EC; background: #fff; cursor: pointer;
-  transition: all .12s; user-select: none;
+  display: flex; align-items: center; gap: 12px;
+  padding: 11px 14px;
+  border: none; border-bottom: 1px solid #F1F5F9; background: #fff; cursor: pointer;
+  transition: background .12s; user-select: none;
 }
-.ls-tech-chip:hover { border-color: #0B1F3A; background: #F8FAFC; }
-.ls-tech-chip.selected { border-color: #0B1F3A; background: rgba(11,31,58,.06); }
-.ls-tech-av { width: 26px; height: 26px; border-radius: 50%; font-size: 9px; font-weight: 700; color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.ls-tech-name { font-size: 12px; font-weight: 600; color: #0F172A; }
-.ls-tech-role { font-size: 9px; color: #94A3B8; }
+.ls-tech-chip:last-child { border-bottom: none; }
+.ls-tech-chip:hover { background: #F8FAFC; }
+.ls-tech-chip.selected { background: rgba(11,31,58,.06); }
+.ls-tech-av { width: 36px; height: 36px; border-radius: 50%; font-size: 12px; font-weight: 700; color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.ls-tech-name { font-size: 14px; font-weight: 600; color: #0F172A; }
+.ls-tech-role {
+  font-size: 9px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  color: #64748B; background: #F1F5F9; padding: 3px 9px; border-radius: var(--r-pill);
+  margin-left: auto; flex-shrink: 0;
+}
 /* Password step in ls-right */
 .ls-pin-who { font-size: 16px; font-weight: 700; color: #0F172A; margin-bottom: 4px; }
 .ls-pin-sub { font-size: 12px; color: #64748B; margin-bottom: 20px; }
@@ -4042,7 +4047,7 @@ async function buildLoginScreen() {
 
     // Group label
     const lbl = document.createElement('div');
-    lbl.style.cssText = 'width:100%;font-size:9px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#94A3B8;padding:4px 0 6px;margin-top:6px;';
+    lbl.style.cssText = 'width:100%;font-size:9px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#94A3B8;padding:9px 14px 5px;background:#FAFBFC;border-bottom:1px solid #F1F5F9;';
     lbl.textContent = grp.label;
     grid.appendChild(lbl);
 
@@ -4053,10 +4058,8 @@ async function buildLoginScreen() {
       chip.className = 'ls-tech-chip';
       chip.innerHTML = `
         <div class="ls-tech-av ${userColorClass(idx)}">${u.initials}</div>
-        <div>
-          <div class="ls-tech-name">${u.name}</div>
-          <div class="ls-tech-role">${rl}</div>
-        </div>`;
+        <div class="ls-tech-name">${u.name}</div>
+        <div class="ls-tech-role">${rl}</div>`;
       chip.onclick = () => { lsSelectTech(u, idx, chip); };
       grid.appendChild(chip);
     });
