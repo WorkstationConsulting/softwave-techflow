@@ -199,6 +199,12 @@ and run each file in filename order (they're numbered for exactly this).
     an `index.html` change: the login PIN check now calls `check_tech_pin`
     (server-side, real per-user verification) instead of a hardcoded
     `'9521'` string comparison.
+29. `20260701000029_per_user_passwords.sql` — widens each worker's login
+    secret from a bare 4-digit PIN to a real alphanumeric password
+    (lowercase first name + their old PIN digits), closing the collision-
+    math gap a 4-digit-only scheme has once the roster grows past ~20-30
+    people. Paired with an `index.html` change: the login screen's number
+    pad + dot indicators are replaced with a real password input field.
 
 ## After running these
 

@@ -517,24 +517,11 @@ input, select, textarea { font-family: var(--font); }
 .ls-tech-av { width: 26px; height: 26px; border-radius: 50%; font-size: 9px; font-weight: 700; color: #fff; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .ls-tech-name { font-size: 12px; font-weight: 600; color: #0F172A; }
 .ls-tech-role { font-size: 9px; color: #94A3B8; }
-/* PIN pad in ls-right */
+/* Password step in ls-right */
 .ls-pin-who { font-size: 16px; font-weight: 700; color: #0F172A; margin-bottom: 4px; }
 .ls-pin-sub { font-size: 12px; color: #64748B; margin-bottom: 20px; }
-.ls-pin-dots { display: flex; gap: 10px; margin-bottom: 20px; }
-.ls-pin-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #D9E2EC; background: transparent; transition: all .13s; }
-.ls-pin-dot.filled { background: #0B1F3A; border-color: #0B1F3A; transform: scale(1.1); }
-.ls-pin-dot.error { background: #B91C1C; border-color: #B91C1C; }
 .ls-pin-err { font-size: 11px; color: #B91C1C; min-height: 14px; margin-bottom: 8px; }
-.ls-pin-pad { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; max-width: 240px; }
-.ls-pin-key {
-  height: 52px; border-radius: var(--r-sm); border: 1px solid #D9E2EC;
-  background: #F8FAFC; font-family: var(--mono); font-size: 20px; font-weight: 600;
-  color: #0F172A; cursor: pointer; transition: all .09s;
-  display: flex; align-items: center; justify-content: center;
-}
-.ls-pin-key:hover { background: #E5EDF5; border-color: #94A3B8; }
-.ls-pin-key:active { transform: scale(.94); }
-.ls-pin-key.del { font-size: 12px; font-family: var(--font); color: #64748B; }
+#lsPasswordInput.error { border-color: #B91C1C; background: #FEF2F2; }
 @keyframes lsFadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
 .ls-auth-box { animation: lsFadeUp .28s cubic-bezier(.4,0,.2,1); }
 /* Glow blobs on left */
@@ -1394,35 +1381,19 @@ canvas { max-width: 100%; }
         <!-- Step 1: pick person -->
         <div id="lsPickStep">
           <div class="ls-pin-who">Select your profile</div>
-          <div class="ls-pin-sub" style="margin-bottom:14px">Choose your name, then enter your PIN.</div>
+          <div class="ls-pin-sub" style="margin-bottom:14px">Choose your name, then enter your password.</div>
           <div class="ls-tech-grid" id="lsTechGrid"></div>
         </div>
 
-        <!-- Step 2: enter PIN -->
+        <!-- Step 2: enter password -->
         <div id="lsPinStep" style="display:none">
           <div class="ls-pin-who" id="lsPinWho">—</div>
-          <div class="ls-pin-sub">Enter your 4-digit PIN</div>
-          <div class="ls-pin-dots" id="lsPinDots">
-            <div class="ls-pin-dot" id="lpd0"></div>
-            <div class="ls-pin-dot" id="lpd1"></div>
-            <div class="ls-pin-dot" id="lpd2"></div>
-            <div class="ls-pin-dot" id="lpd3"></div>
-          </div>
+          <div class="ls-pin-sub">Enter your password</div>
+          <input type="password" id="lsPasswordInput" class="fi" placeholder="Password" autocomplete="off"
+                 style="width:100%;margin-bottom:10px" onkeydown="if(event.key==='Enter'){event.preventDefault();lsCheckPin();}">
           <div class="ls-pin-err" id="lsPinErr"></div>
-          <div class="ls-pin-pad">
-            <button class="ls-pin-key" onclick="lsPinKey('1')">1</button>
-            <button class="ls-pin-key" onclick="lsPinKey('2')">2</button>
-            <button class="ls-pin-key" onclick="lsPinKey('3')">3</button>
-            <button class="ls-pin-key" onclick="lsPinKey('4')">4</button>
-            <button class="ls-pin-key" onclick="lsPinKey('5')">5</button>
-            <button class="ls-pin-key" onclick="lsPinKey('6')">6</button>
-            <button class="ls-pin-key" onclick="lsPinKey('7')">7</button>
-            <button class="ls-pin-key" onclick="lsPinKey('8')">8</button>
-            <button class="ls-pin-key" onclick="lsPinKey('9')">9</button>
-            <button class="ls-pin-key del" onclick="lsPinKey('del')">⌫</button>
-            <button class="ls-pin-key" onclick="lsPinKey('0')">0</button>
-            <button class="ls-pin-key del" onclick="lsBackToPickStep()" style="font-size:10px;color:#94A3B8">↩</button>
-          </div>
+          <button class="ls-btn primary" onclick="lsCheckPin()">Sign In</button>
+          <button class="ls-btn" onclick="lsBackToPickStep()">← Back</button>
         </div>
       </div>
 
@@ -4234,59 +4205,52 @@ sb.auth.onAuthStateChange(async (event, session) => {
   }
 });
 
-// ── Tech PIN ───────────────────────────────────────────
-let lsPinTarget = null, lsPinBuffer = '', lsPinAttempts = 0, lsPinUserIdx = 0;
+// ── Tech login (per-user password) ─────────────────────
+let lsPinTarget = null, lsPinAttempts = 0, lsPinUserIdx = 0;
 
 function lsSelectTech(u, idx, chipEl) {
   document.querySelectorAll('.ls-tech-chip').forEach(c => c.classList.remove('selected'));
   chipEl.classList.add('selected');
-  lsPinTarget = u; lsPinBuffer = ''; lsPinAttempts = 0; lsPinUserIdx = idx;
+  lsPinTarget = u; lsPinAttempts = 0; lsPinUserIdx = idx;
   document.getElementById('lsPinWho').textContent = u.name;
   document.getElementById('lsPinErr').textContent = '';
-  lsUpdateDots();
+  const pwEl = document.getElementById('lsPasswordInput');
+  if (pwEl) { pwEl.value = ''; pwEl.classList.remove('error'); }
   document.getElementById('lsPickStep').style.display = 'none';
   document.getElementById('lsPinStep').style.display = 'block';
+  if (pwEl) setTimeout(() => pwEl.focus(), 50);
 }
 
 function lsBackToPickStep() {
   document.getElementById('lsPickStep').style.display='block';
   document.getElementById('lsPinStep').style.display='none';
-  lsPinBuffer=''; lsUpdateDots();
-}
-
-function lsPinKey(k) {
-  if (k==='del') { lsPinBuffer=lsPinBuffer.slice(0,-1); lsUpdateDots(); return; }
-  if (lsPinBuffer.length>=4) return;
-  lsPinBuffer+=k; lsUpdateDots();
-  if (lsPinBuffer.length===4) setTimeout(lsCheckPin, 120);
-}
-
-function lsUpdateDots() {
-  for (let i=0;i<4;i++) {
-    const d = document.getElementById('lpd'+i);
-    if (d) { d.classList.toggle('filled',i<lsPinBuffer.length); d.classList.remove('error'); }
-  }
+  const pwEl = document.getElementById('lsPasswordInput');
+  if (pwEl) pwEl.value = '';
 }
 
 async function lsCheckPin() {
   if (!lsPinTarget) return;
-  // Real per-user PIN, verified server-side via check_tech_pin -- the
-  // bcrypt hash never reaches the client. Each worker has their own PIN
-  // (not a shared universal code), so this is a genuine identity check
-  // for attribution, not just a formality.
-  const { data: ok, error } = await sb.rpc('check_tech_pin', { p_user_id: lsPinTarget.user_id, p_pin: lsPinBuffer });
+  const pwEl = document.getElementById('lsPasswordInput');
+  const password = pwEl?.value || '';
+  if (!password) return;
+  // Real per-user password, verified server-side via check_tech_pin -- the
+  // bcrypt hash never reaches the client. Each worker has their own
+  // password (not a shared universal code), so this is a genuine identity
+  // check for attribution, not just a formality. check_tech_pin itself
+  // just does a bcrypt comparison against whatever string it's given, so
+  // widening from a 4-digit PIN to a full password needed no RPC changes.
+  const { data: ok, error } = await sb.rpc('check_tech_pin', { p_user_id: lsPinTarget.user_id, p_pin: password });
   if (!error && ok) {
     lsStopChars();
     document.getElementById('loginScreen').style.display='none';
     startSession(lsPinTarget, lsPinUserIdx);
     return;
   }
-  lsPinAttempts++; lsPinBuffer='';
-  for (let i=0;i<4;i++) { const d=document.getElementById('lpd'+i); if(d) d.classList.add('error'); }
+  lsPinAttempts++;
+  if (pwEl) { pwEl.value = ''; pwEl.classList.add('error'); setTimeout(() => pwEl.classList.remove('error'), 400); pwEl.focus(); }
   const rem = 5 - lsPinAttempts;
   document.getElementById('lsPinErr').textContent = lsPinAttempts>=5
-    ? 'Too many attempts. Contact your admin.' : `Incorrect PIN — ${rem} attempt${rem===1?'':'s'} left`;
-  setTimeout(lsUpdateDots, 400);
+    ? 'Too many attempts. Contact your admin.' : `Incorrect password — ${rem} attempt${rem===1?'':'s'} left`;
 }
 
 // ── Keep old PIN overlay working (used by legacy code path) ───
