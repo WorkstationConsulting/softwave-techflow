@@ -205,6 +205,13 @@ and run each file in filename order (they're numbered for exactly this).
     math gap a 4-digit-only scheme has once the roster grows past ~20-30
     people. Paired with an `index.html` change: the login screen's number
     pad + dot indicators are replaced with a real password input field.
+30. `20260701000030_real_emails_passwords_new_hire.sql` — adds a `email`
+    column to `public.users` (contact/reference only, unrelated to
+    `auth_user_id`/SSO) and replaces the interim passwords from migration
+    29 with the client-provided `Sw@Word##`-style passwords for the 12
+    matched staff. Also adds Shaun (`cs` role) as a new hire. Terence,
+    Alex, and the already-inactive Aiden/Erica were not in the client's
+    list and were left untouched.
 
 ## After running these
 
