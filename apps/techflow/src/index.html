@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<link rel="icon" type="image/x-icon" href="/favicon.ico">
+<link rel="icon" type="image/x-icon" href="favicon.ico">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TechFlow — SoftWave Ops</title>
@@ -1265,7 +1265,7 @@ canvas { max-width: 100%; }
       <div class="ls-chars-inner" id="lsCharsInner">
         <!-- Blue tall rectangle — back left -->
         <div class="char-body" id="charBlue"
-             style="left:50px;width:170px;height:370px;background:#1E52B8;border-radius:10px 10px 0 0;z-index:1">
+             style="left:50px;width:170px;height:370px;background:#1E52B8;border-radius:10px 10px 0 0;z-index:1;box-shadow:0 0 0 2px rgba(255,255,255,.18),0 0 24px rgba(30,82,184,.35)">
           <div class="char-eyes" id="eyesBlue" style="left:46px;top:44px;">
             <div class="eyeball" id="eyeBlue1" style="width:22px;height:22px;">
               <div class="pupil" id="pupBlue1" style="width:9px;height:9px;"></div>
@@ -1276,37 +1276,45 @@ canvas { max-width: 100%; }
           </div>
         </div>
 
-        <!-- Black tall rectangle — back middle -->
+        <!-- Charcoal tall rectangle — back middle -->
         <div class="char-body" id="charBlack"
-             style="left:220px;width:110px;height:290px;background:#1a1a1a;border-radius:8px 8px 0 0;z-index:2">
+             style="left:220px;width:110px;height:290px;background:#2D3748;border-radius:8px 8px 0 0;z-index:2;box-shadow:0 0 0 2px rgba(255,255,255,.22),0 0 20px rgba(45,55,72,.45);border:1px solid rgba(255,255,255,.08)">
           <div class="char-eyes" id="eyesBlack" style="left:24px;top:34px;gap:16px;">
-            <div class="eyeball" id="eyeBlack1" style="width:18px;height:18px;">
-              <div class="pupil" id="pupBlack1" style="width:7px;height:7px;"></div>
+            <div class="eyeball" id="eyeBlack1" style="width:20px;height:20px;box-shadow:0 0 0 1px rgba(0,0,0,.06)">
+              <div class="pupil" id="pupBlack1" style="width:8px;height:8px;"></div>
             </div>
-            <div class="eyeball" id="eyeBlack2" style="width:18px;height:18px;">
-              <div class="pupil" id="pupBlack2" style="width:7px;height:7px;"></div>
+            <div class="eyeball" id="eyeBlack2" style="width:20px;height:20px;box-shadow:0 0 0 1px rgba(0,0,0,.06)">
+              <div class="pupil" id="pupBlack2" style="width:8px;height:8px;"></div>
             </div>
           </div>
         </div>
 
         <!-- Teal/green semicircle — front left -->
         <div class="char-body" id="charTeal"
-             style="left:-10px;width:230px;height:190px;background:#00B894;border-radius:115px 115px 0 0;z-index:3">
-          <div class="char-eyes" id="eyesTeal" style="left:72px;top:92px;gap:28px;">
-            <div class="pupil" style="width:12px;height:12px;background:#1a1a1a;" id="pupTeal1"></div>
-            <div class="pupil" style="width:12px;height:12px;background:#1a1a1a;" id="pupTeal2"></div>
+             style="left:-10px;width:230px;height:190px;background:#00B894;border-radius:115px 115px 0 0;z-index:3;box-shadow:0 0 0 2px rgba(255,255,255,.18),0 0 22px rgba(0,184,148,.35)">
+          <div class="char-eyes" id="eyesTeal" style="left:68px;top:88px;gap:28px;">
+            <div class="eyeball" style="width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff;">
+              <div class="pupil" style="width:9px;height:9px;background:#1a1a1a;border-radius:50%;" id="pupTeal1"></div>
+            </div>
+            <div class="eyeball" style="width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff;">
+              <div class="pupil" style="width:9px;height:9px;background:#1a1a1a;border-radius:50%;" id="pupTeal2"></div>
+            </div>
           </div>
         </div>
 
         <!-- Light blue/slate tall rounded — front right -->
         <div class="char-body" id="charSlate"
-             style="left:300px;width:140px;height:260px;background:#B8D4F0;border-radius:70px 70px 0 0;z-index:4">
-          <div class="char-eyes" id="eyesSlate" style="left:48px;top:48px;gap:18px;">
-            <div class="pupil" style="width:11px;height:11px;background:#1a1a1a;" id="pupSlate1"></div>
-            <div class="pupil" style="width:11px;height:11px;background:#1a1a1a;" id="pupSlate2"></div>
+             style="left:300px;width:140px;height:260px;background:#C8DCF5;border-radius:70px 70px 0 0;z-index:4;box-shadow:0 0 0 2px rgba(255,255,255,.35),0 0 22px rgba(184,212,240,.4);border:1px solid rgba(255,255,255,.25)">
+          <div class="char-eyes" id="eyesSlate" style="left:44px;top:46px;gap:18px;">
+            <div class="eyeball" style="width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.06)">
+              <div class="pupil" style="width:8px;height:8px;background:#1a1a1a;border-radius:50%;" id="pupSlate1"></div>
+            </div>
+            <div class="eyeball" style="width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.06)">
+              <div class="pupil" style="width:8px;height:8px;background:#1a1a1a;border-radius:50%;" id="pupSlate2"></div>
+            </div>
           </div>
           <!-- Mouth line -->
-          <div id="slateMouth" style="position:absolute;left:38px;top:110px;width:64px;height:3px;background:#1a1a1a;border-radius:2px;transition:all .2s ease-out;"></div>
+          <div id="slateMouth" style="position:absolute;left:38px;top:110px;width:64px;height:4px;background:#0F172A;border-radius:2px;transition:all .2s ease-out;box-shadow:0 0 0 1px rgba(15,23,42,.08);"></div>
         </div>
       </div>
     </div>
@@ -4364,7 +4372,7 @@ function startSession(u, colorIdx=0) {
   buildNav(); goTo('live');
 }
 
-function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
+function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && u.name!=='Perry' && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
 // Was byte-identical to canFinalQC(), so delegating Final QC capability to
 // a tech (a real, distinct permission granted via Team management) also
 // silently gave them revenue visibility -- two conceptually different
@@ -4422,7 +4430,7 @@ const NAV_SECTIONS = {
       {id:'tickets',icon:'tickets',label:'Tickets'},
     ]},
     { section: 'WORKFLOW', items: [
-      {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
+      {href:'https://swrecharge.workstationconsulting.com',icon:'recharge',label:'Recharge Sheet'},
       // Repair/MTS Log nav entry hidden per request -- the repair_forms
       // table and every existing DHR record stay intact in Supabase, this
       // just removes the ability to navigate to or create new entries.
@@ -4444,9 +4452,6 @@ const NAV_SECTIONS = {
       {id:'live',    icon:'live',label:'Live Room'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
-    { section: 'WORKFLOW', items: [
-      {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
-    ]},
     { section: 'RECORDS', items: [
       {id:'history', icon:'history',label:'Client History'},
       {id:'billing', icon:'billing',label:'Billing Log'},
@@ -4464,7 +4469,7 @@ const NAV_SECTIONS = {
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
     { section: 'WORKFLOW', items: [
-      {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
+      {href:'https://swrecharge.workstationconsulting.com',icon:'recharge',label:'Recharge Sheet'},
     ]},
     { section: 'RECORDS', items: [
       {id:'history', icon:'history',label:'Client History'},
@@ -4489,10 +4494,10 @@ function buildNav() {
   let sections = NAV_SECTIONS[role] || NAV_SECTIONS.tech;
   const hiddenRechargeUser = ['Perry','Leithan'].includes(APP.session?.name);
   const isPerry = APP.session?.name === 'Perry';
-  sections = sections.map(sec => ({ ...sec, items: sec.items.filter(item => !(hiddenRechargeUser && item.id === 'recharge')) }));
+  sections = sections.map(sec => ({ ...sec, items: sec.items.filter(item => !(hiddenRechargeUser && (item.id === 'recharge' || (item.href && item.href.includes('swrecharge'))))) }));
   if (isPerry) {
     sections = sections.map(sec => sec.section === 'WORKFLOW'
-      ? { ...sec, items: [...sec.items.filter(item => item.id !== 'recharge'), { id:'admin', icon:'admin', label:'Awaiting Shipping · Box & Ship' }] }
+      ? { ...sec, items: [...sec.items.filter(item => !(item.id==='recharge' || (item.href && item.href.includes('swrecharge')))), { id:'admin', icon:'admin', label:'Awaiting Shipping · Box & Ship' }] }
       : sec);
   }
   // A technician can be individually granted Final QC capability via Team
@@ -4874,6 +4879,11 @@ function renderMyWork() {
     const mwDateArrivalEl = document.getElementById('mwCiDateArrival');
     if (mwDateArrivalEl && !mwDateArrivalEl.value) mwDateArrivalEl.value = new Date().toISOString().slice(0,10);
   }
+  // Quick Update panel: its static HTML starts with all 8 replacement type
+  // options (including 100 APP). Apply the work-done driven filter right
+  // away so UPGRADE TO jobs never show 100 APP as an option on view load,
+  // without the user having to re-select the work done dropdown manually.
+  if (typeof toggleWorkFields === 'function') toggleWorkFields();
 }
 
 let readyQueueCache = [];
@@ -5489,7 +5499,7 @@ const IMPORT_FIELDS = [
   {key:'sent_to_mts',    label:'Sent to MTS Y/N',    required:false, guesses:['sent to mts','sent to mts y/n','mts']},
   {key:'option_2',       label:'Option 2',           required:false, guesses:['option 2','option2']},
 ];
-const WORK_DONE_VALUES = ['REFURB','REPAIR','REPAIR-REFURB','REPAIR-REPLACEMENT','REPAIR-SENT TO MTS','SCRAP','RETURN TO STOCK','NEW APP','BAD CHIP','REPLACEMENT','REPLACEMENT FOR APP NOT HERE','CHECKED/CLEANED'];
+const WORK_DONE_VALUES = ['REFURB','REPAIR','REPAIR-REFURB','REPAIR-REPLACEMENT','REPAIR-SENT TO MTS','SCRAP','RETURN TO STOCK','NEW APP','BAD CHIP','REPLACEMENT','REPLACEMENT FOR APP NOT HERE','UPGRADE TO','CHECKED/CLEANED'];
 function normalizeWorkDone(v) { const u = (v||'').trim().toUpperCase(); return WORK_DONE_VALUES.includes(u) ? u : null; }
 function parseYN(v) { const u = (v||'').trim().toUpperCase(); return u === 'Y' || u === 'YES'; }
 let impHeaders = [];
@@ -5697,6 +5707,7 @@ function renderCheckedInTriage() {
           <div style="display:flex;gap:5px;flex-wrap:wrap">
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">Refurb</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">Repair</button>
+            <button class="tb-btn" style="padding:3px 8px;font-size:10px;background:linear-gradient(180deg,#7c3aed,#5b21b6);color:#fff;border:1px solid #6d28d9" onclick="sortTriageRow('${r.request_id}','UPGRADE TO')">Upgrade To</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">RTS</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">OOO</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">Credit Hold</button>
@@ -5762,7 +5773,7 @@ async function sortTriageRow(requestId, dest) {
   const row = APP.data.service.find(r => r.request_id === requestId);
   if (!row) return;
   let update;
-  if (dest === 'REFURB' || dest === 'REPAIR') update = { status: 'checked_in', work_done: dest };
+  if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'UPGRADE TO') update = { status: 'checked_in', work_done: dest };
   else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK' };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
   else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
@@ -5776,7 +5787,7 @@ async function sortTriageRow(requestId, dest) {
     await withRetry(() => sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', row.app_sn), {label:'Sort (applicator)'});
   }
 
-  const destLabel = dest==='RTS' ? 'RTS / TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold' : dest==='READY' ? 'Ready Queue' : dest;
+  const destLabel = dest==='RTS' ? 'RTS / TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold' : dest==='READY' ? 'Ready Queue' : dest==='UPGRADE TO' ? 'Upgrade Work Queue' : dest;
   await logAudit('system', `Sorted → ${destLabel}`, '', requestId, row.app_sn||'', APP.session.name);
   await refreshServiceData();
   renderCheckedInTriage();
@@ -5784,7 +5795,7 @@ async function sortTriageRow(requestId, dest) {
   renderRtsPanel();
   renderBacklogTab();
   renderHeldTab();
-  if (dest === 'READY') renderReadyQueue();
+  if (dest === 'READY' || dest === 'UPGRADE TO') renderReadyQueue();
   toast(`${requestId} sorted → ${destLabel}`);
 }
 
@@ -5853,13 +5864,33 @@ async function renderAdmin() {
   // Check-In/Triage admin toolkit a tech was never meant to see.
   // Leithan (role 'billing') gets the same scoped view -- her job is Final
   // QC + billing trigger, not check-in/triage, same reasoning as a tech.
+  // Perry is explicitly excluded from Final QC even if a DB row flips it
+  // back on -- his workflow is exclusively Stage + Ship.
   const isFullAdmin = APP.session.role !== 'tech' && APP.session.role !== 'billing';
+  const sessionName = APP.session?.name || '';
+  const isPerry = sessionName === 'Perry';
+  const canFinalHere = !isPerry && (APP.session.role === 'billing' || APP.session.role === 'admin' || canFinalQC());
   ['adminCheckInPanel','adminTriageGrid','adminExportBtnWrap'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isFullAdmin ? '' : 'none';
   });
-  document.getElementById('adminPanelTitle').textContent = isFullAdmin ? 'Admin Panel' : 'Final QC Queue';
-  document.getElementById('adminPanelSub').textContent = isFullAdmin ? 'Control station — Check-In · Final QC · Activity Feed' : 'Pre-ship review + billing trigger';
+  document.getElementById('adminPanelTitle').textContent = isFullAdmin ? 'Admin Panel' : (isPerry ? 'Awaiting Shipping · Box & Ship' : 'Final QC Queue');
+  document.getElementById('adminPanelSub').textContent = isFullAdmin ? 'Control station — Check-In · Final QC · Activity Feed' : (isPerry ? 'Stage shipments, add tracking' : 'Pre-ship review + billing trigger');
+
+  // Hide the Final QC list + count for Perry (and anyone stripped of Final
+  // QC via the explicit gate above). Awaiting Shipping panel below takes
+  // over the screen for him.
+  const finalQcWrap = document.getElementById('finalQcPanelWrap') || document.getElementById('finalQcCount')?.parentElement?.parentElement;
+  if (finalQcWrap) {
+    finalQcWrap.style.display = canFinalHere ? '' : 'none';
+  } else {
+    const finalQcCountEl = document.getElementById('finalQcCount');
+    if (finalQcCountEl) finalQcCountEl.closest('.panel') ? (finalQcCountEl.closest('.panel').style.display = canFinalHere ? '' : 'none') : null;
+  }
+  ['finalQcList','finalQcCount'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = canFinalHere ? '' : 'none';
+  });
 
   // Separate, additive rule on top of the tech/billing scoping above --
   // Perry is a delegated-QC tech like any other and already gets this same
@@ -5874,17 +5905,26 @@ async function renderAdmin() {
   const dateArrivalEl = document.getElementById('ciDateArrival');
   if (dateArrivalEl && !dateArrivalEl.value) dateArrivalEl.value = new Date().toISOString().slice(0,10);
 
-  const final = await api('list_final_qc');
+  const final = canFinalHere ? await api('list_final_qc') : [];
 
-  document.getElementById('finalQcCount').textContent = final.length+' ready';
-  document.getElementById('finalQcList').innerHTML = final.length === 0
-    ? '<div class="empty-state">No pending Final QC</div>'
-    : final.map(r => `<div class="qc-row">
-        <div class="qi"><div class="qi-id">${r.app_sn}</div>
-        <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div></div>
-        <button class="qc-btn qc-final-pass" onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
-        <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
-      </div>`).join('');
+  const finalQcCountEl = document.getElementById('finalQcCount');
+  const finalQcListEl = document.getElementById('finalQcList');
+  if (finalQcCountEl) finalQcCountEl.textContent = canFinalHere ? (final.length+' ready') : '—';
+  if (finalQcListEl) {
+    finalQcListEl.style.display = canFinalHere ? '' : 'none';
+    if (canFinalHere) {
+      finalQcListEl.innerHTML = final.length === 0
+        ? '<div class="empty-state">No pending Final QC</div>'
+        : final.map(r => `<div class="qc-row">
+            <div class="qi"><div class="qi-id">${r.app_sn}</div>
+            <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div></div>
+            <button class="qc-btn qc-final-pass" onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
+            <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
+          </div>`).join('');
+    } else {
+      finalQcListEl.innerHTML = '<div class="empty-state">Final QC is not available for this user.</div>';
+    }
+  }
 
   await refreshAuditLog();
   document.getElementById('activityLog').innerHTML = APP.data.auditEntries.slice(0,8).map(l =>
@@ -5960,22 +6000,38 @@ async function confirmNoProviderForm() {
 
 let pendingFinalQc = null;
 function updateFinalQcButtonState() {
-  const requiresLeithanFields = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
+  const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
   const costEl = document.getElementById('fqCost');
   const categoryEl = document.getElementById('fqCategory');
   const prioEl = document.getElementById('fqPrio');
   const btn = document.getElementById('confirmFinalQcBtn');
   if (!btn) return;
-  const valid = !requiresLeithanFields || (costEl?.value && categoryEl?.value && prioEl?.value);
+  const valid = !isLeithanOrBilling || (costEl?.value && categoryEl?.value && prioEl?.value);
   btn.disabled = !valid;
-  btn.textContent = valid ? '✓ Confirm Final QC + Create Billing' : 'Fill required fields';
+  if (valid) {
+    btn.textContent = '✓ Confirm Final QC + Create Billing';
+  } else if (isLeithanOrBilling) {
+    const missing = [];
+    if (!costEl?.value) missing.push('Cost');
+    if (!categoryEl?.value) missing.push('Category');
+    if (!prioEl?.value) missing.push('Priority');
+    btn.textContent = 'Required: ' + missing.join(' · ');
+  } else {
+    btn.textContent = 'Fill required fields';
+  }
 }
 
 function openFinalQc(id) {
+  if (APP.session?.name === 'Perry') { toast('Perry does not have Final QC access — ask Leithan, Taylor, or Terence.'); return; }
   const r = APP.data.service.find(s => s.request_id===id);
   if (!r) return;
   pendingFinalQc = r;
+  const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
+  const reqMark = isLeithanOrBilling
+    ? '<span style="color:#dc2626;font-weight:700;margin-left:2px;">✻</span>'
+    : '<span style="color:#dc2626;margin-left:2px;">*</span>';
   document.getElementById('finalQcBody').innerHTML = `
+    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Category, and Priority Override must all be filled to enable the confirm button.</div>' : ''}
     <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and move the unit to Awaiting Shipping — Perry boxes it up and adds tracking separately.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
@@ -5986,9 +6042,9 @@ function openFinalQc(id) {
     </div>
     ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div class="fg" style="margin:0"><label class="fl">Service Cost ($) *</label><input class="fi" id="fqCost" type="number" min="0" step="0.01" placeholder="1750" required></div>
-      <div class="fg" style="margin:0"><label class="fl">Category *</label><select class="fi" id="fqCategory" required><option value="">Select</option><option value="functional">Functional</option><option value="cosmetic">Cosmetic</option><option value="other">Other</option></select></div>
-      <div class="fg" style="margin:0"><label class="fl">Priority Override *</label><select class="fi" id="fqPrio" required><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
+      <div class="fg" style="margin:0"><label class="fl">Service Cost ($)${reqMark}</label><input class="fi" id="fqCost" type="number" min="0" step="0.01" placeholder="1750" required></div>
+      <div class="fg" style="margin:0"><label class="fl">Category${reqMark}</label><select class="fi" id="fqCategory" required><option value="">Select</option><option value="functional">Functional</option><option value="cosmetic">Cosmetic</option><option value="other">Other</option></select></div>
+      <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label><select class="fi" id="fqPrio" required><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
       <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..."></div>
     </div>
@@ -5999,6 +6055,11 @@ function openFinalQc(id) {
     el.oninput = updateFinalQcButtonState;
     el.onchange = updateFinalQcButtonState;
   });
+  // Reinforce for Leithan: auto-focus the Cost field to draw attention, then
+  // disable the submit button explicitly. Triple guard: (1) this explicit
+  // focus + call, (2) updateFinalQcButtonState every keystroke/select,
+  // (3) confirmFinalQc guard catches devtools tampering.
+  if (isLeithanOrBilling) { setTimeout(() => document.getElementById('fqCost')?.focus(), 80); }
   updateFinalQcButtonState();
   document.getElementById('finalQcModal').classList.add('show');
 }
@@ -7322,6 +7383,7 @@ async function rcFilenameFor(type, serial, dedupSuffix) {
 }
 
 function rcOpenConfirm() {
+  if (['Perry','Leithan'].includes(APP.session?.name)) { toast('Recharge Sheet generator is restricted for this user.'); return; }
   const input = rcReadInput();
   document.getElementById('rcConfirmType').textContent = input.applicatorType;
   document.getElementById('rcConfirmSerial').textContent = input.applicatorSerial;
@@ -7338,6 +7400,7 @@ function rcOpenConfirm() {
 let rcGenerating = false;
 async function rcConfirmGenerate() {
   if (rcGenerating) return;
+  if (['Perry','Leithan'].includes(APP.session?.name)) { toast('Recharge Sheet generator is restricted for this user.'); return; }
   rcGenerating = true;
   const btn = document.getElementById('rcConfirmBtn');
   btn.disabled = true; btn.textContent = 'Generating…';
@@ -7417,6 +7480,15 @@ async function rcConfirmGenerate() {
 }
 
 function renderRechargeSheet() {
+  const restricted = ['Perry','Leithan'].includes(APP.session?.name);
+  if (restricted) {
+    const genBtn = document.getElementById('rcGenerateBtn');
+    if (genBtn) { genBtn.disabled = true; genBtn.textContent = 'Recharge Sheet is not available for this user'; }
+    const historyWrap = document.getElementById('rcHistoryCount')?.closest('.panel');
+    if (historyWrap) historyWrap.style.display = 'none';
+    toast('Recharge Sheet generator is restricted for this user.');
+    return;
+  }
   document.getElementById('rcTechName').value = APP.session.name;
   document.getElementById('rcDate').value = new Date().toISOString().slice(0,10);
   rcRenderComplianceGrid();
