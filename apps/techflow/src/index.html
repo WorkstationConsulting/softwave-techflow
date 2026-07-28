@@ -1959,7 +1959,7 @@ canvas { max-width: 100%; }
 
         <div style="display:grid;grid-template-columns:1fr;gap:11px">
           <!-- Final QC (Room QC stage removed -- techs send straight here) -->
-          <div class="panel">
+          <div class="panel" id="finalQcPanel">
             <div class="p-hd">
               <div>
                 <span class="p-title">Final QC</span>
@@ -5489,7 +5489,7 @@ const IMPORT_FIELDS = [
   {key:'sent_to_mts',    label:'Sent to MTS Y/N',    required:false, guesses:['sent to mts','sent to mts y/n','mts']},
   {key:'option_2',       label:'Option 2',           required:false, guesses:['option 2','option2']},
 ];
-const WORK_DONE_VALUES = ['REFURB','REPAIR','REPAIR-REFURB','REPAIR-REPLACEMENT','REPAIR-SENT TO MTS','SCRAP','RETURN TO STOCK','NEW APP','BAD CHIP','REPLACEMENT','REPLACEMENT FOR APP NOT HERE','CHECKED/CLEANED'];
+const WORK_DONE_VALUES = ['REFURB','REPAIR','REPAIR-REFURB','REPAIR-REPLACEMENT','REPAIR-SENT TO MTS','SCRAP','RETURN TO STOCK','NEW APP','BAD CHIP','REPLACEMENT','REPLACEMENT FOR APP NOT HERE','CHECKED/CLEANED','UPGRADE TO'];
 function normalizeWorkDone(v) { const u = (v||'').trim().toUpperCase(); return WORK_DONE_VALUES.includes(u) ? u : null; }
 function parseYN(v) { const u = (v||'').trim().toUpperCase(); return u === 'Y' || u === 'YES'; }
 let impHeaders = [];
@@ -5867,6 +5867,13 @@ async function renderAdmin() {
   // checkpoint, so only he sees this panel within it.
   const awaitingShippingPanelEl = document.getElementById('awaitingShippingPanel');
   if (awaitingShippingPanelEl) awaitingShippingPanelEl.style.display = APP.session.name === 'Perry' ? '' : 'none';
+  // Perry's own can_final_qc is off (his job is packing/shipping, not
+  // pass/fail review), but he still reaches this same view via his
+  // "Awaiting Shipping · Box & Ship" nav item -- without this, he'd see
+  // the exact same Final QC list/buttons Leithan sees, since isFullAdmin
+  // scoping above doesn't distinguish why a tech landed here.
+  const finalQcPanelEl = document.getElementById('finalQcPanel');
+  if (finalQcPanelEl) finalQcPanelEl.style.display = APP.session.name === 'Perry' ? 'none' : '';
 
   // Defaults to today so same-day check-ins need no action -- Taylor only
   // has to touch this to backdate an entry. Re-applied here (not just once
@@ -5964,9 +5971,10 @@ function updateFinalQcButtonState() {
   const costEl = document.getElementById('fqCost');
   const categoryEl = document.getElementById('fqCategory');
   const prioEl = document.getElementById('fqPrio');
+  const cartsEl = document.getElementById('fqCarts');
   const btn = document.getElementById('confirmFinalQcBtn');
   if (!btn) return;
-  const valid = !requiresLeithanFields || (costEl?.value && categoryEl?.value && prioEl?.value);
+  const valid = !requiresLeithanFields || (costEl?.value && categoryEl?.value && prioEl?.value && cartsEl?.value.trim());
   btn.disabled = !valid;
   btn.textContent = valid ? '✓ Confirm Final QC + Create Billing' : 'Fill required fields';
 }
@@ -5990,7 +5998,7 @@ function openFinalQc(id) {
       <div class="fg" style="margin:0"><label class="fl">Category *</label><select class="fi" id="fqCategory" required><option value="">Select</option><option value="functional">Functional</option><option value="cosmetic">Cosmetic</option><option value="other">Other</option></select></div>
       <div class="fg" style="margin:0"><label class="fl">Priority Override *</label><select class="fi" id="fqPrio" required><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
       <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
-      <div class="fg" style="margin:0"><label class="fl">Cartridges</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..."></div>
+      <div class="fg" style="margin:0"><label class="fl">Cartridges *</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..." required></div>
     </div>
     <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>`;
   ['fqCost','fqCategory','fqPrio','fqCredit','fqCarts','fqNotes'].forEach(id => {
@@ -6011,8 +6019,9 @@ async function confirmFinalQc() {
   const cost = document.getElementById('fqCost')?.value.trim();
   const category = document.getElementById('fqCategory')?.value;
   const priority = document.getElementById('fqPrio')?.value;
-  if (requiresLeithanFields && (!cost || !category || !priority)) {
-    toast('Service Cost, Category, and Priority are required before confirming.');
+  const carts = document.getElementById('fqCarts')?.value.trim();
+  if (requiresLeithanFields && (!cost || !category || !priority || !carts)) {
+    toast('Service Cost, Cartridges, and Priority are required before confirming.');
     return;
   }
   finalQcBusy = true;

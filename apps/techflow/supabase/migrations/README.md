@@ -180,6 +180,11 @@ and run each file in filename order (they're numbered for exactly this).
     shipped_by`. Perry's whole job is packing/shipping, not hands-on repair,
     so he never appears as a job's `technician` — his My History needed a
     real way to show what he's shipped instead of always being empty.
+25. `20260701000025_upgrade_to_work_done.sql` — widens the `service_requests.
+    work_done` CHECK constraint to allow `'UPGRADE TO'`. The client-side UI
+    for this (Work Done option, Replacement App Type relabeling to "Upgrade
+    To", badge rendering) was already fully built, but every save silently
+    failed because the database never actually allowed the value.
 
 ## After running these
 
