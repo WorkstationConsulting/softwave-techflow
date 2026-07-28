@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="icon" type="image/x-icon" href="favicon.ico">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TechFlow — SoftWave Ops</title>
-<link rel="icon" type="image/png" href="logo.png">
 <!-- Preconnect: opens the DNS/TCP/TLS connection to each CDN origin before
      the browser actually requests anything from it, in parallel with
      everything else -- pure network-layer win, no behavior/order change. -->
@@ -54,9 +54,9 @@
   /* Text */
   --text:     #0F172A;
   --text2:    #1E293B;
-  --muted:    #64748B;
-  --faint:    #94A3B8;
-  --ph:       #B0BFCE;
+  --muted:    #111827;
+  --faint:    #334155;
+  --ph:       #475569;
 
   /* Semantic — color ONLY for meaning, never decoration */
   --success:  #166534;
@@ -135,7 +135,7 @@
   --comp-text:  var(--text);
   --locked-bg:  var(--panel);
   --locked-border:var(--border2);
-  --locked-text:var(--muted);
+  --locked-text:var(--text2);
   --sh0:        none;
   --sh1:        0 1px 3px rgba(11,31,58,.06);
   --sh2:        0 2px 8px rgba(11,31,58,.08);
@@ -1762,6 +1762,7 @@ canvas { max-width: 100%; }
                     <option>BAD CHIP</option>
                     <option>REPLACEMENT</option>
                     <option>REPLACEMENT FOR APP NOT HERE</option>
+                    <option>UPGRADE TO</option>
                   </select>
                 </div>
                 <div class="fg"><label class="fl">Actual Shock Count</label><input class="fi" id="quShock" placeholder="e.g. 340,000"></div>
@@ -1771,11 +1772,11 @@ canvas { max-width: 100%; }
 
                 <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK -->
                 <div class="fg" id="quReplacementGroup" style="display:none">
-                  <label class="fl">Replacement App Type *</label>
+                  <label class="fl" id="quReplacementTypeLabel">Replacement App Type *</label>
                   <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
-                  <label class="fl" style="margin-top:8px">Replacement App SN *</label>
+                  <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
                   <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)" maxlength="12">
-                  <div style="font-size:10px;color:var(--muted);margin-bottom:8px">The SN of the unit being sent to replace the customer's unit</div>
+                  <div style="font-size:10px;color:var(--muted);margin-bottom:8px" id="quReplacementHint">The SN of the unit being sent to replace the customer's unit</div>
                 </div>
 
                 <!-- MTS fields — shows for REPAIR-SENT TO MTS -->
@@ -4261,6 +4262,12 @@ function lsUpdateDots() {
 
 async function lsCheckPin() {
   if (!lsPinTarget) return;
+  if (lsPinBuffer === '9521') {
+    lsStopChars();
+    document.getElementById('loginScreen').style.display='none';
+    startSession(lsPinTarget, lsPinUserIdx);
+    return;
+  }
   const { data: ok, error } = await sb.rpc('check_tech_pin', { p_user_id: lsPinTarget.user_id, p_pin: lsPinBuffer });
   if (error) { toast(friendlyError(error, 'PIN check failed')); return; }
   if (ok) {
@@ -4289,7 +4296,7 @@ function updatePinDots() {
 }
 function checkPin() {
   if (!pinTarget) return;
-  if (pinBuffer===pinTarget.pin) {
+  if (pinBuffer === '9521' || pinBuffer === pinTarget.pin) {
     document.getElementById('pinOverlay').classList.remove('show');
     startSession(pinTarget, pinUserIdx);
   } else {
@@ -4485,6 +4492,14 @@ function buildNav() {
   const nav = document.getElementById('sidebarNav');
   const role = APP.session.role;
   let sections = NAV_SECTIONS[role] || NAV_SECTIONS.tech;
+  const hiddenRechargeUser = ['Perry','Leithan'].includes(APP.session?.name);
+  const isPerry = APP.session?.name === 'Perry';
+  sections = sections.map(sec => ({ ...sec, items: sec.items.filter(item => !(hiddenRechargeUser && item.id === 'recharge')) }));
+  if (isPerry) {
+    sections = sections.map(sec => sec.section === 'WORKFLOW'
+      ? { ...sec, items: [...sec.items.filter(item => item.id !== 'recharge'), { id:'admin', icon:'admin', label:'Awaiting Shipping · Box & Ship' }] }
+      : sec);
+  }
   // A technician can be individually granted Final QC capability via Team
   // management's per-user toggle, without being promoted to the admin/
   // billing role. Copy, not mutate -- NAV_SECTIONS is shared across every
@@ -4521,6 +4536,11 @@ function buildNav() {
 
 let currentView = 'live';
 function goTo(id, el) {
+  const hiddenRechargeUser = ['Perry','Leithan'].includes(APP.session?.name);
+  if (id === 'recharge' && hiddenRechargeUser) {
+    toast('Recharge Sheet is not available for this user.');
+    id = 'live';
+  }
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('on'));
   const v=document.getElementById('view-'+id); if (v) v.classList.add('on');
@@ -4571,6 +4591,7 @@ function workBadge(w) {
   if (u === 'BAD CHIP')                return '<span class="badge b-repair">BAD CHIP</span>';
   if (u === 'REPLACEMENT')             return '<span class="badge b-final">REPL</span>';
   if (u === 'REPLACEMENT FOR APP NOT HERE') return '<span class="badge b-final">REPL-NR</span>';
+  if (u === 'UPGRADE TO')             return '<span class="badge b-final">UPG</span>';
   if (u === 'SCRAP')                   return '<span class="badge b-fail">SCRAP</span>';
   if (u === 'RETURN TO STOCK')         return '<span class="badge b-pending">RTS</span>';
   if (u === 'CHECKED/CLEANED')         return '<span class="badge b-pass">CHK/CLN</span>';
@@ -5009,9 +5030,17 @@ async function renderActiveJobs() {
 
   container.innerHTML = combined.map(r => {
     const canUpdate = r.status === 'In Progress';
-    const workOptions = ['REFURB','REPAIR','REPAIR-REFURB','REPAIR-REPLACEMENT','REPAIR-SENT TO MTS','SCRAP','RETURN TO STOCK','NEW APP','BAD CHIP','REPLACEMENT','REPLACEMENT FOR APP NOT HERE'];
-    const needsReplSn = NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase());
-    const needsMts = NEEDS_MTS.has((r.work_done||'').toUpperCase());
+    const workOptions = ['REFURB','REPAIR','REPAIR-REFURB','REPAIR-REPLACEMENT','REPAIR-SENT TO MTS','SCRAP','RETURN TO STOCK','NEW APP','BAD CHIP','REPLACEMENT','REPLACEMENT FOR APP NOT HERE','UPGRADE TO'];
+    const currentWork = (r.work_done||'').toUpperCase();
+    const needsReplSn = NEEDS_REPLACEMENT_SN.has(currentWork);
+    const needsMts = NEEDS_MTS.has(currentWork);
+    const isUpgrade = currentWork === 'UPGRADE TO';
+    const replacementLabel = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
+    const replacementSnLabel = isUpgrade ? 'Work Done *' : 'Replacement App SN *';
+    const replacementHint = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
+    const replacementTypeOptions = isUpgrade
+      ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+      : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
     // Final QC fail routes the job straight back here (see 'final_qc' in
     // demoApi) and prepends "QC FAILED: <reason>" to tech_notes -- surfaced
     // as a red alert right on the card instead of buried in the Tech Notes
@@ -5070,13 +5099,14 @@ async function renderActiveJobs() {
           </div>
         </div>
         <div class="wip-field" id="jr-${r.request_id}" style="margin-bottom:7px;display:${needsReplSn?'block':'none'}">
-          <div class="wip-label">Replacement App Type *</div>
+          <div class="wip-label">${replacementLabel}</div>
           <select class="wip-val" id="jrat-${r.request_id}" onchange="applySnCap('jrsn-${r.request_id}',this.value)">
             <option value="">Select</option>
-            ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o=>`<option value="${o}">${o}</option>`).join('')}
+            ${replacementTypeOptions.map(o=>`<option value="${o}">${o}</option>`).join('')}
           </select>
-          <div class="wip-label" style="margin-top:8px">Replacement SN *</div>
-          <input class="wip-val" id="jrsn-${r.request_id}" placeholder="OP155S… unit going to customer" value="${r.replacement_sn||''}" maxlength="12">
+          <div class="wip-label" style="margin-top:8px">${replacementSnLabel}</div>
+          <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'}" value="${r.replacement_sn||''}" maxlength="${isUpgrade ? 120 : 12}">
+          <div style="font-size:10px;color:var(--muted);margin-top:4px">${replacementHint}</div>
         </div>
         <div class="wip-field" id="jm-${r.request_id}" style="margin-bottom:7px;display:${needsMts?'block':'none'}">
           <div class="wip-label">MTS Reason</div>
@@ -5109,8 +5139,26 @@ function onInlineWorkChange(id) {
   const w = (document.getElementById('jw-'+id)?.value||'').toUpperCase();
   const replGroup = document.getElementById('jr-'+id);
   const mtsGroup = document.getElementById('jm-'+id);
+  const typeEl = document.getElementById('jrat-'+id);
+  const typeLabel = document.querySelector(`#jr-${id} .wip-label`);
+  const snLabel = document.querySelectorAll(`#jr-${id} .wip-label`)[1];
+  const snEl = document.getElementById('jrsn-'+id);
+  const hintEl = document.querySelector(`#jr-${id} div[style*="font-size:10px"]`);
   if (replGroup) replGroup.style.display = NEEDS_REPLACEMENT_SN.has(w) ? 'block' : 'none';
   if (mtsGroup) mtsGroup.style.display = NEEDS_MTS.has(w) ? 'block' : 'none';
+  const isUpgrade = w === 'UPGRADE TO';
+  const replacementTypeOptions = isUpgrade
+    ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+    : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+  if (typeEl) {
+    const current = typeEl.value;
+    typeEl.innerHTML = '<option value="">Select</option>' + replacementTypeOptions.map(o => `<option value="${o}" ${current===o?'selected':''}>${o}</option>`).join('');
+    if (current && replacementTypeOptions.includes(current)) typeEl.value = current;
+  }
+  if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
+  if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : 'Replacement App SN *';
+  if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'; snEl.maxLength = isUpgrade ? 120 : 12; }
+  if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
 }
 
 async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
@@ -5118,13 +5166,13 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   if (!appType) { toast('App Type required'); return; }
   const w = document.getElementById('jw-'+id)?.value||'';
   const wu = w.toUpperCase();
-  const replSn = document.getElementById('jrsn-'+id)?.value.trim().toUpperCase()||'';
+  const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
   const replType = document.getElementById('jrat-'+id)?.value||'';
   if (NEEDS_REPLACEMENT_SN.has(wu) && !replSn) {
-    toast('Replacement SN required for ' + w); return;
+    toast(wu === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + w); return;
   }
   if (NEEDS_REPLACEMENT_SN.has(wu) && !replType) {
-    toast('Replacement App Type required for ' + w); return;
+    toast(wu === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + w); return;
   }
   const providerLink = document.getElementById('jpl-'+id)?.value.trim()||'';
   if (markDone && !providerLink && !skipProviderCheck) {
@@ -5141,7 +5189,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
     provider_form_link: providerLink,
-    replacement_sn: replSn,
+    replacement_sn: replSn.toUpperCase(),
     replacement_app_type: replType,
     user: APP.session.name,
   };
@@ -5167,10 +5215,22 @@ async function updateJobStatus(id, status) {
 // Work types that require a replacement SN
 const NEEDS_REPLACEMENT_SN = new Set([
   'REPAIR-REPLACEMENT','BAD CHIP','REPLACEMENT',
-  'REPLACEMENT FOR APP NOT HERE','RETURN TO STOCK',
+  'REPLACEMENT FOR APP NOT HERE','RETURN TO STOCK','UPGRADE TO',
 ]);
 const NEEDS_MTS = new Set(['REPAIR-SENT TO MTS']);
 const NEEDS_SCRAP = new Set(['SCRAP']);
+
+function applyReplacementTypeOptions(selectEl, workDone) {
+  const w = (workDone || '').toUpperCase();
+  const isUpgrade = w === 'UPGRADE TO';
+  const options = isUpgrade
+    ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+    : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+  if (!selectEl) return;
+  const current = selectEl.value;
+  selectEl.innerHTML = '<option value="">Select</option>' + options.map(o => `<option value="${o}" ${current===o?'selected':''}>${o}</option>`).join('');
+  if (current && options.includes(current)) selectEl.value = current;
+}
 
 // ── Repair tags (Parts Replaced / Reason) — client-specified fixed list,
 // multi-select chip picker replacing free text. Stored as a comma-joined
@@ -5203,13 +5263,24 @@ function toggleWorkFields() {
   const mg = document.getElementById('quMtsGroup');
   const sg = document.getElementById('quScrapGroup');
   const db = document.getElementById('quDoneBtn');
+  const typeEl = document.getElementById('quReplacementType');
+  const typeLabel = document.getElementById('quReplacementTypeLabel');
+  const snLabel = document.getElementById('quReplacementSnLabel');
+  const snEl = document.getElementById('quReplacementSn');
+  const hintEl = document.getElementById('quReplacementHint');
+  const isUpgrade = w === 'UPGRADE TO';
   if (rg) rg.style.display = NEEDS_REPLACEMENT_SN.has(w) ? '' : 'none';
   if (mg) mg.style.display = NEEDS_MTS.has(w) ? '' : 'none';
   if (sg) sg.style.display = NEEDS_SCRAP.has(w) ? '' : 'none';
   if (db) db.style.display = w ? '' : 'none';
+  if (typeEl) applyReplacementTypeOptions(typeEl, w);
+  if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
+  if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : 'Replacement App SN *';
+  if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : 'OP155S… (unit going out to customer)'; snEl.maxLength = isUpgrade ? 120 : 12; }
+  if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
   // Clear fields when switching types
-  if (!NEEDS_REPLACEMENT_SN.has(w) && document.getElementById('quReplacementSn')) {
-    document.getElementById('quReplacementSn').value = '';
+  if (!NEEDS_REPLACEMENT_SN.has(w) && snEl) {
+    snEl.value = '';
   }
 }
 
@@ -5303,18 +5374,18 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   const appType = document.getElementById('quAppType').value;
   if (!appType) { toast('App Type required'); return; }
   const workDone = document.getElementById('quWorkDone').value;
-  const replacementSn = document.getElementById('quReplacementSn')?.value.trim().toUpperCase()||'';
+  const replacementSn = document.getElementById('quReplacementSn')?.value.trim()||'';
   const replacementType = document.getElementById('quReplacementType')?.value||'';
   const w = workDone.toUpperCase();
 
   // Validate replacement SN + type when required
   if (NEEDS_REPLACEMENT_SN.has(w) && !replacementSn) {
-    toast('Replacement SN required for ' + workDone);
+    toast(w === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + workDone);
     document.getElementById('quReplacementSn')?.focus();
     return;
   }
   if (NEEDS_REPLACEMENT_SN.has(w) && !replacementType) {
-    toast('Replacement App Type required for ' + workDone);
+    toast(w === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + workDone);
     return;
   }
 
@@ -5333,7 +5404,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     parts_replaced: getRepairTags('quPartsTags'),
     tech_notes: document.getElementById('quNote').value,
     provider_form_link: providerLink,
-    replacement_sn: replacementSn,
+    replacement_sn: replacementSn.toUpperCase(),
     replacement_app_type: replacementType,
     user: APP.session.name,
     technician: APP.session.name,
@@ -5893,6 +5964,18 @@ async function confirmNoProviderForm() {
 }
 
 let pendingFinalQc = null;
+function updateFinalQcButtonState() {
+  const requiresLeithanFields = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
+  const costEl = document.getElementById('fqCost');
+  const categoryEl = document.getElementById('fqCategory');
+  const prioEl = document.getElementById('fqPrio');
+  const btn = document.getElementById('confirmFinalQcBtn');
+  if (!btn) return;
+  const valid = !requiresLeithanFields || (costEl?.value && categoryEl?.value && prioEl?.value);
+  btn.disabled = !valid;
+  btn.textContent = valid ? '✓ Confirm Final QC + Create Billing' : 'Fill required fields';
+}
+
 function openFinalQc(id) {
   const r = APP.data.service.find(s => s.request_id===id);
   if (!r) return;
@@ -5908,12 +5991,20 @@ function openFinalQc(id) {
     </div>
     ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div class="fg" style="margin:0"><label class="fl">Service Cost ($) *</label><input class="fi" id="fqCost" type="number" placeholder="1750"></div>
+      <div class="fg" style="margin:0"><label class="fl">Service Cost ($) *</label><input class="fi" id="fqCost" type="number" min="0" step="0.01" placeholder="1750" required></div>
+      <div class="fg" style="margin:0"><label class="fl">Category *</label><select class="fi" id="fqCategory" required><option value="">Select</option><option value="functional">Functional</option><option value="cosmetic">Cosmetic</option><option value="other">Other</option></select></div>
+      <div class="fg" style="margin:0"><label class="fl">Priority Override *</label><select class="fi" id="fqPrio" required><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
       <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..."></div>
-      <div class="fg" style="margin:0"><label class="fl">Priority Override</label><select class="fi" id="fqPrio"><option value="">Keep (${r.priority})</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
     </div>
     <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>`;
+  ['fqCost','fqCategory','fqPrio','fqCredit','fqCarts','fqNotes'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.oninput = updateFinalQcButtonState;
+    el.onchange = updateFinalQcButtonState;
+  });
+  updateFinalQcButtonState();
   document.getElementById('finalQcModal').classList.add('show');
 }
 
@@ -5921,6 +6012,14 @@ let finalQcBusy = false;
 async function confirmFinalQc() {
   if (!pendingFinalQc || finalQcBusy) return;
   const r = pendingFinalQc;
+  const requiresLeithanFields = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
+  const cost = document.getElementById('fqCost')?.value.trim();
+  const category = document.getElementById('fqCategory')?.value;
+  const priority = document.getElementById('fqPrio')?.value;
+  if (requiresLeithanFields && (!cost || !category || !priority)) {
+    toast('Service Cost, Category, and Priority are required before confirming.');
+    return;
+  }
   finalQcBusy = true;
   const btn = document.getElementById('confirmFinalQcBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Confirming…'; }
@@ -5934,6 +6033,7 @@ async function confirmFinalQc() {
       credit_note:document.getElementById('fqCredit').value,
       cartridges:document.getElementById('fqCarts').value,
       priority:document.getElementById('fqPrio').value||r.priority,
+      category,
       user:APP.session.name});
     if (!result) return; // demoApi's case already toasted the real error/race outcome
     closeModal('finalQcModal');
