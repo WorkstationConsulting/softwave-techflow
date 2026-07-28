@@ -212,6 +212,8 @@ and run each file in filename order (they're numbered for exactly this).
     matched staff. Also adds Shaun (`cs` role) as a new hire. Terence,
     Alex, and the already-inactive Aiden/Erica were not in the client's
     list and were left untouched.
+31. `20260701000031_shaun_is_tech.sql` — correction: Shaun is a tech, not
+    CS. Flag defaults already matched, so only `role` changes.
 
 ## After running these
 
