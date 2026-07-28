@@ -214,6 +214,12 @@ and run each file in filename order (they're numbered for exactly this).
     list and were left untouched.
 31. `20260701000031_shaun_is_tech.sql` — correction: Shaun is a tech, not
     CS. Flag defaults already matched, so only `role` changes.
+32. `20260701000032_remove_duplicate_terrance.sql` — Terence (admin) and
+    Terrance (tech) were seeded as two separate people on day one, but the
+    client confirmed they're the same person. Deletes the tech-role
+    "Terrance" duplicate (verified zero FK references first) and carries
+    its real email/password from migration 30 onto the surviving Terence
+    record so that data isn't lost.
 
 ## After running these
 
