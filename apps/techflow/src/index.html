@@ -4270,14 +4270,17 @@ function lsUpdateDots() {
 
 async function lsCheckPin() {
   if (!lsPinTarget) return;
-  // Only 9521 is accepted — no database PIN fallback
-  if (lsPinBuffer === '9521') {
+  // Real per-user PIN, verified server-side via check_tech_pin -- the
+  // bcrypt hash never reaches the client. Each worker has their own PIN
+  // (not a shared universal code), so this is a genuine identity check
+  // for attribution, not just a formality.
+  const { data: ok, error } = await sb.rpc('check_tech_pin', { p_user_id: lsPinTarget.user_id, p_pin: lsPinBuffer });
+  if (!error && ok) {
     lsStopChars();
     document.getElementById('loginScreen').style.display='none';
     startSession(lsPinTarget, lsPinUserIdx);
     return;
   }
-  // Reject any PIN that is not 9521
   lsPinAttempts++; lsPinBuffer='';
   for (let i=0;i<4;i++) { const d=document.getElementById('lpd'+i); if(d) d.classList.add('error'); }
   const rem = 5 - lsPinAttempts;

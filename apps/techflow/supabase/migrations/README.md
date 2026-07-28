@@ -192,6 +192,13 @@ and run each file in filename order (they're numbered for exactly this).
     for this (Work Done option, Replacement App Type relabeling to "Upgrade
     To", badge rendering) was already fully built, but every save silently
     failed because the database never actually allowed the value.
+28. `20260701000028_restore_per_user_pins.sql` — reverses file 25's
+    universal PIN: each worker gets their own distinct 4-digit PIN again
+    (real per-person attribution), reusing the original seed values from
+    `docs/GOLIVE_GUIDE.md` Step 4 where the name still matches. Paired with
+    an `index.html` change: the login PIN check now calls `check_tech_pin`
+    (server-side, real per-user verification) instead of a hardcoded
+    `'9521'` string comparison.
 
 ## After running these
 
