@@ -180,7 +180,14 @@ and run each file in filename order (they're numbered for exactly this).
     shipped_by`. Perry's whole job is packing/shipping, not hands-on repair,
     so he never appears as a job's `technician` — his My History needed a
     real way to show what he's shipped instead of always being empty.
-25. `20260701000025_upgrade_to_work_done.sql` — widens the `service_requests.
+25. `20260701000025_universal_9521_pin.sql` — resets every active user's
+    bcrypt-hashed PIN to `9521`, the one PIN used across the whole shared-
+    device roster. Supabase Auth + RLS remains the actual security
+    boundary; PINs are attribution-only on this shared-workstation model.
+26. `20260701000026_perry_no_final_qc.sql` — sets `can_final_qc = FALSE`
+    for Perry specifically. His workflow is Stage + Ship only (Awaiting
+    Shipping / Box & Ship); Leithan owns Final QC.
+27. `20260701000027_upgrade_to_work_done.sql` — widens the `service_requests.
     work_done` CHECK constraint to allow `'UPGRADE TO'`. The client-side UI
     for this (Work Done option, Replacement App Type relabeling to "Upgrade
     To", badge rendering) was already fully built, but every save silently
