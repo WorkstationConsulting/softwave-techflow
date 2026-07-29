@@ -887,6 +887,8 @@ textarea.fi { min-height: 70px; resize: vertical; }
 }
 .inline-done:hover { background: #14532D; }
 .inline-done-label { font-size: 9px; color: var(--muted); font-family: var(--mono); text-align: center; }
+.inline-delete-job { display: block; margin: 8px auto 0; background: none; border: none; color: var(--danger); font-size: 11px; cursor: pointer; text-decoration: underline; font-family: var(--font); padding: 4px; }
+.inline-delete-job:hover { color: #7F1D1D; }
 
 /* ── HISTORY ───────────────────────────────────────────────────────── */
 .history-search-bar { display: flex; gap: 9px; margin-bottom: 16px; align-items: center; }
@@ -1813,7 +1815,7 @@ canvas { max-width: 100%; }
                 <div class="fg"><label class="fl">Tech Notes</label><textarea class="fi" id="quNote" style="min-height:60px"></textarea></div>
                 <div class="fg"><label class="fl">Provider Form Link</label><input class="fi" id="quProviderLink" placeholder="Paste the provider form URL..."></div>
                 <div style="display:flex;gap:8px">
-                  <button class="btn-p" onclick="saveQuickUpdate()" style="flex:1">Save Update →</button>
+                  <button class="btn-p" id="quSaveBtn" onclick="saveQuickUpdate()" style="flex:1">Save Update →</button>
                   <button class="btn-g" onclick="markJobDone()" id="quDoneBtn" style="display:none">Done → Final QC</button>
                 </div>
               </div>
@@ -1839,7 +1841,7 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Arrival Condition</label><select class="fi" id="ahCond"><option>Good</option><option>Damaged Packaging</option><option>Physically Damaged</option><option>Unknown</option></select></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Tech Notes</label><textarea class="fi" id="ahNotes" style="min-height:70px"></textarea></div>
             </div>
-            <button class="btn-p" onclick="submitAdHoc()">Create Entry + Start Working →</button>
+            <button class="btn-p" id="ahSubmitBtn" onclick="submitAdHoc()">Create Entry + Start Working →</button>
           </div></div>
         </div>
 
@@ -1901,7 +1903,7 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="mwCiMfgDate"></div>
               <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="mwCiNotes" placeholder="Any notes at intake…"></div>
             </div>
-            <button class="primary-action" onclick="submitCheckInMyWork()">Check In + Mark Ready →</button>
+            <button class="primary-action" id="mwCiSubmitBtn" onclick="submitCheckInMyWork()">Check In + Mark Ready →</button>
           </div></div>
         </div>
       </div>
@@ -1936,7 +1938,7 @@ canvas { max-width: 100%; }
             <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="ciMfgDate"></div>
             <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
           </div>
-          <button class="primary-action" onclick="submitCheckIn()">Check In + Mark Ready →</button>
+          <button class="primary-action" id="ciSubmitBtn" onclick="submitCheckIn()">Check In + Mark Ready →</button>
           </div>
         </div>
 
@@ -3762,6 +3764,32 @@ async function demoApi(action, p) {
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
+    // Lets a tech clean up their own duplicate/mistaken entries (real
+    // incident: a slow check-in got tapped several times before the guard
+    // in submitAdHoc existed, adding the same SN several times) -- scoped
+    // tight on purpose: only a job that's still sitting in the requesting
+    // tech's own Active Jobs (status in_progress, technician === them) can
+    // be deleted here. Once a job has gone through any QC/billing step,
+    // this isn't the tool for that -- Voids & Corrections is. The row is
+    // gone afterward, but the audit_log entry (written first, capturing
+    // what it was) is the permanent record that it existed and was removed.
+    case 'delete_active_job': {
+      const sr = D.service.find(r => r.request_id === p.request_id);
+      if (!sr) { toast('That job is no longer in your Active Jobs.'); return null; }
+      if (sr.status !== 'In Progress' || sr.technician !== APP.session.name) {
+        toast('You can only delete a job that\'s currently in your own Active Jobs.');
+        return null;
+      }
+      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+        action:'Active job deleted', detail:`${sr.clinic||''} · ${sr.app_type||''}${sr.work_done?' · '+sr.work_done:''}`,
+        request_id:p.request_id, app_sn:sr.app_sn||'', entity_type:'service_request', entity_id:p.request_id});
+      const { error } = await withRetry(() => sb.from('service_requests')
+        .delete().eq('request_id', p.request_id).eq('status', 'in_progress'),
+        {label:'Delete active job'});
+      if (error) { toast(friendlyError(error, 'Delete failed')); return null; }
+      await refreshServiceData();
+      return true;
+    }
     case 'update_status': {
       const patch = {};
       if (p.status === 'Done') { patch.status = 'pending_final_qc'; patch.work_completed_at = new Date().toISOString(); } // Room QC stage removed -- straight to Final QC
@@ -5276,6 +5304,7 @@ async function renderActiveJobs() {
             <div class="inline-done-label">Sends to Leithan · Final QC</div>
           </div>
         </div>
+        <button type="button" class="inline-delete-job" onclick="deleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job</button>
       </div>` : ''}
     </div>`;
   }).join('');
@@ -5376,6 +5405,14 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   toast(markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
   renderActiveJobs();
   renderMyHistory();
+}
+
+async function deleteActiveJob(id, appSn) {
+  if (!confirm(`Delete ${appSn||id} from your Active Jobs?\n\nThis can't be undone -- use this for a mistaken/duplicate entry, not a real job you've already started work on.`)) return;
+  const result = await api('delete_active_job', {request_id: id});
+  if (!result) return; // case already toasted the real error
+  toast('Deleted · '+(appSn||id));
+  renderActiveJobs();
 }
 
 async function updateJobStatus(id, status) {
@@ -5534,6 +5571,16 @@ async function markJobDone() {
 }
 
 async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
+  const saveBtn = document.getElementById('quSaveBtn'), doneBtn = document.getElementById('quDoneBtn');
+  // Same duplicate-click guard as submitAdHoc -- this can now create a new
+  // check-in (not just update an existing one), so it has the identical
+  // risk of a slow save getting fired several times in a row. Released in
+  // the finally below, so every early-return validation path (and the
+  // no-provider-form confirm's recursive re-call) still works normally.
+  if (saveBtn?.disabled) return;
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = markDone ? 'Sending…' : 'Saving…'; }
+  if (doneBtn) doneBtn.disabled = true;
+  try {
   let id = quMatchedRequestId;
   const appType = document.getElementById('quAppType').value;
   if (!appType) { toast('App Type required'); return; }
@@ -5652,6 +5699,10 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     : `Update saved · ${workDone||'status updated'}`);
   renderActiveJobs();
   renderMyHistory();
+  } finally {
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Update →'; }
+    if (doneBtn) doneBtn.disabled = false;
+  }
 }
 
 // ══ EXCEL QUEUE IMPORT ══════════════════════════════════════════════════════
@@ -6001,25 +6052,36 @@ async function submitAdHoc() {
   if (!sn) { toast('Applicator SN required'); return; }
   const appType = document.getElementById('ahType').value;
   if (!appType) { toast('App Type required'); return; } // field already showed "*" but was never actually enforced
-  // Only clear the form on confirmed success — clearing unconditionally
-  // meant a failed submit (network blip, validation error) silently threw
-  // away everything the tech just typed, with no way to recover it.
-  const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ahSwid').value.trim(),
-    clinic:document.getElementById('ahClinic').value.trim(),
-    app_type: appType,
-    priority:document.getElementById('ahPrio').value,
-    shock_reported:document.getElementById('ahShock').value,
-    notes:document.getElementById('ahNotes').value, created_by:APP.session.name});
-  if (!result) return; // demoApi already toasted the specific error
-  // Ad-Hoc Entry is filled out by the tech about to do the work, not a
-  // separate check-in/triage role -- claim it into their own Active Jobs
-  // immediately instead of dropping it in the Ready Queue for someone
-  // (possibly themselves, a second time) to come grab.
-  await api('update_status', {request_id: result.request_id, status: 'In Progress', technician: APP.session.name, user: APP.session.name});
-  ['ahSn','ahSwid','ahClinic','ahType','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
-  toast('Ad-hoc entry created — in your Active Jobs');
-  renderReadyQueue();
-  renderActiveJobs();
+  const btn = document.getElementById('ahSubmitBtn');
+  // Check-in takes a beat -- without this guard, tapping the button several
+  // times while it's still working (real incident: reported as "it wasn't
+  // updating" on a slow connection) fires this many times before the first
+  // request even resolves, creating several duplicate entries for one SN.
+  if (btn?.disabled) return;
+  if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
+  try {
+    // Only clear the form on confirmed success — clearing unconditionally
+    // meant a failed submit (network blip, validation error) silently threw
+    // away everything the tech just typed, with no way to recover it.
+    const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ahSwid').value.trim(),
+      clinic:document.getElementById('ahClinic').value.trim(),
+      app_type: appType,
+      priority:document.getElementById('ahPrio').value,
+      shock_reported:document.getElementById('ahShock').value,
+      notes:document.getElementById('ahNotes').value, created_by:APP.session.name});
+    if (!result) return; // demoApi already toasted the specific error
+    // Ad-Hoc Entry is filled out by the tech about to do the work, not a
+    // separate check-in/triage role -- claim it into their own Active Jobs
+    // immediately instead of dropping it in the Ready Queue for someone
+    // (possibly themselves, a second time) to come grab.
+    await api('update_status', {request_id: result.request_id, status: 'In Progress', technician: APP.session.name, user: APP.session.name});
+    ['ahSn','ahSwid','ahClinic','ahType','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
+    toast('Ad-hoc entry created — in your Active Jobs');
+    renderReadyQueue();
+    renderActiveJobs();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Create Entry + Start Working →'; }
+  }
 }
 
 function renderMyHistory() {
@@ -6330,20 +6392,27 @@ async function submitCheckIn() {
   const email = document.getElementById('ciEmail').value.trim();
   if (!email) { toast('Clinic email required'); return; }
   if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
-  const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ciSwid').value.trim(),
-    clinic:document.getElementById('ciClinic').value.trim(),
-    app_type: appType,
-    doctor, email,
-    priority:document.getElementById('ciPrio').value,
-    date_arrival: document.getElementById('ciDateArrival').value || null,
-    cartridges: document.getElementById('ciCartridges').value,
-    shock_reported:document.getElementById('ciShock').value,
-    manufacturing_date: document.getElementById('ciMfgDate').value || null,
-    notes:document.getElementById('ciNotes').value, created_by:APP.session.name});
-  if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
-  ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
-  toast('Checked in — moved to Ready Queue');
-  renderAdmin();
+  const btn = document.getElementById('ciSubmitBtn');
+  if (btn?.disabled) return; // same duplicate-click guard as submitAdHoc
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking in…'; }
+  try {
+    const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ciSwid').value.trim(),
+      clinic:document.getElementById('ciClinic').value.trim(),
+      app_type: appType,
+      doctor, email,
+      priority:document.getElementById('ciPrio').value,
+      date_arrival: document.getElementById('ciDateArrival').value || null,
+      cartridges: document.getElementById('ciCartridges').value,
+      shock_reported:document.getElementById('ciShock').value,
+      manufacturing_date: document.getElementById('ciMfgDate').value || null,
+      notes:document.getElementById('ciNotes').value, created_by:APP.session.name});
+    if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
+    ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
+    toast('Checked in — moved to Ready Queue');
+    renderAdmin();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Check In + Mark Ready →'; }
+  }
 }
 
 // Taylor's My Work also has its own Check-In (see plan) -- a genuine
@@ -6383,20 +6452,27 @@ async function submitCheckInMyWork() {
   const email = document.getElementById('mwCiEmail').value.trim();
   if (!email) { toast('Clinic email required'); return; }
   if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
-  const result = await api('check_in', {app_sn:sn, swid:document.getElementById('mwCiSwid').value.trim(),
-    clinic:document.getElementById('mwCiClinic').value.trim(),
-    app_type: appType,
-    doctor, email,
-    priority:document.getElementById('mwCiPrio').value,
-    date_arrival: document.getElementById('mwCiDateArrival').value || null,
-    cartridges: document.getElementById('mwCiCartridges').value,
-    shock_reported:document.getElementById('mwCiShock').value,
-    manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
-    notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name});
-  if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
-  ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
-  toast('Checked in — moved to Ready Queue');
-  renderMyWork();
+  const btn = document.getElementById('mwCiSubmitBtn');
+  if (btn?.disabled) return; // same duplicate-click guard as submitAdHoc
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking in…'; }
+  try {
+    const result = await api('check_in', {app_sn:sn, swid:document.getElementById('mwCiSwid').value.trim(),
+      clinic:document.getElementById('mwCiClinic').value.trim(),
+      app_type: appType,
+      doctor, email,
+      priority:document.getElementById('mwCiPrio').value,
+      date_arrival: document.getElementById('mwCiDateArrival').value || null,
+      cartridges: document.getElementById('mwCiCartridges').value,
+      shock_reported:document.getElementById('mwCiShock').value,
+      manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
+      notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name});
+    if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
+    ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
+    toast('Checked in — moved to Ready Queue');
+    renderMyWork();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Check In + Mark Ready →'; }
+  }
 }
 
 // ══ HISTORY ════════════════════════════════════════════════════════════════
