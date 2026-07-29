@@ -1397,6 +1397,21 @@ canvas { max-width: 100%; }
                onfocus="this.style.borderColor='#0B1F3A'" onblur="this.style.borderColor='#D9E2EC'">
         <button class="ls-btn primary" onclick="sendMagicLink()" style="margin-top:4px">Send magic link</button>
         <div id="lsEmailStatus" style="font-size:12px;color:#047857;margin-top:10px;min-height:16px;text-align:center"></div>
+        <!-- Password sign-in -- for shared/kiosk devices (e.g. a shop-floor
+             TV) that can't click a magic link each time a session needs
+             re-establishing. Deliberately understated (small muted link,
+             not a real form field on the main view) so regular staff keep
+             using magic link; only relevant to whoever's setting up a
+             device like that. -->
+        <div style="margin-top:14px;text-align:center">
+          <button type="button" onclick="togglePasswordSignIn()" style="background:none;border:none;color:#94A3B8;font-size:11px;cursor:pointer;text-decoration:underline;font-family:var(--font)">Have a password instead?</button>
+        </div>
+        <div id="lsPasswordSignInWrap" style="display:none;margin-top:10px">
+          <input id="lsPasswordSignInInput" type="password" placeholder="Password" autocomplete="current-password"
+                 style="width:100%;height:42px;border:1px solid #D9E2EC;border-radius:var(--r-sm);padding:0 12px;font-size:13px;font-family:var(--font);outline:none;margin-bottom:10px;color:#0F172A;background:#F8FAFC;"
+                 onkeydown="if(event.key==='Enter'){event.preventDefault();signInWithPasswordFlow();}">
+          <button class="ls-btn" onclick="signInWithPasswordFlow()">Sign in with password</button>
+        </div>
       </div>
 
       <!-- Technician PIN view -->
@@ -4239,6 +4254,28 @@ async function sendMagicLink() {
     status.style.color='#047857';
     status.textContent='Check your inbox — link sent to ' + email;
   }
+}
+
+function togglePasswordSignIn() {
+  const wrap = document.getElementById('lsPasswordSignInWrap');
+  if (!wrap) return;
+  wrap.style.display = wrap.style.display === 'none' ? 'block' : 'none';
+  if (wrap.style.display === 'block') document.getElementById('lsPasswordSignInInput')?.focus();
+}
+
+async function signInWithPasswordFlow() {
+  const email = document.getElementById('lsEmailInput').value.trim();
+  const password = document.getElementById('lsPasswordSignInInput')?.value || '';
+  const status = document.getElementById('lsEmailStatus');
+  if (!email || !password) {
+    status.style.color='#B91C1C'; status.textContent='Enter both email and password.'; return;
+  }
+  status.style.color='#64748B'; status.textContent='Signing in…';
+  // No further routing needed on success -- onAuthStateChange (below) is
+  // what actually drives the rest of the device-auth flow, the same as it
+  // does for magic link and Microsoft SSO.
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) { status.style.color='#B91C1C'; status.textContent=error.message; }
 }
 
 // ── Device-level Supabase Auth (shared workstation model) ──────
