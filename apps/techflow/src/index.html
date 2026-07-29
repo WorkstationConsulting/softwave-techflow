@@ -5365,8 +5365,30 @@ async function markJobDone() {
 }
 
 async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
-  const id = quMatchedRequestId;
-  if (!id) { toast('Enter an Applicator Serial Number that matches an open job'); return; }
+  let id = quMatchedRequestId;
+  const appType = document.getElementById('quAppType').value;
+  if (!appType) { toast('App Type required'); return; }
+  if (!id) {
+    // No existing open job matches this serial -- rather than refusing (the
+    // old "Enter an Applicator Serial Number that matches an open job"
+    // message, which techs kept hitting on genuinely new/unlogged units),
+    // check it in on the spot using whatever this panel already has (App
+    // SN, Clinic Name, App Type), then fall through and apply the rest of
+    // the form (Work Done, shock counts, etc.) to that new record in the
+    // same save -- Quick Update becomes check-in-or-update, not update-only.
+    const sn = document.getElementById('quAppSn')?.value.trim().toUpperCase() || '';
+    if (!sn) { toast('Enter an Applicator Serial Number'); return; }
+    const created = await api('check_in', {
+      app_sn: sn,
+      clinic: document.getElementById('quClinicName')?.value.trim() || '',
+      app_type: appType,
+      priority: 'Regular',
+      user: APP.session.name,
+    });
+    if (!created) return; // check_in already toasted the real error
+    id = created.request_id;
+    quMatchedRequestId = id;
+  }
   const sr = APP.data.service.find(r => r.request_id === id);
   // Someone else's actively-claimed job -- don't silently take it over just
   // because its serial was typed in here. Everything else (Ready Queue,
@@ -5376,8 +5398,6 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     toast(`Already claimed by ${sr.technician} — ask them to update it, or Grab it yourself from the Ready Queue.`);
     return;
   }
-  const appType = document.getElementById('quAppType').value;
-  if (!appType) { toast('App Type required'); return; }
   const workDone = document.getElementById('quWorkDone').value;
   const replacementSn = document.getElementById('quReplacementSn')?.value.trim()||'';
   const replacementType = document.getElementById('quReplacementType')?.value||'';
