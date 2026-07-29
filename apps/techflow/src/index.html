@@ -1840,6 +1840,10 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Shock Reported %</label><input class="fi" id="ahShock"></div>
               <div class="fg" style="margin:0"><label class="fl">Arrival Condition</label><select class="fi" id="ahCond"><option>Good</option><option>Damaged Packaging</option><option>Physically Damaged</option><option>Unknown</option></select></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Tech Notes</label><textarea class="fi" id="ahNotes" style="min-height:70px"></textarea></div>
+              <div class="fg" style="margin:0;grid-column:1/-1;display:flex;align-items:center;gap:7px">
+                <input type="checkbox" id="ahTrtStock" style="accent-color:var(--navy);width:14px;height:14px">
+                <label for="ahTrtStock" style="font-size:12px;color:var(--text2);cursor:pointer">TRT Stock — internal unit, not a customer job. Goes straight to stock, skips the repair/Final QC workflow entirely.</label>
+              </div>
             </div>
             <button class="btn-p" id="ahSubmitBtn" onclick="submitAdHoc()">Create Entry + Start Working →</button>
           </div></div>
@@ -1902,6 +1906,10 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="mwCiShock" placeholder="e.g. 42%"></div>
               <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="mwCiMfgDate"></div>
               <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="mwCiNotes" placeholder="Any notes at intake…"></div>
+              <div class="fg" style="margin:0;grid-column:span 2;display:flex;align-items:center;gap:7px">
+                <input type="checkbox" id="mwCiTrtStock" style="accent-color:var(--navy);width:14px;height:14px">
+                <label for="mwCiTrtStock" style="font-size:12px;color:var(--text2);cursor:pointer">TRT Stock — internal unit, not a customer job. Goes straight to stock, skips the repair/Final QC workflow entirely.</label>
+              </div>
             </div>
             <button class="primary-action" id="mwCiSubmitBtn" onclick="submitCheckInMyWork()">Check In + Mark Ready →</button>
           </div></div>
@@ -1937,6 +1945,10 @@ canvas { max-width: 100%; }
             <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="ciShock" placeholder="e.g. 42%"></div>
             <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="ciMfgDate"></div>
             <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
+            <div class="fg" style="margin:0;grid-column:span 2;display:flex;align-items:center;gap:7px">
+              <input type="checkbox" id="ciTrtStock" style="accent-color:var(--navy);width:14px;height:14px">
+              <label for="ciTrtStock" style="font-size:12px;color:var(--text2);cursor:pointer">TRT Stock — internal unit, not a customer job. Goes straight to stock, skips the repair/Final QC workflow entirely.</label>
+            </div>
           </div>
           <button class="primary-action" id="ciSubmitBtn" onclick="submitCheckIn()">Check In + Mark Ready →</button>
           </div>
@@ -3349,7 +3361,13 @@ async function refreshServiceData() {
   const requestIds = rows.map(r => r.request_id);
   if (!requestIds.length) { APP.data.service = []; return; }
 
-  const { data: qcRows } = await sb.from('qc_events').select('request_id,qc_stage,result').in('request_id', requestIds);
+  // qc_events and billing_entries don't depend on each other, only on
+  // requestIds above -- ran sequentially before for no reason, paying two
+  // full round trips back to back on every single refresh.
+  const [{ data: qcRows }, { data: billRows }] = await Promise.all([
+    sb.from('qc_events').select('request_id,qc_stage,result').in('request_id', requestIds),
+    sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by').in('request_id', requestIds),
+  ]);
   const qcByReq = {};
   (qcRows||[]).forEach(e => {
     qcByReq[e.request_id] = qcByReq[e.request_id]||{};
@@ -3360,7 +3378,6 @@ async function refreshServiceData() {
     // pass doesn't erase the fail from FTQ math.
     if (e.qc_stage === 'final' && e.result === 'fail') qcByReq[e.request_id].final_ever_failed = true;
   });
-  const { data: billRows } = await sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by').in('request_id', requestIds);
   const billByReq = {}; (billRows||[]).forEach(b => billByReq[b.request_id]=b);
   APP.data.service = rows.map(r => {
     const row = mapServiceRow(r, qcByReq[r.request_id]||{});
@@ -3647,9 +3664,23 @@ async function demoApi(action, p) {
 
     // ── Writes below hit Supabase directly, then refresh the local cache ──
     case 'check_in': {
-      const swid = p.swid ? parseInt(p.swid) : null;
-      const clinicName = p.clinic || 'Unknown';
-      if (swid) {
+      // TRT Stock -- an internal unit, not a customer's -- goes straight
+      // into stock and must never be reachable through the normal repair
+      // pipeline (Ready Queue → Active Jobs → Final QC/Leithan). Forces
+      // swid to the "TRT Stock" sentinel customer (0) regardless of
+      // whatever was typed, and lands the row on 'stocked' status directly
+      // instead of 'checked_in', so it never appears in the Ready Queue at
+      // all -- nobody can grab it, so it can never reach Final QC either.
+      const isTrtStock = !!p.trt_stock;
+      const swid = isTrtStock ? 0 : (p.swid ? parseInt(p.swid) : null);
+      const clinicName = isTrtStock ? 'TRT Stock' : (p.clinic || 'Unknown');
+      // customers and applicators are independent tables -- upserting them
+      // one after another paid two full network round trips for no reason
+      // (measured: ~300-700ms each against this project). Both still have
+      // to finish before the service_requests insert below (its FKs
+      // require both rows to already exist), just not in sequence with
+      // each other.
+      const customersWork = (swid && !isTrtStock) ? (async () => {
         await sb.from('customers').upsert({swid, clinic_name: clinicName, doctor_name: p.doctor || null, email: p.email || null}, {onConflict:'swid', ignoreDuplicates:true});
         // Separate, unconditional update -- same reasoning as the
         // manufacturing_date fix below: the upsert's ignoreDuplicates means
@@ -3662,37 +3693,56 @@ async function demoApi(action, p) {
           if (p.email) custPatch.email = p.email;
           await sb.from('customers').update(custPatch).eq('swid', swid);
         }
-      }
-      if (p.app_sn) {
-        await sb.from('applicators').upsert({app_sn:p.app_sn, app_type:p.app_type||'(unknown)', current_customer_swid: swid, status:'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
+      })() : Promise.resolve();
+      const applicatorsWork = p.app_sn ? (async () => {
+        await sb.from('applicators').upsert({app_sn:p.app_sn, app_type:p.app_type||'(unknown)', current_customer_swid: swid, status: isTrtStock ? 'trt_stock' : 'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
         // Separate, unconditional update -- the upsert above uses
         // ignoreDuplicates so it never touches an applicator that already
         // exists (correctly protects app_type/status/customer from being
         // clobbered on a re-check-in), but that also means it would silently
         // drop a manufacturing date entered now for a unit checked in before
         // this field existed. This always applies it if one was provided.
-        if (p.manufacturing_date) await sb.from('applicators').update({manufacturing_date: p.manufacturing_date}).eq('app_sn', p.app_sn);
-      }
+        // TRT Stock always forces status+customer regardless, since that's
+        // the whole point of checking something in as stock.
+        const applicatorPatch = {};
+        if (p.manufacturing_date) applicatorPatch.manufacturing_date = p.manufacturing_date;
+        if (isTrtStock) { applicatorPatch.status = 'trt_stock'; applicatorPatch.current_customer_swid = 0; }
+        if (Object.keys(applicatorPatch).length) await sb.from('applicators').update(applicatorPatch).eq('app_sn', p.app_sn);
+      })() : Promise.resolve();
+      await Promise.all([customersWork, applicatorsWork]);
       const checkInPatch = {
         app_sn: p.app_sn || null, swid: swid || 1, clinic_name: clinicName,
-        doctor_name: p.doctor || null,
+        doctor_name: isTrtStock ? null : (p.doctor || null),
         app_type: p.app_type || '(unknown)', series: seriesFromSn(p.app_sn),
-        priority: PRIORITY_TO_DB[p.priority] || 'regular', status: 'checked_in',
+        priority: PRIORITY_TO_DB[p.priority] || 'regular', status: isTrtStock ? 'stocked' : 'checked_in',
         checked_in_by: APP.session.user_id,
         customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
         cartridges_received: p.cartridges || null,
       };
+      // Matches the label sortTriageRow's RTS destination already uses for
+      // the same status, so a TRT Stock unit reads the same everywhere.
+      if (isTrtStock) checkInPatch.work_done = 'RETURN TO STOCK';
       // Date of Arrival -- only override the DEFAULT NOW() when Taylor
       // actually entered one; parseSaneDate rejects nonsense years the same
       // way the sheet-sync/Excel import paths already do.
       const saneArrival = parseSaneDate(p.date_arrival); if (saneArrival) checkInPatch.checked_in_at = saneArrival;
       const { data, error } = await withRetry(() => sb.from('service_requests').insert(checkInPatch).select().single(), {label:'Check-in'});
       if (error) { toast(friendlyError(error, 'Check-in failed')); return null; }
-      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+      // Fire-and-forget -- an audit-log write or the background full-list
+      // refresh below lagging or hiccupping shouldn't hold up the tech's
+      // next tap. The row this returns is built locally from the insert's
+      // own response instead of waiting on refreshServiceData() to re-fetch
+      // every active/recent job just to hand back the one that changed --
+      // that full refresh still runs, just not on the critical path; a
+      // brand-new check-in has no QC/billing history yet, so mapServiceRow
+      // with an empty qc object is already exactly correct.
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
         entity_type:'service_request', entity_id:data.request_id});
-      await refreshServiceData();
-      return D.service.find(r=>r.request_id===data.request_id);
+      const newRow = mapServiceRow(data, {});
+      D.service.unshift(newRow);
+      refreshServiceData();
+      return newRow;
     }
     // Lets a tech fix a mistyped Serial Number or Clinic Name after
     // check-in, while the job is still sitting in their own Active Jobs
@@ -3716,7 +3766,7 @@ async function demoApi(action, p) {
         await refreshServiceData();
         return D.service.find(r=>r.request_id===p.request_id);
       }
-      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Check-in corrected', request_id:p.request_id, app_sn:newSn,
         entity_type:'service_request', entity_id:p.request_id});
       await refreshServiceData();
@@ -3738,7 +3788,7 @@ async function demoApi(action, p) {
         await refreshServiceData();
         return D.service.find(r=>r.request_id===p.request_id);
       }
-      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Job claimed', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
@@ -3759,7 +3809,7 @@ async function demoApi(action, p) {
         await refreshServiceData();
         return D.service.find(r=>r.request_id===p.request_id);
       }
-      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Moved to Backlog', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
@@ -3780,7 +3830,7 @@ async function demoApi(action, p) {
         toast('You can only delete a job that\'s currently in your own Active Jobs.');
         return null;
       }
-      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Active job deleted', detail:`${sr.clinic||''} · ${sr.app_type||''}${sr.work_done?' · '+sr.work_done:''}`,
         request_id:p.request_id, app_sn:sr.app_sn||'', entity_type:'service_request', entity_id:p.request_id});
       const { error } = await withRetry(() => sb.from('service_requests')
@@ -3838,7 +3888,7 @@ async function demoApi(action, p) {
       // own distinct action text since that's the movement admins actually
       // watch for; a plain work-in-progress save is logged too, just less
       // prominently worded.
-      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action: p.status === 'Done' ? 'Sent to Final QC' : 'Work saved',
         detail: p.work_done || '', request_id:p.request_id, app_sn:updated[0].app_sn,
         entity_type:'service_request', entity_id:p.request_id});
@@ -3902,7 +3952,7 @@ async function demoApi(action, p) {
       // Audit Log itself -- neither was a pass that ships on the spot,
       // despite "Ship" already existing as an Audit Log filter category
       // with nothing ever populating it.
-      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role,
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, // fire-and-forget, see check_in
         category: (isFinalPass && patch.status === 'shipped') ? 'ship' : 'qc',
         action: !isFinalPass ? 'Final QC failed' : (patch.status === 'shipped' ? 'Shipped' : 'Final QC passed'),
         detail: isFinalPass ? (p.tracking ? 'Tracking: '+p.tracking : '') : (p.reason||''),
@@ -3919,7 +3969,7 @@ async function demoApi(action, p) {
       await withRetry(() => sb.from('billing_entries').update({tracking_number:p.tracking, shipping_cost:p.shipping_cost||null, sent_out_at:new Date().toISOString(), shipped_by:APP.session.user_id}).eq('request_id', p.request_id), {label:'Tracking save'});
       const { error } = await withRetry(() => sb.from('service_requests').update({status:'shipped'}).eq('request_id', p.request_id), {label:'Tracking save'});
       if (error) { toast(friendlyError(error, 'Tracking save failed')); return null; }
-      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship',
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
         action:'Shipped', detail:'Tracking: '+(p.tracking||''), request_id:p.request_id,
         app_sn: D.service.find(r=>r.request_id===p.request_id)?.app_sn||'',
         entity_type:'service_request', entity_id:p.request_id});
@@ -3958,7 +4008,7 @@ async function demoApi(action, p) {
         await refreshPriorityAlerts();
         return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
       }
-      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Priority alert picked up', app_sn:claimed[0].app_sn, entity_type:'priority_alert', entity_id:p.alert_id});
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
@@ -6059,6 +6109,7 @@ async function submitAdHoc() {
   // request even resolves, creating several duplicate entries for one SN.
   if (btn?.disabled) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
+  const isTrtStock = document.getElementById('ahTrtStock')?.checked || false;
   try {
     // Only clear the form on confirmed success — clearing unconditionally
     // meant a failed submit (network blip, validation error) silently threw
@@ -6068,15 +6119,19 @@ async function submitAdHoc() {
       app_type: appType,
       priority:document.getElementById('ahPrio').value,
       shock_reported:document.getElementById('ahShock').value,
-      notes:document.getElementById('ahNotes').value, created_by:APP.session.name});
+      notes:document.getElementById('ahNotes').value, created_by:APP.session.name,
+      trt_stock: isTrtStock});
     if (!result) return; // demoApi already toasted the specific error
     // Ad-Hoc Entry is filled out by the tech about to do the work, not a
     // separate check-in/triage role -- claim it into their own Active Jobs
     // immediately instead of dropping it in the Ready Queue for someone
-    // (possibly themselves, a second time) to come grab.
-    await api('update_status', {request_id: result.request_id, status: 'In Progress', technician: APP.session.name, user: APP.session.name});
+    // (possibly themselves, a second time) to come grab. Doesn't apply to
+    // TRT Stock -- that's not a job anyone works, it goes straight to
+    // stock and should never appear in anyone's Active Jobs at all.
+    if (!isTrtStock) await api('update_status', {request_id: result.request_id, status: 'In Progress', technician: APP.session.name, user: APP.session.name});
     ['ahSn','ahSwid','ahClinic','ahType','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
-    toast('Ad-hoc entry created — in your Active Jobs');
+    if (document.getElementById('ahTrtStock')) document.getElementById('ahTrtStock').checked = false;
+    toast(isTrtStock ? 'Added to TRT Stock' : 'Ad-hoc entry created — in your Active Jobs');
     renderReadyQueue();
     renderActiveJobs();
   } finally {
@@ -6387,11 +6442,16 @@ async function submitCheckIn() {
   if (!sn) { toast('Applicator SN required'); return; }
   const appType = document.getElementById('ciType').value;
   if (!appType) { toast('App Type required'); return; }
+  const isTrtStock = document.getElementById('ciTrtStock')?.checked || false;
+  // TRT Stock is an internal unit -- there's no customer/doctor to require
+  // these for.
   const doctor = document.getElementById('ciDoctor').value.trim();
-  if (!doctor) { toast('Doctor name required'); return; }
+  if (!isTrtStock && !doctor) { toast('Doctor name required'); return; }
   const email = document.getElementById('ciEmail').value.trim();
-  if (!email) { toast('Clinic email required'); return; }
-  if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  if (!isTrtStock) {
+    if (!email) { toast('Clinic email required'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  }
   const btn = document.getElementById('ciSubmitBtn');
   if (btn?.disabled) return; // same duplicate-click guard as submitAdHoc
   if (btn) { btn.disabled = true; btn.textContent = 'Checking in…'; }
@@ -6405,10 +6465,12 @@ async function submitCheckIn() {
       cartridges: document.getElementById('ciCartridges').value,
       shock_reported:document.getElementById('ciShock').value,
       manufacturing_date: document.getElementById('ciMfgDate').value || null,
-      notes:document.getElementById('ciNotes').value, created_by:APP.session.name});
+      notes:document.getElementById('ciNotes').value, created_by:APP.session.name,
+      trt_stock: isTrtStock});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
-    toast('Checked in — moved to Ready Queue');
+    if (document.getElementById('ciTrtStock')) document.getElementById('ciTrtStock').checked = false;
+    toast(isTrtStock ? 'Added to TRT Stock' : 'Checked in — moved to Ready Queue');
     renderAdmin();
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Check In + Mark Ready →'; }
@@ -6447,11 +6509,16 @@ async function submitCheckInMyWork() {
   if (!sn) { toast('Applicator SN required'); return; }
   const appType = document.getElementById('mwCiType').value;
   if (!appType) { toast('App Type required'); return; }
+  const isTrtStock = document.getElementById('mwCiTrtStock')?.checked || false;
+  // TRT Stock is an internal unit -- there's no customer/doctor to require
+  // these for.
   const doctor = document.getElementById('mwCiDoctor').value.trim();
-  if (!doctor) { toast('Doctor name required'); return; }
+  if (!isTrtStock && !doctor) { toast('Doctor name required'); return; }
   const email = document.getElementById('mwCiEmail').value.trim();
-  if (!email) { toast('Clinic email required'); return; }
-  if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  if (!isTrtStock) {
+    if (!email) { toast('Clinic email required'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  }
   const btn = document.getElementById('mwCiSubmitBtn');
   if (btn?.disabled) return; // same duplicate-click guard as submitAdHoc
   if (btn) { btn.disabled = true; btn.textContent = 'Checking in…'; }
@@ -6465,10 +6532,12 @@ async function submitCheckInMyWork() {
       cartridges: document.getElementById('mwCiCartridges').value,
       shock_reported:document.getElementById('mwCiShock').value,
       manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
-      notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name});
+      notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name,
+      trt_stock: isTrtStock});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
-    toast('Checked in — moved to Ready Queue');
+    if (document.getElementById('mwCiTrtStock')) document.getElementById('mwCiTrtStock').checked = false;
+    toast(isTrtStock ? 'Added to TRT Stock' : 'Checked in — moved to Ready Queue');
     renderMyWork();
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Check In + Mark Ready →'; }
