@@ -1770,19 +1770,19 @@ canvas { max-width: 100%; }
                 <div class="fg"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="quMfgDate"></div>
                 <div class="fg"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
 
-                <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK -->
+                <!-- MTS fields — shows for REPAIR-SENT TO MTS -->
+                <div id="quMtsGroup" style="display:none">
+                  <div class="fg"><label class="fl">MTS Shipment Date</label><input class="fi" type="date" id="quMtsDate"></div>
+                  <div class="fg"><label class="fl">Reason Sending to MTS</label><input class="fi" id="quMtsReason" placeholder="Short in motor wires, cracked housing..."></div>
+                </div>
+
+                <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK + REPAIR-SENT TO MTS -->
                 <div class="fg" id="quReplacementGroup" style="display:none">
                   <label class="fl" id="quReplacementTypeLabel">Replacement App Type *</label>
                   <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
                   <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
                   <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)" maxlength="12">
                   <div style="font-size:10px;color:var(--muted);margin-bottom:8px" id="quReplacementHint">The SN of the unit being sent to replace the customer's unit</div>
-                </div>
-
-                <!-- MTS fields — shows for REPAIR-SENT TO MTS -->
-                <div id="quMtsGroup" style="display:none">
-                  <div class="fg"><label class="fl">MTS Shipment Date</label><input class="fi" type="date" id="quMtsDate"></div>
-                  <div class="fg"><label class="fl">Reason Sending to MTS</label><input class="fi" id="quMtsReason" placeholder="Short in motor wires, cracked housing..."></div>
                 </div>
 
                 <!-- SCRAP note -->
@@ -5102,6 +5102,10 @@ async function renderActiveJobs() {
             <input class="wip-val" id="jpl-${r.request_id}" placeholder="Paste the provider form URL..." value="${r.provider_form_link||''}">
           </div>
         </div>
+        <div class="wip-field" id="jm-${r.request_id}" style="margin-bottom:7px;display:${needsMts?'block':'none'}">
+          <div class="wip-label">MTS Reason</div>
+          <input class="wip-val" id="jmr-${r.request_id}" placeholder="Short in motor wires..." value="${r.mts_reason||''}">
+        </div>
         <div class="wip-field" id="jr-${r.request_id}" style="margin-bottom:7px;display:${needsReplSn?'block':'none'}">
           <div class="wip-label">${replacementLabel}</div>
           <select class="wip-val" id="jrat-${r.request_id}" onchange="applySnCap('jrsn-${r.request_id}',this.value)">
@@ -5111,10 +5115,6 @@ async function renderActiveJobs() {
           <div class="wip-label" style="margin-top:8px">${replacementSnLabel}</div>
           <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'}" value="${r.replacement_sn||''}" maxlength="${isUpgrade ? 120 : 12}">
           <div style="font-size:10px;color:var(--muted);margin-top:4px">${replacementHint}</div>
-        </div>
-        <div class="wip-field" id="jm-${r.request_id}" style="margin-bottom:7px;display:${needsMts?'block':'none'}">
-          <div class="wip-label">MTS Reason</div>
-          <input class="wip-val" id="jmr-${r.request_id}" placeholder="Short in motor wires..." value="${r.mts_reason||''}">
         </div>
         <div class="inline-actions">
           <button class="inline-save" onclick="saveInlineUpdate('${r.request_id}',false)">Save Update</button>
@@ -5220,6 +5220,7 @@ async function updateJobStatus(id, status) {
 const NEEDS_REPLACEMENT_SN = new Set([
   'REPAIR-REPLACEMENT','BAD CHIP','REPLACEMENT',
   'REPLACEMENT FOR APP NOT HERE','RETURN TO STOCK','UPGRADE TO',
+  'REPAIR-SENT TO MTS',
 ]);
 const NEEDS_MTS = new Set(['REPAIR-SENT TO MTS']);
 const NEEDS_SCRAP = new Set(['SCRAP']);
