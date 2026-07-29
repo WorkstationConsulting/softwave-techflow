@@ -857,6 +857,10 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .j-meta { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 5px; }
 .job-expand-btn { width: 24px; height: 24px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--panel); display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted); transition: all .10s; flex-shrink: 0; }
 .job-card-hd:hover .job-expand-btn { background: var(--border); color: var(--text); }
+.sn-edit-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 11px; padding: 0 0 0 4px; line-height: 1; vertical-align: middle; }
+.sn-edit-btn:hover { color: var(--navy); }
+.sn-edit-row { display: flex; gap: 6px; padding: 0 12px 10px; align-items: center; border-top: 1px solid var(--border); padding-top: 10px; }
+.sn-edit-row input { flex: 1; min-width: 0; }
 .job-inline-update { display: none; border-top: 1px solid var(--border); padding: 12px; background: var(--panel); }
 .job-inline-update.open { display: block; }
 .inline-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 8px; }
@@ -3423,6 +3427,7 @@ async function refreshPriorityAlerts() {
     clinic: escapeHtml(a.clinic_name), app_sn: a.app_sn||'', swid: String(a.swid??''),
     priority_set: PRIORITY_FROM_DB[a.priority_set]||a.priority_set, reason: escapeHtml(a.reason), resolved:false,
     cart_count: a.cart_count||'',
+    picked_up_by_id: a.picked_up_by||null, picked_up_by: a.picked_up_by ? techIdToName(a.picked_up_by) : '',
   }));
 }
 
@@ -3672,6 +3677,34 @@ async function demoApi(action, p) {
       await refreshServiceData();
       return D.service.find(r=>r.request_id===data.request_id);
     }
+    // Lets a tech fix a mistyped Serial Number or Clinic Name after
+    // check-in, while the job is still sitting in their own Active Jobs
+    // (see the pencil icon in renderActiveJobs). app_sn is a real FK into
+    // applicators, so a changed SN needs the same upsert-first pattern as
+    // Check-In itself in case that SN has never been seen before.
+    case 'edit_check_in': {
+      const newSn = (p.app_sn||'').trim().toUpperCase();
+      const newClinic = (p.clinic||'').trim();
+      if (!newSn) { toast('Applicator Serial Number required'); return null; }
+      const sr = D.service.find(r => r.request_id === p.request_id);
+      if (sr && newSn !== sr.app_sn) {
+        await sb.from('applicators').upsert({app_sn:newSn, app_type: sr.app_type||'(unknown)', status:'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
+      }
+      const { data: updated, error } = await withRetry(() => sb.from('service_requests')
+        .update({app_sn:newSn, clinic_name:newClinic||'Unknown'}).eq('request_id', p.request_id).eq('voided', false)
+        .select(), {label:'Edit check-in'});
+      if (error) { toast(friendlyError(error, 'Edit failed')); return null; }
+      if (!updated || !updated.length) {
+        toast('This record was voided and can no longer be edited.');
+        await refreshServiceData();
+        return D.service.find(r=>r.request_id===p.request_id);
+      }
+      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+        action:'Check-in corrected', request_id:p.request_id, app_sn:newSn,
+        entity_type:'service_request', entity_id:p.request_id});
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===p.request_id);
+    }
     case 'grab_order': {
       const techId = techNameToId(p.technician) || APP.session.user_id;
       // Optimistic-lock guard: only claim if it's still unclaimed. Without
@@ -3843,6 +3876,25 @@ async function demoApi(action, p) {
       if (error) { toast(friendlyError(error, 'Priority alert failed')); return null; }
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===data.alert_id);
+    }
+    case 'pick_up_priority_alert': {
+      // Same optimistic-lock pattern as grab_order -- only claim if nobody
+      // has already picked it up, so two people tapping it within the same
+      // few seconds can't both "win".
+      const { data: claimed, error } = await withRetry(() => sb.from('priority_alerts')
+        .update({picked_up_by: APP.session.user_id, picked_up_at: new Date().toISOString()})
+        .eq('alert_id', p.alert_id).is('picked_up_by', null)
+        .select(), {label:'Pick up alert'});
+      if (error) { toast(friendlyError(error, 'Pick up failed')); return null; }
+      if (!claimed || !claimed.length) {
+        toast('Someone already picked this one up.');
+        await refreshPriorityAlerts();
+        return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
+      }
+      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+        action:'Priority alert picked up', app_sn:claimed[0].app_sn, entity_type:'priority_alert', entity_id:p.alert_id});
+      await refreshPriorityAlerts();
+      return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
     }
     case 'list_announcements': {
       const now = Date.now();
@@ -4705,7 +4757,11 @@ async function renderLiveRoom() {
           <div style="font-weight:600;font-size:12px;color:var(--text)">${a.clinic}</div>
           <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px">${a.priority_set} · Flagged by ${a.created_by}${a.cart_count?` · 🧪 ${a.cart_count}`:''}</div>
           <div style="font-size:11px;color:var(--text2);margin-top:3px;line-height:1.4">${a.reason||''}</div>
-        </div></div>`).join('');
+        </div>
+        ${a.picked_up_by
+          ? `<div style="font-size:10px;font-weight:700;color:var(--success);white-space:nowrap;flex-shrink:0">✓ ${a.picked_up_by}</div>`
+          : `<button class="tb-btn" style="flex-shrink:0" onclick="pickUpPriorityAlert('${a.alert_id}')">Pick Up</button>`}
+        </div>`).join('');
   document.getElementById('priorityCount').textContent = alerts.length + ' open';
 
   const failed = APP.data.service.filter(r => r.status==='Failed QC');
@@ -4724,6 +4780,13 @@ async function renderLiveRoom() {
   window._charts = [];
   setTimeout(renderLiveCharts, 80);
   await renderAnnouncements();
+}
+
+async function pickUpPriorityAlert(alertId) {
+  const result = await api('pick_up_priority_alert', {alert_id: alertId});
+  if (!result) return; // case already toasted the real error
+  if (result.picked_up_by === APP.session.name) toast('Picked up — everyone can see you\'ve got it');
+  renderLiveRoom();
 }
 
 async function renderAnnouncements() {
@@ -5056,7 +5119,7 @@ async function renderActiveJobs() {
       <div class="job-card-hd" onclick="toggleJobCard('${r.request_id}')">
         <span class="dot ${r.status==='In Progress'?'dy':'dg'}"></span>
         <div class="jb">
-          <div class="j-id">${r.app_sn||''}</div>
+          <div class="j-id">${r.app_sn||''} ${canUpdate ? `<button type="button" class="sn-edit-btn" title="Edit Serial Number / Clinic Name" onclick="event.stopPropagation();toggleSnClinicEdit('${r.request_id}')">✎</button>` : ''}</div>
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}</div>
           <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill">SWID ${r.swid}</span>`:''} ${r.cartridges_sent?`<span class="swid-pill" title="Cartridges">🧪 ${r.cartridges_sent}</span>`:''}</div>
         </div>
@@ -5064,6 +5127,13 @@ async function renderActiveJobs() {
           ? `<div class="job-expand-btn" title="Expand to update">▾</div>`
           : statusBadge(r.status)}
       </div>
+      ${canUpdate ? `
+      <div class="sn-edit-row" id="snEdit-${r.request_id}" style="display:none" onclick="event.stopPropagation()">
+        <input class="wip-val" id="snEditSn-${r.request_id}" value="${r.app_sn||''}" placeholder="Serial Number" maxlength="14">
+        <input class="wip-val" id="snEditClinic-${r.request_id}" value="${escapeHtml(r.clinic||'')}" placeholder="Clinic Name">
+        <button class="tb-btn" onclick="saveSnClinicEdit('${r.request_id}')">Save</button>
+        <button class="tb-btn" onclick="toggleSnClinicEdit('${r.request_id}')">Cancel</button>
+      </div>` : ''}
       ${canUpdate ? `
       <div class="job-inline-update" id="ju-${r.request_id}">
         <div class="inline-grid">
@@ -5137,6 +5207,22 @@ function toggleJobCard(id) {
   document.querySelectorAll('.job-inline-update.open').forEach(p => p.classList.remove('open'));
   document.querySelectorAll('.job-expand-btn').forEach(b => b.textContent='▾');
   if (!isOpen) { panel.classList.add('open'); if(btn) btn.textContent='▴'; }
+}
+
+function toggleSnClinicEdit(id) {
+  const row = document.getElementById('snEdit-'+id);
+  if (!row) return;
+  row.style.display = row.style.display === 'none' ? 'flex' : 'none';
+}
+
+async function saveSnClinicEdit(id) {
+  const sn = document.getElementById('snEditSn-'+id)?.value.trim().toUpperCase() || '';
+  const clinic = document.getElementById('snEditClinic-'+id)?.value.trim() || '';
+  if (!sn) { toast('Serial Number required'); return; }
+  const result = await api('edit_check_in', {request_id: id, app_sn: sn, clinic});
+  if (!result) return; // case already toasted the real error
+  toast('Updated · '+sn);
+  renderActiveJobs();
 }
 
 function onInlineWorkChange(id) {
@@ -5842,8 +5928,15 @@ async function submitAdHoc() {
     shock_reported:document.getElementById('ahShock').value,
     notes:document.getElementById('ahNotes').value, created_by:APP.session.name});
   if (!result) return; // demoApi already toasted the specific error
+  // Ad-Hoc Entry is filled out by the tech about to do the work, not a
+  // separate check-in/triage role -- claim it into their own Active Jobs
+  // immediately instead of dropping it in the Ready Queue for someone
+  // (possibly themselves, a second time) to come grab.
+  await api('update_status', {request_id: result.request_id, status: 'In Progress', technician: APP.session.name, user: APP.session.name});
   ['ahSn','ahSwid','ahClinic','ahType','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
-  toast('Ad-hoc entry created'); renderReadyQueue();
+  toast('Ad-hoc entry created — in your Active Jobs');
+  renderReadyQueue();
+  renderActiveJobs();
 }
 
 function renderMyHistory() {

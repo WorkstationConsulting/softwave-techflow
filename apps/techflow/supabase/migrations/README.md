@@ -228,6 +228,14 @@ and run each file in filename order (they're numbered for exactly this).
     Their absence broke check-in for any request without a real SWID —
     `service_requests.swid`'s FK to `customers(swid)` failed on the
     `swid || 1` fallback used throughout `check_in`.
+34. `20260701000034_priority_alert_pickup.sql` — adds `picked_up_by`/
+    `picked_up_at` to `priority_alerts` so a tech can claim an open alert
+    and everyone watching Live Room (Leithan included) can see who's on
+    it. Paired with `index.html` changes: a "Pick Up" button, plus (same
+    session) Ad-Hoc Entry now claims straight into the creating tech's
+    Active Jobs instead of parking in the Ready Queue, and a pencil icon
+    on Active Jobs cards lets a tech correct a mistyped Serial Number or
+    Clinic Name after check-in (new `edit_check_in` action).
 
 ## After running these
 
