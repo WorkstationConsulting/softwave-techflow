@@ -1906,12 +1906,13 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="mwCiShock" placeholder="e.g. 42%"></div>
               <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="mwCiMfgDate"></div>
               <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="mwCiNotes" placeholder="Any notes at intake…"></div>
-              <div class="fg" style="margin:0;grid-column:span 2;display:flex;align-items:center;gap:7px">
-                <input type="checkbox" id="mwCiTrtStock" style="accent-color:var(--navy);width:14px;height:14px">
-                <label for="mwCiTrtStock" style="font-size:12px;color:var(--text2);cursor:pointer">TRT Stock — internal unit, not a customer job. Goes straight to stock, skips the repair/Final QC workflow entirely.</label>
-              </div>
             </div>
-            <button class="primary-action" id="mwCiSubmitBtn" onclick="submitCheckInMyWork()">Check In + Mark Ready →</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="primary-action" id="mwCiSubmitBtn" onclick="submitCheckInMyWork('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
+              <button class="secondary-action" id="mwCiBtnOoo" onclick="submitCheckInMyWork('ooo')">Out of Order</button>
+              <button class="secondary-action" id="mwCiBtnRts" onclick="submitCheckInMyWork('rts')">RTS / Returned to Stock</button>
+              <button class="secondary-action" id="mwCiBtnSorting" onclick="submitCheckInMyWork('needs_sorting')">Check In — Needs Sorting</button>
+            </div>
           </div></div>
         </div>
       </div>
@@ -1945,12 +1946,13 @@ canvas { max-width: 100%; }
             <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="ciShock" placeholder="e.g. 42%"></div>
             <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="ciMfgDate"></div>
             <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
-            <div class="fg" style="margin:0;grid-column:span 2;display:flex;align-items:center;gap:7px">
-              <input type="checkbox" id="ciTrtStock" style="accent-color:var(--navy);width:14px;height:14px">
-              <label for="ciTrtStock" style="font-size:12px;color:var(--text2);cursor:pointer">TRT Stock — internal unit, not a customer job. Goes straight to stock, skips the repair/Final QC workflow entirely.</label>
-            </div>
           </div>
-          <button class="primary-action" id="ciSubmitBtn" onclick="submitCheckIn()">Check In + Mark Ready →</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="primary-action" id="ciSubmitBtn" onclick="submitCheckIn('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
+            <button class="secondary-action" id="ciBtnOoo" onclick="submitCheckIn('ooo')">Out of Order</button>
+            <button class="secondary-action" id="ciBtnRts" onclick="submitCheckIn('rts')">RTS / Returned to Stock</button>
+            <button class="secondary-action" id="ciBtnSorting" onclick="submitCheckIn('needs_sorting')">Check In — Needs Sorting</button>
+          </div>
           </div>
         </div>
 
@@ -3664,14 +3666,21 @@ async function demoApi(action, p) {
 
     // ── Writes below hit Supabase directly, then refresh the local cache ──
     case 'check_in': {
-      // TRT Stock -- an internal unit, not a customer's -- goes straight
-      // into stock and must never be reachable through the normal repair
-      // pipeline (Ready Queue → Active Jobs → Final QC/Leithan). Forces
-      // swid to the "TRT Stock" sentinel customer (0) regardless of
-      // whatever was typed, and lands the row on 'stocked' status directly
-      // instead of 'checked_in', so it never appears in the Ready Queue at
-      // all -- nobody can grab it, so it can never reach Final QC either.
-      const isTrtStock = !!p.trt_stock;
+      // Destination at check-in time -- 'ready' (default, unchanged
+      // behavior) lands in the Ready Queue same as always. 'rts' is TRT
+      // Stock: an internal unit, not a customer's, goes straight into
+      // stock and must never be reachable through the normal repair
+      // pipeline (Ready Queue → Active Jobs → Final QC/Leithan). 'ooo' and
+      // 'needs_sorting' let Taylor route it at intake instead of it always
+      // defaulting into the Ready Queue for someone else to re-sort later
+      // -- same destinations sortTriageRow already offers for units
+      // already checked in, just available at the moment of check-in too.
+      // p.trt_stock is kept working for backward compat with Ad-Hoc
+      // Entry's checkbox, already shipped separately from this.
+      const dest = p.dest || (p.trt_stock ? 'rts' : 'ready');
+      const isTrtStock = dest === 'rts';
+      const isOOO = dest === 'ooo';
+      const isNeedsSorting = dest === 'needs_sorting';
       const swid = isTrtStock ? 0 : (p.swid ? parseInt(p.swid) : null);
       const clinicName = isTrtStock ? 'TRT Stock' : (p.clinic || 'Unknown');
       // customers and applicators are independent tables -- upserting them
@@ -3711,10 +3720,11 @@ async function demoApi(action, p) {
       })() : Promise.resolve();
       await Promise.all([customersWork, applicatorsWork]);
       const checkInPatch = {
-        app_sn: p.app_sn || null, swid: swid || 1, clinic_name: clinicName,
+        app_sn: p.app_sn || null, swid: swid ?? 1, clinic_name: clinicName,
         doctor_name: isTrtStock ? null : (p.doctor || null),
         app_type: p.app_type || '(unknown)', series: seriesFromSn(p.app_sn),
-        priority: PRIORITY_TO_DB[p.priority] || 'regular', status: isTrtStock ? 'stocked' : 'checked_in',
+        priority: PRIORITY_TO_DB[p.priority] || 'regular',
+        status: isTrtStock ? 'stocked' : isOOO ? 'out_of_order' : isNeedsSorting ? 'needs_sorting' : 'checked_in',
         checked_in_by: APP.session.user_id,
         customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
         cartridges_received: p.cartridges || null,
@@ -6100,6 +6110,11 @@ function logComplaintFor(requestId) {
 async function submitAdHoc() {
   const sn = document.getElementById('ahSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
+  // Already sitting in the Ready Queue (checked in, unclaimed) -- creating
+  // another entry for the same unit here would just duplicate it. Point
+  // them at the existing one instead of letting it happen.
+  const alreadyReady = APP.data.service.find(r => r.app_sn && r.app_sn.toUpperCase() === sn && r.status === 'Checked In');
+  if (alreadyReady) { toast(`${sn} is already in the Ready Queue — grab it from there instead of creating a new entry.`); return; }
   const appType = document.getElementById('ahType').value;
   if (!appType) { toast('App Type required'); return; } // field already showed "*" but was never actually enforced
   const btn = document.getElementById('ahSubmitBtn');
@@ -6437,24 +6452,26 @@ async function doAutoLookupSwid() {
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
 }
 
-async function submitCheckIn() {
+const CI_DEST_LABELS = { ready: 'Checked in — moved to Ready Queue', ooo: 'Checked in — Out of Order', rts: 'Checked in — added to TRT Stock', needs_sorting: 'Checked in — Needs Sorting' };
+async function submitCheckIn(dest) {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
+  // App Type isn't mandatory for Taylor's check-in -- she's often working
+  // through a batch faster than she can look each one up, and whoever
+  // actually works the unit later can fill it in. Ad-Hoc Entry (the
+  // tech-facing check-in) still requires it.
   const appType = document.getElementById('ciType').value;
-  if (!appType) { toast('App Type required'); return; }
-  const isTrtStock = document.getElementById('ciTrtStock')?.checked || false;
-  // TRT Stock is an internal unit -- there's no customer/doctor to require
-  // these for.
   const doctor = document.getElementById('ciDoctor').value.trim();
-  if (!isTrtStock && !doctor) { toast('Doctor name required'); return; }
+  if (!doctor) { toast('Doctor name required'); return; }
   const email = document.getElementById('ciEmail').value.trim();
-  if (!isTrtStock) {
-    if (!email) { toast('Clinic email required'); return; }
-    if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
-  }
-  const btn = document.getElementById('ciSubmitBtn');
-  if (btn?.disabled) return; // same duplicate-click guard as submitAdHoc
-  if (btn) { btn.disabled = true; btn.textContent = 'Checking in…'; }
+  if (!email) { toast('Clinic email required'); return; }
+  if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  const btns = ['ciSubmitBtn','ciBtnOoo','ciBtnRts','ciBtnSorting'].map(id => document.getElementById(id));
+  if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the 4 buttons submits the same form
+  btns.forEach(b => { if (b) b.disabled = true; });
+  const clickedBtn = { ready: btns[0], ooo: btns[1], rts: btns[2], needs_sorting: btns[3] }[dest];
+  const clickedLabel = clickedBtn?.textContent;
+  if (clickedBtn) clickedBtn.textContent = 'Checking in…';
   try {
     const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ciSwid').value.trim(),
       clinic:document.getElementById('ciClinic').value.trim(),
@@ -6466,14 +6483,14 @@ async function submitCheckIn() {
       shock_reported:document.getElementById('ciShock').value,
       manufacturing_date: document.getElementById('ciMfgDate').value || null,
       notes:document.getElementById('ciNotes').value, created_by:APP.session.name,
-      trt_stock: isTrtStock});
+      dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
-    if (document.getElementById('ciTrtStock')) document.getElementById('ciTrtStock').checked = false;
-    toast(isTrtStock ? 'Added to TRT Stock' : 'Checked in — moved to Ready Queue');
+    toast(CI_DEST_LABELS[dest] || 'Checked in');
     renderAdmin();
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Check In + Mark Ready →'; }
+    if (clickedBtn) clickedBtn.textContent = clickedLabel;
+    btns.forEach(b => { if (b) b.disabled = false; });
   }
 }
 
@@ -6504,24 +6521,22 @@ async function doAutoLookupSwidMyWork() {
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
 }
 
-async function submitCheckInMyWork() {
+async function submitCheckInMyWork(dest) {
   const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
+  // App Type isn't mandatory for Taylor's check-in -- see submitCheckIn.
   const appType = document.getElementById('mwCiType').value;
-  if (!appType) { toast('App Type required'); return; }
-  const isTrtStock = document.getElementById('mwCiTrtStock')?.checked || false;
-  // TRT Stock is an internal unit -- there's no customer/doctor to require
-  // these for.
   const doctor = document.getElementById('mwCiDoctor').value.trim();
-  if (!isTrtStock && !doctor) { toast('Doctor name required'); return; }
+  if (!doctor) { toast('Doctor name required'); return; }
   const email = document.getElementById('mwCiEmail').value.trim();
-  if (!isTrtStock) {
-    if (!email) { toast('Clinic email required'); return; }
-    if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
-  }
-  const btn = document.getElementById('mwCiSubmitBtn');
-  if (btn?.disabled) return; // same duplicate-click guard as submitAdHoc
-  if (btn) { btn.disabled = true; btn.textContent = 'Checking in…'; }
+  if (!email) { toast('Clinic email required'); return; }
+  if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  const btns = ['mwCiSubmitBtn','mwCiBtnOoo','mwCiBtnRts','mwCiBtnSorting'].map(id => document.getElementById(id));
+  if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the 4 buttons submits the same form
+  btns.forEach(b => { if (b) b.disabled = true; });
+  const clickedBtn = { ready: btns[0], ooo: btns[1], rts: btns[2], needs_sorting: btns[3] }[dest];
+  const clickedLabel = clickedBtn?.textContent;
+  if (clickedBtn) clickedBtn.textContent = 'Checking in…';
   try {
     const result = await api('check_in', {app_sn:sn, swid:document.getElementById('mwCiSwid').value.trim(),
       clinic:document.getElementById('mwCiClinic').value.trim(),
@@ -6533,14 +6548,14 @@ async function submitCheckInMyWork() {
       shock_reported:document.getElementById('mwCiShock').value,
       manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
       notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name,
-      trt_stock: isTrtStock});
+      dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
-    if (document.getElementById('mwCiTrtStock')) document.getElementById('mwCiTrtStock').checked = false;
-    toast(isTrtStock ? 'Added to TRT Stock' : 'Checked in — moved to Ready Queue');
+    toast(CI_DEST_LABELS[dest] || 'Checked in');
     renderMyWork();
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Check In + Mark Ready →'; }
+    if (clickedBtn) clickedBtn.textContent = clickedLabel;
+    btns.forEach(b => { if (b) b.disabled = false; });
   }
 }
 
