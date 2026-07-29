@@ -2133,7 +2133,7 @@ canvas { max-width: 100%; }
           </div>
         </div>
         <!-- Accounting Sheet Sync -->
-        <div class="panel" style="margin-bottom:11px">
+        <div class="panel" style="margin-bottom:11px" id="acctSyncPanel">
           <div class="p-hd"><span class="p-title">Accounting Sheet Sync</span><span class="p-meta" id="billingSyncStatus">—</span></div>
           <div style="padding:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
             <div class="fg" style="margin:0;flex:1;min-width:280px">
@@ -3789,6 +3789,16 @@ async function demoApi(action, p) {
         await refreshServiceData();
         return D.service.find(r=>r.request_id===p.request_id);
       }
+      // Every save through here (My Work's inline update, Quick Update) was
+      // previously invisible in the Audit Log -- the single most common
+      // action in the whole app, unlogged. "Transfer to Final QC" gets its
+      // own distinct action text since that's the movement admins actually
+      // watch for; a plain work-in-progress save is logged too, just less
+      // prominently worded.
+      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+        action: p.status === 'Done' ? 'Sent to Final QC' : 'Work saved',
+        detail: p.work_done || '', request_id:p.request_id, app_sn:updated[0].app_sn,
+        entity_type:'service_request', entity_id:p.request_id});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3845,6 +3855,16 @@ async function demoApi(action, p) {
         const { error: billErr } = await withRetry(() => sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id), {label:'Final QC billing update'});
         if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
       }
+      // qc_events (above) feeds KPI/FTQ math but was never surfaced in the
+      // Audit Log itself -- neither was a pass that ships on the spot,
+      // despite "Ship" already existing as an Audit Log filter category
+      // with nothing ever populating it.
+      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role,
+        category: (isFinalPass && patch.status === 'shipped') ? 'ship' : 'qc',
+        action: !isFinalPass ? 'Final QC failed' : (patch.status === 'shipped' ? 'Shipped' : 'Final QC passed'),
+        detail: isFinalPass ? (p.tracking ? 'Tracking: '+p.tracking : '') : (p.reason||''),
+        request_id:p.request_id, app_sn:locked[0].app_sn,
+        entity_type:'service_request', entity_id:p.request_id});
       await refreshServiceData();
       // Fire-and-forget, deliberately not awaited -- a slow or failing
       // accounting-sheet push must never delay or block the QC pass the
@@ -3856,6 +3876,10 @@ async function demoApi(action, p) {
       await withRetry(() => sb.from('billing_entries').update({tracking_number:p.tracking, shipping_cost:p.shipping_cost||null, sent_out_at:new Date().toISOString(), shipped_by:APP.session.user_id}).eq('request_id', p.request_id), {label:'Tracking save'});
       const { error } = await withRetry(() => sb.from('service_requests').update({status:'shipped'}).eq('request_id', p.request_id), {label:'Tracking save'});
       if (error) { toast(friendlyError(error, 'Tracking save failed')); return null; }
+      await sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship',
+        action:'Shipped', detail:'Tracking: '+(p.tracking||''), request_id:p.request_id,
+        app_sn: D.service.find(r=>r.request_id===p.request_id)?.app_sn||'',
+        entity_type:'service_request', entity_id:p.request_id});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -4524,6 +4548,9 @@ const NAV_SECTIONS = {
     ]},
     { section: 'RECORDS', items: [
       {id:'history', icon:'history',label:'Client History'},
+      {id:'billing', icon:'billing',label:'Billing Log'},
+      {id:'voids',   icon:'voids',label:'Voids & Corrections'},
+      {id:'audit',   icon:'audit',label:'Audit Log'},
     ]},
   ],
   cs: [
@@ -6490,7 +6517,15 @@ function renderTimelineEvent(e) {
 
 // ══ BILLING ════════════════════════════════════════════════════════════════
 async function renderBilling() {
+  // Billing Log's records (this whole view) are now visible to techs too,
+  // but the Accounting Sheet Sync panel is an integration credential
+  // (Google Apps Script shared secret), not a "record" -- keep that
+  // admin-only rather than handing every tech a plaintext-editable webhook
+  // secret that the whole billing pipeline depends on.
+  const syncPanelEl = document.getElementById('acctSyncPanel');
+  if (syncPanelEl) syncPanelEl.style.display = APP.session.role === 'admin' ? '' : 'none';
   loadBillingSyncConfig().then(cfg => {
+    if (APP.session.role !== 'admin') return;
     const urlInput = document.getElementById('billingWebhookUrl');
     const secretInput = document.getElementById('billingWebhookSecret');
     if (urlInput && document.activeElement !== urlInput) urlInput.value = cfg?.webhook_url || '';
