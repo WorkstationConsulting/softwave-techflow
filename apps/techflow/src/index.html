@@ -4613,6 +4613,24 @@ function buildNav() {
 }
 
 let currentView = 'live';
+// Live Room auto-refresh -- client asked for it to constantly show what's
+// "literally live" rather than only updating on manual nav/refresh. 8s
+// feels live on a shop floor without hammering Supabase every fraction of
+// a second; skips the fetch entirely while the tab is backgrounded/hidden
+// (nobody's watching it, no reason to keep polling) and picks back up the
+// moment it's visible again.
+let liveRoomInterval = null;
+const LIVE_ROOM_REFRESH_MS = 8000;
+function startLiveRoomAutoRefresh() {
+  stopLiveRoomAutoRefresh();
+  liveRoomInterval = setInterval(() => {
+    if (currentView !== 'live' || document.hidden) return;
+    refreshOperationalData('live').then(renderLiveRoom);
+  }, LIVE_ROOM_REFRESH_MS);
+}
+function stopLiveRoomAutoRefresh() {
+  if (liveRoomInterval) { clearInterval(liveRoomInterval); liveRoomInterval = null; }
+}
 function goTo(id, el) {
   const hiddenRechargeUser = ['Perry','Leithan'].includes(APP.session?.name);
   if (id === 'recharge' && hiddenRechargeUser) {
@@ -4633,6 +4651,7 @@ function goTo(id, el) {
     const sb = document.querySelector('.sidebar');
     if (sb && !sb.classList.contains('collapsed')) toggleSidebar();
   }
+  if (id === 'live') startLiveRoomAutoRefresh(); else stopLiveRoomAutoRefresh();
   // Refresh the live Supabase-backed cache before rendering whichever screen is
   // being shown — keeps My Work/Billing/History in sync with changes made
   // elsewhere (another device, or your own last mutation).
