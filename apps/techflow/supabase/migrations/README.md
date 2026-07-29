@@ -220,6 +220,14 @@ and run each file in filename order (they're numbered for exactly this).
     "Terrance" duplicate (verified zero FK references first) and carries
     its real email/password from migration 30 onto the surviving Terence
     record so that data isn't lost.
+33. `20260701000033_restore_sentinel_customers.sql` — URGENT FIX for a
+    regression from the go-live data wipe (see "Note on the go-live data
+    wipe" below): restores 3 hardcoded-in-code sentinel rows in
+    `customers` (swid 0 "TRT Stock", 1 "(Unlogged — no SWID on check-in)",
+    9999 "MTS Hold") that the wipe deleted along with everything else.
+    Their absence broke check-in for any request without a real SWID —
+    `service_requests.swid`'s FK to `customers(swid)` failed on the
+    `swid || 1` fallback used throughout `check_in`.
 
 ## After running these
 
@@ -241,3 +249,17 @@ that keyspace size. This was a deliberate call: PINs are documented as
 attribution-only on the shared-workstation model, not the actual security
 boundary (Supabase Auth + RLS is), so the risk was judged acceptable for a
 private repo. Revisit if that threat model changes.
+
+## Note on the go-live data wipe
+
+The 2026-07-29 go-live reset (not a numbered migration -- run as an
+ad-hoc TRUNCATE across every operational table, `users` and
+`billing_sync_config` excluded) missed that `customers` wasn't pure
+transactional data: 3 of its rows are sentinel fixtures the app code
+depends on via hardcoded literals (`swid || 1` in `check_in`, `swid:0`
+in `sortTriageRow`'s RTS path, `9999` for MTS hold). Truncating them
+broke check-in for any request without a real SWID on day one --
+fixed by migration 33, restored from the pre-wipe backup. If this
+table (or any other holding sentinel/reference rows alongside real
+data) ever needs wiping again, back up first and restore fixture rows
+immediately rather than assuming a small row count means "test data."
