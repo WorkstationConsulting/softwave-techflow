@@ -3746,9 +3746,15 @@ async function demoApi(action, p) {
       // that full refresh still runs, just not on the critical path; a
       // brand-new check-in has no QC/billing history yet, so mapServiceRow
       // with an empty qc object is already exactly correct.
+      // .then(()=>{}) is load-bearing, not decorative -- supabase-js query
+      // builders are lazy (thenable) and never actually send the request
+      // until something calls .then()/await on them. A bare
+      // "sb.from(...).insert(...);" with neither silently does nothing --
+      // confirmed live: every fire-and-forget audit write shipped this way
+      // never once wrote a row. This is the fix, applied to all of them.
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
-        entity_type:'service_request', entity_id:data.request_id});
+        entity_type:'service_request', entity_id:data.request_id}).then(()=>{});
       const newRow = mapServiceRow(data, {});
       D.service.unshift(newRow);
       refreshServiceData();
@@ -3778,7 +3784,7 @@ async function demoApi(action, p) {
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Check-in corrected', request_id:p.request_id, app_sn:newSn,
-        entity_type:'service_request', entity_id:p.request_id});
+        entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3799,7 +3805,7 @@ async function demoApi(action, p) {
         return D.service.find(r=>r.request_id===p.request_id);
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action:'Job claimed', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id});
+        action:'Job claimed', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3820,7 +3826,7 @@ async function demoApi(action, p) {
         return D.service.find(r=>r.request_id===p.request_id);
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action:'Moved to Backlog', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id});
+        action:'Moved to Backlog', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3842,7 +3848,7 @@ async function demoApi(action, p) {
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Active job deleted', detail:`${sr.clinic||''} · ${sr.app_type||''}${sr.work_done?' · '+sr.work_done:''}`,
-        request_id:p.request_id, app_sn:sr.app_sn||'', entity_type:'service_request', entity_id:p.request_id});
+        request_id:p.request_id, app_sn:sr.app_sn||'', entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
       const { error } = await withRetry(() => sb.from('service_requests')
         .delete().eq('request_id', p.request_id).eq('status', 'in_progress'),
         {label:'Delete active job'});
@@ -3901,7 +3907,7 @@ async function demoApi(action, p) {
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action: p.status === 'Done' ? 'Sent to Final QC' : 'Work saved',
         detail: p.work_done || '', request_id:p.request_id, app_sn:updated[0].app_sn,
-        entity_type:'service_request', entity_id:p.request_id});
+        entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3967,7 +3973,7 @@ async function demoApi(action, p) {
         action: !isFinalPass ? 'Final QC failed' : (patch.status === 'shipped' ? 'Shipped' : 'Final QC passed'),
         detail: isFinalPass ? (p.tracking ? 'Tracking: '+p.tracking : '') : (p.reason||''),
         request_id:p.request_id, app_sn:locked[0].app_sn,
-        entity_type:'service_request', entity_id:p.request_id});
+        entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
       await refreshServiceData();
       // Fire-and-forget, deliberately not awaited -- a slow or failing
       // accounting-sheet push must never delay or block the QC pass the
@@ -3982,7 +3988,7 @@ async function demoApi(action, p) {
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
         action:'Shipped', detail:'Tracking: '+(p.tracking||''), request_id:p.request_id,
         app_sn: D.service.find(r=>r.request_id===p.request_id)?.app_sn||'',
-        entity_type:'service_request', entity_id:p.request_id});
+        entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -4019,7 +4025,7 @@ async function demoApi(action, p) {
         return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action:'Priority alert picked up', app_sn:claimed[0].app_sn, entity_type:'priority_alert', entity_id:p.alert_id});
+        action:'Priority alert picked up', app_sn:claimed[0].app_sn, entity_type:'priority_alert', entity_id:p.alert_id}).then(()=>{});
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
     }
