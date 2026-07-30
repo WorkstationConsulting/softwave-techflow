@@ -6323,21 +6323,26 @@ async function confirmNoProviderForm() {
 
 let pendingFinalQc = null;
 function updateFinalQcButtonState() {
+  // Category is a Pass-only field that was never actually wired to
+  // anything server-side (the Fail flow has its own separate, real
+  // category radio -- fqFailCategory/fail_category on qc_events) -- it
+  // was blocking Leithan from ever passing a unit since none of the three
+  // options ("Functional"/"Cosmetic"/"Other") describe a passing unit.
+  // Kept on the form as optional in case it's wired up later, just no
+  // longer required to confirm.
   const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
   const costEl = document.getElementById('fqCost');
-  const categoryEl = document.getElementById('fqCategory');
   const prioEl = document.getElementById('fqPrio');
   const cartsEl = document.getElementById('fqCarts');
   const btn = document.getElementById('confirmFinalQcBtn');
   if (!btn) return;
-  const valid = !isLeithanOrBilling || (costEl?.value && categoryEl?.value && prioEl?.value && cartsEl?.value.trim());
+  const valid = !isLeithanOrBilling || (costEl?.value && prioEl?.value && cartsEl?.value.trim());
   btn.disabled = !valid;
   if (valid) {
     btn.textContent = '✓ Confirm Final QC + Create Billing';
   } else if (isLeithanOrBilling) {
     const missing = [];
     if (!costEl?.value) missing.push('Cost');
-    if (!categoryEl?.value) missing.push('Category');
     if (!prioEl?.value) missing.push('Priority');
     if (!cartsEl?.value.trim()) missing.push('Cartridges');
     btn.textContent = 'Required: ' + missing.join(' · ');
@@ -6356,7 +6361,7 @@ function openFinalQc(id) {
     ? '<span style="color:#dc2626;font-weight:700;margin-left:2px;">✻</span>'
     : '<span style="color:#dc2626;margin-left:2px;">*</span>';
   document.getElementById('finalQcBody').innerHTML = `
-    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Category, Cartridges, and Priority Override must all be filled to enable the confirm button.</div>' : ''}
+    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, and Priority Override must all be filled to enable the confirm button.</div>' : ''}
     <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and move the unit to Awaiting Shipping — Perry boxes it up and adds tracking separately.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
@@ -6368,7 +6373,7 @@ function openFinalQc(id) {
     ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="fg" style="margin:0"><label class="fl">Service Cost ($)${reqMark}</label><input class="fi" id="fqCost" type="number" min="0" step="0.01" placeholder="1750" required></div>
-      <div class="fg" style="margin:0"><label class="fl">Category${reqMark}</label><select class="fi" id="fqCategory" required><option value="">Select</option><option value="functional">Functional</option><option value="cosmetic">Cosmetic</option><option value="other">Other</option></select></div>
+      <div class="fg" style="margin:0"><label class="fl">Category</label><select class="fi" id="fqCategory"><option value="">Select</option><option value="functional">Functional</option><option value="cosmetic">Cosmetic</option><option value="other">Other</option></select></div>
       <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label><select class="fi" id="fqPrio" required><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
       <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges *</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..." required></div>
@@ -6395,10 +6400,10 @@ async function confirmFinalQc() {
   const r = pendingFinalQc;
   const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
   const cost = document.getElementById('fqCost')?.value.trim();
-  const category = document.getElementById('fqCategory')?.value;
+  const category = document.getElementById('fqCategory')?.value; // optional, see updateFinalQcButtonState
   const priority = document.getElementById('fqPrio')?.value;
   const carts = document.getElementById('fqCarts')?.value.trim();
-  if (isLeithanOrBilling && (!cost || !category || !priority || !carts)) {
+  if (isLeithanOrBilling && (!cost || !priority || !carts)) {
     toast('Service Cost, Cartridges, and Priority are required before confirming.');
     return;
   }
