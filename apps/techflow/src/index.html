@@ -5179,15 +5179,68 @@ function renderBacklogTab() {
   if (countEl) countEl.textContent = rows.length;
   const body = document.getElementById('backlogTabBody');
   if (!body) return;
-  body.innerHTML = rows.length ? rows.map(r => `
-    <tr>
+  body.innerHTML = rows.length ? rows.map(r => {
+    // A job sent here via sendJobToBacklogWaitingReplacement is
+    // identifiable purely from existing columns -- work_done needs a
+    // replacement type and none has been entered yet -- no separate DB
+    // flag needed. These get a different action (enter the replacement,
+    // resume) instead of the plain "→ Ready Queue" every other backlog
+    // row gets.
+    const needsRepl = NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn;
+    const isUpgrade = (r.work_done||'').toUpperCase() === 'UPGRADE TO';
+    const replTypeOptions = isUpgrade
+      ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+      : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+    return `<tr>
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
-      <td>${r.work_done||''}</td>
-      <td><button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','READY')">→ Ready Queue</button></td>
+      <td>${r.work_done||''}${needsRepl?' <span class="badge b-pending" style="margin-left:4px">Waiting on replacement</span>':''}</td>
+      <td>${needsRepl
+        ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="toggleBacklogReplRow('${r.request_id}')">+ Replacement SN</button>`
+        : `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','READY')">→ Ready Queue</button>`}</td>
     </tr>
-  `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing in Backlog</td></tr>';
+    ${needsRepl ? `<tr id="backlogReplRow-${r.request_id}" style="display:none">
+      <td colspan="5" style="padding:8px 12px;background:var(--panel)">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <select class="wip-val" id="backlogReplType-${r.request_id}" style="max-width:170px">
+            <option value="">${isUpgrade?'Upgrade To':'Replacement'} Type</option>
+            ${replTypeOptions.map(o=>`<option value="${o}">${o}</option>`).join('')}
+          </select>
+          <input class="wip-val" id="backlogReplSn-${r.request_id}" placeholder="${isUpgrade?'Describe the upgrade work...':'Replacement Serial Number'}" style="max-width:220px" maxlength="${isUpgrade?120:12}">
+          <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="resumeFromBacklogWithReplacement('${r.request_id}')">Resume — Replacement Found</button>
+        </div>
+      </td>
+    </tr>` : ''}`;
+  }).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing in Backlog</td></tr>';
+}
+
+function toggleBacklogReplRow(id) {
+  const row = document.getElementById('backlogReplRow-'+id);
+  if (!row) return;
+  row.style.display = row.style.display === 'none' ? 'table-row' : 'none';
+}
+
+// Counterpart to sendJobToBacklogWaitingReplacement -- once the
+// replacement is actually available, this fills it in and puts the job
+// straight back into Active Jobs (status In Progress, re-claimed by
+// whoever's resuming it), which is what makes it disappear from Backlog:
+// renderBacklogTab only ever shows status==='Backlog' rows.
+async function resumeFromBacklogWithReplacement(id) {
+  const typeEl = document.getElementById('backlogReplType-'+id);
+  const snEl = document.getElementById('backlogReplSn-'+id);
+  const replType = typeEl?.value || '';
+  const replSn = snEl?.value.trim().toUpperCase() || '';
+  if (!replType) { toast('Select the replacement type'); return; }
+  if (!replSn) { toast('Enter the replacement serial number'); return; }
+  const result = await api('update_status', {
+    request_id: id, status: 'In Progress', technician: APP.session.name,
+    replacement_sn: replSn, replacement_app_type: replType, user: APP.session.name,
+  });
+  if (!result) return; // case already toasted the real error
+  toast('Replacement added — back in Active Jobs');
+  renderBacklogTab();
+  renderActiveJobs();
 }
 
 // RTS/Credit Hold/OOO filter buttons -- same .ptabs/.ptab toggle pattern
@@ -5362,6 +5415,7 @@ async function renderActiveJobs() {
           <div class="wip-label" style="margin-top:8px">${replacementSnLabel}</div>
           <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'}" value="${r.replacement_sn||''}" maxlength="${isUpgrade ? 120 : 12}">
           <div style="font-size:10px;color:var(--muted);margin-top:4px">${replacementHint}</div>
+          ${!isUpgrade ? `<button type="button" class="tb-btn" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't have it yet? Send to Backlog</button>` : ''}
         </div>
         <div class="inline-actions">
           <button class="inline-save" onclick="saveInlineUpdate('${r.request_id}',false)">Save Update</button>
@@ -5427,6 +5481,32 @@ function onInlineWorkChange(id) {
   if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : 'Replacement App SN *';
   if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'; snEl.maxLength = isUpgrade ? 120 : 12; }
   if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
+}
+
+// Escape hatch for a job whose Work Done needs a replacement unit (e.g.
+// REPAIR-REPLACEMENT, BAD CHIP) that isn't available yet -- rather than
+// leaving the tech stuck unable to save because Replacement SN is a
+// required field they can't fill, this sets the job aside in Backlog
+// without it. Reappears in Active Jobs once someone resumes it from
+// Backlog with a real Replacement SN (see resumeFromBacklogWithReplacement).
+async function sendJobToBacklogWaitingReplacement(id) {
+  const appType = document.getElementById('jt-'+id)?.value||'';
+  if (!appType) { toast('App Type required'); return; }
+  const w = document.getElementById('jw-'+id)?.value||'';
+  if (!confirm('Send this job to Backlog until a replacement is available? It\'ll come back to Active Jobs once someone adds a Replacement SN.')) return;
+  const result = await api('update_status', {
+    request_id: id, status: 'Backlog', app_type: appType, work_done: w,
+    shock_actual: document.getElementById('js-'+id)?.value||'',
+    shock_outgoing: document.getElementById('jso-'+id)?.value||'',
+    parts_replaced: getRepairTags('jp-'+id),
+    tech_notes: document.getElementById('jn-'+id)?.value||'',
+    provider_form_link: document.getElementById('jpl-'+id)?.value.trim()||'',
+    user: APP.session.name,
+  });
+  if (!result) return; // case already toasted the real error
+  toast(id+' → Backlog (waiting for replacement)');
+  renderActiveJobs();
+  renderBacklogTab();
 }
 
 async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
