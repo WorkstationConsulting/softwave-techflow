@@ -6323,13 +6323,10 @@ async function confirmNoProviderForm() {
 
 let pendingFinalQc = null;
 function updateFinalQcButtonState() {
-  // Category is a Pass-only field that was never actually wired to
-  // anything server-side (the Fail flow has its own separate, real
-  // category radio -- fqFailCategory/fail_category on qc_events) -- it
-  // was blocking Leithan from ever passing a unit since none of the three
-  // options ("Functional"/"Cosmetic"/"Other") describe a passing unit.
-  // Kept on the form as optional in case it's wired up later, just no
-  // longer required to confirm.
+  // Category used to be a required field here but was never actually
+  // wired to anything server-side, and the Fail flow already has its own
+  // separate, real category radio (fqFailCategory/fail_category on
+  // qc_events) -- removed from this modal entirely per client request.
   const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
   const costEl = document.getElementById('fqCost');
   const prioEl = document.getElementById('fqPrio');
@@ -6373,13 +6370,12 @@ function openFinalQc(id) {
     ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="fg" style="margin:0"><label class="fl">Service Cost ($)${reqMark}</label><input class="fi" id="fqCost" type="number" min="0" step="0.01" placeholder="1750" required></div>
-      <div class="fg" style="margin:0"><label class="fl">Category</label><select class="fi" id="fqCategory"><option value="">Select</option><option value="functional">Functional</option><option value="cosmetic">Cosmetic</option><option value="other">Other</option></select></div>
       <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label><select class="fi" id="fqPrio" required><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
       <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges *</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..." required></div>
     </div>
     <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>`;
-  ['fqCost','fqCategory','fqPrio','fqCredit','fqCarts','fqNotes'].forEach(id => {
+  ['fqCost','fqPrio','fqCredit','fqCarts','fqNotes'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.oninput = updateFinalQcButtonState;
@@ -6400,7 +6396,6 @@ async function confirmFinalQc() {
   const r = pendingFinalQc;
   const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
   const cost = document.getElementById('fqCost')?.value.trim();
-  const category = document.getElementById('fqCategory')?.value; // optional, see updateFinalQcButtonState
   const priority = document.getElementById('fqPrio')?.value;
   const carts = document.getElementById('fqCarts')?.value.trim();
   if (isLeithanOrBilling && (!cost || !priority || !carts)) {
@@ -6420,7 +6415,6 @@ async function confirmFinalQc() {
       credit_note:document.getElementById('fqCredit').value,
       cartridges:document.getElementById('fqCarts').value,
       priority:document.getElementById('fqPrio').value||r.priority,
-      category,
       user:APP.session.name});
     if (!result) return; // demoApi's case already toasted the real error/race outcome
     closeModal('finalQcModal');
