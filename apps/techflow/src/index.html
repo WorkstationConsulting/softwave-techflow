@@ -1130,6 +1130,11 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .wip-val { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 6px 8px; font-family: var(--mono); font-size: 12px; color: var(--text); outline: none; width: 100%; transition: all .11s; }
 .wip-val:focus { border-color: var(--navy); background: var(--surface); box-shadow: 0 0 0 2px var(--navy-s); }
 .wip-val::placeholder { color: var(--ph); }
+.unit-input { display: flex; gap: 4px; align-items: stretch; }
+.unit-input .fi, .unit-input .wip-val { flex: 1; min-width: 0; }
+.unit-toggle { display: flex; gap: 2px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 2px; flex-shrink: 0; }
+.unit-toggle button { padding: 0 8px; border-radius: var(--r-xs); font-size: 11px; font-weight: 700; cursor: pointer; border: none; background: transparent; color: var(--muted); transition: all .09s; }
+.unit-toggle button.on { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
 .wip-test-table { width: 100%; border-collapse: collapse; margin-bottom: 7px; font-size: 11px; }
 .wip-test-table th { background: var(--panel); padding: 4px 6px; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; color: var(--text2); font-weight: 700; text-align: left; border: 1px solid var(--border); }
 .wip-test-table td { padding: 4px 6px; border: 1px solid var(--border); vertical-align: middle; }
@@ -1786,8 +1791,8 @@ canvas { max-width: 100%; }
                     <option>UPGRADE TO</option>
                   </select>
                 </div>
-                <div class="fg"><label class="fl">Actual Shock Count</label><input class="fi" id="quShock" placeholder="e.g. 340,000"></div>
-                <div class="fg"><label class="fl">Outgoing Shock Count</label><input class="fi" id="quShockOut" placeholder="e.g. 340,000"></div>
+                <div class="fg"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShock"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
+                <div class="fg"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
                 <div class="fg"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="quMfgDate"></div>
                 <div class="fg"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
 
@@ -3761,7 +3766,7 @@ async function demoApi(action, p) {
       // never once wrote a row. This is the fix, applied to all of them.
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
-        entity_type:'service_request', entity_id:data.request_id}).then(()=>{});
+        entity_type:'service_request'}).then(()=>{});
       const newRow = mapServiceRow(data, {});
       D.service.unshift(newRow);
       refreshServiceData();
@@ -3791,7 +3796,7 @@ async function demoApi(action, p) {
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Check-in corrected', request_id:p.request_id, app_sn:newSn,
-        entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
+        entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3812,7 +3817,7 @@ async function demoApi(action, p) {
         return D.service.find(r=>r.request_id===p.request_id);
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action:'Job claimed', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
+        action:'Job claimed', request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3833,7 +3838,7 @@ async function demoApi(action, p) {
         return D.service.find(r=>r.request_id===p.request_id);
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action:'Moved to Backlog', request_id:p.request_id, entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
+        action:'Moved to Backlog', request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3855,7 +3860,7 @@ async function demoApi(action, p) {
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Active job deleted', detail:`${sr.clinic||''} · ${sr.app_type||''}${sr.work_done?' · '+sr.work_done:''}`,
-        request_id:p.request_id, app_sn:sr.app_sn||'', entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
+        request_id:p.request_id, app_sn:sr.app_sn||'', entity_type:'service_request'}).then(()=>{});
       const { error } = await withRetry(() => sb.from('service_requests')
         .delete().eq('request_id', p.request_id).eq('status', 'in_progress'),
         {label:'Delete active job'});
@@ -3914,7 +3919,7 @@ async function demoApi(action, p) {
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action: p.status === 'Done' ? 'Sent to Final QC' : 'Work saved',
         detail: p.work_done || '', request_id:p.request_id, app_sn:updated[0].app_sn,
-        entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
+        entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -3980,7 +3985,7 @@ async function demoApi(action, p) {
         action: !isFinalPass ? 'Final QC failed' : (patch.status === 'shipped' ? 'Shipped' : 'Final QC passed'),
         detail: isFinalPass ? (p.tracking ? 'Tracking: '+p.tracking : '') : (p.reason||''),
         request_id:p.request_id, app_sn:locked[0].app_sn,
-        entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
+        entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       // Fire-and-forget, deliberately not awaited -- a slow or failing
       // accounting-sheet push must never delay or block the QC pass the
@@ -3995,7 +4000,7 @@ async function demoApi(action, p) {
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
         action:'Shipped', detail:'Tracking: '+(p.tracking||''), request_id:p.request_id,
         app_sn: D.service.find(r=>r.request_id===p.request_id)?.app_sn||'',
-        entity_type:'service_request', entity_id:p.request_id}).then(()=>{});
+        entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -4032,7 +4037,7 @@ async function demoApi(action, p) {
         return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action:'Priority alert picked up', app_sn:claimed[0].app_sn, entity_type:'priority_alert', entity_id:p.alert_id}).then(()=>{});
+        action:'Priority alert picked up', app_sn:claimed[0].app_sn, entity_type:'priority_alert'}).then(()=>{});
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
     }
@@ -5390,11 +5395,11 @@ async function renderActiveJobs() {
           </div>
           <div class="wip-field">
             <div class="wip-label">Actual Shock Count</div>
-            <input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}">
+            <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}">${shockUnitToggleHtml('js-'+r.request_id)}</div>
           </div>
           <div class="wip-field">
             <div class="wip-label">Outgoing Shock Count</div>
-            <input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}">
+            <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}">${shockUnitToggleHtml('jso-'+r.request_id)}</div>
           </div>
           <div class="wip-field inline-grid single">
             <div class="wip-label">Parts Replaced / Reason</div>
@@ -5435,6 +5440,7 @@ async function renderActiveJobs() {
       </div>` : ''}
     </div>`;
   }).join('');
+  combined.forEach(r => { initShockUnit('js-'+r.request_id); initShockUnit('jso-'+r.request_id); });
 }
 
 function toggleJobCard(id) {
@@ -5503,8 +5509,8 @@ async function sendJobToBacklogWaitingReplacement(id) {
   if (!confirm('Send this job to Backlog until a replacement is available? It\'ll come back to Active Jobs once someone adds a Replacement SN.')) return;
   const result = await api('update_status', {
     request_id: id, status: 'Backlog', app_type: appType, work_done: w,
-    shock_actual: document.getElementById('js-'+id)?.value||'',
-    shock_outgoing: document.getElementById('jso-'+id)?.value||'',
+    shock_actual: shockVal('js-'+id),
+    shock_outgoing: shockVal('jso-'+id),
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
     provider_form_link: document.getElementById('jpl-'+id)?.value.trim()||'',
@@ -5539,8 +5545,8 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     request_id: id,
     app_type: appType,
     work_done: w,
-    shock_actual: document.getElementById('js-'+id)?.value||'',
-    shock_outgoing: document.getElementById('jso-'+id)?.value||'',
+    shock_actual: shockVal('js-'+id),
+    shock_outgoing: shockVal('jso-'+id),
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
     provider_form_link: providerLink,
@@ -5673,8 +5679,10 @@ function fillUpdateForm(requestId) {
       }
       const shockEl = document.getElementById('quShock');
       if (shockEl && sr.shock_actual) shockEl.value = sr.shock_actual;
+      initShockUnit('quShock');
       const shockOutEl = document.getElementById('quShockOut');
       if (shockOutEl && sr.shock_outgoing) shockOutEl.value = sr.shock_outgoing;
+      initShockUnit('quShockOut');
       if (sr.parts_replaced) setRepairTags('quPartsTags', sr.parts_replaced);
       const replEl = document.getElementById('quReplacementSn');
       if (replEl && sr.replacement_sn) replEl.value = sr.replacement_sn;
@@ -5793,8 +5801,8 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     request_id: id,
     app_type: appType,
     work_done: workDone,
-    shock_actual: document.getElementById('quShock').value,
-    shock_outgoing: document.getElementById('quShockOut').value,
+    shock_actual: shockVal('quShock'),
+    shock_outgoing: shockVal('quShockOut'),
     parts_replaced: getRepairTags('quPartsTags'),
     tech_notes: document.getElementById('quNote').value,
     provider_form_link: providerLink,
@@ -5842,6 +5850,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // Clear form
   ['quAppSn','quClinicName','quAppType','quShock','quShockOut','quMfgDate','quNote','quProviderLink','quReplacementSn','quReplacementType','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
+  initShockUnit('quShock'); initShockUnit('quShockOut');
   quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
   document.getElementById('quWorkDone').value='';
@@ -6054,7 +6063,7 @@ async function runImport() {
   await sb.from('audit_log').insert((inserted||[]).map(r => ({
     actor: APP.session.user_id, role_at_time: APP.session.role, category: 'system',
     action: 'Bulk import — unit checked in', request_id: r.request_id, app_sn: r.app_sn,
-    entity_type: 'service_request', entity_id: r.request_id,
+    entity_type: 'service_request',
   })));
 
   await refreshServiceData();
@@ -6204,10 +6213,32 @@ async function submitAdHoc() {
   const sn = document.getElementById('ahSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
   // Already sitting in the Ready Queue (checked in, unclaimed) -- creating
-  // another entry for the same unit here would just duplicate it. Point
-  // them at the existing one instead of letting it happen.
+  // another entry for the same unit here would just duplicate it. Matched
+  // by serial number since that's what the tech actually has in hand.
+  // Claim the existing record straight into this tech's Active Jobs instead
+  // of blocking them and making them go find it in the Ready Queue
+  // themselves -- same outcome they'd get from a fresh Ad-Hoc entry anyway.
   const alreadyReady = APP.data.service.find(r => r.app_sn && r.app_sn.toUpperCase() === sn && r.status === 'Checked In');
-  if (alreadyReady) { toast(`${sn} is already in the Ready Queue — grab it from there instead of creating a new entry.`); return; }
+  if (alreadyReady) {
+    const claimBtn = document.getElementById('ahSubmitBtn');
+    if (claimBtn?.disabled) return;
+    if (claimBtn) { claimBtn.disabled = true; claimBtn.textContent = 'Claiming…'; }
+    try {
+      const claimed = await api('grab_order', {request_id: alreadyReady.request_id, technician: APP.session.name});
+      // grab_order has a DB-level claim lock -- on a lost race it returns the
+      // job (now claimed by whoever won), not null, so only a technician
+      // match confirms this device's claim actually went through (see
+      // grabOrder's identical check).
+      if (!claimed || claimed.technician !== APP.session.name) return;
+      ['ahSn','ahSwid','ahClinic','ahType','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
+      toast(`${sn} was already in the Ready Queue — claimed straight into your Active Jobs.`);
+      renderReadyQueue();
+      renderActiveJobs();
+    } finally {
+      if (claimBtn) { claimBtn.disabled = false; claimBtn.textContent = 'Create Entry + Start Working →'; }
+    }
+    return;
+  }
   const appType = document.getElementById('ahType').value;
   if (!appType) { toast('App Type required'); return; } // field already showed "*" but was never actually enforced
   const btn = document.getElementById('ahSubmitBtn');
@@ -7186,6 +7217,44 @@ function setPt(btn) {
   btn.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
   btn.classList.add('on');
 }
+// Shock count fields (Actual/Outgoing) are free-text TEXT columns already --
+// the # / % toggle just picks the placeholder and normalizes the suffix on
+// the stored value at read time, no schema change needed. Unit choice lives
+// on the input's own dataset so per-row Active Jobs cards (many instances
+// of the same field template on screen at once) don't collide.
+function shockUnitToggleHtml(inputId) {
+  return `<div class="unit-toggle" data-for="${inputId}">
+    <button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button>
+    <button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button>
+  </div>`;
+}
+function setShockUnit(btn, unit) {
+  const wrap = btn.closest('.unit-toggle');
+  wrap.querySelectorAll('button').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  const input = document.getElementById(wrap.dataset.for);
+  if (!input) return;
+  input.dataset.unit = unit;
+  input.placeholder = unit === '%' ? 'e.g. 42%' : 'e.g. 340,000';
+}
+function initShockUnit(inputId) {
+  const input = document.getElementById(inputId);
+  const wrap = document.querySelector(`.unit-toggle[data-for="${inputId}"]`);
+  if (!input || !wrap) return;
+  const isPct = (input.value || '').trim().endsWith('%');
+  input.dataset.unit = isPct ? '%' : '#';
+  wrap.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', isPct ? i === 1 : i === 0));
+}
+function shockVal(inputId) {
+  const input = document.getElementById(inputId);
+  if (!input) return '';
+  let v = input.value.trim();
+  if (!v) return '';
+  const unit = input.dataset.unit || '#';
+  if (unit === '%' && !v.endsWith('%')) v += '%';
+  if (unit === '#' && v.endsWith('%')) v = v.slice(0, -1).trim();
+  return v;
+}
 function setSub(el, subId) {
   el.closest('.subtabs').querySelectorAll('.stab').forEach(s => s.classList.remove('on'));
   el.classList.add('on');
@@ -7204,11 +7273,19 @@ const AUDIT_CATEGORIES = {
 };
 
 async function logAudit(category, action, detail, requestId='', appSn='', techName='') {
+  // entity_id is a real uuid column, but this app's IDs (request_id like
+  // "SW-1627", alert_id, etc) are all custom text, never uuids -- passing
+  // one in always failed with a Postgres type error (22P02), silently for
+  // every fire-and-forget audit write, and with a real "Audit log write
+  // failed" toast for every awaited call through here that had a
+  // requestId (most of them). request_id/app_sn already carry the
+  // reference in their own correctly-typed text columns, so entity_id is
+  // just dropped rather than needing a value that fits.
   const { error } = await sb.from('audit_log').insert({
     actor: APP.session?.user_id || null, role_at_time: APP.session?.role || null,
     category, action, detail,
     request_id: requestId || null, app_sn: appSn || null,
-    entity_type: requestId ? 'service_request' : null, entity_id: requestId || null,
+    entity_type: requestId ? 'service_request' : null,
   });
   if (error) { toast(friendlyError(error, 'Audit log write failed')); return null; }
   return true;
