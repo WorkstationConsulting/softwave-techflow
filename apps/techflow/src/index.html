@@ -1169,9 +1169,13 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 /* ── CHARTS ───────────────────────────────────────────────────── */
 .chart-container { position: relative; width: 100%; height: 160px; }
 canvas { max-width: 100%; }
-.live-charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 32px; }
+/* Third column carries the Operational Notices / Priority Alerts / Failed QC
+   panels -- previously stacked in a separate 300px column beside the Service
+   Order Feed table, now on the same line as the two charts above it instead. */
+.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; gap: 16px; margin-bottom: 32px; align-items: start; }
 .mini-chart-panel { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
 .mini-chart-title { font-size: 12px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 14px; }
+.live-alerts-col { display: flex; flex-direction: column; gap: 14px; }
 
 /* ── RESPONSIVE ──────────────────────────────────────────────────────
    This app was built desktop-first with a permanent sidebar and several
@@ -1682,33 +1686,11 @@ canvas { max-width: 100%; }
             <div class="mini-chart-title">Units Shipped · Last 7 Days</div>
             <div class="chart-container" style="height:140px"><canvas id="chartShippedTrend"></canvas></div>
           </div>
-        </div>
-        <div class="two-col">
-          <!-- Order feed — logistics table -->
-          <div class="panel">
-            <div class="p-hd">
-              <div style="display:flex;align-items:center;gap:8px">
-                <span class="p-title">Service Order Feed</span>
-                <span class="p-meta live">● Live</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:8px">
-                <input type="text" id="orderFeedSearch" placeholder="Search serial number…" oninput="renderOrderFeedBody()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
-                <span class="p-meta mono" style="font-size:9px" id="orderFeedCount">—</span>
-              </div>
-            </div>
-            <div class="tbl-wrap" style="max-height:360px">
-              <table id="orderFeed">
-                <thead><tr>
-                  <th>Applicator SN</th><th>App Type</th>
-                  <th>Technician</th><th>Work</th><th>Status</th><th>QC</th><th>Priority</th>
-                </tr></thead>
-                <tbody id="orderFeedBody"></tbody>
-              </table>
-            </div>
-          </div>
-          <!-- Right column — secondary/glanceable content, deliberately
-               recedes (panel-flat) against the primary order feed table -->
-          <div style="display:flex;flex-direction:column;gap:14px">
+          <!-- Alert stuff -- Operational Notices / Priority Alerts / Failed
+               QC. Same line as the two charts above instead of a separate
+               column further down the page; still shows full content, just
+               laid out narrower to fit. -->
+          <div class="live-alerts-col">
             <div class="panel panel-flat" id="announcementsPanel">
               <div class="p-hd">
                 <span class="p-title">Operational Notices</span>
@@ -1724,6 +1706,29 @@ canvas { max-width: 100%; }
               <div class="p-hd"><span class="p-title">Failed QC · Rework Required</span><span class="p-meta alert" id="failedCount">—</span></div>
               <div id="failedFeed"></div>
             </div>
+          </div>
+        </div>
+        <!-- Order feed — logistics table. Full width now that the alert
+             panels moved up into live-charts-row above. -->
+        <div class="panel">
+          <div class="p-hd">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span class="p-title">Service Order Feed</span>
+              <span class="p-meta live">● Live</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <input type="text" id="orderFeedSearch" placeholder="Search serial number…" oninput="renderOrderFeedBody()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
+              <span class="p-meta mono" style="font-size:9px" id="orderFeedCount">—</span>
+            </div>
+          </div>
+          <div class="tbl-wrap" style="max-height:360px">
+            <table id="orderFeed">
+              <thead><tr>
+                <th>Applicator SN</th><th>App Type</th>
+                <th>Technician</th><th>Work</th><th>Status</th><th>QC</th><th>Priority</th>
+              </tr></thead>
+              <tbody id="orderFeedBody"></tbody>
+            </table>
           </div>
         </div>
       </div>
@@ -4644,6 +4649,7 @@ const ICONS = {
   audit:    iconSvg('<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>'),
   admin:    iconSvg('<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'),
   cs:       iconSvg('<path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.72 1.6l-.468.36a1 1 0 0 0-.286 1.222 12.04 12.04 0 0 0 6.306 6.392Z"/>'),
+  spreadsheet: iconSvg('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>'),
   team:     iconSvg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
   kpidash:  iconSvg('<line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/>'),
   sun:      iconSvg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'),
@@ -4678,7 +4684,7 @@ const NAV_SECTIONS = {
     ]},
     { section: 'ADMIN', items: [
       {id:'admin',   icon:'admin',label:'Admin Panel'},
-      {id:'cs',      icon:'cs',label:'Important Spreadsheet'},
+      {id:'cs',      icon:'spreadsheet',label:'Important Spreadsheet'},
       {id:'users',   icon:'team',label:'Team'},
     ]},
   ],
@@ -4716,7 +4722,7 @@ const NAV_SECTIONS = {
   cs: [
     { section: 'OPERATIONS', items: [
       {id:'live',    icon:'live',label:'Live Room'},
-      {id:'cs',      icon:'cs',label:'Important Spreadsheet'},
+      {id:'cs',      icon:'spreadsheet',label:'Important Spreadsheet'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
     { section: 'RECORDS', items: [
