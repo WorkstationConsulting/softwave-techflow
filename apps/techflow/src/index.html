@@ -4365,7 +4365,7 @@ async function sendMagicLink() {
   }
   // TEMP TEST BYPASS — remove before real launch; matching relaxation lives in
   // apps/techflow/supabase/migrations/20260701000004_TEMP_test_login_bypass.sql — delete both together.
-  const TEMP_TEST_EMAILS = ['theaiteam2025@gmail.com', 'olujimitoben05@gmail.com'];
+  const TEMP_TEST_EMAILS = ['olujimitoben05@gmail.com'];
   if (!email.endsWith('@softwavetrt.com') && !TEMP_TEST_EMAILS.includes(email)) {
     status.style.color='#B91C1C'; status.textContent='Access restricted to @softwavetrt.com accounts.'; return;
   }
