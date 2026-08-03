@@ -2168,6 +2168,25 @@ canvas { max-width: 100%; }
             <span style="font-size:11px;color:var(--faint);font-family:var(--mono)" id="historyRecordCount">— records</span>
           </div>
         </div>
+        <!-- VLOOKUP -- exact match on ONE chosen field, real Excel VLOOKUP
+             semantics (pick the lookup column, type the exact key, get back
+             that one record's full row) as opposed to the fuzzy multi-match
+             search below it. -->
+        <div class="panel pp" style="margin-bottom:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+          <div class="fg" style="margin:0"><label class="fl">VLOOKUP — look up by</label>
+            <select class="fi" id="vlookupField" style="width:130px">
+              <option value="app_sn">App SN</option>
+              <option value="swid">SWID</option>
+              <option value="clinic">Clinic</option>
+              <option value="doctor">Doctor</option>
+            </select>
+          </div>
+          <div class="fg" style="margin:0;flex:1;min-width:180px"><label class="fl">Exact value</label>
+            <input class="fi" id="vlookupValue" placeholder="Exact match, not partial…" onkeydown="if(event.key==='Enter'){event.preventDefault();runVlookup();}">
+          </div>
+          <button class="btn-p" style="margin:0" onclick="runVlookup()">Look Up →</button>
+          <div id="vlookupResult" style="flex-basis:100%"></div>
+        </div>
         <div class="history-search-bar">
           <div class="search-input-wrap"><span class="search-icon">⌕</span><input type="text" id="historySearch" placeholder="Type SWID, clinic, OP155 serial, or doctor..." oninput="debouncedSearchHistory()"></div>
           <div class="history-filters">
@@ -3682,6 +3701,22 @@ async function demoApi(action, p) {
           (c.primary_doctor||'').toLowerCase().includes(q)).slice(0,20),
       };
     }
+    // Real VLOOKUP semantics -- exact match on ONE chosen field, returns
+    // the one matching record's full row (not a fuzzy multi-result list
+    // like search_history above). SN is applicator-level; SWID/Clinic/
+    // Doctor are all customer-level since those identify a clinic, not a
+    // single unit.
+    case 'vlookup_history': {
+      const val = (p.value||'').trim().toLowerCase();
+      if (!val) return null;
+      if (p.field === 'app_sn') {
+        const a = D.applicators.find(x => (x.app_sn||'').toLowerCase() === val);
+        return a ? {type:'applicator', row:a} : null;
+      }
+      const custField = p.field === 'swid' ? 'swid' : p.field === 'doctor' ? 'primary_doctor' : 'clinic';
+      const c = D.customers.find(x => String(x[custField]||'').toLowerCase() === val);
+      return c ? {type:'customer', row:c} : null;
+    }
     case 'get_applicator': {
       const app = D.applicators.find(a=>a.app_sn===p.app_sn);
       const history = D.service.filter(r=>r.app_sn===p.app_sn).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
@@ -4797,6 +4832,20 @@ function startLiveRoomAutoRefresh() {
 function stopLiveRoomAutoRefresh() {
   if (liveRoomInterval) { clearInterval(liveRoomInterval); liveRoomInterval = null; }
 }
+// Same pattern as Live Room -- client wants Audit Log entries to show up
+// without having to manually navigate away and back to re-trigger a fetch.
+let auditInterval = null;
+const AUDIT_REFRESH_MS = 8000;
+function startAuditAutoRefresh() {
+  stopAuditAutoRefresh();
+  auditInterval = setInterval(() => {
+    if (currentView !== 'audit' || document.hidden) return;
+    renderAuditLog();
+  }, AUDIT_REFRESH_MS);
+}
+function stopAuditAutoRefresh() {
+  if (auditInterval) { clearInterval(auditInterval); auditInterval = null; }
+}
 function goTo(id, el) {
   const hiddenRechargeUser = ['Perry','Leithan'].includes(APP.session?.name);
   if (id === 'recharge' && hiddenRechargeUser) {
@@ -4818,6 +4867,7 @@ function goTo(id, el) {
     if (sb && !sb.classList.contains('collapsed')) toggleSidebar();
   }
   if (id === 'live') startLiveRoomAutoRefresh(); else stopLiveRoomAutoRefresh();
+  if (id === 'audit') startAuditAutoRefresh(); else stopAuditAutoRefresh();
   // Refresh the live Supabase-backed cache before rendering whichever screen is
   // being shown — keeps My Work/Billing/History in sync with changes made
   // elsewhere (another device, or your own last mutation).
@@ -6856,6 +6906,40 @@ function pivotToClinic(clinicName) {
   input.value = clinicName;
   searchHistory();
   input.focus();
+}
+
+async function runVlookup() {
+  const field = document.getElementById('vlookupField').value;
+  const value = document.getElementById('vlookupValue').value.trim();
+  const resultEl = document.getElementById('vlookupResult');
+  if (!value) { resultEl.innerHTML = '<div class="empty-state compact">Enter a value to look up</div>'; return; }
+  const result = await api('vlookup_history', {field, value});
+  if (!result) {
+    resultEl.innerHTML = `<div class="empty-state compact">No exact match for "${escapeHtml(value)}"</div>`;
+    return;
+  }
+  const fieldLabel = {app_sn:'App SN', swid:'SWID', clinic:'Clinic', doctor:'Doctor'}[field];
+  if (result.type === 'applicator') {
+    const a = result.row;
+    resultEl.innerHTML = `<div class="tbl-wrap"><table><thead><tr>
+        <th>App SN</th><th>Clinic</th><th>SWID</th><th>Services</th><th>Refurb</th><th>Repair</th><th>MTS</th><th>Last Serviced</th><th>Last Tech</th><th></th>
+      </tr></thead><tbody><tr>
+        <td class="mono">${a.app_sn||'—'}</td><td>${a.current_owner_clinic||'—'}</td><td>${a.current_owner_swid||'—'}</td>
+        <td>${a.service_count||0}</td><td>${a.refurb_count||0}</td><td>${a.repair_count||0}</td>
+        <td>${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">At MTS</span>':''}</td>
+        <td style="font-size:11px;color:var(--muted)">${a.last_serviced||'—'}</td><td style="font-size:11px;color:var(--muted)">${a.last_technician||'—'}</td>
+        <td><button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="showAppHistory('${a.app_sn}')">View History →</button></td>
+      </tr></tbody></table></div>`;
+  } else {
+    const c = result.row;
+    resultEl.innerHTML = `<div class="tbl-wrap"><table><thead><tr>
+        <th>SWID</th><th>Clinic</th><th>Doctor</th><th>Service Records</th><th>Last Arrival</th><th>Last Tech</th><th></th>
+      </tr></thead><tbody><tr>
+        <td class="mono">${c.swid||'—'}</td><td>${c.clinic||'—'}</td><td>${c.primary_doctor||'No doctor on file'}</td>
+        <td>${c.service_count||0}</td><td style="font-size:11px;color:var(--muted)">${c.last_arrival||'—'}</td><td style="font-size:11px;color:var(--muted)">${c.last_technician||'—'}</td>
+        <td><button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="pivotToClinic('${escapeHtml(c.clinic).replace(/'/g,"\\'")}')">View Applicators →</button></td>
+      </tr></tbody></table></div>`;
+  }
 }
 
 async function searchHistory() {
