@@ -1748,6 +1748,8 @@ canvas { max-width: 100%; }
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Backlog <span class="stab-badge" id="backlogTabCount">0</span></div>
           <div class="stab" id="stabHeld" style="display:none" onclick="setSub(this,'sub-held')">RTS / Credit Hold / OOO <span class="stab-badge" id="heldTabCount">0</span></div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
+          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
+          <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -1919,6 +1921,32 @@ canvas { max-width: 100%; }
               <button class="secondary-action" id="mwCiBtnSorting" onclick="submitCheckInMyWork('needs_sorting')">Check In — Needs Sorting</button>
             </div>
           </div></div>
+        </div>
+
+        <div class="subview" id="sub-impspread">
+          <div class="panel">
+            <div class="p-hd">
+              <span class="p-title">Important Spreadsheet</span>
+              <span class="p-meta">unclaimed · select a job to grab it</span>
+              <input type="text" id="mwImpSpreadSearch" placeholder="Search serial or clinic…" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px" oninput="renderImportantSpreadsheetTable()">
+              <span class="p-meta mono" style="font-size:9px" id="mwImpSpreadCount">—</span>
+            </div>
+            <div class="tbl-wrap" style="max-height:520px">
+              <table><thead><tr>
+                <th>Time Added</th><th>Equipment Type</th><th>Applicator</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
+              </tr></thead><tbody id="mwImpSpreadBody"></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <div class="subview" id="sub-rcdrafts">
+          <div class="panel">
+            <div class="p-hd">
+              <span class="p-title">Recharge Sheet Drafts</span>
+              <span class="p-meta">your completed REFURB jobs · not yet generated</span>
+            </div>
+            <div id="rcDraftsList"></div>
+          </div>
         </div>
       </div>
 
@@ -2142,6 +2170,7 @@ canvas { max-width: 100%; }
             <button class="hf-btn" onclick="setHistFilter(this,'refurb')">Refurb</button>
             <button class="hf-btn" onclick="setHistFilter(this,'repair')">Repair</button>
             <button class="hf-btn" onclick="setHistFilter(this,'mts')">MTS</button>
+            <button class="hf-btn" id="histGridToggle" onclick="toggleHistGridView()" style="margin-left:8px">⊞ Grid View</button>
           </div>
         </div>
         <div class="history-result-grid">
@@ -2817,47 +2846,23 @@ canvas { max-width: 100%; }
       </div>
 
 
-      <!-- CUSTOMER SERVICE DASHBOARD -->
+      <!-- IMPORTANT SPREADSHEET (was Customer Service Dashboard) -->
       <div class="view" id="view-cs">
         <div class="pg-hd">
-          <div><div class="pg-title">Customer Service</div><div class="pg-sub">Log calls · Track complaints · Monitor return rates by tech</div></div>
-          <button class="tb-btn dark" onclick="openNewComplaint()">+ Log Call</button>
+          <div><div class="pg-title">Important Spreadsheet</div><div class="pg-sub">Unclaimed jobs · same layout as the shipping tracker</div></div>
         </div>
-
-        <!-- KPI row -->
-        <div class="kpi-row" id="csKpis"></div>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">
-          <!-- Return rate by tech -->
-          <div class="panel">
-            <div class="p-hd"><span class="p-title">Return Rate by Technician</span><span class="p-meta">complaints per unit shipped</span></div>
-            <div id="csReturnByTech" style="padding:12px"></div>
-          </div>
-          <!-- Most common complaint types -->
-          <div class="panel">
-            <div class="p-hd"><span class="p-title">Top Complaint Types</span><span class="p-meta" id="csComplaintPeriod">Last 30 days</span></div>
-            <div id="csComplaintTypes" style="padding:12px"></div>
-          </div>
-        </div>
-
-        <!-- Complaint log table -->
         <div class="panel">
           <div class="p-hd">
-            <span class="p-title">All Complaint Logs</span>
-            <div style="display:flex;gap:8px;align-items:center">
-              <select class="fi" id="csStatusFilter" onchange="renderCS()" style="width:140px;padding:5px 10px">
-                <option value="all">All</option>
-                <option value="open">Open</option>
-                <option value="resolved">Resolved</option>
-              </select>
-              <input type="text" id="csSearch" placeholder="Search clinic, tech, SN..." class="fi" style="width:180px;padding:5px 10px" oninput="renderCS()">
-              <span class="p-meta" id="csCount">—</span>
+            <span class="p-title">Ready to Work</span>
+            <div style="display:flex;gap:8px;align-items:center;margin-left:auto">
+              <input type="text" id="impSpreadSearch" placeholder="Search serial or clinic…" class="fi" style="width:180px;padding:5px 10px" oninput="renderImportantSpreadsheetTable()">
+              <span class="p-meta" id="impSpreadCount">—</span>
             </div>
           </div>
-          <div class="tbl-wrap" style="max-height:420px">
+          <div class="tbl-wrap" style="max-height:560px">
             <table><thead><tr>
-              <th>Date</th><th>Logged By</th><th>Clinic</th><th>App SN</th><th>Complaint Type</th><th>Tech Who Did Work</th><th>Severity</th><th>Status</th><th>Action</th>
-            </tr></thead><tbody id="csTableBody"></tbody></table>
+              <th>Time Added</th><th>Equipment Type</th><th>Applicator</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
+            </tr></thead><tbody id="impSpreadBody"></tbody></table>
           </div>
         </div>
       </div>
@@ -3071,7 +3076,7 @@ canvas { max-width: 100%; }
               </div>
               <div style="border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px">
                 <div style="font-size:12px;font-weight:700;color:var(--purple);margin-bottom:4px">Customer Service</div>
-                <div style="font-size:11px;color:var(--muted);line-height:1.55">Live Room · Customer Service Dashboard · Tickets · Client History</div>
+                <div style="font-size:11px;color:var(--muted);line-height:1.55">Live Room · Important Spreadsheet · Tickets · Client History</div>
               </div>
             </div>
             <div class="panel pp">
@@ -3340,7 +3345,7 @@ function applySnCap(snInputId, appType) {
 
 function mapServiceRow(r, qc) {
   return {
-    request_id: r.request_id, date: (r.checked_in_at||'').slice(0,10),
+    request_id: r.request_id, date: (r.checked_in_at||'').slice(0,10), checked_in_at: r.checked_in_at||'',
     swid: String(r.swid ?? ''), clinic: escapeHtml(r.clinic_name), doctor: escapeHtml(r.doctor_name),
     app_type: r.app_type, app_sn: r.app_sn || '',
     shock_reported: escapeHtml(r.customer_reported_shock), shock_actual: escapeHtml(r.actual_shock_count),
@@ -3349,7 +3354,7 @@ function mapServiceRow(r, qc) {
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
     tech_notes: escapeHtml(r.tech_notes), replacement_sn: r.replacement_sn||'',
-    provider_form_link: escapeHtml(r.provider_form_link),
+    provider_form_link: escapeHtml(r.provider_form_link), shipping_address: escapeHtml(r.shipping_address),
     qc_room: qc.room||'', qc_final: qc.final||'', qc_final_ever_failed: !!qc.final_ever_failed,
     status: r.voided ? 'Voided' : (STATUS_FROM_DB[r.status] || r.status),
     _rawStatus: STATUS_FROM_DB[r.status] || r.status, // status ignoring the voided flag — used by the Voids screen
@@ -3638,7 +3643,11 @@ async function demoApi(action, p) {
         ready_queue: D.service.filter(r=>r.status==='Checked In').length,
       };
     }
-    case 'list_service_open': return D.service.filter(r=>r.status!=='Shipped').slice(0,50);
+    // Service Order Feed shows only what's actively being worked -- 'In
+    // Progress' means claimed and hands-on-repair right now, as opposed to
+    // sitting unclaimed in the Ready Queue, Backlog, or waiting in a QC
+    // queue, which used to fill this feed with rows nobody was touching.
+    case 'list_service_open': return D.service.filter(r=>r.status==='In Progress').slice(0,50);
     case 'list_ready_queue': return D.service.filter(r=>r.status==='Checked In');
     case 'list_final_qc': return D.service.filter(r=>r.status==='Pending Final QC');
     case 'list_billing': {
@@ -3765,7 +3774,7 @@ async function demoApi(action, p) {
       // confirmed live: every fire-and-forget audit write shipped this way
       // never once wrote a row. This is the fix, applied to all of them.
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
-        action:'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
+        action: p.ad_hoc ? 'Ad-hoc entry created' : 'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
         entity_type:'service_request'}).then(()=>{});
       const newRow = mapServiceRow(data, {});
       D.service.unshift(newRow);
@@ -3879,6 +3888,7 @@ async function demoApi(action, p) {
       if (p.shock_outgoing !== undefined) patch.outgoing_shock_count = p.shock_outgoing;
       if (p.tech_notes) patch.tech_notes = p.tech_notes;
       if (p.provider_form_link !== undefined) patch.provider_form_link = p.provider_form_link;
+      if (p.shipping_address !== undefined) patch.shipping_address = p.shipping_address || null;
       if (p.replacement_sn) patch.replacement_sn = p.replacement_sn;
       // replacement_sn is a real FK into applicators (see trg_type_lock),
       // not just a bare string -- its App Type belongs on that applicator's
@@ -3924,10 +3934,15 @@ async function demoApi(action, p) {
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'final_qc': {
-      // Pass now requires a tracking number up front (enforced client-side in
-      // confirmFinalQc) so a job goes straight to Shipped/History instead of
-      // sitting in the old "Pending Tracking" limbo state waiting for someone
-      // to come back and enter it later.
+      // Perry's Awaiting Shipping/Box & Ship step is disabled for now -- a
+      // pass used to require a tracking number up front to skip straight to
+      // Shipped, and otherwise sat in 'pending_shipping' waiting for Perry
+      // to box it and add tracking. In practice confirmFinalQc() never sent
+      // a tracking number at all, so every single pass landed in
+      // pending_shipping -- Units Shipped stayed at 0 while real units were
+      // actively shipping out. Now every pass ships immediately regardless
+      // of tracking; tracking (if known) is still recorded, and can still be
+      // added/corrected later via add_tracking.
       //
       // Fail requires a reason (enforced client-side in confirmFinalQcFail)
       // and routes the job straight back to the technician who worked it --
@@ -3938,7 +3953,7 @@ async function demoApi(action, p) {
       const isFinalPass = p.result === 'pass';
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
       if (isFinalPass) {
-        patch.status = p.tracking ? 'shipped' : 'pending_shipping';
+        patch.status = 'shipped';
         if (p.priority) patch.priority = PRIORITY_TO_DB[p.priority] || p.priority;
       } else {
         patch.status = 'in_progress';
@@ -3967,12 +3982,14 @@ async function demoApi(action, p) {
       }
       const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass, notes:p.reason||null, fail_category:isFinalPass ? null : (p.fail_category||null)}), {label:'Final QC event log'});
       if (qcErr) toast(friendlyError(qcErr, 'QC recorded, but writing the event log failed'));
-      if (isFinalPass && (p.refurb_cost !== undefined || p.credit_note || p.cartridges || p.tracking)) {
-        const billPatch = {};
+      if (isFinalPass) {
+        // sent_out_at is always stamped now (a pass always ships -- see
+        // above), not just when a tracking number happens to be given.
+        const billPatch = { sent_out_at: new Date().toISOString() };
         if (p.refurb_cost !== undefined) billPatch.refurb_cost = p.refurb_cost || null;
         if (p.credit_note) billPatch.credit_note = p.credit_note;
         if (p.cartridges) billPatch.cartridges_sent = p.cartridges;
-        if (p.tracking) { billPatch.tracking_number = p.tracking; billPatch.sent_out_at = new Date().toISOString(); }
+        if (p.tracking) billPatch.tracking_number = p.tracking;
         const { error: billErr } = await withRetry(() => sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id), {label:'Final QC billing update'});
         if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
       }
@@ -4549,7 +4566,7 @@ function startSession(u, colorIdx=0) {
   // view only needs Ready Queue. Specific to her by name (not the admin
   // role generally), since Terence -- also admin -- does QC/repair-adjacent
   // work and needs the other tabs same as a technician would.
-  ['stabActive','stabAdhoc','stabHistory'].forEach(id => {
+  ['stabActive','stabAdhoc','stabHistory','stabImpSpread','stabRcDrafts'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = (u.name === 'Taylor') ? 'none' : '';
   });
@@ -4558,7 +4575,7 @@ function startSession(u, colorIdx=0) {
   // never has active hands-on work, and doesn't log ad-hoc entries. My
   // History stays visible but is re-scoped to what he's shipped (see
   // renderMyHistory) instead of what he's worked on.
-  ['stabReady','stabActive','stabAdhoc'].forEach(id => {
+  ['stabReady','stabActive','stabAdhoc','stabImpSpread','stabRcDrafts'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = (u.name === 'Perry') ? 'none' : '';
   });
@@ -4661,7 +4678,7 @@ const NAV_SECTIONS = {
     ]},
     { section: 'ADMIN', items: [
       {id:'admin',   icon:'admin',label:'Admin Panel'},
-      {id:'cs',      icon:'cs',label:'Customer Service'},
+      {id:'cs',      icon:'cs',label:'Important Spreadsheet'},
       {id:'users',   icon:'team',label:'Team'},
     ]},
   ],
@@ -4699,7 +4716,7 @@ const NAV_SECTIONS = {
   cs: [
     { section: 'OPERATIONS', items: [
       {id:'live',    icon:'live',label:'Live Room'},
-      {id:'cs',      icon:'cs',label:'Customer Service'},
+      {id:'cs',      icon:'cs',label:'Important Spreadsheet'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
     { section: 'RECORDS', items: [
@@ -4707,20 +4724,20 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Customer Service',voids:'Voids & Corrections',kpidash:'KPI Dashboard'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
   const role = APP.session.role;
   let sections = NAV_SECTIONS[role] || NAV_SECTIONS.tech;
   const hiddenRechargeUser = ['Perry','Leithan'].includes(APP.session?.name);
-  const isPerry = APP.session?.name === 'Perry';
   sections = sections.map(sec => ({ ...sec, items: sec.items.filter(item => !(hiddenRechargeUser && (item.id === 'recharge' || (item.href && item.href.includes('swrecharge'))))) }));
-  if (isPerry) {
-    sections = sections.map(sec => sec.section === 'WORKFLOW'
-      ? { ...sec, items: [...sec.items.filter(item => !(item.id==='recharge' || (item.href && item.href.includes('swrecharge')))), { id:'admin', icon:'admin', label:'Awaiting Shipping · Box & Ship' }] }
-      : sec);
-  }
+  // Perry's "Awaiting Shipping · Box & Ship" nav item is disabled for now --
+  // Final QC pass ships a unit immediately (see the 'final_qc' case), so
+  // there's no longer a staging queue for him to work from. The
+  // renderAdmin()/Awaiting Shipping panel logic that used to pair with this
+  // is untouched (still Perry-gated), so restoring this block is enough to
+  // bring the feature back if that changes.
   // A technician can be individually granted Final QC capability via Team
   // management's per-user toggle, without being promoted to the admin/
   // billing role. Copy, not mutate -- NAV_SECTIONS is shared across every
@@ -4798,7 +4815,11 @@ function goTo(id, el) {
   // Refresh the live Supabase-backed cache before rendering whichever screen is
   // being shown — keeps My Work/Billing/History in sync with changes made
   // elsewhere (another device, or your own last mutation).
-  refreshOperationalData(id).then(() => {
+  // Returns this promise chain (previously fire-and-forget) so a caller that
+  // needs to overlay values AFTER the destination screen's own render --
+  // e.g. rcFillFromDraft prefilling Recharge Sheet fields -- can await it
+  // instead of racing a second, separately-timed refresh+render of its own.
+  return refreshOperationalData(id).then(() => {
     if (id==='live') renderLiveRoom();
     if (id==='mywork') renderMyWork();
     if (id==='admin') renderAdmin();
@@ -4809,7 +4830,7 @@ function goTo(id, el) {
     if (id==='repair') renderRepairLog();
     if (id==='audit') renderAuditLog();
     if (id==='tickets') renderTickets();
-    if (id==='cs') renderCS();
+    if (id==='cs') renderImportantSpreadsheetTable();
     if (id==='voids') renderVoids();
     if (id==='kpidash') renderKpiDashboard();
   });
@@ -5121,7 +5142,7 @@ async function dismissAnnouncement(id) {
 
 // ══ MY WORK ════════════════════════════════════════════════════════════════
 function renderMyWork() {
-  renderReadyQueue(); renderActiveJobs(); renderMyHistory();
+  renderReadyQueue(); renderActiveJobs(); renderMyHistory(); renderImportantSpreadsheetTable(); renderRcDrafts();
   if (APP.session.name === 'Taylor' || APP.session.role === 'tech') { renderBacklogTab(); renderHeldTab(); }
   // Same today-default as the Admin Panel's Check-In (see renderAdmin) --
   // Taylor only has to touch this to backdate an entry, and it's re-applied
@@ -5182,6 +5203,127 @@ async function grabOrder(id) {
   if (!result || result.technician !== APP.session.name) return;
   toast(id+' added to your active jobs');
   renderReadyQueue(); renderActiveJobs();
+}
+
+// Important Spreadsheet — same unclaimed pool as the Ready Queue (status
+// 'Checked In'), just laid out to match the client's external "Important
+// Shipments" Excel tracker column-for-column (Time Added, Equipment Type,
+// Applicator Here/Replacement, SN, Customer/Provider, Address, Shipping,
+// Technician) instead of building a second, separate data source. Renders
+// into both the standalone Important Spreadsheet tab (view-cs, CS/admin
+// roles) and the My Work subtab (techs) from one place since they show the
+// exact same rows -- whichever container isn't in the DOM for the current
+// role is just skipped.
+const IMPORTANT_SPREADSHEET_TARGETS = [
+  { body: 'impSpreadBody', search: 'impSpreadSearch', count: 'impSpreadCount' },
+  { body: 'mwImpSpreadBody', search: 'mwImpSpreadSearch', count: 'mwImpSpreadCount' },
+];
+function renderImportantSpreadsheetTable() {
+  IMPORTANT_SPREADSHEET_TARGETS.forEach(renderImportantSpreadsheetBody);
+}
+function renderImportantSpreadsheetBody(t) {
+  const bodyEl = document.getElementById(t.body);
+  if (!bodyEl) return;
+  const q = (document.getElementById(t.search)?.value||'').trim().toLowerCase();
+  const all = APP.data.service.filter(r => r.status === 'Checked In');
+  const rows = q ? all.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q)) : all;
+  const countEl = document.getElementById(t.count);
+  if (countEl) countEl.textContent = `${rows.length} unclaimed`;
+  bodyEl.innerHTML = rows.length ? rows.map(r => {
+    const needsRepl = NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn;
+    const addrId = `impAddr-${t.body}-${r.request_id}`;
+    return `<tr>
+      <td class="mono" style="font-size:10px;color:var(--faint)">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td style="font-size:11px">${r.app_type||'—'}</td>
+      <td>${needsRepl ? '<span class="badge b-pending">Replacing — App Not Here</span>' : '<span style="color:var(--muted)">Here</span>'}</td>
+      <td class="mono">${r.app_sn||'—'}</td>
+      <td>${r.clinic||'Unknown'}</td>
+      <td><input class="fi" style="padding:3px 6px;font-size:11px;width:150px" id="${addrId}" value="${r.shipping_address||''}" placeholder="Shipping address…" onchange="saveImportantSpreadsheetAddress('${r.request_id}', this.value)"></td>
+      <td>${priorityBadge(r.priority)}</td>
+      <td>${r.technician||'<span style="color:var(--faint)">—</span>'}</td>
+      <td><button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="claimFromImportantSpreadsheet('${r.request_id}')">Claim →</button></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="9" class="empty-state compact">${q?'No matching serial or clinic':'Nothing unclaimed right now'}</td></tr>`;
+}
+// Recharge Sheet Drafts -- every REFURB job this tech has done is a
+// candidate for a recharge sheet; no separate "draft" table, derived live
+// from the same service_requests data everything else in My Work already
+// uses. A tech can generate more than one recharge sheet per unit over its
+// life (recharge_generations already tracks the running count), so this
+// isn't filtered down to "not yet generated" -- it's just every REFURB job
+// that's theirs, most recent first.
+function renderRcDrafts() {
+  const me = APP.session.name;
+  const drafts = APP.data.service
+    .filter(r => r.technician === me && (r.work_done||'').toUpperCase().includes('REFURB') && r.status !== 'Voided')
+    .sort((a,b) => (b.date||'').localeCompare(a.date||''))
+    .slice(0, 30);
+  const countEl = document.getElementById('rcDraftsCount');
+  if (countEl) countEl.textContent = drafts.length;
+  const listEl = document.getElementById('rcDraftsList');
+  if (!listEl) return;
+  listEl.innerHTML = drafts.length ? drafts.map(r => `
+    <div class="ready-row">
+      <div class="rr-body">
+        <div class="rr-name">${r.clinic||'Unknown'}</div>
+        <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span> ${workBadge(r.work_done)} <span style="color:var(--faint)">${r.date||''}</span></div>
+      </div>
+      <button class="grab-btn" onclick="rcFillFromDraft('${r.request_id}')">Fill Recharge Sheet →</button>
+    </div>`).join('') : '<div class="empty-state">No REFURB jobs yet — they\'ll show up here as you finish them.</div>';
+}
+
+// Applicator Serial/Type on the Recharge Sheet form use MTS's own short
+// numbering (e.g. type "OP155S" + a 4-digit serial), a different namespace
+// than the app's own app_sn (e.g. "OP155S009002" -- see the comment on
+// recharge_generations in the migrations README). Best-effort split: match
+// the longest known prefix, then take the last 4 digits of what's left as
+// the MTS serial. Pre-fills an editable field either way, so a wrong guess
+// costs the tech a correction, not a bad PDF.
+const RC_APP_SN_PREFIXES = ['OP155S','OE035S','OE050S','OP155','OE035','OE050'];
+function rcParseAppSn(appSn) {
+  const sn = (appSn||'').toUpperCase();
+  const prefix = RC_APP_SN_PREFIXES.find(p => sn.startsWith(p));
+  if (!prefix) return { type:'', serial:'' };
+  const digits = sn.slice(prefix.length).replace(/\D/g,'');
+  return { type: prefix, serial: digits.slice(-4) };
+}
+
+async function rcFillFromDraft(requestId) {
+  const r = APP.data.service.find(x => x.request_id === requestId);
+  if (!r) { toast('Job not found'); return; }
+  // Await goTo's own refresh+renderRechargeSheet() (it resets the form to
+  // blank defaults) before overlaying job-specific values below -- goTo now
+  // returns that promise chain specifically so this doesn't have to run a
+  // second, separately-timed refresh that could race it and get clobbered.
+  await goTo('recharge');
+  const { type, serial } = rcParseAppSn(r.app_sn);
+  document.getElementById('rcSwid').value = r.swid && r.swid !== '0' ? r.swid : '';
+  document.getElementById('rcCustomerName').value = r.clinic || '';
+  document.getElementById('rcAppSn').value = r.app_sn || '';
+  if (type) document.getElementById('rcAppType').value = type;
+  if (serial) document.getElementById('rcAppSerial').value = serial;
+  rcOnAppIdentityChange();
+  // If they have presets saved (Electrical Safety, Full Reference Drive),
+  // autofill those too -- Function Check (§6) and the actual §12 measurement
+  // are the only things left for the tech to physically go take.
+  rcLoadPreset('elecsafety', true);
+  rcLoadPreset('refdrive', true);
+  rcValidate();
+  toast(`Recharge Sheet prefilled from ${r.app_sn||requestId} — finish Function Check + Full Reference Drive`);
+}
+
+async function saveImportantSpreadsheetAddress(id, value) {
+  await api('update_status', {request_id:id, shipping_address:value.trim(), user:APP.session.name});
+}
+async function claimFromImportantSpreadsheet(id) {
+  const result = await api('grab_order', {request_id:id, technician:APP.session.name});
+  // Same claim-lock race handling as grabOrder -- only a technician match
+  // confirms this device actually won the claim.
+  if (!result || result.technician !== APP.session.name) return;
+  toast(id+' added to your active jobs');
+  renderImportantSpreadsheetTable();
+  renderReadyQueue();
+  renderActiveJobs();
 }
 
 // Backs the two Taylor-only tabs (see the visibility toggle in startSession).
@@ -6259,7 +6401,7 @@ async function submitAdHoc() {
       priority:document.getElementById('ahPrio').value,
       shock_reported:document.getElementById('ahShock').value,
       notes:document.getElementById('ahNotes').value, created_by:APP.session.name,
-      trt_stock: isTrtStock});
+      trt_stock: isTrtStock, ad_hoc: true});
     if (!result) return; // demoApi already toasted the specific error
     // Ad-Hoc Entry is filled out by the tech about to do the work, not a
     // separate check-in/triage role -- claim it into their own Active Jobs
@@ -6333,12 +6475,12 @@ async function renderAdmin() {
   const finalQcPanelEl = document.getElementById('finalQcPanel');
   if (finalQcPanelEl) finalQcPanelEl.style.display = canFinalHere ? '' : 'none';
 
-  // Separate, additive rule on top of the tech/billing scoping above --
-  // Perry is a delegated-QC tech like any other and already gets this same
-  // cut-down view, but he specifically also owns the boxed/shipped
-  // checkpoint, so only he sees this panel within it.
+  // Disabled for now -- Final QC pass ships a unit immediately (see the
+  // 'final_qc' case), so there's no more staging queue to box up. Always
+  // hidden regardless of isPerry; buildNav() also no longer gives him a nav
+  // path here at all, this is just defense-in-depth against stale state.
   const awaitingShippingPanelEl = document.getElementById('awaitingShippingPanel');
-  if (awaitingShippingPanelEl) awaitingShippingPanelEl.style.display = isPerry ? '' : 'none';
+  if (awaitingShippingPanelEl) awaitingShippingPanelEl.style.display = 'none';
 
   // Defaults to today so same-day check-ins need no action -- Taylor only
   // has to touch this to backdate an entry. Re-applied here (not just once
@@ -6477,7 +6619,7 @@ function openFinalQc(id) {
     : '<span style="color:#dc2626;margin-left:2px;">*</span>';
   document.getElementById('finalQcBody').innerHTML = `
     ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, and Priority Override must all be filled to enable the confirm button.</div>' : ''}
-    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and move the unit to Awaiting Shipping — Perry boxes it up and adds tracking separately.</div>
+    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and mark the unit Shipped immediately.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
       <div><div class="fl">Clinic</div><div style="font-size:13px;font-weight:500">${r.clinic}</div></div>
@@ -6524,10 +6666,9 @@ async function confirmFinalQc() {
   const btn = document.getElementById('confirmFinalQcBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Confirming…'; }
   try {
-    // No tracking sent from here -- case 'final_qc' already does
-    // `patch.status = p.tracking ? 'shipped' : 'pending_shipping'`, so
-    // omitting it lands every fresh pass in Awaiting Shipping. Perry adds
-    // tracking (and Shipping Cost) separately once the unit is boxed.
+    // No tracking sent from here -- case 'final_qc' now ships every pass
+    // immediately regardless (Perry's staging step is disabled for now).
+    // Tracking/shipping cost can still be added afterward via add_tracking.
     const result = await api('final_qc', {request_id:r.request_id, result:'pass',
       refurb_cost:document.getElementById('fqCost').value,
       credit_note:document.getElementById('fqCredit').value,
@@ -6536,7 +6677,7 @@ async function confirmFinalQc() {
       user:APP.session.name});
     if (!result) return; // demoApi's case already toasted the real error/race outcome
     closeModal('finalQcModal');
-    toast(`✓ ${r.app_sn||'Unit'} → Awaiting Shipping`);
+    toast(`✓ ${r.app_sn||'Unit'} → Shipped`);
     renderAdmin();
   } finally {
     finalQcBusy = false;
@@ -6693,6 +6834,12 @@ function setHistFilter(btn, f) {
   document.querySelectorAll('.hf-btn').forEach(b => b.classList.remove('on'));
   btn.classList.add('on'); APP.ui.historyFilter = f; searchHistory();
 }
+function toggleHistGridView() {
+  APP.ui.historyGridView = !APP.ui.historyGridView;
+  const btn = document.getElementById('histGridToggle');
+  if (btn) btn.classList.toggle('on', APP.ui.historyGridView);
+  searchHistory();
+}
 // Clicking a customer/clinic result (no applicator of its own yet, or
 // matched by doctor name) pivots the search to their clinic name -- reuses
 // the exact same applicator search/render path below rather than building
@@ -6729,7 +6876,25 @@ async function searchHistory() {
     return;
   }
 
-  const appsHtml = filtered.slice(0,50).map(a => `<div class="app-card ${APP.ui.selectedAppSn===a.app_sn?'selected':''}" onclick="showAppHistory('${a.app_sn}')">
+  // Grid View -- a spreadsheet-style table (one full row of fields per
+  // applicator, like a VLOOKUP result) instead of the default card list.
+  // Same click-to-select behavior either way; just a different layout of
+  // the exact same search results.
+  const appsHtml = APP.ui.historyGridView ? `<div class="tbl-wrap"><table><thead><tr>
+        <th>App SN</th><th>Clinic</th><th>SWID</th><th>Services</th><th>Refurb</th><th>Repair</th><th>MTS</th><th>Last Serviced</th><th>Last Tech</th>
+      </tr></thead><tbody>
+      ${filtered.slice(0,50).map(a => `<tr class="${APP.ui.selectedAppSn===a.app_sn?'selected':''}" style="cursor:pointer" onclick="showAppHistory('${a.app_sn}')">
+        <td class="mono">${highlightMatch(a.app_sn, q)}</td>
+        <td>${highlightMatch(a.current_owner_clinic||'—', q)}</td>
+        <td>${a.current_owner_swid?highlightMatch(a.current_owner_swid, q):'—'}</td>
+        <td>${a.service_count||0}</td>
+        <td>${a.refurb_count||0}</td>
+        <td>${a.repair_count||0}</td>
+        <td>${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">At MTS</span>':''}</td>
+        <td style="font-size:11px;color:var(--muted)">${a.last_serviced||'—'}</td>
+        <td style="font-size:11px;color:var(--muted)">${a.last_technician||'—'}</td>
+      </tr>`).join('')}
+      </tbody></table></div>` : filtered.slice(0,50).map(a => `<div class="app-card ${APP.ui.selectedAppSn===a.app_sn?'selected':''}" onclick="showAppHistory('${a.app_sn}')">
         <div class="app-sn">${highlightMatch(a.app_sn, q)}</div>
         <div class="app-clinic">${highlightMatch(a.current_owner_clinic||'—', q)}</div>
         <div class="app-meta">
@@ -7835,10 +8000,13 @@ function rcSavePreset(kind) {
   localStorage.setItem(key, JSON.stringify(data));
   toast('Preset saved');
 }
-function rcLoadPreset(kind) {
+function rcLoadPreset(kind, silent) {
   const key = `tf_recharge_${kind}_${APP.session.user_id}`;
   const raw = localStorage.getItem(key);
-  if (!raw) { toast('No saved preset yet'); return; }
+  // silent is used by rcFillFromDraft's autofill, which tries both preset
+  // kinds unconditionally -- a tech with no saved preset yet shouldn't see
+  // "No saved preset yet" fire twice on every single draft they open.
+  if (!raw) { if (!silent) toast('No saved preset yet'); return; }
   try {
     const data = JSON.parse(raw);
     if (kind === 'elecsafety') {
@@ -7849,8 +8017,8 @@ function rcLoadPreset(kind) {
       document.getElementById('rcRef1116').value = data.ref1116 || '';
       rcCheckRefDrive();
     }
-    toast('Preset loaded');
-  } catch { toast('Saved preset is corrupted'); }
+    if (!silent) toast('Preset loaded');
+  } catch { if (!silent) toast('Saved preset is corrupted'); }
 }
 
 function rcCheckRefDrive() {
