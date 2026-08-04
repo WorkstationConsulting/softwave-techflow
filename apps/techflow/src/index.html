@@ -1527,6 +1527,7 @@ canvas { max-width: 100%; }
       </div>
       <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX" maxlength="12"></div>
       <div class="fg" id="prCartCountWrap" style="display:none"><label class="fl">Cartridge Count</label><input class="fi" id="prCartCount" placeholder="e.g. 2 Blue, 1 Clear"></div>
+      <div class="fg"><label class="fl">Shipping Address</label><input class="fi" id="prAddress" placeholder="Where the replacement/expedite ships to..."></div>
       <div class="fg"><label class="fl">Priority Level</label><select class="fi" id="prLevel"><option>Overnight</option><option>Early AM Overnight</option><option>2-Day</option><option>Pickup</option></select></div>
       <div class="fg"><label class="fl">Reason</label><textarea class="note-area" id="prReason" placeholder="What did they need? Any context..."></textarea></div>
     </div>
@@ -1932,13 +1933,13 @@ canvas { max-width: 100%; }
           <div class="panel">
             <div class="p-hd">
               <span class="p-title">Important Spreadsheet</span>
-              <span class="p-meta">unclaimed · select a job to grab it</span>
+              <span class="p-meta">expedited shipments &amp; replacements · claim one to work it</span>
               <input type="text" id="mwImpSpreadSearch" placeholder="Search serial or clinic…" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px" oninput="renderImportantSpreadsheetTable()">
               <span class="p-meta mono" style="font-size:9px" id="mwImpSpreadCount">—</span>
             </div>
             <div class="tbl-wrap" style="max-height:520px">
               <table><thead><tr>
-                <th>Time Added</th><th>Equipment Type</th><th>Applicator</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
+                <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
               </tr></thead><tbody id="mwImpSpreadBody"></tbody></table>
             </div>
           </div>
@@ -2873,11 +2874,12 @@ canvas { max-width: 100%; }
       <!-- IMPORTANT SPREADSHEET (was Customer Service Dashboard) -->
       <div class="view" id="view-cs">
         <div class="pg-hd">
-          <div><div class="pg-title">Important Spreadsheet</div><div class="pg-sub">Unclaimed jobs · same layout as the shipping tracker</div></div>
+          <div><div class="pg-title">Important Spreadsheet</div><div class="pg-sub">Expedited shipments &amp; customer-requested replacements · Flag Priority to add one</div></div>
+          <button class="tb-btn dark" onclick="openPriority()">+ Flag Priority</button>
         </div>
         <div class="panel">
           <div class="p-hd">
-            <span class="p-title">Ready to Work</span>
+            <span class="p-title">Open Alerts</span>
             <div style="display:flex;gap:8px;align-items:center;margin-left:auto">
               <input type="text" id="impSpreadSearch" placeholder="Search serial or clinic…" class="fi" style="width:180px;padding:5px 10px" oninput="renderImportantSpreadsheetTable()">
               <span class="p-meta" id="impSpreadCount">—</span>
@@ -2885,7 +2887,7 @@ canvas { max-width: 100%; }
           </div>
           <div class="tbl-wrap" style="max-height:560px">
             <table><thead><tr>
-              <th>Time Added</th><th>Equipment Type</th><th>Applicator</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
+              <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
             </tr></thead><tbody id="impSpreadBody"></tbody></table>
           </div>
         </div>
@@ -3501,9 +3503,9 @@ async function refreshPriorityAlerts() {
   if (error) { toast(friendlyError(error, 'Load priority alerts failed')); return; }
   APP.data.priorityAlerts = (data||[]).map(a => ({
     alert_id: a.alert_id, timestamp: a.created_at, created_by: techIdToName(a.created_by),
-    clinic: escapeHtml(a.clinic_name), app_sn: a.app_sn||'', swid: String(a.swid??''),
+    clinic: escapeHtml(a.clinic_name), app_sn: a.app_sn||'', swid: String(a.swid??''), app_type: a.app_type||'',
     priority_set: PRIORITY_FROM_DB[a.priority_set]||a.priority_set, reason: escapeHtml(a.reason), resolved:false,
-    cart_count: a.cart_count||'',
+    cart_count: a.cart_count||'', shipping_address: escapeHtml(a.shipping_address),
     picked_up_by_id: a.picked_up_by||null, picked_up_by: a.picked_up_by ? techIdToName(a.picked_up_by) : '',
   }));
 }
@@ -4072,12 +4074,30 @@ async function demoApi(action, p) {
       }
       const { data, error } = await sb.from('priority_alerts').insert({
         swid: p.swid ? parseInt(p.swid) : null, clinic_name: p.clinic||null, app_sn: p.app_sn||null, app_type: p.app_type||null,
-        cart_count: p.cart_count||null,
+        cart_count: p.cart_count||null, shipping_address: p.address||null,
         created_by: APP.session.user_id, priority_set: PRIORITY_TO_DB[p.priority_set]||p.priority_set, reason: p.reason,
       }).select().single();
       if (error) { toast(friendlyError(error, 'Priority alert failed')); return null; }
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===data.alert_id);
+    }
+    case 'update_priority_alert_address': {
+      const { error } = await withRetry(() => sb.from('priority_alerts')
+        .update({shipping_address: p.address||null}).eq('alert_id', p.alert_id), {label:'Priority alert address save'});
+      if (error) { toast(friendlyError(error, 'Address save failed')); return null; }
+      await refreshPriorityAlerts();
+      return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
+    }
+    case 'resolve_priority_alert': {
+      const { data: resolved, error } = await withRetry(() => sb.from('priority_alerts')
+        .update({resolved:true, resolved_at:new Date().toISOString(), resolved_by:APP.session.user_id})
+        .eq('alert_id', p.alert_id).eq('resolved', false).select(), {label:'Resolve priority alert'});
+      if (error) { toast(friendlyError(error, 'Resolve failed')); return null; }
+      if (!resolved || !resolved.length) { toast('Already resolved.'); await refreshPriorityAlerts(); return null; }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
+        action:'Priority alert resolved', app_sn:resolved[0].app_sn, entity_type:'priority_alert'}).then(()=>{});
+      await refreshPriorityAlerts();
+      return true;
     }
     case 'pick_up_priority_alert': {
       // Same optimistic-lock pattern as grab_order -- only claim if nobody
@@ -4599,7 +4619,10 @@ function startSession(u, colorIdx=0) {
   document.getElementById('sessionName').textContent=u.name;
   document.getElementById('sessionRole').textContent = u.role==='admin'?'Admin':u.role==='billing'?'Billing · Final QC':u.role==='cs'?'Customer Service':'Technician';
   document.getElementById('myWorkSub').textContent='Signed in as '+u.name;
-  document.getElementById('priorityBtn').style.display = (u.role==='admin'||u.role==='billing') ? 'inline-flex' : 'none';
+  // Customer Service is who actually flags most of these day-to-day
+  // (expedited shipments / customer-requested replacements called in) --
+  // previously only admin/billing could reach this button at all.
+  document.getElementById('priorityBtn').style.display = (u.role==='admin'||u.role==='billing'||u.role==='cs') ? 'inline-flex' : 'none';
   const impBtn = document.getElementById('importExcelBtn');
   if (impBtn) impBtn.style.display = (u.role==='admin') ? 'inline-flex' : 'none';
   // Taylor's job is check-in/triage, not hands-on repair work -- her My Work
@@ -5053,6 +5076,7 @@ async function pickUpPriorityAlert(alertId) {
   if (!result) return; // case already toasted the real error
   if (result.picked_up_by === APP.session.name) toast('Picked up — everyone can see you\'ve got it');
   renderLiveRoom();
+  renderImportantSpreadsheetTable();
 }
 
 async function renderAnnouncements() {
@@ -5261,15 +5285,16 @@ async function grabOrder(id) {
   renderReadyQueue(); renderActiveJobs();
 }
 
-// Important Spreadsheet — same unclaimed pool as the Ready Queue (status
-// 'Checked In'), just laid out to match the client's external "Important
-// Shipments" Excel tracker column-for-column (Time Added, Equipment Type,
-// Applicator Here/Replacement, SN, Customer/Provider, Address, Shipping,
-// Technician) instead of building a second, separate data source. Renders
-// into both the standalone Important Spreadsheet tab (view-cs, CS/admin
-// roles) and the My Work subtab (techs) from one place since they show the
-// exact same rows -- whichever container isn't in the DOM for the current
-// role is just skipped.
+// Important Spreadsheet — per the client: this is for shipments that need
+// expediting, or customer-requested replacements called in to Customer
+// Service. That's exactly what Flag Priority already creates (priority_alerts),
+// so the source is open (unresolved) priority alerts, not check-in data --
+// laid out to match the client's external "Important Shipments" Excel
+// tracker (Time Added, Equipment Type, SN, Customer/Provider, Address,
+// Shipping, Technician). Renders into both the standalone Important
+// Spreadsheet tab (view-cs, CS/admin roles) and the My Work subtab (techs)
+// from one place since they show the exact same rows -- whichever
+// container isn't in the DOM for the current role is just skipped.
 const IMPORTANT_SPREADSHEET_TARGETS = [
   { body: 'impSpreadBody', search: 'impSpreadSearch', count: 'impSpreadCount' },
   { body: 'mwImpSpreadBody', search: 'mwImpSpreadSearch', count: 'mwImpSpreadCount' },
@@ -5281,25 +5306,34 @@ function renderImportantSpreadsheetBody(t) {
   const bodyEl = document.getElementById(t.body);
   if (!bodyEl) return;
   const q = (document.getElementById(t.search)?.value||'').trim().toLowerCase();
-  const all = APP.data.service.filter(r => r.status === 'Checked In');
-  const rows = q ? all.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q)) : all;
+  const all = APP.data.priorityAlerts || [];
+  const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q)) : all;
   const countEl = document.getElementById(t.count);
-  if (countEl) countEl.textContent = `${rows.length} unclaimed`;
-  bodyEl.innerHTML = rows.length ? rows.map(r => {
-    const needsRepl = NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn;
-    const addrId = `impAddr-${t.body}-${r.request_id}`;
+  if (countEl) countEl.textContent = `${rows.length} open`;
+  bodyEl.innerHTML = rows.length ? rows.map(a => {
+    const addrId = `impAddr-${t.body}-${a.alert_id}`;
     return `<tr>
-      <td class="mono" style="font-size:10px;color:var(--faint)">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
-      <td style="font-size:11px">${r.app_type||'—'}</td>
-      <td>${needsRepl ? '<span class="badge b-pending">Replacing — App Not Here</span>' : '<span style="color:var(--muted)">Here</span>'}</td>
-      <td class="mono">${r.app_sn||'—'}</td>
-      <td>${r.clinic||'Unknown'}</td>
-      <td><input class="fi" style="padding:3px 6px;font-size:11px;width:150px" id="${addrId}" value="${r.shipping_address||''}" placeholder="Shipping address…" onchange="saveImportantSpreadsheetAddress('${r.request_id}', this.value)"></td>
-      <td>${priorityBadge(r.priority)}</td>
-      <td>${r.technician||'<span style="color:var(--faint)">—</span>'}</td>
-      <td><button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="claimFromImportantSpreadsheet('${r.request_id}')">Claim →</button></td>
+      <td class="mono" style="font-size:10px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td style="font-size:11px">${a.app_type||'—'}</td>
+      <td class="mono">${a.app_sn||'—'}</td>
+      <td>${a.clinic||'Unknown'}</td>
+      <td><input class="fi" style="padding:3px 6px;font-size:11px;width:150px" id="${addrId}" value="${a.shipping_address||''}" placeholder="Shipping address…" onchange="saveImportantSpreadsheetAddress('${a.alert_id}', this.value)"></td>
+      <td>${priorityBadge(a.priority_set)}</td>
+      <td>${a.picked_up_by||'<span style="color:var(--faint)">—</span>'}</td>
+      <td style="display:flex;gap:5px">
+        ${a.picked_up_by
+          ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>`
+          : `<button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim →</button>`}
+      </td>
     </tr>`;
-  }).join('') : `<tr><td colspan="9" class="empty-state compact">${q?'No matching serial or clinic':'Nothing unclaimed right now'}</td></tr>`;
+  }).join('') : `<tr><td colspan="8" class="empty-state compact">${q?'No matching serial or clinic':'No open shipments right now'}</td></tr>`;
+}
+async function resolveImportantSpreadsheetAlert(alertId) {
+  const result = await api('resolve_priority_alert', {alert_id: alertId});
+  if (!result) return;
+  toast('Marked handled');
+  renderImportantSpreadsheetTable();
+  renderLiveRoom();
 }
 // Recharge Sheet Drafts -- every REFURB job this tech has done is a
 // candidate for a recharge sheet; no separate "draft" table, derived live
@@ -5368,18 +5402,8 @@ async function rcFillFromDraft(requestId) {
   toast(`Recharge Sheet prefilled from ${r.app_sn||requestId} — finish Function Check + Full Reference Drive`);
 }
 
-async function saveImportantSpreadsheetAddress(id, value) {
-  await api('update_status', {request_id:id, shipping_address:value.trim(), user:APP.session.name});
-}
-async function claimFromImportantSpreadsheet(id) {
-  const result = await api('grab_order', {request_id:id, technician:APP.session.name});
-  // Same claim-lock race handling as grabOrder -- only a technician match
-  // confirms this device actually won the claim.
-  if (!result || result.technician !== APP.session.name) return;
-  toast(id+' added to your active jobs');
-  renderImportantSpreadsheetTable();
-  renderReadyQueue();
-  renderActiveJobs();
+async function saveImportantSpreadsheetAddress(alertId, value) {
+  await api('update_priority_alert_address', {alert_id:alertId, address:value.trim()});
 }
 
 // Backs the two Taylor-only tabs (see the visibility toggle in startSession).
@@ -7349,14 +7373,16 @@ async function submitPriority() {
   const cartCount = document.getElementById('prCartCount').value.trim();
   const result = await api('add_priority_alert', {clinic, swid:'', app_sn:appSn, app_type:appType,
     cart_count: (appType==='100 CART'||appType==='S CART') ? cartCount : '',
+    address: document.getElementById('prAddress').value.trim(),
     priority_set:document.getElementById('prLevel').value,
     reason:document.getElementById('prReason').value, created_by:APP.session.name});
   if (!result) return;
-  ['prClinic','prSn','prType','prCartCount','prReason'].forEach(i => document.getElementById(i).value='');
+  ['prClinic','prSn','prType','prCartCount','prAddress','prReason'].forEach(i => document.getElementById(i).value='');
   togglePriorityCartCount();
   closeModal('priorityModal');
   toast('Priority alert created');
   renderLiveRoom();
+  renderImportantSpreadsheetTable();
 }
 
 // ══ USERS ══════════════════════════════════════════════════════════════════
