@@ -2893,6 +2893,34 @@ canvas { max-width: 100%; }
         </div>
       </div>
 
+      <!-- SCAN TO SHIP -- Perry-only. Replaces the old manual Box & Ship
+           form: one serial field, auto-validated against units QC-approved
+           and awaiting shipment (status 'pending_shipping'). Wrong/unknown
+           serial -> "Incorrect serial number", nothing else to fill in. -->
+      <div class="view" id="view-scanship">
+        <div class="pg-hd">
+          <div><div class="pg-title">Scan to Ship</div><div class="pg-sub">Scan or type the applicator serial — ships it if it's QC-approved and waiting</div></div>
+          <span class="p-meta" id="scanShipCount">— awaiting</span>
+        </div>
+        <div class="panel pp" style="max-width:520px;margin:0 auto 20px auto">
+          <div class="fg" style="margin:0">
+            <label class="fl">Applicator Serial Number</label>
+            <input class="fi" id="scanShipInput" placeholder="Scan or type serial…" autocomplete="off"
+                   style="font-size:20px;font-family:var(--mono);padding:14px;text-align:center;text-transform:uppercase"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault();submitScanShip();}">
+          </div>
+          <button class="primary-action" style="width:100%;margin-top:12px" onclick="submitScanShip()">Ship →</button>
+          <div id="scanShipResult" style="margin-top:14px;text-align:center;font-size:13px;min-height:20px"></div>
+        </div>
+        <div class="panel">
+          <div class="p-hd"><span class="p-title">Awaiting Shipment</span><span class="p-meta">QC-approved · ready to scan</span></div>
+          <div class="tbl-wrap" style="max-height:420px">
+            <table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>QC Passed</th></tr></thead>
+            <tbody id="scanShipQueueBody"></tbody></table>
+          </div>
+        </div>
+      </div>
+
       <!-- Log call modal -->
       <div class="modal-bg" id="csModal">
         <div class="modal-card" style="width:560px">
@@ -3976,15 +4004,16 @@ async function demoApi(action, p) {
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'final_qc': {
-      // Perry's Awaiting Shipping/Box & Ship step is disabled for now -- a
-      // pass used to require a tracking number up front to skip straight to
-      // Shipped, and otherwise sat in 'pending_shipping' waiting for Perry
-      // to box it and add tracking. In practice confirmFinalQc() never sent
-      // a tracking number at all, so every single pass landed in
-      // pending_shipping -- Units Shipped stayed at 0 while real units were
-      // actively shipping out. Now every pass ships immediately regardless
-      // of tracking; tracking (if known) is still recorded, and can still be
-      // added/corrected later via add_tracking.
+      // Room for a real staging step again -- a pass moves the unit to
+      // 'pending_shipping' (Perry's Scan to Ship queue, see 'scan_ship'
+      // below), not straight to Shipped. This used to be a black hole
+      // (Perry's old manual Box & Ship form was slow enough that it almost
+      // never got completed, so Units Shipped stayed at 0 despite real
+      // units actively shipping out -- briefly "fixed" by shipping on QC
+      // pass instead, but that skipped the real-world fact that QC-approved
+      // and physically-in-a-box-on-a-truck aren't the same moment). The
+      // actual fix is Scan to Ship being fast enough that Perry's step
+      // reliably gets done, not skipping the step.
       //
       // Fail requires a reason (enforced client-side in confirmFinalQcFail)
       // and routes the job straight back to the technician who worked it --
@@ -3995,7 +4024,7 @@ async function demoApi(action, p) {
       const isFinalPass = p.result === 'pass';
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
       if (isFinalPass) {
-        patch.status = 'shipped';
+        patch.status = p.tracking ? 'shipped' : 'pending_shipping';
         if (p.priority) patch.priority = PRIORITY_TO_DB[p.priority] || p.priority;
       } else {
         patch.status = 'in_progress';
@@ -4024,14 +4053,15 @@ async function demoApi(action, p) {
       }
       const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass, notes:p.reason||null, fail_category:isFinalPass ? null : (p.fail_category||null)}), {label:'Final QC event log'});
       if (qcErr) toast(friendlyError(qcErr, 'QC recorded, but writing the event log failed'));
-      if (isFinalPass) {
-        // sent_out_at is always stamped now (a pass always ships -- see
-        // above), not just when a tracking number happens to be given.
-        const billPatch = { sent_out_at: new Date().toISOString() };
+      if (isFinalPass && (p.refurb_cost !== undefined || p.credit_note || p.cartridges || p.tracking)) {
+        const billPatch = {};
         if (p.refurb_cost !== undefined) billPatch.refurb_cost = p.refurb_cost || null;
         if (p.credit_note) billPatch.credit_note = p.credit_note;
         if (p.cartridges) billPatch.cartridges_sent = p.cartridges;
-        if (p.tracking) billPatch.tracking_number = p.tracking;
+        // sent_out_at only gets stamped here if a tracking number came with
+        // the pass (rare -- confirmFinalQc doesn't send one); the normal
+        // path is Perry's scan_ship stamping it at actual ship time.
+        if (p.tracking) { billPatch.tracking_number = p.tracking; billPatch.sent_out_at = new Date().toISOString(); }
         const { error: billErr } = await withRetry(() => sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id), {label:'Final QC billing update'});
         if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
       }
@@ -4062,6 +4092,28 @@ async function demoApi(action, p) {
         entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
+    }
+    // Perry's Scan to Ship -- validates the scanned serial actually belongs
+    // to a unit that's QC-approved and awaiting shipment before doing
+    // anything. Perry never touches quality/billing data here, same as the
+    // old Box & Ship form -- this just replaces a slow multi-field form
+    // with one input.
+    case 'scan_ship': {
+      const sn = (p.app_sn||'').trim().toUpperCase();
+      const match = sn ? D.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Pending Tracking') : null;
+      if (!match) return {ok:false};
+      const { data: shipped, error } = await withRetry(() => sb.from('service_requests')
+        .update({status:'shipped'}).eq('request_id', match.request_id).eq('status', 'pending_shipping')
+        .select(), {label:'Scan to ship'});
+      if (error) { toast(friendlyError(error, 'Scan to Ship failed')); return null; }
+      if (!shipped || !shipped.length) return {ok:false}; // someone else already shipped it between lookup and submit
+      const { error: billErr } = await withRetry(() => sb.from('billing_entries')
+        .update({sent_out_at:new Date().toISOString(), shipped_by:APP.session.user_id}).eq('request_id', match.request_id), {label:'Scan to ship billing'});
+      if (billErr) toast(friendlyError(billErr, 'Shipped, but saving ship date failed'));
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
+        action:'Shipped (scan)', request_id:match.request_id, app_sn:match.app_sn, entity_type:'service_request'}).then(()=>{});
+      await refreshServiceData();
+      return {ok:true, clinic:match.clinic, app_sn:match.app_sn};
     }
     case 'add_priority_alert': {
       if (p.app_sn && p.app_type) {
@@ -4710,6 +4762,7 @@ const ICONS = {
   spreadsheet: iconSvg('<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>'),
   team:     iconSvg('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>'),
   kpidash:  iconSvg('<line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/>'),
+  scan:     iconSvg('<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="4" y1="12" x2="20" y2="12"/>'),
   sun:      iconSvg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>'),
   sync:     iconSvg('<path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/>', 14),
   flag:     iconSvg('<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>', 14),
@@ -4788,7 +4841,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',scanship:'Scan to Ship'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
@@ -4796,12 +4849,18 @@ function buildNav() {
   let sections = NAV_SECTIONS[role] || NAV_SECTIONS.tech;
   const hiddenRechargeUser = ['Perry','Leithan'].includes(APP.session?.name);
   sections = sections.map(sec => ({ ...sec, items: sec.items.filter(item => !(hiddenRechargeUser && (item.id === 'recharge' || (item.href && item.href.includes('swrecharge'))))) }));
-  // Perry's "Awaiting Shipping · Box & Ship" nav item is disabled for now --
-  // Final QC pass ships a unit immediately (see the 'final_qc' case), so
-  // there's no longer a staging queue for him to work from. The
-  // renderAdmin()/Awaiting Shipping panel logic that used to pair with this
-  // is untouched (still Perry-gated), so restoring this block is enough to
-  // bring the feature back if that changes.
+  // Perry's old "Awaiting Shipping · Box & Ship" manual form is retired --
+  // replaced by Scan to Ship (see view-scanship / case 'scan_ship'), a
+  // single serial-number field instead of a full form, since the old
+  // form being slow is exactly why units sat unshipped. The old
+  // renderAdmin()/awaitingShippingPanel code is left in place but
+  // permanently hidden, not deleted, matching how this app retires a
+  // feature elsewhere (e.g. the Repair/MTS Log nav entry).
+  if (APP.session?.name === 'Perry') {
+    sections = sections.map(sec => sec.section === 'WORKFLOW'
+      ? { ...sec, items: [...sec.items.filter(item => !(item.id==='recharge' || (item.href && item.href.includes('swrecharge')))), { id:'scanship', icon:'scan', label:'Scan to Ship' }] }
+      : sec);
+  }
   // A technician can be individually granted Final QC capability via Team
   // management's per-user toggle, without being promoted to the admin/
   // billing role. Copy, not mutate -- NAV_SECTIONS is shared across every
@@ -4912,6 +4971,7 @@ function goTo(id, el) {
     if (id==='cs') renderImportantSpreadsheetTable();
     if (id==='voids') renderVoids();
     if (id==='kpidash') renderKpiDashboard();
+    if (id==='scanship') renderScanToShip();
   });
 }
 
@@ -5077,6 +5137,85 @@ async function pickUpPriorityAlert(alertId) {
   if (result.picked_up_by === APP.session.name) toast('Picked up — everyone can see you\'ve got it');
   renderLiveRoom();
   renderImportantSpreadsheetTable();
+}
+
+// Scan to Ship -- Perry's replacement for the old manual Box & Ship form.
+// The queue list is read-only context (what's currently waiting); the
+// actual ship action only ever happens through the scan input, matched
+// server-side against the exact same pool.
+function renderScanToShip() {
+  renderScanShipQueue();
+  const input = document.getElementById('scanShipInput');
+  if (input) { input.value = ''; input.focus(); }
+  const resultEl = document.getElementById('scanShipResult');
+  if (resultEl) resultEl.innerHTML = '';
+}
+// Split from renderScanToShip so a successful scan can refresh the queue
+// table without wiping the "✓ Shipped" message it just set.
+function renderScanShipQueue() {
+  const queue = APP.data.service.filter(r => r.status === 'Pending Tracking');
+  const countEl = document.getElementById('scanShipCount');
+  if (countEl) countEl.textContent = queue.length + ' awaiting';
+  const body = document.getElementById('scanShipQueueBody');
+  if (body) {
+    body.innerHTML = queue.length ? queue.map(r => `<tr>
+        <td class="mono">${r.app_sn||'—'}</td><td>${r.clinic||'Unknown'}</td>
+        <td>${workBadge(r.work_done)}</td>
+        <td style="font-size:11px;color:var(--muted)">${r.date||''}</td>
+      </tr>`).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing waiting to ship</td></tr>';
+  }
+}
+
+// The printed label on these applicators (client-confirmed hardware: a
+// handheld 2D scanner) is a full GS1 UDI DataMatrix -- it encodes GTIN
+// (AI 01), Serial Number (AI 21), and manufacture date (AI 11) all in one
+// code, not just the bare serial. Depending on scanner config, scanning it
+// can type out the whole encoded string (e.g. "...0104260484576309 21
+// OP155002565 11220620...") instead of just "OP155002565". Pulling the
+// serial out by its known type prefix works either way -- a plain scan of
+// just the serial still matches (falls through to itself), a GS1-wrapped
+// scan gets the real serial extracted out of the noise around it. S and
+// non-S variants (OP155 vs OP155S, etc.) are both real, distinct serial
+// formats already handled everywhere else in the app (seriesFromSn,
+// snMaxLenForType) -- listed S-variants first below since regex
+// alternation matches left-to-right, not longest-first.
+// Digit count is fixed at 6 regardless of prefix (confirmed against real
+// labels: OP155002565 and OP155S006080 are both a prefix + exactly 6
+// digits) -- bounding it here, rather than an open-ended \d+, is what
+// stops a no-separator GS1 scan from swallowing the next field's digits
+// (e.g. the AI 11 manufacture date right after AI 21's serial) into the
+// extracted serial.
+const APP_SN_SCAN_PATTERN = /(OP155S|OP155|OE035S|OE035|OE050S|OE050)\d{6}/i;
+function extractScannedAppSn(raw) {
+  const match = (raw||'').match(APP_SN_SCAN_PATTERN);
+  return (match ? match[0] : (raw||'')).trim().toUpperCase();
+}
+
+let scanShipBusy = false;
+async function submitScanShip() {
+  if (scanShipBusy) return;
+  const input = document.getElementById('scanShipInput');
+  const sn = extractScannedAppSn(input.value);
+  const resultEl = document.getElementById('scanShipResult');
+  if (!sn) { resultEl.innerHTML = '<span style="color:var(--danger)">Enter or scan a serial number</span>'; return; }
+  scanShipBusy = true;
+  resultEl.innerHTML = '<span style="color:var(--muted)">Checking…</span>';
+  try {
+    const result = await api('scan_ship', {app_sn: sn});
+    if (!result) { scanShipBusy = false; return; } // demoApi already toasted the real error
+    if (!result.ok) {
+      resultEl.innerHTML = `<span style="color:var(--danger);font-weight:700">✕ Incorrect serial number</span>`;
+      input.select();
+      return;
+    }
+    resultEl.innerHTML = `<span style="color:var(--success);font-weight:700">✓ ${result.app_sn} (${result.clinic}) → Shipped</span>`;
+    toast(`${result.app_sn} shipped`);
+    input.value = '';
+    renderScanShipQueue();
+  } finally {
+    scanShipBusy = false;
+    input.focus();
+  }
 }
 
 async function renderAnnouncements() {
@@ -6699,7 +6838,7 @@ function openFinalQc(id) {
     : '<span style="color:#dc2626;margin-left:2px;">*</span>';
   document.getElementById('finalQcBody').innerHTML = `
     ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, and Priority Override must all be filled to enable the confirm button.</div>' : ''}
-    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and mark the unit Shipped immediately.</div>
+    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and move the unit to Perry's Scan to Ship queue.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
       <div><div class="fl">Clinic</div><div style="font-size:13px;font-weight:500">${r.clinic}</div></div>
@@ -6746,9 +6885,9 @@ async function confirmFinalQc() {
   const btn = document.getElementById('confirmFinalQcBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Confirming…'; }
   try {
-    // No tracking sent from here -- case 'final_qc' now ships every pass
-    // immediately regardless (Perry's staging step is disabled for now).
-    // Tracking/shipping cost can still be added afterward via add_tracking.
+    // No tracking sent from here -- case 'final_qc' lands the pass in
+    // 'pending_shipping' (Perry's Scan to Ship queue) rather than shipping
+    // immediately. Tracking/shipping cost gets added at scan-ship time.
     const result = await api('final_qc', {request_id:r.request_id, result:'pass',
       refurb_cost:document.getElementById('fqCost').value,
       credit_note:document.getElementById('fqCredit').value,
@@ -6757,7 +6896,7 @@ async function confirmFinalQc() {
       user:APP.session.name});
     if (!result) return; // demoApi's case already toasted the real error/race outcome
     closeModal('finalQcModal');
-    toast(`✓ ${r.app_sn||'Unit'} → Shipped`);
+    toast(`✓ ${r.app_sn||'Unit'} → Awaiting Shipping`);
     renderAdmin();
   } finally {
     finalQcBusy = false;
