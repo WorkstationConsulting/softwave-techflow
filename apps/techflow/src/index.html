@@ -2299,7 +2299,7 @@ canvas { max-width: 100%; }
         <div class="panel pp" style="margin-bottom:11px">
           <div class="p-title" style="margin-bottom:12px">2 · Electrode</div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end">
-            <div class="fg" style="margin:0"><label class="fl">Electrode Serial *</label>
+            <div class="fg" style="margin:0"><label class="fl">Electrode Serial</label>
               <div style="display:flex;align-items:center;gap:6px">
                 <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:6px 8px">SN-</span>
                 <input class="fi" id="rcElectrodeSerial" placeholder="Digits only, max 5" maxlength="5" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,5); rcValidate()">
@@ -5396,7 +5396,7 @@ function renderReadyQueueBody() {
           <span class="dot ${dc}"></span>
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
-            <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span> ${workBadge(r.work_done)}</div>
+            <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}</div>
           </div>
           <button class="grab-btn" onclick="grabOrder('${r.request_id}')">Grab →</button>
         </div>`;
@@ -8311,7 +8311,6 @@ function rcApplyPreset(name) {
 function rcValidate() {
   const ok = document.getElementById('rcAppSerial').value.trim() &&
              document.getElementById('rcAppType').value &&
-             document.getElementById('rcElectrodeSerial').value.trim() &&
              document.getElementById('rcDate').value &&
              document.getElementById('rcRef110').value.trim() &&
              document.getElementById('rcRef1116').value.trim() &&
@@ -8320,7 +8319,7 @@ function rcValidate() {
   btn.disabled = !ok;
   document.getElementById('rcValidationMsg').textContent = ok
     ? 'Ready to generate.'
-    : 'Fill in Applicator Serial/Type, Electrode Serial, Recharge Date, and all of §12 to enable Generate.';
+    : 'Fill in Applicator Serial/Type, Recharge Date, and all of §12 to enable Generate.';
 }
 
 async function rcFilenameFor(type, serial, dedupSuffix) {
