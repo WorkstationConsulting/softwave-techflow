@@ -1874,7 +1874,7 @@ canvas { max-width: 100%; }
             <div class="p-hd"><span class="p-title">Backlog</span><span class="p-meta">grabbed, then deferred · not assigned to anyone</span></div>
             <div class="tbl-wrap">
               <table>
-                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Work</th><th></th></tr></thead>
+                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Work</th><th>Days In</th><th></th></tr></thead>
                 <tbody id="backlogTabBody"></tbody>
               </table>
             </div>
@@ -2139,6 +2139,13 @@ canvas { max-width: 100%; }
                   <div class="kpi-d">active, unshipped jobs</div>
                 </div>
               </div>
+              <div class="kpi kpi-ok">
+                <div class="kpi-body">
+                  <div class="kpi-lbl">Avg Turnaround</div>
+                  <div class="kpi-val" id="kpiAvgTurnaround">—</div>
+                  <div class="kpi-d" id="kpiAvgTurnaroundSub">dock-in → ship, last 90 days</div>
+                </div>
+              </div>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
               <div class="mini-chart-panel">
@@ -2273,63 +2280,73 @@ canvas { max-width: 100%; }
         </div>
 
         <!-- 1. Customer -->
-        <div class="panel pp" style="margin-bottom:11px">
-          <div class="p-title" style="margin-bottom:12px">1 · Customer</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px">
-            <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="rcSwid" placeholder="SWID"></div>
-            <div class="fg" style="margin:0"><label class="fl">Customer Name</label><input class="fi" id="rcCustomerName" placeholder="Clinic / customer name"></div>
-            <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="rcAppSerial" placeholder="Digits only, max 4" maxlength="4" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,4); rcOnAppIdentityChange()"></div>
-            <div class="fg" style="margin:0"><label class="fl">Applicator Type *</label>
-              <select class="fi" id="rcAppType" onchange="rcOnAppIdentityChange()">
-                <option value="">— select —</option>
-                <option value="OE035">OE035</option>
-                <option value="OE050">OE050</option>
-                <option value="OP155">OP155</option>
-                <option value="OE035S">OE035S</option>
-                <option value="OE050S">OE050S</option>
-                <option value="OP155S">OP155S</option>
-              </select>
+        <details class="panel" open style="margin-bottom:11px;overflow:visible">
+          <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">1 · Customer</span></summary>
+          <div class="pp">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px">
+              <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="rcSwid" placeholder="SWID"></div>
+              <div class="fg" style="margin:0"><label class="fl">Customer Name</label><input class="fi" id="rcCustomerName" placeholder="Clinic / customer name"></div>
+              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="rcAppSerial" placeholder="Digits only, max 4" maxlength="4" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,4); rcOnAppIdentityChange()"></div>
+              <div class="fg" style="margin:0"><label class="fl">Applicator Type *</label>
+                <select class="fi" id="rcAppType" onchange="rcOnAppIdentityChange()">
+                  <option value="">— select —</option>
+                  <option value="OE035">OE035</option>
+                  <option value="OE050">OE050</option>
+                  <option value="OP155">OP155</option>
+                  <option value="OE035S">OE035S</option>
+                  <option value="OE050S">OE050S</option>
+                  <option value="OP155S">OP155S</option>
+                </select>
+              </div>
+              <div class="fg" style="margin:0"><label class="fl">App SN (optional — links this PDF to a job for billing)</label><input class="fi" id="rcAppSn" placeholder="e.g. OP155S009002"></div>
             </div>
-            <div class="fg" style="margin:0"><label class="fl">App SN (optional — links this PDF to a job for billing)</label><input class="fi" id="rcAppSn" placeholder="e.g. OP155S009002"></div>
+            <div id="rcRefurbStrip" style="margin-top:10px;font-size:11px;color:var(--muted);font-family:var(--mono)"></div>
           </div>
-          <div id="rcRefurbStrip" style="margin-top:10px;font-size:11px;color:var(--muted);font-family:var(--mono)"></div>
-        </div>
+        </details>
 
         <!-- 2. Electrode -->
-        <div class="panel pp" style="margin-bottom:11px">
-          <div class="p-title" style="margin-bottom:12px">2 · Electrode</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end">
-            <div class="fg" style="margin:0"><label class="fl">Electrode Serial</label>
-              <div style="display:flex;align-items:center;gap:6px">
-                <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:6px 8px">SN-</span>
-                <input class="fi" id="rcElectrodeSerial" placeholder="Digits only, max 5" maxlength="5" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,5); rcValidate()">
+        <details class="panel" open style="margin-bottom:11px;overflow:visible">
+          <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">2 · Electrode</span></summary>
+          <div class="pp">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end">
+              <div class="fg" style="margin:0"><label class="fl">Electrode Serial</label>
+                <div style="display:flex;align-items:center;gap:6px">
+                  <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:6px 8px">SN-</span>
+                  <input class="fi" id="rcElectrodeSerial" placeholder="Digits only, max 5 (blank = N/A)" maxlength="5" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,5); rcValidate()">
+                </div>
               </div>
+              <div class="fg" style="margin:0"><label class="fl">Remaining Shots — Level 10</label><input class="fi" id="rcShots10" placeholder="Value" oninput="rcClampShots(this)"></div>
+              <div class="fg" style="margin:0"><label class="fl">Remaining Shots — Level 16</label><input class="fi" id="rcShots16" placeholder="Value" oninput="rcClampShots(this)"></div>
+              <button class="tb-btn" id="rcShotsModeBtn" onclick="rcToggleShotsMode()" style="height:34px">Mode: #</button>
             </div>
-            <div class="fg" style="margin:0"><label class="fl">Remaining Shots — Level 10</label><input class="fi" id="rcShots10" placeholder="Value" oninput="rcClampShots(this)"></div>
-            <div class="fg" style="margin:0"><label class="fl">Remaining Shots — Level 16</label><input class="fi" id="rcShots16" placeholder="Value" oninput="rcClampShots(this)"></div>
-            <button class="tb-btn" id="rcShotsModeBtn" onclick="rcToggleShotsMode()" style="height:34px">Mode: #</button>
+            <button class="tb-btn" style="margin-top:10px" onclick="rcSavePreset('electrode')">Save preset</button>
+            <button class="tb-btn" onclick="rcLoadPreset('electrode')">Load preset</button>
           </div>
-        </div>
+        </details>
 
         <!-- 3. Cartridge -->
-        <div class="panel pp" style="margin-bottom:11px">
-          <div class="p-hd" style="padding:0;background:none;border:none;margin-bottom:12px">
+        <details class="panel" open style="margin-bottom:11px;overflow:visible">
+          <summary class="p-hd" style="cursor:pointer;list-style:none">
             <span class="p-title">3 · Cartridge</span>
-            <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer">
+            <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer" onclick="event.stopPropagation()">
               <input type="checkbox" id="rcCartNA" onchange="rcToggleCartNA()"> N/A · Skip
             </label>
+          </summary>
+          <div class="pp">
+            <div class="fg" style="margin:0;max-width:320px"><label class="fl">Cartridge Serial</label><input class="fi" id="rcCartSerial" placeholder="Cartridge S/N"></div>
           </div>
-          <div class="fg" style="margin:0;max-width:320px"><label class="fl">Cartridge Serial</label><input class="fi" id="rcCartSerial" placeholder="Cartridge S/N"></div>
-        </div>
+        </details>
 
         <!-- 4. Technician -->
-        <div class="panel pp" style="margin-bottom:11px">
-          <div class="p-title" style="margin-bottom:12px">4 · Technician</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-            <div class="fg" style="margin:0"><label class="fl">Technician</label><input class="fi" id="rcTechName" readonly></div>
-            <div class="fg" style="margin:0"><label class="fl">Recharge Date *</label><input class="fi" type="date" id="rcDate" onchange="rcValidate()"></div>
+        <details class="panel" open style="margin-bottom:11px;overflow:visible">
+          <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">4 · Technician</span></summary>
+          <div class="pp">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+              <div class="fg" style="margin:0"><label class="fl">Technician</label><input class="fi" id="rcTechName" readonly></div>
+              <div class="fg" style="margin:0"><label class="fl">Recharge Date *</label><input class="fi" type="date" id="rcDate" onchange="rcValidate()"></div>
+            </div>
           </div>
-        </div>
+        </details>
 
         <!-- 5. Shipping -->
         <details class="panel" style="margin-bottom:11px;overflow:visible">
@@ -3959,6 +3976,10 @@ async function demoApi(action, p) {
       if (p.tech_notes) patch.tech_notes = p.tech_notes;
       if (p.provider_form_link !== undefined) patch.provider_form_link = p.provider_form_link;
       if (p.shipping_address !== undefined) patch.shipping_address = p.shipping_address || null;
+      // Lets a tech change shipment priority right from My Work's Active
+      // Jobs -- previously only settable at Check-In or overridden later by
+      // Leithan during Final QC.
+      if (p.priority) patch.priority = PRIORITY_TO_DB[p.priority] || p.priority;
       if (p.replacement_sn) patch.replacement_sn = p.replacement_sn;
       // replacement_sn is a real FK into applicators (see trg_type_lock),
       // not just a bare string -- its App Type belongs on that applicator's
@@ -5481,10 +5502,26 @@ async function resolveImportantSpreadsheetAlert(alertId) {
 // life (recharge_generations already tracks the running count), so this
 // isn't filtered down to "not yet generated" -- it's just every REFURB job
 // that's theirs, most recent first.
+// Dismissed drafts are a personal "hide this from my list" preference, not
+// a real record change -- stored in localStorage per user (same pattern as
+// rcSavePreset) rather than a new DB column/table for something this minor.
+function rcDismissedDraftKey() { return `tf_recharge_dismissed_drafts_${APP.session.user_id}`; }
+function rcDismissedDraftIds() {
+  try { return new Set(JSON.parse(localStorage.getItem(rcDismissedDraftKey())||'[]')); }
+  catch { return new Set(); }
+}
+function dismissRcDraft(requestId, appSn) {
+  if (!confirm(`Remove ${appSn||requestId} from your Recharge Sheet Drafts?\n\nThis only hides it from this list -- the job itself isn't changed or deleted.`)) return;
+  const ids = rcDismissedDraftIds();
+  ids.add(requestId);
+  localStorage.setItem(rcDismissedDraftKey(), JSON.stringify([...ids]));
+  renderRcDrafts();
+}
 function renderRcDrafts() {
   const me = APP.session.name;
+  const dismissed = rcDismissedDraftIds();
   const drafts = APP.data.service
-    .filter(r => r.technician === me && (r.work_done||'').toUpperCase().includes('REFURB') && r.status !== 'Voided')
+    .filter(r => r.technician === me && (r.work_done||'').toUpperCase().includes('REFURB') && r.status !== 'Voided' && !dismissed.has(r.request_id))
     .sort((a,b) => (b.date||'').localeCompare(a.date||''))
     .slice(0, 30);
   const countEl = document.getElementById('rcDraftsCount');
@@ -5498,6 +5535,7 @@ function renderRcDrafts() {
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span> ${workBadge(r.work_done)} <span style="color:var(--faint)">${r.date||''}</span></div>
       </div>
       <button class="grab-btn" onclick="rcFillFromDraft('${r.request_id}')">Fill Recharge Sheet →</button>
+      <button class="tb-btn" title="Remove from this list" onclick="dismissRcDraft('${r.request_id}','${r.app_sn||''}')" style="padding:3px 8px;font-size:10px;margin-left:6px">✕</button>
     </div>`).join('') : '<div class="empty-state">No REFURB jobs yet — they\'ll show up here as you finish them.</div>';
 }
 
@@ -5564,17 +5602,23 @@ function renderBacklogTab() {
     const replTypeOptions = isUpgrade
       ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
       : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+    // How long since it hit the dock (checked in), regardless of how long
+    // it's specifically sat in Backlog status -- answers "how long has
+    // this actually been here" the way the floor actually thinks about it.
+    const daysIn = r.date ? Math.max(0, Math.round((Date.now() - new Date(r.date)) / 86400000)) : null;
+    const daysInColor = daysIn == null ? 'var(--faint)' : daysIn >= 14 ? 'var(--danger)' : daysIn >= 7 ? 'var(--warn)' : 'var(--muted)';
     return `<tr>
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td>${r.work_done||''}${needsRepl?' <span class="badge b-pending" style="margin-left:4px">Waiting on replacement</span>':''}</td>
+      <td style="color:${daysInColor};font-weight:${daysIn>=7?'700':'400'}">${daysIn == null ? '—' : daysIn+'d'}</td>
       <td>${needsRepl
         ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="toggleBacklogReplRow('${r.request_id}')">+ Replacement SN</button>`
         : `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','READY')">→ Ready Queue</button>`}</td>
     </tr>
     ${needsRepl ? `<tr id="backlogReplRow-${r.request_id}" style="display:none">
-      <td colspan="5" style="padding:8px 12px;background:var(--panel)">
+      <td colspan="6" style="padding:8px 12px;background:var(--panel)">
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           <select class="wip-val" id="backlogReplType-${r.request_id}" style="max-width:170px">
             <option value="">${isUpgrade?'Upgrade To':'Replacement'} Type</option>
@@ -5585,7 +5629,7 @@ function renderBacklogTab() {
         </div>
       </td>
     </tr>` : ''}`;
-  }).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing in Backlog</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing in Backlog</td></tr>';
 }
 
 function toggleBacklogReplRow(id) {
@@ -5755,6 +5799,12 @@ async function renderActiveJobs() {
             </select>
           </div>
           <div class="wip-field">
+            <div class="wip-label">Shipment Priority</div>
+            <select class="wip-val" id="jprio-${r.request_id}">
+              ${['Regular','2-Day','Overnight','Early AM Overnight','Pickup','N/A'].map(o=>`<option value="${o}" ${r.priority===o?'selected':''}>${o}</option>`).join('')}
+            </select>
+          </div>
+          <div class="wip-field">
             <div class="wip-label">Actual Shock Count</div>
             <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}">${shockUnitToggleHtml('js-'+r.request_id)}</div>
           </div>
@@ -5906,6 +5956,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     request_id: id,
     app_type: appType,
     work_done: w,
+    priority: document.getElementById('jprio-'+id)?.value||'',
     shock_actual: shockVal('js-'+id),
     shock_outgoing: shockVal('jso-'+id),
     parts_replaced: getRepairTags('jp-'+id),
@@ -8147,7 +8198,9 @@ function rcReadInput() {
     appSn: document.getElementById('rcAppSn').value.trim().toUpperCase(),
     swid: document.getElementById('rcSwid').value.trim(),
     customerName: document.getElementById('rcCustomerName').value.trim(),
-    electrodeSerial: document.getElementById('rcElectrodeSerial').value.trim(),
+    // Not required (see rcValidate) -- defaults to N/A on the generated PDF
+    // rather than being left blank when a tech skips it.
+    electrodeSerial: document.getElementById('rcElectrodeSerial').value.trim() || 'N/A',
     shotsLevel10: document.getElementById('rcShots10').value.trim(),
     shotsLevel16: document.getElementById('rcShots16').value.trim(),
     cartridgeSerial: document.getElementById('rcCartSerial').value.trim(),
@@ -8246,6 +8299,8 @@ function rcSavePreset(kind) {
       deviceSerial: document.getElementById('rcDeviceSerial').value,
       measurementDevice: document.getElementById('rcMeasDevice').value,
     };
+  } else if (kind === 'electrode') {
+    data = { electrodeSerial: document.getElementById('rcElectrodeSerial').value };
   } else {
     data = {
       ref110: document.getElementById('rcRef110').value,
@@ -8258,15 +8313,17 @@ function rcSavePreset(kind) {
 function rcLoadPreset(kind, silent) {
   const key = `tf_recharge_${kind}_${APP.session.user_id}`;
   const raw = localStorage.getItem(key);
-  // silent is used by rcFillFromDraft's autofill, which tries both preset
+  // silent is used by rcFillFromDraft's autofill, which tries all preset
   // kinds unconditionally -- a tech with no saved preset yet shouldn't see
-  // "No saved preset yet" fire twice on every single draft they open.
+  // "No saved preset yet" fire on every single draft they open.
   if (!raw) { if (!silent) toast('No saved preset yet'); return; }
   try {
     const data = JSON.parse(raw);
     if (kind === 'elecsafety') {
       document.getElementById('rcDeviceSerial').value = data.deviceSerial || '';
       document.getElementById('rcMeasDevice').value = data.measurementDevice || '';
+    } else if (kind === 'electrode') {
+      document.getElementById('rcElectrodeSerial').value = data.electrodeSerial || '';
     } else {
       document.getElementById('rcRef110').value = data.ref110 || '';
       document.getElementById('rcRef1116').value = data.ref1116 || '';
@@ -10391,6 +10448,31 @@ async function renderKpiDashboard() {
   // other screen already refreshes on navigation (no RPC needed for this one).
   const ACTIVE = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','Stocked','Backlog','Credit Hold'];
   document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r => ACTIVE.includes(r.status)).length;
+
+  // Avg Turnaround: dock-in (checked_in_at, mapped to .date) -> ship
+  // (billing_entries.sent_out_at, mapped to .shipped_date) -- both already
+  // sit on every cached row (see refreshServiceData/mapServiceRow), so this
+  // is a client-side average over the same recent-shipped window everything
+  // else on this page already uses, no new RPC/migration needed. The client
+  // asked specifically "how long it takes to send out apps after it comes
+  // in our dock" -- this is exactly that, in days.
+  const turnaroundCutoff = new Date(Date.now() - 90*24*60*60*1000).toISOString().slice(0,10);
+  const turnaroundDays = APP.data.service
+    .filter(r => r.status === 'Shipped' && r.date && r.shipped_date && r.date >= turnaroundCutoff)
+    .map(r => (new Date(r.shipped_date) - new Date(r.date)) / 86400000)
+    .filter(d => d >= 0); // guards against a bad/backdated checked_in_at producing a negative span
+  const avgTurnaroundEl = document.getElementById('kpiAvgTurnaround');
+  const avgTurnaroundSubEl = document.getElementById('kpiAvgTurnaroundSub');
+  if (avgTurnaroundEl) {
+    if (turnaroundDays.length) {
+      const avg = turnaroundDays.reduce((a,b)=>a+b,0) / turnaroundDays.length;
+      avgTurnaroundEl.textContent = avg.toFixed(1) + ' days';
+      if (avgTurnaroundSubEl) avgTurnaroundSubEl.textContent = `dock-in → ship, ${turnaroundDays.length} unit${turnaroundDays.length!==1?'s':''}, last 90 days`;
+    } else {
+      avgTurnaroundEl.textContent = '—';
+      if (avgTurnaroundSubEl) avgTurnaroundSubEl.textContent = 'no shipped units in the last 90 days';
+    }
+  }
 
   const [
     { data: throughput }, { data: drivers }, { data: fpy }, { data: failCats },
