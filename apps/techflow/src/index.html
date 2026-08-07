@@ -5605,7 +5605,13 @@ function renderBacklogTab() {
     // How long since it hit the dock (checked in), regardless of how long
     // it's specifically sat in Backlog status -- answers "how long has
     // this actually been here" the way the floor actually thinks about it.
-    const daysIn = r.date ? Math.max(0, Math.round((Date.now() - new Date(r.date)) / 86400000)) : null;
+    // Anchored to calendar dates (both sides midnight-truncated), not
+    // Date.now()'s exact time-of-day -- comparing a bare date string against
+    // the precise current instant drifted the result by a day depending on
+    // what time it happened to be (caught in testing: something checked in
+    // exactly 7 calendar days ago showed as "8d" in the afternoon).
+    const todayStr = new Date().toISOString().slice(0,10);
+    const daysIn = r.date ? Math.max(0, Math.round((new Date(todayStr) - new Date(r.date)) / 86400000)) : null;
     const daysInColor = daysIn == null ? 'var(--faint)' : daysIn >= 14 ? 'var(--danger)' : daysIn >= 7 ? 'var(--warn)' : 'var(--muted)';
     return `<tr>
       <td>${r.clinic||'Unknown'}</td>
