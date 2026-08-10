@@ -4144,6 +4144,15 @@ async function demoApi(action, p) {
         if (p.credit_note) billPatch.credit_note = p.credit_note;
         if (p.cartridges) billPatch.cartridges_sent = p.cartridges;
         if (p.tracking) billPatch.tracking_number = p.tracking;
+        // Pickup never gets a UPS tracking # or a Perry scan -- the
+        // customer collects it in person, so there's nothing for Scan to
+        // Ship to ever confirm. Auto-marking it Confirmed Shipped right
+        // here is what actually closes it out, instead of it sitting in
+        // Perry's queue forever waiting for a scan that will never happen.
+        if (patch.priority === 'pickup') {
+          billPatch.confirmed_shipped_at = new Date().toISOString();
+          billPatch.confirmed_shipped_by = APP.session.user_id;
+        }
         const { error: billErr } = await withRetry(() => sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id), {label:'Final QC billing update'});
         if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
       }
@@ -5024,6 +5033,7 @@ const NAV_SECTIONS = {
   billing: [
     { section: 'OPERATIONS', items: [
       {id:'live',    icon:'live',label:'Live Room'},
+      {id:'cs',      icon:'spreadsheet',label:'Important Spreadsheet'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
     { section: 'RECORDS', items: [
@@ -7232,7 +7242,14 @@ function openFinalQc(id) {
       <div class="fg" style="margin:0" id="fqTrackingWrap"><label class="fl" id="fqTrackingLabel">UPS Tracking #${reqMark}</label><input class="fi" id="fqTracking" placeholder="1Z999AA10123456784" style="font-family:var(--mono)" required></div>
     </div>
     <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>`;
-  ['fqCost','fqPrio','fqCarts','fqTracking','fqNotes'].forEach(id => {
+  // fqPrio deliberately excluded here -- it has its own dedicated
+  // onchange="onFqPriorityChange()" (which calls updateFinalQcButtonState
+  // itself at the end); setting el.onchange on it in this generic loop was
+  // silently overwriting that inline handler, so selecting Pickup after
+  // the modal first opened never actually hid/un-required the tracking
+  // field, even though the very first render (via the explicit call below)
+  // looked right.
+  ['fqCost','fqCarts','fqTracking','fqNotes'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.oninput = updateFinalQcButtonState;
