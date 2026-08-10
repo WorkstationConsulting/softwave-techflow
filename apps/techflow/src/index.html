@@ -7152,7 +7152,11 @@ function updateFinalQcButtonState() {
   const trkEl = document.getElementById('fqTracking');
   const btn = document.getElementById('confirmFinalQcBtn');
   if (!btn) return;
-  const valid = !isLeithanOrBilling || (costEl?.value && prioEl?.value && cartsEl?.value.trim() && trkEl?.value.trim());
+  // Pickup means the customer collects it in person -- nothing ships via
+  // UPS, so there's no tracking # to require.
+  const isPickup = prioEl?.value === 'Pickup';
+  const trackingOk = isPickup || trkEl?.value.trim();
+  const valid = !isLeithanOrBilling || (costEl?.value && prioEl?.value && cartsEl?.value.trim() && trackingOk);
   btn.disabled = !valid;
   if (valid) {
     btn.textContent = '✓ Confirm Final QC + Create Billing';
@@ -7161,11 +7165,34 @@ function updateFinalQcButtonState() {
     if (!costEl?.value) missing.push('Cost');
     if (!prioEl?.value) missing.push('Priority');
     if (!cartsEl?.value.trim()) missing.push('Cartridges');
-    if (!trkEl?.value.trim()) missing.push('Tracking #');
+    if (!trackingOk) missing.push('Tracking #');
     btn.textContent = 'Required: ' + missing.join(' · ');
   } else {
     btn.textContent = 'Fill required fields';
   }
+}
+
+// Pickup exempts UPS Tracking # from being required (see
+// updateFinalQcButtonState) -- this keeps the field itself, its label, and
+// placeholder in sync with that whenever Priority Override changes.
+function onFqPriorityChange() {
+  const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
+  const isPickup = document.getElementById('fqPrio')?.value === 'Pickup';
+  const trkInput = document.getElementById('fqTracking');
+  const trkLabel = document.getElementById('fqTrackingLabel');
+  if (trkInput) {
+    trkInput.disabled = isPickup;
+    trkInput.required = !isPickup;
+    trkInput.placeholder = isPickup ? 'Not needed — customer picking up' : '1Z999AA10123456784';
+    if (isPickup) trkInput.value = '';
+  }
+  if (trkLabel) {
+    const reqMark = isPickup ? '' : (isLeithanOrBilling
+      ? '<span style="color:#dc2626;font-weight:700;margin-left:2px;">✻</span>'
+      : '<span style="color:#dc2626;margin-left:2px;">*</span>');
+    trkLabel.innerHTML = 'UPS Tracking #' + reqMark + (isPickup ? ' <span style="color:var(--faint);font-weight:400;font-size:10px">(not needed for Pickup)</span>' : '');
+  }
+  updateFinalQcButtonState();
 }
 
 function openFinalQc(id) {
@@ -7178,7 +7205,7 @@ function openFinalQc(id) {
     ? '<span style="color:#dc2626;font-weight:700;margin-left:2px;">✻</span>'
     : '<span style="color:#dc2626;margin-left:2px;">*</span>';
   document.getElementById('finalQcBody').innerHTML = `
-    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, Priority Override, and UPS Tracking # must all be filled to enable the confirm button.</div>' : ''}
+    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, Priority Override, and UPS Tracking # (unless Pickup) must all be filled to enable the confirm button.</div>' : ''}
     <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and mark the unit Shipped immediately. Perry separately scans the UPS label to mark it Shipment Verified — the tracking # entered below is what ties his scan back to this unit.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
@@ -7190,10 +7217,10 @@ function openFinalQc(id) {
     ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="fg" style="margin:0"><label class="fl">Service Cost ($)${reqMark}</label><input class="fi" id="fqCost" type="number" min="0" step="0.01" placeholder="1750" required></div>
-      <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label><select class="fi" id="fqPrio" required><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
+      <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label><select class="fi" id="fqPrio" required onchange="onFqPriorityChange()"><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option><option>Pickup</option></select></div>
       <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges *</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..." required></div>
-      <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">UPS Tracking #${reqMark}</label><input class="fi" id="fqTracking" placeholder="1Z999AA10123456784" style="font-family:var(--mono)" required></div>
+      <div class="fg" style="margin:0;grid-column:span 2"><label class="fl" id="fqTrackingLabel">UPS Tracking #${reqMark}</label><input class="fi" id="fqTracking" placeholder="1Z999AA10123456784" style="font-family:var(--mono)" required></div>
     </div>
     <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>`;
   ['fqCost','fqPrio','fqCredit','fqCarts','fqTracking','fqNotes'].forEach(id => {
@@ -7202,6 +7229,7 @@ function openFinalQc(id) {
     el.oninput = updateFinalQcButtonState;
     el.onchange = updateFinalQcButtonState;
   });
+  onFqPriorityChange();
   // Reinforce for Leithan: auto-focus the Cost field to draw attention, then
   // disable the submit button explicitly. Triple guard: (1) this explicit
   // focus + call, (2) updateFinalQcButtonState every keystroke/select,
@@ -7220,8 +7248,9 @@ async function confirmFinalQc() {
   const priority = document.getElementById('fqPrio')?.value;
   const carts = document.getElementById('fqCarts')?.value.trim();
   const tracking = document.getElementById('fqTracking')?.value.trim();
-  if (isLeithanOrBilling && (!cost || !priority || !carts || !tracking)) {
-    toast('Service Cost, Cartridges, Priority, and UPS Tracking # are required before confirming.');
+  const isPickup = priority === 'Pickup';
+  if (isLeithanOrBilling && (!cost || !priority || !carts || (!isPickup && !tracking))) {
+    toast('Service Cost, Cartridges, Priority, and UPS Tracking # (unless Pickup) are required before confirming.');
     return;
   }
   finalQcBusy = true;
