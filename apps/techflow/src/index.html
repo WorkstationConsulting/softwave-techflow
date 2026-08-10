@@ -2942,29 +2942,32 @@ canvas { max-width: 100%; }
       </div>
 
       <!-- SCAN TO SHIP -- Perry-only. Replaces the old manual Box & Ship
-           form: one serial field, auto-validated against units already
-           Shipped (reported the moment Final QC passed) but not yet
-           physically Confirmed Shipped. Wrong/unknown/already-confirmed
-           serial -> "Incorrect serial number", nothing else to fill in. -->
+           form: one field for the UPS tracking # (scanned off the actual
+           shipping label on the box, not the applicator's own barcode --
+           see extractScannedTracking), auto-validated against units already
+           Shipped (reported the moment Final QC passed, tracking # captured
+           then too -- see openFinalQc) but not yet physically confirmed.
+           Wrong/unknown/already-confirmed tracking # -> "Incorrect tracking
+           number", nothing else to fill in. -->
       <div class="view" id="view-scanship">
         <div class="pg-hd">
-          <div><div class="pg-title">Scan to Ship</div><div class="pg-sub">Scan or type the applicator serial — confirms it if it's shipped and awaiting confirmation</div></div>
+          <div><div class="pg-title">Scan to Ship</div><div class="pg-sub">Scan the UPS label's tracking number — verifies it if it's shipped and awaiting confirmation</div></div>
           <span class="p-meta" id="scanShipCount">— awaiting</span>
         </div>
         <div class="panel pp" style="max-width:520px;margin:0 auto 20px auto">
           <div class="fg" style="margin:0">
-            <label class="fl">Applicator Serial Number</label>
-            <input class="fi" id="scanShipInput" placeholder="Scan or type serial…" autocomplete="off"
+            <label class="fl">UPS Tracking Number</label>
+            <input class="fi" id="scanShipInput" placeholder="Scan the label or type 1Z…" autocomplete="off"
                    style="font-size:20px;font-family:var(--mono);padding:14px;text-align:center;text-transform:uppercase"
                    onkeydown="if(event.key==='Enter'){event.preventDefault();submitScanShip();}">
           </div>
-          <button class="primary-action" style="width:100%;margin-top:12px" onclick="submitScanShip()">Confirm Shipped →</button>
+          <button class="primary-action" style="width:100%;margin-top:12px" onclick="submitScanShip()">Verify Shipment →</button>
           <div id="scanShipResult" style="margin-top:14px;text-align:center;font-size:13px;min-height:20px"></div>
         </div>
         <div class="panel">
           <div class="p-hd"><span class="p-title">Awaiting Confirmation</span><span class="p-meta">shipped · not yet physically confirmed</span></div>
           <div class="tbl-wrap" style="max-height:420px">
-            <table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Shipped</th></tr></thead>
+            <table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Tracking #</th><th>Shipped</th></tr></thead>
             <tbody id="scanShipQueueBody"></tbody></table>
           </div>
         </div>
@@ -4178,15 +4181,19 @@ async function demoApi(action, p) {
     // old Box & Ship form -- this just replaces a slow multi-field form
     // with one input.
     case 'scan_ship': {
-      // Additive confirmation now, not a status transition -- Shipped
-      // already happened at Final QC pass (see 'final_qc'). This finds a
-      // unit that's shipped but not yet Perry-confirmed, and only ever
-      // sets confirmed_shipped_at/by; service_requests.status is untouched
-      // here. The eq('confirmed_shipped_at', null) below is the optimistic
+      // Additive confirmation, not a status transition -- Shipped already
+      // happened at Final QC pass (see 'final_qc'), which now also requires
+      // Leithan to enter the UPS tracking # up front. Perry scans the UPS
+      // shipping LABEL on the box (not the applicator's own barcode, which
+      // is on the unit itself, potentially not visible once boxed) --
+      // matched here by tracking_number instead of app_sn. This finds a
+      // unit that's shipped, has that tracking #, and isn't yet confirmed,
+      // and only ever sets confirmed_shipped_at/by; service_requests.status
+      // is untouched. eq('confirmed_shipped_at', null) is the optimistic
       // lock -- same "second submitter loses" pattern as everywhere else,
       // just on a nullable timestamp instead of a status string.
-      const sn = (p.app_sn||'').trim().toUpperCase();
-      const match = sn ? D.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Shipped' && !r.confirmed_shipped_at) : null;
+      const trk = (p.tracking||'').trim().toUpperCase();
+      const match = trk ? D.service.find(r => (r.tracking||'').toUpperCase() === trk && r.status === 'Shipped' && !r.confirmed_shipped_at) : null;
       if (!match) return {ok:false};
       const { data: confirmed, error } = await withRetry(() => sb.from('billing_entries')
         .update({confirmed_shipped_at:new Date().toISOString(), confirmed_shipped_by:APP.session.user_id})
@@ -4195,7 +4202,7 @@ async function demoApi(action, p) {
       if (error) { toast(friendlyError(error, 'Scan to Ship failed')); return null; }
       if (!confirmed || !confirmed.length) return {ok:false}; // someone else already confirmed it between lookup and submit
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
-        action:'Confirmed Shipped (scan)', request_id:match.request_id, app_sn:match.app_sn, entity_type:'service_request'}).then(()=>{});
+        action:'Shipment Verified (scan)', request_id:match.request_id, app_sn:match.app_sn, entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       return {ok:true, clinic:match.clinic, app_sn:match.app_sn};
     }
@@ -5380,9 +5387,13 @@ function renderScanToShip() {
   if (resultEl) resultEl.innerHTML = '';
 }
 // Split from renderScanToShip so a successful scan can refresh the queue
-// table without wiping the "✓ Confirmed Shipped" message it just set.
-// Queue is units already Shipped (reported the moment QC passed) that
-// Perry hasn't physically confirmed yet -- not a separate status.
+// table without wiping the "✓ Shipment Verified" message it just set.
+// Queue is units already Shipped (reported the moment QC passed, tracking #
+// captured then too -- see openFinalQc/confirmFinalQc) that Perry hasn't
+// physically confirmed yet -- not a separate status. A row with no
+// tracking # (an older record from before this became mandatory) shows a
+// note instead of a blank -- Perry has nothing to scan for it and it'll
+// need a manual fix, not silently sit here unexplained.
 function renderScanShipQueue() {
   const queue = APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at);
   const countEl = document.getElementById('scanShipCount');
@@ -5392,33 +5403,21 @@ function renderScanShipQueue() {
     body.innerHTML = queue.length ? queue.map(r => `<tr>
         <td class="mono">${r.app_sn||'—'}</td><td>${r.clinic||'Unknown'}</td>
         <td>${workBadge(r.work_done)}</td>
+        <td class="mono">${r.tracking||'<span style="color:var(--danger)">no tracking #</span>'}</td>
         <td style="font-size:11px;color:var(--muted)">${r.date||''}</td>
-      </tr>`).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing waiting to be confirmed</td></tr>';
+      </tr>`).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing waiting to be confirmed</td></tr>';
   }
 }
 
-// The printed label on these applicators (client-confirmed hardware: a
-// handheld 2D scanner) is a full GS1 UDI DataMatrix -- it encodes GTIN
-// (AI 01), Serial Number (AI 21), and manufacture date (AI 11) all in one
-// code, not just the bare serial. Depending on scanner config, scanning it
-// can type out the whole encoded string (e.g. "...0104260484576309 21
-// OP155002565 11220620...") instead of just "OP155002565". Pulling the
-// serial out by its known type prefix works either way -- a plain scan of
-// just the serial still matches (falls through to itself), a GS1-wrapped
-// scan gets the real serial extracted out of the noise around it. S and
-// non-S variants (OP155 vs OP155S, etc.) are both real, distinct serial
-// formats already handled everywhere else in the app (seriesFromSn,
-// snMaxLenForType) -- listed S-variants first below since regex
-// alternation matches left-to-right, not longest-first.
-// Digit count is fixed at 6 regardless of prefix (confirmed against real
-// labels: OP155002565 and OP155S006080 are both a prefix + exactly 6
-// digits) -- bounding it here, rather than an open-ended \d+, is what
-// stops a no-separator GS1 scan from swallowing the next field's digits
-// (e.g. the AI 11 manufacture date right after AI 21's serial) into the
-// extracted serial.
-const APP_SN_SCAN_PATTERN = /(OP155S|OP155|OE035S|OE035|OE050S|OE050)\d{6}/i;
-function extractScannedAppSn(raw) {
-  const match = (raw||'').match(APP_SN_SCAN_PATTERN);
+// UPS tracking numbers are 1Z + 16 alphanumeric characters (18 total) --
+// scanning the barcode on the shipping LABEL itself (not the applicator's
+// own GS1 barcode, which is on the unit and may not be visible/reachable
+// once it's boxed up for shipping). A plain typed/scanned tracking number
+// still matches (falls through to itself); this just pulls the real
+// tracking # out if the scanner happens to include surrounding label text.
+const TRACKING_SCAN_PATTERN = /1Z[0-9A-Z]{16}/i;
+function extractScannedTracking(raw) {
+  const match = (raw||'').match(TRACKING_SCAN_PATTERN);
   return (match ? match[0] : (raw||'')).trim().toUpperCase();
 }
 
@@ -5426,21 +5425,21 @@ let scanShipBusy = false;
 async function submitScanShip() {
   if (scanShipBusy) return;
   const input = document.getElementById('scanShipInput');
-  const sn = extractScannedAppSn(input.value);
+  const trk = extractScannedTracking(input.value);
   const resultEl = document.getElementById('scanShipResult');
-  if (!sn) { resultEl.innerHTML = '<span style="color:var(--danger)">Enter or scan a serial number</span>'; return; }
+  if (!trk) { resultEl.innerHTML = '<span style="color:var(--danger)">Enter or scan a UPS tracking number</span>'; return; }
   scanShipBusy = true;
   resultEl.innerHTML = '<span style="color:var(--muted)">Checking…</span>';
   try {
-    const result = await api('scan_ship', {app_sn: sn});
+    const result = await api('scan_ship', {tracking: trk});
     if (!result) { scanShipBusy = false; return; } // demoApi already toasted the real error
     if (!result.ok) {
-      resultEl.innerHTML = `<span style="color:var(--danger);font-weight:700">✕ Incorrect serial number</span>`;
+      resultEl.innerHTML = `<span style="color:var(--danger);font-weight:700">✕ Incorrect tracking number</span>`;
       input.select();
       return;
     }
-    resultEl.innerHTML = `<span style="color:var(--success);font-weight:700">✓ ${result.app_sn} (${result.clinic}) → Confirmed Shipped</span>`;
-    toast(`${result.app_sn} confirmed shipped`);
+    resultEl.innerHTML = `<span style="color:var(--success);font-weight:700">✓ ${result.app_sn} (${result.clinic}) → Shipment Verified</span>`;
+    toast(`${result.app_sn} shipment verified`);
     input.value = '';
     renderScanShipQueue();
   } finally {
@@ -7150,9 +7149,10 @@ function updateFinalQcButtonState() {
   const costEl = document.getElementById('fqCost');
   const prioEl = document.getElementById('fqPrio');
   const cartsEl = document.getElementById('fqCarts');
+  const trkEl = document.getElementById('fqTracking');
   const btn = document.getElementById('confirmFinalQcBtn');
   if (!btn) return;
-  const valid = !isLeithanOrBilling || (costEl?.value && prioEl?.value && cartsEl?.value.trim());
+  const valid = !isLeithanOrBilling || (costEl?.value && prioEl?.value && cartsEl?.value.trim() && trkEl?.value.trim());
   btn.disabled = !valid;
   if (valid) {
     btn.textContent = '✓ Confirm Final QC + Create Billing';
@@ -7161,6 +7161,7 @@ function updateFinalQcButtonState() {
     if (!costEl?.value) missing.push('Cost');
     if (!prioEl?.value) missing.push('Priority');
     if (!cartsEl?.value.trim()) missing.push('Cartridges');
+    if (!trkEl?.value.trim()) missing.push('Tracking #');
     btn.textContent = 'Required: ' + missing.join(' · ');
   } else {
     btn.textContent = 'Fill required fields';
@@ -7177,8 +7178,8 @@ function openFinalQc(id) {
     ? '<span style="color:#dc2626;font-weight:700;margin-left:2px;">✻</span>'
     : '<span style="color:#dc2626;margin-left:2px;">*</span>';
   document.getElementById('finalQcBody').innerHTML = `
-    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, and Priority Override must all be filled to enable the confirm button.</div>' : ''}
-    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and mark the unit Shipped immediately — Perry separately confirms it physically went out via Scan to Ship.</div>
+    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, Priority Override, and UPS Tracking # must all be filled to enable the confirm button.</div>' : ''}
+    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and mark the unit Shipped immediately. Perry separately scans the UPS label to mark it Shipment Verified — the tracking # entered below is what ties his scan back to this unit.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
       <div><div class="fl">Clinic</div><div style="font-size:13px;font-weight:500">${r.clinic}</div></div>
@@ -7192,9 +7193,10 @@ function openFinalQc(id) {
       <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label><select class="fi" id="fqPrio" required><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option></select></div>
       <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges *</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..." required></div>
+      <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">UPS Tracking #${reqMark}</label><input class="fi" id="fqTracking" placeholder="1Z999AA10123456784" style="font-family:var(--mono)" required></div>
     </div>
     <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>`;
-  ['fqCost','fqPrio','fqCredit','fqCarts','fqNotes'].forEach(id => {
+  ['fqCost','fqPrio','fqCredit','fqCarts','fqTracking','fqNotes'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.oninput = updateFinalQcButtonState;
@@ -7217,8 +7219,9 @@ async function confirmFinalQc() {
   const cost = document.getElementById('fqCost')?.value.trim();
   const priority = document.getElementById('fqPrio')?.value;
   const carts = document.getElementById('fqCarts')?.value.trim();
-  if (isLeithanOrBilling && (!cost || !priority || !carts)) {
-    toast('Service Cost, Cartridges, and Priority are required before confirming.');
+  const tracking = document.getElementById('fqTracking')?.value.trim();
+  if (isLeithanOrBilling && (!cost || !priority || !carts || !tracking)) {
+    toast('Service Cost, Cartridges, Priority, and UPS Tracking # are required before confirming.');
     return;
   }
   finalQcBusy = true;
@@ -7226,13 +7229,16 @@ async function confirmFinalQc() {
   if (btn) { btn.disabled = true; btn.textContent = 'Confirming…'; }
   try {
     // case 'final_qc' ships the unit immediately -- Perry's Scan to Ship is
-    // now a separate, later "Confirmed Shipped" step (see migration 38),
-    // not what makes this ship in the first place. No tracking sent from
-    // here; that gets added when Perry confirms.
+    // now a separate, later "Shipment Verified" step (see migration 38),
+    // matched by tracking # (scanned off the UPS label) instead of the
+    // applicator's own serial -- the label on the box is what Perry can
+    // actually see/scan without opening it, unlike the applicator's GS1
+    // barcode buried inside.
     const result = await api('final_qc', {request_id:r.request_id, result:'pass',
       refurb_cost:document.getElementById('fqCost').value,
       credit_note:document.getElementById('fqCredit').value,
       cartridges:document.getElementById('fqCarts').value,
+      tracking:document.getElementById('fqTracking').value.trim(),
       priority:document.getElementById('fqPrio').value||r.priority,
       user:APP.session.name});
     if (!result) return; // demoApi's case already toasted the real error/race outcome
