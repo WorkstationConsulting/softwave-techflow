@@ -1600,6 +1600,10 @@ canvas { max-width: 100%; }
   <div class="modal-card" style="width:440px">
     <div class="modal-hd"><div class="modal-title">Confirm Recharge Sheet</div><button class="close-btn" onclick="closeModal('rcConfirmModal')">✕</button></div>
     <div class="modal-body">
+      <!-- Only shown when a sheet already exists for this exact type+serial
+           (Refurb Count > 1) -- makes explicit this creates ANOTHER PDF on
+           top of the ones already generated, not a silent auto-regenerate. -->
+      <div id="rcConfirmRegenWarning" class="confirm-strip" style="display:none;background:var(--warning-s);color:var(--warning);border-color:rgba(180,83,9,.2);margin-bottom:12px">⚠ A recharge sheet already exists for this applicator. This creates an additional one — it does not replace or overwrite the existing sheet(s).</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;font-size:12px">
         <div><div class="fl">Applicator Type</div><div id="rcConfirmType" style="font-weight:600"></div></div>
         <div><div class="fl">Serial</div><div id="rcConfirmSerial" style="font-weight:700;font-size:16px;font-family:var(--mono)"></div></div>
@@ -5767,28 +5771,39 @@ function rcParseAppSn(appSn) {
   return { type: prefix, serial: digits.slice(-4) };
 }
 
+// Busy-guarded the same way Ad-Hoc Entry's submit is -- a rapid double
+// click here fires goTo('recharge') twice concurrently, which is harmless
+// to data (it's a pure form-prefill, nothing saved) but the two overlapping
+// refreshes could visibly clobber each other's field values mid-render.
+let rcFillingDraft = false;
 async function rcFillFromDraft(requestId) {
+  if (rcFillingDraft) return;
   const r = APP.data.service.find(x => x.request_id === requestId);
   if (!r) { toast('Job not found'); return; }
-  // Await goTo's own refresh+renderRechargeSheet() (it resets the form to
-  // blank defaults) before overlaying job-specific values below -- goTo now
-  // returns that promise chain specifically so this doesn't have to run a
-  // second, separately-timed refresh that could race it and get clobbered.
-  await goTo('recharge');
-  const { type, serial } = rcParseAppSn(r.app_sn);
-  document.getElementById('rcSwid').value = r.swid && r.swid !== '0' ? r.swid : '';
-  document.getElementById('rcCustomerName').value = r.clinic || '';
-  document.getElementById('rcAppSn').value = r.app_sn || '';
-  if (type) document.getElementById('rcAppType').value = type;
-  if (serial) document.getElementById('rcAppSerial').value = serial;
-  rcOnAppIdentityChange();
-  // If they have presets saved (Electrical Safety, Full Reference Drive),
-  // autofill those too -- Function Check (§6) and the actual §12 measurement
-  // are the only things left for the tech to physically go take.
-  rcLoadPreset('elecsafety', true);
-  rcLoadPreset('refdrive', true);
-  rcValidate();
-  toast(`Recharge Sheet prefilled from ${r.app_sn||requestId} — finish Function Check + Full Reference Drive`);
+  rcFillingDraft = true;
+  try {
+    // Await goTo's own refresh+renderRechargeSheet() (it resets the form to
+    // blank defaults) before overlaying job-specific values below -- goTo now
+    // returns that promise chain specifically so this doesn't have to run a
+    // second, separately-timed refresh that could race it and get clobbered.
+    await goTo('recharge');
+    const { type, serial } = rcParseAppSn(r.app_sn);
+    document.getElementById('rcSwid').value = r.swid && r.swid !== '0' ? r.swid : '';
+    document.getElementById('rcCustomerName').value = r.clinic || '';
+    document.getElementById('rcAppSn').value = r.app_sn || '';
+    if (type) document.getElementById('rcAppType').value = type;
+    if (serial) document.getElementById('rcAppSerial').value = serial;
+    rcOnAppIdentityChange();
+    // If they have presets saved (Electrical Safety, Full Reference Drive),
+    // autofill those too -- Function Check (§6) and the actual §12 measurement
+    // are the only things left for the tech to physically go take.
+    rcLoadPreset('elecsafety', true);
+    rcLoadPreset('refdrive', true);
+    rcValidate();
+    toast(`Recharge Sheet prefilled from ${r.app_sn||requestId} — finish Function Check + Full Reference Drive`);
+  } finally {
+    rcFillingDraft = false;
+  }
 }
 
 async function saveImportantSpreadsheetAddress(alertId, value) {
@@ -8725,7 +8740,12 @@ function rcOpenConfirm() {
   document.getElementById('rcConfirmDate').textContent = input.technicianDate;
   const strip = document.getElementById('rcRefurbStrip').textContent;
   const countMatch = strip.match(/#(\d+)/);
-  document.getElementById('rcConfirmCount').textContent = countMatch ? countMatch[1] : '#1';
+  const count = countMatch ? parseInt(countMatch[1], 10) : 1;
+  document.getElementById('rcConfirmCount').textContent = count;
+  // Doesn't block or auto-anything -- just makes the regeneration explicit
+  // instead of a silent duplicate, per the client's request.
+  const warnEl = document.getElementById('rcConfirmRegenWarning');
+  if (warnEl) warnEl.style.display = count > 1 ? 'block' : 'none';
   rcFilenameFor(input.applicatorType, input.applicatorSerial).then(fn => {
     document.getElementById('rcConfirmFilename').textContent = fn;
   });
