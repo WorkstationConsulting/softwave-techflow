@@ -4192,19 +4192,28 @@ async function demoApi(action, p) {
       // is untouched. eq('confirmed_shipped_at', null) is the optimistic
       // lock -- same "second submitter loses" pattern as everywhere else,
       // just on a nullable timestamp instead of a status string.
+      // One UPS shipment can cover more than one applicator at once (client
+      // confirmed: a real label showed "2 OF 2" with two separate reference
+      // numbers under the same tracking #) -- matched with filter, not
+      // find, so a shared tracking # confirms every unit riding on it in
+      // one scan, not just whichever happened to be first in the array.
       const trk = (p.tracking||'').trim().toUpperCase();
-      const match = trk ? D.service.find(r => (r.tracking||'').toUpperCase() === trk && r.status === 'Shipped' && !r.confirmed_shipped_at) : null;
-      if (!match) return {ok:false};
+      const matches = trk ? D.service.filter(r => (r.tracking||'').toUpperCase() === trk && r.status === 'Shipped' && !r.confirmed_shipped_at) : [];
+      if (!matches.length) return {ok:false};
       const { data: confirmed, error } = await withRetry(() => sb.from('billing_entries')
         .update({confirmed_shipped_at:new Date().toISOString(), confirmed_shipped_by:APP.session.user_id})
-        .eq('request_id', match.request_id).is('confirmed_shipped_at', null)
+        .in('request_id', matches.map(m=>m.request_id)).is('confirmed_shipped_at', null)
         .select(), {label:'Scan to ship'});
       if (error) { toast(friendlyError(error, 'Scan to Ship failed')); return null; }
-      if (!confirmed || !confirmed.length) return {ok:false}; // someone else already confirmed it between lookup and submit
-      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
-        action:'Shipment Verified (scan)', request_id:match.request_id, app_sn:match.app_sn, entity_type:'service_request'}).then(()=>{});
+      if (!confirmed || !confirmed.length) return {ok:false}; // someone else already confirmed all of these between lookup and submit
+      const confirmedIds = new Set(confirmed.map(c=>c.request_id));
+      const confirmedMatches = matches.filter(m => confirmedIds.has(m.request_id));
+      confirmedMatches.forEach(m => {
+        sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
+          action:'Shipment Verified (scan)', request_id:m.request_id, app_sn:m.app_sn, entity_type:'service_request'}).then(()=>{});
+      });
       await refreshServiceData();
-      return {ok:true, clinic:match.clinic, app_sn:match.app_sn};
+      return {ok:true, units: confirmedMatches.map(m => ({app_sn:m.app_sn, clinic:m.clinic}))};
     }
     case 'add_priority_alert': {
       if (p.app_sn && p.app_type) {
@@ -5438,8 +5447,15 @@ async function submitScanShip() {
       input.select();
       return;
     }
-    resultEl.innerHTML = `<span style="color:var(--success);font-weight:700">✓ ${result.app_sn} (${result.clinic}) → Shipment Verified</span>`;
-    toast(`${result.app_sn} shipment verified`);
+    // A single tracking # can cover more than one applicator (real UPS
+    // labels seen with "2 OF 2" + two reference numbers) -- scan_ship now
+    // confirms every unit riding on that tracking # in one go, so this
+    // shows all of them, not just one.
+    const units = result.units || [];
+    resultEl.innerHTML = units.length > 1
+      ? `<span style="color:var(--success);font-weight:700">✓ ${units.length} units → Shipment Verified</span><br><span style="font-size:11px;color:var(--muted)">${units.map(u=>`${u.app_sn} (${u.clinic})`).join(' · ')}</span>`
+      : `<span style="color:var(--success);font-weight:700">✓ ${units[0]?.app_sn||''} (${units[0]?.clinic||''}) → Shipment Verified</span>`;
+    toast(units.length > 1 ? `${units.length} units shipment verified` : `${units[0]?.app_sn||''} shipment verified`);
     input.value = '';
     renderScanShipQueue();
   } finally {
