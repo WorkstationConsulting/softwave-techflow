@@ -7172,25 +7172,17 @@ function updateFinalQcButtonState() {
   }
 }
 
-// Pickup exempts UPS Tracking # from being required (see
-// updateFinalQcButtonState) -- this keeps the field itself, its label, and
-// placeholder in sync with that whenever Priority Override changes.
+// Pickup removes UPS Tracking # entirely, not just its required-ness --
+// the customer collects it in person, nothing ships via UPS, so the field
+// itself is hidden (per client request), not just disabled.
 function onFqPriorityChange() {
-  const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
   const isPickup = document.getElementById('fqPrio')?.value === 'Pickup';
+  const trkWrap = document.getElementById('fqTrackingWrap');
   const trkInput = document.getElementById('fqTracking');
-  const trkLabel = document.getElementById('fqTrackingLabel');
+  if (trkWrap) trkWrap.style.display = isPickup ? 'none' : '';
   if (trkInput) {
-    trkInput.disabled = isPickup;
     trkInput.required = !isPickup;
-    trkInput.placeholder = isPickup ? 'Not needed — customer picking up' : '1Z999AA10123456784';
     if (isPickup) trkInput.value = '';
-  }
-  if (trkLabel) {
-    const reqMark = isPickup ? '' : (isLeithanOrBilling
-      ? '<span style="color:#dc2626;font-weight:700;margin-left:2px;">✻</span>'
-      : '<span style="color:#dc2626;margin-left:2px;">*</span>');
-    trkLabel.innerHTML = 'UPS Tracking #' + reqMark + (isPickup ? ' <span style="color:var(--faint);font-weight:400;font-size:10px">(not needed for Pickup)</span>' : '');
   }
   updateFinalQcButtonState();
 }
@@ -7218,12 +7210,13 @@ function openFinalQc(id) {
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="fg" style="margin:0"><label class="fl">Service Cost ($)${reqMark}</label><input class="fi" id="fqCost" type="number" min="0" step="0.01" placeholder="1750" required></div>
       <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label><select class="fi" id="fqPrio" required onchange="onFqPriorityChange()"><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option><option>Pickup</option></select></div>
-      <div class="fg" style="margin:0"><label class="fl">Credit Note</label><input class="fi" id="fqCredit" placeholder="B, F-1/1, nckit-repair..."></div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges *</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..." required></div>
-      <div class="fg" style="margin:0;grid-column:span 2"><label class="fl" id="fqTrackingLabel">UPS Tracking #${reqMark}</label><input class="fi" id="fqTracking" placeholder="1Z999AA10123456784" style="font-family:var(--mono)" required></div>
+      <!-- Credit Note removed per client request -- Final QC Notes below is
+           the only free-text field left on this modal. -->
+      <div class="fg" style="margin:0" id="fqTrackingWrap"><label class="fl" id="fqTrackingLabel">UPS Tracking #${reqMark}</label><input class="fi" id="fqTracking" placeholder="1Z999AA10123456784" style="font-family:var(--mono)" required></div>
     </div>
     <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>`;
-  ['fqCost','fqPrio','fqCredit','fqCarts','fqTracking','fqNotes'].forEach(id => {
+  ['fqCost','fqPrio','fqCarts','fqTracking','fqNotes'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.oninput = updateFinalQcButtonState;
@@ -7265,7 +7258,6 @@ async function confirmFinalQc() {
     // barcode buried inside.
     const result = await api('final_qc', {request_id:r.request_id, result:'pass',
       refurb_cost:document.getElementById('fqCost').value,
-      credit_note:document.getElementById('fqCredit').value,
       cartridges:document.getElementById('fqCarts').value,
       tracking:document.getElementById('fqTracking').value.trim(),
       priority:document.getElementById('fqPrio').value||r.priority,
