@@ -1793,20 +1793,11 @@ canvas { max-width: 100%; }
                   <select class="fi" id="quAppType" onchange="autoFillOutgoingShockPct(document.getElementById('quWorkDone')?.value, this.value, 'quShockOut')"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
                 </div>
                 <div class="fg"><label class="fl">Work Done *</label>
+                  <!-- Options come from the admin-manageable work_types table
+                       (see refreshWorkTypesAndParts/renderWorkDoneSelects) --
+                       this starting option is just the pre-load placeholder. -->
                   <select class="fi" id="quWorkDone" onchange="toggleWorkFields()">
                     <option value="">Select work type...</option>
-                    <option>REFURB</option>
-                    <option>REPAIR</option>
-                    <option>REPAIR-REFURB</option>
-                    <option>REPAIR-REPLACEMENT</option>
-                    <option>REPAIR-SENT TO MTS</option>
-                    <option>SCRAP</option>
-                    <option>RETURN TO STOCK</option>
-                    <option>NEW APP</option>
-                    <option>BAD CHIP</option>
-                    <option>REPLACEMENT</option>
-                    <option>REPLACEMENT FOR APP NOT HERE</option>
-                    <option>UPGRADE TO</option>
                   </select>
                 </div>
                 <div class="fg"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShock"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
@@ -3172,6 +3163,30 @@ canvas { max-width: 100%; }
             </div>
           </div>
         </div>
+
+        <!-- Work Types / Parts Replaced -- admin-manageable lists (migration
+             37) instead of hardcoded arrays. New/removed entries show up
+             everywhere the picker is used (Quick Update, Active Jobs) and
+             in the existing KPI charts automatically, since those already
+             group by whatever value appears in the data. -->
+        <div class="um-layout" style="margin-top:14px">
+          <div class="panel">
+            <div class="p-hd"><span class="p-title">Work Done Types</span><span class="p-meta" id="workTypesCount">—</span></div>
+            <div style="padding:12px;display:flex;gap:8px">
+              <input class="fi" id="newWorkTypeInput" placeholder="e.g. FIRMWARE UPDATE" style="flex:1">
+              <button class="tb-btn dark" onclick="addWorkTypeUi()">+ Add</button>
+            </div>
+            <div id="workTypesList" style="padding:0 12px 12px;display:flex;flex-wrap:wrap;gap:6px"></div>
+          </div>
+          <div class="panel">
+            <div class="p-hd"><span class="p-title">Parts Replaced / Reason</span><span class="p-meta" id="repairPartsCount">—</span></div>
+            <div style="padding:12px;display:flex;gap:8px">
+              <input class="fi" id="newRepairPartInput" placeholder="e.g. new-part-name" style="flex:1">
+              <button class="tb-btn dark" onclick="addRepairPartUi()">+ Add</button>
+            </div>
+            <div id="repairPartsList" style="padding:0 12px 12px;display:flex;flex-wrap:wrap;gap:6px"></div>
+          </div>
+        </div>
       </div>
 
     </div><!-- /page -->
@@ -4207,6 +4222,43 @@ async function demoApi(action, p) {
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
     }
+    // Admin-manageable Work Done types / Parts Replaced options (see
+    // migration 37). "Remove" deactivates rather than deletes -- historical
+    // service_requests/parts_replaced rows may already reference the name,
+    // and this table is the picker's source list, not a foreign key target,
+    // so there's nothing to cascade-break either way.
+    case 'add_work_type': {
+      const name = (p.name||'').trim().toUpperCase();
+      if (!name) { toast('Enter a work type name'); return null; }
+      const { error } = await sb.from('work_types').upsert({name, active:true, created_by:APP.session.user_id}, {onConflict:'name'});
+      if (error) { toast(friendlyError(error, 'Add work type failed')); return null; }
+      await refreshWorkTypesAndParts();
+      logAudit('system', 'Work type added', name, '', '', APP.session.name);
+      return true;
+    }
+    case 'deactivate_work_type': {
+      const { error } = await sb.from('work_types').update({active:false}).eq('name', p.name);
+      if (error) { toast(friendlyError(error, 'Remove work type failed')); return null; }
+      await refreshWorkTypesAndParts();
+      logAudit('system', 'Work type removed', p.name||'', '', '', APP.session.name);
+      return true;
+    }
+    case 'add_repair_part': {
+      const name = (p.name||'').trim();
+      if (!name) { toast('Enter a part name'); return null; }
+      const { error } = await sb.from('repair_parts').upsert({name, active:true, created_by:APP.session.user_id}, {onConflict:'name'});
+      if (error) { toast(friendlyError(error, 'Add part failed')); return null; }
+      await refreshWorkTypesAndParts();
+      logAudit('system', 'Repair part added', name, '', '', APP.session.name);
+      return true;
+    }
+    case 'deactivate_repair_part': {
+      const { error } = await sb.from('repair_parts').update({active:false}).eq('name', p.name);
+      if (error) { toast(friendlyError(error, 'Remove part failed')); return null; }
+      await refreshWorkTypesAndParts();
+      logAudit('system', 'Repair part removed', p.name||'', '', '', APP.session.name);
+      return true;
+    }
     case 'list_announcements': {
       const now = Date.now();
       return D.announcements.filter(a => {
@@ -4756,7 +4808,42 @@ function startSession(u, colorIdx=0) {
   // and broke every line after it in this function (blank sidebar/Live
   // Room). Wrapping in an async IIFE with try/catch avoids that.
   (async () => { try { await sb.rpc('kpi_capture_backlog_snapshot'); } catch(e) {} })();
+  refreshWorkTypesAndParts();
   buildNav(); goTo('live');
+}
+
+// Work Done types and Parts Replaced/Reason are admin-manageable lists
+// (see migration 37) instead of hardcoded arrays -- fetched once per
+// session here (they change rarely, unlike service_requests) and
+// re-fetched after an admin adds/deactivates one from Team Management.
+async function refreshWorkTypesAndParts() {
+  const [{ data: types }, { data: parts }] = await Promise.all([
+    sb.from('work_types').select('name').eq('active', true).order('name'),
+    sb.from('repair_parts').select('name').eq('active', true).order('name'),
+  ]);
+  APP.data.workTypes = (types||[]).map(t=>t.name);
+  APP.data.repairParts = (parts||[]).map(p=>p.name);
+  renderWorkDoneSelects();
+}
+// Both Quick Update's and every Active Jobs card's Work Done <select> get
+// rebuilt from the same live list -- Active Jobs re-renders naturally on
+// its own refresh cycle already, but Quick Update's is static markup that
+// needs its options replaced directly whenever the list changes.
+function renderWorkDoneSelects() {
+  const el = document.getElementById('quWorkDone');
+  if (el) {
+    const current = el.value;
+    el.innerHTML = '<option value="">Select work type...</option>' +
+      (APP.data.workTypes||[]).map(t => `<option ${t===current?'selected':''}>${t}</option>`).join('');
+  }
+  // init() renders quPartsTags once at page boot, before login -- at that
+  // point APP.data.repairParts is still empty (only populated after
+  // startSession), so the chip list rendered there is always blank. This
+  // is the actual fix: re-render it for real once the live list has
+  // loaded, preserving whatever's currently selected (defends against a
+  // tech who was mid-Quick-Update when this happened to refire).
+  const partsEl = document.getElementById('quPartsTags');
+  if (partsEl) { const current = getRepairTags('quPartsTags'); partsEl.innerHTML = repairTagChipsHtml(current); }
 }
 
 function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && u.name!=='Perry' && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
@@ -5795,7 +5882,7 @@ async function renderActiveJobs() {
 
   container.innerHTML = combined.map(r => {
     const canUpdate = r.status === 'In Progress';
-    const workOptions = ['REFURB','REPAIR','REPAIR-REFURB','REPAIR-REPLACEMENT','REPAIR-SENT TO MTS','SCRAP','RETURN TO STOCK','NEW APP','BAD CHIP','REPLACEMENT','REPLACEMENT FOR APP NOT HERE','UPGRADE TO'];
+    const workOptions = APP.data.workTypes || [];
     const currentWork = (r.work_done||'').toUpperCase();
     const needsReplSn = NEEDS_REPLACEMENT_SN.has(currentWork);
     const needsMts = NEEDS_MTS.has(currentWork);
@@ -5937,6 +6024,17 @@ async function saveSnClinicEdit(id) {
 // time; S-series units vary shot-by-shot and genuinely need a tech to
 // measure and type the real outgoing count. Never overwrites a value the
 // tech already entered -- only fills an empty field.
+// REFURB (or REPAIR-REFURB) always includes replacing the electrode --
+// auto-checks that chip in the Parts Replaced picker instead of making the
+// tech remember to tick it every single time. Purely additive: never
+// unchecks it if the work type changes back afterward, since the tech may
+// have genuinely done the replacement already and edited notes around it.
+function autoSelectElectrodeIfRefurb(workDoneVal, containerId) {
+  const w = (workDoneVal||'').toUpperCase();
+  if (w !== 'REFURB' && w !== 'REPAIR-REFURB') return;
+  const chip = document.querySelector(`#${containerId} .hf-btn[data-tag="electode-replaced"]`);
+  if (chip) chip.classList.add('on');
+}
 function autoFillOutgoingShockPct(workDoneVal, appTypeVal, shockOutId) {
   const w = (workDoneVal||'').toUpperCase();
   const isRefurb = w === 'REFURB' || w === 'REPAIR-REFURB';
@@ -5953,6 +6051,7 @@ function autoFillOutgoingShockPct(workDoneVal, appTypeVal, shockOutId) {
 function onInlineWorkChange(id) {
   const w = (document.getElementById('jw-'+id)?.value||'').toUpperCase();
   autoFillOutgoingShockPct(w, document.getElementById('jt-'+id)?.value, 'jso-'+id);
+  autoSelectElectrodeIfRefurb(w, 'jp-'+id);
   const replGroup = document.getElementById('jr-'+id);
   const mtsGroup = document.getElementById('jm-'+id);
   const typeEl = document.getElementById('jrat-'+id);
@@ -6084,20 +6183,14 @@ function applyReplacementTypeOptions(selectEl, workDone) {
   if (current && options.includes(current)) selectEl.value = current;
 }
 
-// ── Repair tags (Parts Replaced / Reason) — client-specified fixed list,
-// multi-select chip picker replacing free text. Stored as a comma-joined
-// string in parts_replaced so every existing display/read site (Final QC
-// modal, billing, etc.) keeps working unchanged.
-const REPAIR_TAGS = [
-  'broken-pin-on-hyplug','electode-replaced','faulty-chip','housing-replaced',
-  'motor-housing-cracked','motor-replaced','motor-washer-installed','motor-wire-short',
-  'no-problem-found','pressure-sensor-replaced','pressure-sensor-upgrade',
-  'pressure-sensor-wire-short','push-button-disconnected','push-button-replaced',
-  'reflector-housing-cracked','SS-filter-replaced','strain-relief-repair','water-hose-leak',
-];
+// ── Repair tags (Parts Replaced / Reason) — admin-manageable list (see
+// refreshWorkTypesAndParts/migration 37), multi-select chip picker
+// replacing free text. Stored as a comma-joined string in parts_replaced
+// so every existing display/read site (Final QC modal, billing, etc.)
+// keeps working unchanged.
 function repairTagChipsHtml(selectedCsv) {
   const selected = new Set((selectedCsv||'').split(',').map(s=>s.trim()).filter(Boolean));
-  return REPAIR_TAGS.map(tag =>
+  return (APP.data.repairParts||[]).map(tag =>
     `<button type="button" class="hf-btn ${selected.has(tag)?'on':''}" data-tag="${tag}" onclick="this.classList.toggle('on')" style="margin:0 4px 4px 0">${tag}</button>`
   ).join('');
 }
@@ -6112,6 +6205,7 @@ function setRepairTags(containerId, selectedCsv) {
 function toggleWorkFields() {
   const w = (document.getElementById('quWorkDone')?.value||'').toUpperCase();
   autoFillOutgoingShockPct(w, document.getElementById('quAppType')?.value, 'quShockOut');
+  autoSelectElectrodeIfRefurb(w, 'quPartsTags');
   const rg = document.getElementById('quReplacementGroup');
   const mg = document.getElementById('quMtsGroup');
   const sg = document.getElementById('quScrapGroup');
@@ -6384,8 +6478,15 @@ const IMPORT_FIELDS = [
   {key:'sent_to_mts',    label:'Sent to MTS Y/N',    required:false, guesses:['sent to mts','sent to mts y/n','mts']},
   {key:'option_2',       label:'Option 2',           required:false, guesses:['option 2','option2']},
 ];
-const WORK_DONE_VALUES = ['REFURB','REPAIR','REPAIR-REFURB','REPAIR-REPLACEMENT','REPAIR-SENT TO MTS','SCRAP','RETURN TO STOCK','NEW APP','BAD CHIP','REPLACEMENT','REPLACEMENT FOR APP NOT HERE','CHECKED/CLEANED','UPGRADE TO'];
-function normalizeWorkDone(v) { const u = (v||'').trim().toUpperCase(); return WORK_DONE_VALUES.includes(u) ? u : null; }
+// Admin-manageable (see refreshWorkTypesAndParts) -- CHECKED/CLEANED is kept
+// available here even though it was never actually offered as a clickable
+// option anywhere (only used by Excel-import normalization below), same as
+// before this became a DB-backed list.
+function normalizeWorkDone(v) {
+  const u = (v||'').trim().toUpperCase();
+  const values = new Set([...(APP.data.workTypes||[]), 'CHECKED/CLEANED']);
+  return values.has(u) ? u : null;
+}
 function parseYN(v) { const u = (v||'').trim().toUpperCase(); return u === 'Y' || u === 'YES'; }
 let impHeaders = [];
 let impRows = [];
@@ -7667,6 +7768,7 @@ async function submitPriority() {
 // ══ USERS ══════════════════════════════════════════════════════════════════
 async function renderUsers() {
   await loadUsersFromSupabase();
+  renderWorkTypesAndPartsAdmin();
   document.getElementById('userCount').textContent = APP.data.users.length+' total · '+APP.data.users.filter(u=>u.active).length+' active';
   document.getElementById('userList').innerHTML = APP.data.users.map(u => {
     const av = u.role==='admin'?'admin':u.role==='billing'?'billing':'tech';
@@ -7681,6 +7783,60 @@ async function renderUsers() {
         <button class="icon-btn" onclick="toggleActive('${u.user_id}')">${u.active?'⊘':'↺'}</button>
       </div></div>`;
   }).join('');
+}
+
+// Work Types / Parts Replaced admin lists (Team Management) -- reads from
+// the same APP.data.workTypes/repairParts every picker uses, so this is
+// always showing what's actually live, not a separate stale copy.
+function renderWorkTypesAndPartsAdmin() {
+  const wtEl = document.getElementById('workTypesList');
+  const wtCountEl = document.getElementById('workTypesCount');
+  if (wtEl) {
+    const types = APP.data.workTypes||[];
+    if (wtCountEl) wtCountEl.textContent = types.length+' active';
+    wtEl.innerHTML = types.map(t => `<span class="hf-btn on" style="display:inline-flex;align-items:center;gap:6px">${t}<button type="button" title="Remove" onclick="removeWorkTypeUi('${t.replace(/'/g,"\\'")}')" style="background:none;border:none;color:inherit;cursor:pointer;font-weight:700;padding:0;font-size:13px">✕</button></span>`).join('') || '<span style="color:var(--faint);font-size:11px">None active</span>';
+  }
+  const rpEl = document.getElementById('repairPartsList');
+  const rpCountEl = document.getElementById('repairPartsCount');
+  if (rpEl) {
+    const parts = APP.data.repairParts||[];
+    if (rpCountEl) rpCountEl.textContent = parts.length+' active';
+    rpEl.innerHTML = parts.map(t => `<span class="hf-btn on" style="display:inline-flex;align-items:center;gap:6px">${t}<button type="button" title="Remove" onclick="removeRepairPartUi('${t.replace(/'/g,"\\'")}')" style="background:none;border:none;color:inherit;cursor:pointer;font-weight:700;padding:0;font-size:13px">✕</button></span>`).join('') || '<span style="color:var(--faint);font-size:11px">None active</span>';
+  }
+}
+async function addWorkTypeUi() {
+  const input = document.getElementById('newWorkTypeInput');
+  const name = input.value.trim();
+  if (!name) { toast('Enter a work type name'); return; }
+  const result = await api('add_work_type', {name});
+  if (!result) return;
+  input.value = '';
+  toast(`${name.toUpperCase()} added`);
+  renderWorkTypesAndPartsAdmin();
+}
+async function removeWorkTypeUi(name) {
+  if (!confirm(`Remove "${name}" from Work Done types?\n\nExisting records that already used it are untouched -- this just stops it from being offered as a new selection.`)) return;
+  const result = await api('deactivate_work_type', {name});
+  if (!result) return;
+  toast(`${name} removed`);
+  renderWorkTypesAndPartsAdmin();
+}
+async function addRepairPartUi() {
+  const input = document.getElementById('newRepairPartInput');
+  const name = input.value.trim();
+  if (!name) { toast('Enter a part name'); return; }
+  const result = await api('add_repair_part', {name});
+  if (!result) return;
+  input.value = '';
+  toast(`${name} added`);
+  renderWorkTypesAndPartsAdmin();
+}
+async function removeRepairPartUi(name) {
+  if (!confirm(`Remove "${name}" from Parts Replaced options?\n\nExisting records that already used it are untouched -- this just stops it from being offered as a new selection.`)) return;
+  const result = await api('deactivate_repair_part', {name});
+  if (!result) return;
+  toast(`${name} removed`);
+  renderWorkTypesAndPartsAdmin();
 }
 
 function openDrawer(userId) {
