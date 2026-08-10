@@ -2921,12 +2921,13 @@ canvas { max-width: 100%; }
       </div>
 
       <!-- SCAN TO SHIP -- Perry-only. Replaces the old manual Box & Ship
-           form: one serial field, auto-validated against units QC-approved
-           and awaiting shipment (status 'pending_shipping'). Wrong/unknown
+           form: one serial field, auto-validated against units already
+           Shipped (reported the moment Final QC passed) but not yet
+           physically Confirmed Shipped. Wrong/unknown/already-confirmed
            serial -> "Incorrect serial number", nothing else to fill in. -->
       <div class="view" id="view-scanship">
         <div class="pg-hd">
-          <div><div class="pg-title">Scan to Ship</div><div class="pg-sub">Scan or type the applicator serial — ships it if it's QC-approved and waiting</div></div>
+          <div><div class="pg-title">Scan to Ship</div><div class="pg-sub">Scan or type the applicator serial — confirms it if it's shipped and awaiting confirmation</div></div>
           <span class="p-meta" id="scanShipCount">— awaiting</span>
         </div>
         <div class="panel pp" style="max-width:520px;margin:0 auto 20px auto">
@@ -2936,13 +2937,13 @@ canvas { max-width: 100%; }
                    style="font-size:20px;font-family:var(--mono);padding:14px;text-align:center;text-transform:uppercase"
                    onkeydown="if(event.key==='Enter'){event.preventDefault();submitScanShip();}">
           </div>
-          <button class="primary-action" style="width:100%;margin-top:12px" onclick="submitScanShip()">Ship →</button>
+          <button class="primary-action" style="width:100%;margin-top:12px" onclick="submitScanShip()">Confirm Shipped →</button>
           <div id="scanShipResult" style="margin-top:14px;text-align:center;font-size:13px;min-height:20px"></div>
         </div>
         <div class="panel">
-          <div class="p-hd"><span class="p-title">Awaiting Shipment</span><span class="p-meta">QC-approved · ready to scan</span></div>
+          <div class="p-hd"><span class="p-title">Awaiting Confirmation</span><span class="p-meta">shipped · not yet physically confirmed</span></div>
           <div class="tbl-wrap" style="max-height:420px">
-            <table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>QC Passed</th></tr></thead>
+            <table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Shipped</th></tr></thead>
             <tbody id="scanShipQueueBody"></tbody></table>
           </div>
         </div>
@@ -3490,7 +3491,7 @@ async function refreshServiceData() {
   // full round trips back to back on every single refresh.
   const [{ data: qcRows }, { data: billRows }] = await Promise.all([
     sb.from('qc_events').select('request_id,qc_stage,result').in('request_id', requestIds),
-    sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by').in('request_id', requestIds),
+    sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by').in('request_id', requestIds),
   ]);
   const qcByReq = {};
   (qcRows||[]).forEach(e => {
@@ -3509,11 +3510,14 @@ async function refreshServiceData() {
     if (b) {
       row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
       row.shipped_date = b.sent_out_at ? b.sent_out_at.slice(0,10) : ''; row.cartridges_sent = b.cartridges_sent||'';
-      // Who clicked "Mark Boxed & Shipped" -- distinct from technician (who
-      // did the refurb/repair work). Needed for Perry's My History, which
-      // shows what he shipped, not what he worked on (he's never a job's
-      // technician, only its shipper).
+      // shipped_by predates Scan to Ship being split into Shipped (QC pass,
+      // automatic) vs Confirmed Shipped (Perry's separate physical
+      // confirmation, see migration 38) -- confirmed_shipped_by/at are the
+      // real signal for "what did Perry actually confirm" now; shipped_by
+      // is left as-is (no longer written anywhere) rather than backfilled.
       row.shipped_by = b.shipped_by ? techIdToName(b.shipped_by) : '';
+      row.confirmed_shipped_at = b.confirmed_shipped_at || '';
+      row.confirmed_shipped_by = b.confirmed_shipped_by ? techIdToName(b.confirmed_shipped_by) : '';
     }
     return row;
   });
@@ -4059,16 +4063,15 @@ async function demoApi(action, p) {
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'final_qc': {
-      // Room for a real staging step again -- a pass moves the unit to
-      // 'pending_shipping' (Perry's Scan to Ship queue, see 'scan_ship'
-      // below), not straight to Shipped. This used to be a black hole
-      // (Perry's old manual Box & Ship form was slow enough that it almost
-      // never got completed, so Units Shipped stayed at 0 despite real
-      // units actively shipping out -- briefly "fixed" by shipping on QC
-      // pass instead, but that skipped the real-world fact that QC-approved
-      // and physically-in-a-box-on-a-truck aren't the same moment). The
-      // actual fix is Scan to Ship being fast enough that Perry's step
-      // reliably gets done, not skipping the step.
+      // Ships immediately on pass -- "Shipped" (this status) and "Confirmed
+      // Shipped" (Perry's separate scan_ship confirmation, see below) are
+      // deliberately two different facts now, not one. Shipped = QC
+      // approved it and it's reported as out, the moment that becomes true.
+      // Confirmed Shipped = Perry physically boxed and scanned it -- a
+      // later, additive confirmation that doesn't gate the reporting
+      // number. (Earlier iterations tried making Shipped itself wait on
+      // Perry's step, which is exactly what let Units Shipped sit at 0
+      // despite real activity -- see migration 38.)
       //
       // Fail requires a reason (enforced client-side in confirmFinalQcFail)
       // and routes the job straight back to the technician who worked it --
@@ -4079,7 +4082,7 @@ async function demoApi(action, p) {
       const isFinalPass = p.result === 'pass';
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
       if (isFinalPass) {
-        patch.status = p.tracking ? 'shipped' : 'pending_shipping';
+        patch.status = 'shipped';
         if (p.priority) patch.priority = PRIORITY_TO_DB[p.priority] || p.priority;
       } else {
         patch.status = 'in_progress';
@@ -4108,15 +4111,15 @@ async function demoApi(action, p) {
       }
       const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass, notes:p.reason||null, fail_category:isFinalPass ? null : (p.fail_category||null)}), {label:'Final QC event log'});
       if (qcErr) toast(friendlyError(qcErr, 'QC recorded, but writing the event log failed'));
-      if (isFinalPass && (p.refurb_cost !== undefined || p.credit_note || p.cartridges || p.tracking)) {
-        const billPatch = {};
+      if (isFinalPass) {
+        // sent_out_at is always stamped now -- a pass always ships (for
+        // reporting purposes) regardless of whether Perry has physically
+        // confirmed it yet.
+        const billPatch = { sent_out_at: new Date().toISOString() };
         if (p.refurb_cost !== undefined) billPatch.refurb_cost = p.refurb_cost || null;
         if (p.credit_note) billPatch.credit_note = p.credit_note;
         if (p.cartridges) billPatch.cartridges_sent = p.cartridges;
-        // sent_out_at only gets stamped here if a tracking number came with
-        // the pass (rare -- confirmFinalQc doesn't send one); the normal
-        // path is Perry's scan_ship stamping it at actual ship time.
-        if (p.tracking) { billPatch.tracking_number = p.tracking; billPatch.sent_out_at = new Date().toISOString(); }
+        if (p.tracking) billPatch.tracking_number = p.tracking;
         const { error: billErr } = await withRetry(() => sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id), {label:'Final QC billing update'});
         if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
       }
@@ -4154,19 +4157,24 @@ async function demoApi(action, p) {
     // old Box & Ship form -- this just replaces a slow multi-field form
     // with one input.
     case 'scan_ship': {
+      // Additive confirmation now, not a status transition -- Shipped
+      // already happened at Final QC pass (see 'final_qc'). This finds a
+      // unit that's shipped but not yet Perry-confirmed, and only ever
+      // sets confirmed_shipped_at/by; service_requests.status is untouched
+      // here. The eq('confirmed_shipped_at', null) below is the optimistic
+      // lock -- same "second submitter loses" pattern as everywhere else,
+      // just on a nullable timestamp instead of a status string.
       const sn = (p.app_sn||'').trim().toUpperCase();
-      const match = sn ? D.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Pending Tracking') : null;
+      const match = sn ? D.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Shipped' && !r.confirmed_shipped_at) : null;
       if (!match) return {ok:false};
-      const { data: shipped, error } = await withRetry(() => sb.from('service_requests')
-        .update({status:'shipped'}).eq('request_id', match.request_id).eq('status', 'pending_shipping')
+      const { data: confirmed, error } = await withRetry(() => sb.from('billing_entries')
+        .update({confirmed_shipped_at:new Date().toISOString(), confirmed_shipped_by:APP.session.user_id})
+        .eq('request_id', match.request_id).is('confirmed_shipped_at', null)
         .select(), {label:'Scan to ship'});
       if (error) { toast(friendlyError(error, 'Scan to Ship failed')); return null; }
-      if (!shipped || !shipped.length) return {ok:false}; // someone else already shipped it between lookup and submit
-      const { error: billErr } = await withRetry(() => sb.from('billing_entries')
-        .update({sent_out_at:new Date().toISOString(), shipped_by:APP.session.user_id}).eq('request_id', match.request_id), {label:'Scan to ship billing'});
-      if (billErr) toast(friendlyError(billErr, 'Shipped, but saving ship date failed'));
+      if (!confirmed || !confirmed.length) return {ok:false}; // someone else already confirmed it between lookup and submit
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
-        action:'Shipped (scan)', request_id:match.request_id, app_sn:match.app_sn, entity_type:'service_request'}).then(()=>{});
+        action:'Confirmed Shipped (scan)', request_id:match.request_id, app_sn:match.app_sn, entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       return {ok:true, clinic:match.clinic, app_sn:match.app_sn};
     }
@@ -5301,18 +5309,20 @@ function renderScanToShip() {
   if (resultEl) resultEl.innerHTML = '';
 }
 // Split from renderScanToShip so a successful scan can refresh the queue
-// table without wiping the "✓ Shipped" message it just set.
+// table without wiping the "✓ Confirmed Shipped" message it just set.
+// Queue is units already Shipped (reported the moment QC passed) that
+// Perry hasn't physically confirmed yet -- not a separate status.
 function renderScanShipQueue() {
-  const queue = APP.data.service.filter(r => r.status === 'Pending Tracking');
+  const queue = APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at);
   const countEl = document.getElementById('scanShipCount');
-  if (countEl) countEl.textContent = queue.length + ' awaiting';
+  if (countEl) countEl.textContent = queue.length + ' awaiting confirmation';
   const body = document.getElementById('scanShipQueueBody');
   if (body) {
     body.innerHTML = queue.length ? queue.map(r => `<tr>
         <td class="mono">${r.app_sn||'—'}</td><td>${r.clinic||'Unknown'}</td>
         <td>${workBadge(r.work_done)}</td>
         <td style="font-size:11px;color:var(--muted)">${r.date||''}</td>
-      </tr>`).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing waiting to ship</td></tr>';
+      </tr>`).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing waiting to be confirmed</td></tr>';
   }
 }
 
@@ -5358,8 +5368,8 @@ async function submitScanShip() {
       input.select();
       return;
     }
-    resultEl.innerHTML = `<span style="color:var(--success);font-weight:700">✓ ${result.app_sn} (${result.clinic}) → Shipped</span>`;
-    toast(`${result.app_sn} shipped`);
+    resultEl.innerHTML = `<span style="color:var(--success);font-weight:700">✓ ${result.app_sn} (${result.clinic}) → Confirmed Shipped</span>`;
+    toast(`${result.app_sn} confirmed shipped`);
     input.value = '';
     renderScanShipQueue();
   } finally {
@@ -6882,12 +6892,11 @@ function renderMyHistory() {
   const me = APP.session.name;
   // Perry never appears as a job's technician -- his whole job is boxing
   // and shipping, not hands-on repair -- so filtering by technician here
-  // would always be empty for him. His My History instead shows what he
-  // personally shipped (shipped_by, set when he clicks "Mark Boxed &
-  // Shipped"), not what he worked on.
+  // would always be empty for him. His My History instead shows what he's
+  // personally Confirmed Shipped via Scan to Ship, not what he worked on.
   let h;
   if (me === 'Perry') {
-    h = APP.data.service.filter(r => r.shipped_by===me && r.status==='Shipped').slice(0,30);
+    h = APP.data.service.filter(r => r.confirmed_shipped_by===me).slice(0,30);
   } else if (myHistoryFilter === 'all_final_qc') {
     // work_completed_at is stamped exactly once, the moment a job first
     // moves to pending_final_qc (see 'update_status') -- it's never cleared
@@ -7087,7 +7096,7 @@ function openFinalQc(id) {
     : '<span style="color:#dc2626;margin-left:2px;">*</span>';
   document.getElementById('finalQcBody').innerHTML = `
     ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, and Priority Override must all be filled to enable the confirm button.</div>' : ''}
-    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and move the unit to Perry's Scan to Ship queue.</div>
+    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and mark the unit Shipped immediately — Perry separately confirms it physically went out via Scan to Ship.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
       <div><div class="fl">Clinic</div><div style="font-size:13px;font-weight:500">${r.clinic}</div></div>
@@ -7134,9 +7143,10 @@ async function confirmFinalQc() {
   const btn = document.getElementById('confirmFinalQcBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Confirming…'; }
   try {
-    // No tracking sent from here -- case 'final_qc' lands the pass in
-    // 'pending_shipping' (Perry's Scan to Ship queue) rather than shipping
-    // immediately. Tracking/shipping cost gets added at scan-ship time.
+    // case 'final_qc' ships the unit immediately -- Perry's Scan to Ship is
+    // now a separate, later "Confirmed Shipped" step (see migration 38),
+    // not what makes this ship in the first place. No tracking sent from
+    // here; that gets added when Perry confirms.
     const result = await api('final_qc', {request_id:r.request_id, result:'pass',
       refurb_cost:document.getElementById('fqCost').value,
       credit_note:document.getElementById('fqCredit').value,
@@ -7145,7 +7155,7 @@ async function confirmFinalQc() {
       user:APP.session.name});
     if (!result) return; // demoApi's case already toasted the real error/race outcome
     closeModal('finalQcModal');
-    toast(`✓ ${r.app_sn||'Unit'} → Awaiting Shipping`);
+    toast(`✓ ${r.app_sn||'Unit'} → Shipped`);
     renderAdmin();
   } finally {
     finalQcBusy = false;
