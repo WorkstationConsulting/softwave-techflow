@@ -65,6 +65,13 @@
   --warning-s:#FEF3C7;
   --danger:   #B91C1C;
   --danger-s: #FEE2E2;
+  /* Row-highlight tint for "this serial is also in Important Spreadsheet"
+     (Ready Queue) -- a low-alpha overlay rather than a flat background so
+     it blends with whatever surface it sits on, tuned per theme below
+     since a flat red reads very differently against a white/dark/gray
+     base. Deliberately distinct from --danger-s (that one's sized for a
+     small badge chip, not a whole table row). */
+  --flag-s:   rgba(185,28,28,.09);
   --info:     #1D4ED8;
   --info-s:   #DBEAFE;
   --purple:   #4C1D95;
@@ -149,6 +156,7 @@
   --text:#E8EEF7; --text2:#B4C1D4; --muted:#94A2BC; --faint:#7C8EB4;
   --navy:#4A72D8; --navy-h:#5B83E8; --navy-s:rgba(74,114,216,.10); --navy-s2:rgba(74,114,216,.18);
   --ph:#7C8EB4; --s2:#1A2035; --s3:#222D45;
+  --flag-s:rgba(239,68,68,.16);
 }
 
 /* Gray mode */
@@ -156,6 +164,7 @@
   --bg:#DFE5EE; --surface:#EBF0F6; --panel:#D8E0EA;
   --border:rgba(15,23,42,.10); --border2:rgba(15,23,42,.16); --divider:rgba(15,23,42,.07);
   --text:#0B1525; --text2:#1A2940; --muted:#4A5E75; --faint:#485A76;
+  --flag-s:rgba(185,28,28,.12);
 }
 
 /* ── RESET ─────────────────────────────────────────────────────── */
@@ -1677,6 +1686,7 @@ canvas { max-width: 100%; }
           </div>
         </div>
         <div class="kpi-row" id="liveKpis"></div>
+        <div class="smg" style="grid-template-columns:repeat(3,1fr);margin-bottom:20px" id="liveKpisCompact"></div>
         <!-- Analytics -->
         <div class="live-charts-row">
           <div class="mini-chart-panel">
@@ -1780,7 +1790,7 @@ canvas { max-width: 100%; }
                 <div class="fg"><label class="fl">Applicator Serial Number *</label><input class="fi" id="quAppSn" placeholder="OP155S..." oninput="lookupOrderForUpdate()"></div>
                 <div class="fg"><label class="fl">Clinic Name</label><input class="fi" id="quClinicName" placeholder="Auto-fills once found"></div>
                 <div class="fg"><label class="fl">App Type *</label>
-                  <select class="fi" id="quAppType"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                  <select class="fi" id="quAppType" onchange="autoFillOutgoingShockPct(document.getElementById('quWorkDone')?.value, this.value, 'quShockOut')"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
                 </div>
                 <div class="fg"><label class="fl">Work Done *</label>
                   <select class="fi" id="quWorkDone" onchange="toggleWorkFields()">
@@ -1864,7 +1874,13 @@ canvas { max-width: 100%; }
 
         <div class="subview" id="sub-history">
           <div class="panel">
-            <div class="p-hd"><span class="p-title">My History</span></div>
+            <div class="p-hd">
+              <span class="p-title">My History</span>
+              <div class="history-filters" style="margin-left:auto">
+                <button class="hf-btn on" id="myHistFilterRecent" onclick="setMyHistoryFilter('recent')">Recent</button>
+                <button class="hf-btn" id="myHistFilterAllQc" onclick="setMyHistoryFilter('all_final_qc')">Everything Sent to Final QC</button>
+              </div>
+            </div>
             <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Status</th><th>Date</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
           </div>
         </div>
@@ -2141,7 +2157,7 @@ canvas { max-width: 100%; }
               </div>
               <div class="kpi kpi-ok">
                 <div class="kpi-body">
-                  <div class="kpi-lbl">Avg Turnaround</div>
+                  <div class="kpi-lbl">Average Turn Around Time Per Customer</div>
                   <div class="kpi-val" id="kpiAvgTurnaround">—</div>
                   <div class="kpi-d" id="kpiAvgTurnaroundSub">dock-in → ship, last 90 days</div>
                 </div>
@@ -4800,6 +4816,7 @@ const NAV_SECTIONS = {
       {id:'kpidash',icon:'kpidash',label:'KPI Dashboard'},
       {id:'live',   icon:'live',label:'Live Room'},
       {id:'mywork', icon:'mywork',label:'My Work'},
+      {id:'cs',      icon:'spreadsheet',label:'Important Spreadsheet'},
       {id:'tickets',icon:'tickets',label:'Tickets'},
     ]},
     { section: 'WORKFLOW', items: [
@@ -4816,7 +4833,6 @@ const NAV_SECTIONS = {
     ]},
     { section: 'ADMIN', items: [
       {id:'admin',   icon:'admin',label:'Admin Panel'},
-      {id:'cs',      icon:'spreadsheet',label:'Important Spreadsheet'},
       {id:'users',   icon:'team',label:'Team'},
     ]},
   ],
@@ -5114,6 +5130,29 @@ async function renderLiveRoom() {
       </div>
     </div>`;
 
+  // Compact per-day tiles -- same KPI Dashboard formulas (Avg Turnaround,
+  // Current Backlog), scoped to today and shown small so Live Room stays
+  // the at-a-glance floor view rather than duplicating the full dashboard.
+  const todayStr = new Date().toISOString().slice(0,10);
+  const todayTurnaround = APP.data.service
+    .filter(r => r.status === 'Shipped' && r.shipped_date === todayStr && r.date)
+    .map(r => (new Date(r.shipped_date) - new Date(r.date)) / 86400000)
+    .filter(d => d >= 0);
+  const avgTurnaroundToday = todayTurnaround.length ? (todayTurnaround.reduce((a,b)=>a+b,0)/todayTurnaround.length).toFixed(1)+' days' : '—';
+  const BACKLOG_STATUSES = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','Stocked','Backlog','Credit Hold'];
+  const currentBacklog = APP.data.service.filter(r => BACKLOG_STATUSES.includes(r.status) && (r.work_done||'').toUpperCase() !== 'SCRAP').length;
+  // Shop-wide First Pass Yield -- same formula as My Work's per-tech FTQ
+  // stat, just without the technician filter.
+  const shippedAll = APP.data.service.filter(r => r.status === 'Shipped');
+  const everFailedAll = APP.data.service.filter(r => r.qc_final_ever_failed);
+  const qcCompletedAll = new Set([...shippedAll, ...everFailedAll].map(r => r.request_id));
+  const firstPassCleanAll = shippedAll.filter(r => !r.qc_final_ever_failed).length;
+  const fpyToday = qcCompletedAll.size > 0 ? Math.round((firstPassCleanAll/qcCompletedAll.size)*100)+'%' : '—';
+  document.getElementById('liveKpisCompact').innerHTML = `
+    <div class="smc"><div class="smc-v">${avgTurnaroundToday}</div><div class="smc-l">Avg Turnaround Today</div></div>
+    <div class="smc"><div class="smc-v">${currentBacklog}</div><div class="smc-l">Current Backlog</div></div>
+    <div class="smc"><div class="smc-v">${fpyToday}</div><div class="smc-l">First Pass Yield</div></div>`;
+
   orderFeedCache = await api('list_service_open');
   renderOrderFeedBody();
 
@@ -5409,11 +5448,17 @@ function renderReadyQueueBody() {
   const ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q)) : readyQueueCache.slice();
   const order = {'Overnight':0,'Early AM Overnight':0,'2-Day':1,'Pickup':2,'Regular':3,'Ground':3};
   ready.sort((a,b) => (order[a.priority]??3) - (order[b.priority]??3));
+  // Flags a row whose serial also has an open entry in Important Spreadsheet
+  // (Flag Priority / expedite-or-replace requests Customer Service logs) --
+  // a tech grabbing from here should be able to see at a glance that this
+  // unit is already being tracked for something urgent.
+  const flaggedSns = new Set((APP.data.priorityAlerts||[]).map(a => (a.app_sn||'').toUpperCase()).filter(Boolean));
   document.getElementById('readyList').innerHTML = ready.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial number' : 'Nothing in the queue'}</div>`
     : ready.map(r => {
         const dc = r.priority==='Overnight'||r.priority==='Early AM Overnight' ? 'dr' : r.priority==='2-Day' ? 'dy' : 'dg';
-        return `<div class="ready-row">
+        const isFlagged = r.app_sn && flaggedSns.has(r.app_sn.toUpperCase());
+        return `<div class="ready-row" style="${isFlagged?'background:var(--flag-s);border-left:3px solid var(--danger);':''}" title="${isFlagged?'Also in Important Spreadsheet':''}">
           <span class="dot ${dc}"></span>
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
@@ -5535,7 +5580,7 @@ function renderRcDrafts() {
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span> ${workBadge(r.work_done)} <span style="color:var(--faint)">${r.date||''}</span></div>
       </div>
       <button class="grab-btn" onclick="rcFillFromDraft('${r.request_id}')">Fill Recharge Sheet →</button>
-      <button class="tb-btn" title="Remove from this list" onclick="dismissRcDraft('${r.request_id}','${r.app_sn||''}')" style="padding:3px 8px;font-size:10px;margin-left:6px">✕</button>
+      <button class="tb-btn" title="Remove from this list" onclick="dismissRcDraft('${r.request_id}','${r.app_sn||''}')" style="padding:5px 12px;font-size:15px;font-weight:700;margin-left:6px;line-height:1">✕</button>
     </div>`).join('') : '<div class="empty-state">No REFURB jobs yet — they\'ll show up here as you finish them.</div>';
 }
 
@@ -5792,7 +5837,7 @@ async function renderActiveJobs() {
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">App Type *</div>
-            <select class="wip-val" id="jt-${r.request_id}">
+            <select class="wip-val" id="jt-${r.request_id}" onchange="autoFillOutgoingShockPct(document.getElementById('jw-${r.request_id}')?.value, this.value, 'jso-${r.request_id}')">
               <option value="">Select</option>
               ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o=>`<option value="${o}" ${r.app_type===o?'selected':''}>${o}</option>`).join('')}
             </select>
@@ -5887,8 +5932,27 @@ async function saveSnClinicEdit(id) {
   renderActiveJobs();
 }
 
+// REFURB always brings a 100-series (non-S) unit's electrode back to 100%
+// capacity, so that value can be auto-filled instead of re-typed every
+// time; S-series units vary shot-by-shot and genuinely need a tech to
+// measure and type the real outgoing count. Never overwrites a value the
+// tech already entered -- only fills an empty field.
+function autoFillOutgoingShockPct(workDoneVal, appTypeVal, shockOutId) {
+  const w = (workDoneVal||'').toUpperCase();
+  const isRefurb = w === 'REFURB' || w === 'REPAIR-REFURB';
+  const isSSeries = (appTypeVal||'').includes('S');
+  const input = document.getElementById(shockOutId);
+  if (!input || !isRefurb || isSSeries || input.value.trim()) return;
+  input.value = '100';
+  input.dataset.unit = '%';
+  input.placeholder = 'e.g. 42%';
+  const wrap = document.querySelector(`.unit-toggle[data-for="${shockOutId}"]`);
+  if (wrap) wrap.querySelectorAll('button').forEach((b,i) => b.classList.toggle('on', i===1));
+}
+
 function onInlineWorkChange(id) {
   const w = (document.getElementById('jw-'+id)?.value||'').toUpperCase();
+  autoFillOutgoingShockPct(w, document.getElementById('jt-'+id)?.value, 'jso-'+id);
   const replGroup = document.getElementById('jr-'+id);
   const mtsGroup = document.getElementById('jm-'+id);
   const typeEl = document.getElementById('jrat-'+id);
@@ -6047,6 +6111,7 @@ function setRepairTags(containerId, selectedCsv) {
 
 function toggleWorkFields() {
   const w = (document.getElementById('quWorkDone')?.value||'').toUpperCase();
+  autoFillOutgoingShockPct(w, document.getElementById('quAppType')?.value, 'quShockOut');
   const rg = document.getElementById('quReplacementGroup');
   const mg = document.getElementById('quMtsGroup');
   const sg = document.getElementById('quScrapGroup');
@@ -6696,6 +6761,13 @@ async function submitAdHoc() {
   }
 }
 
+let myHistoryFilter = 'recent';
+function setMyHistoryFilter(f) {
+  myHistoryFilter = f;
+  document.getElementById('myHistFilterRecent')?.classList.toggle('on', f==='recent');
+  document.getElementById('myHistFilterAllQc')?.classList.toggle('on', f==='all_final_qc');
+  renderMyHistory();
+}
 function renderMyHistory() {
   const me = APP.session.name;
   // Perry never appears as a job's technician -- his whole job is boxing
@@ -6703,9 +6775,19 @@ function renderMyHistory() {
   // would always be empty for him. His My History instead shows what he
   // personally shipped (shipped_by, set when he clicks "Mark Boxed &
   // Shipped"), not what he worked on.
-  const h = me === 'Perry'
-    ? APP.data.service.filter(r => r.shipped_by===me && r.status==='Shipped').slice(0,30)
-    : APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass')).slice(0,30);
+  let h;
+  if (me === 'Perry') {
+    h = APP.data.service.filter(r => r.shipped_by===me && r.status==='Shipped').slice(0,30);
+  } else if (myHistoryFilter === 'all_final_qc') {
+    // work_completed_at is stamped exactly once, the moment a job first
+    // moves to pending_final_qc (see 'update_status') -- it's never cleared
+    // by a later QC fail sending the job back to In Progress, so it's a
+    // reliable "was this ever sent to Final QC" flag even for jobs that
+    // failed, got reworked, and haven't been resent yet.
+    h = APP.data.service.filter(r => r.technician===me && r.work_completed_at).slice(0,100);
+  } else {
+    h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass')).slice(0,30);
+  }
   document.getElementById('myHistoryBody').innerHTML = h.length === 0
     ? '<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
     : h.map(r => `<tr>
@@ -7319,7 +7401,8 @@ function renderTimelineEvent(e) {
       ${showWorkFacts && e.shock_actual?`<div class="tl-sub">Shock: ${e.shock_reported||'?'} → ${e.shock_actual}</div>`:''}
       ${showWorkFacts && e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
       ${showWorkFacts && e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
-      ${e.tech_notes?`<div class="tl-sub">${e.tech_notes}</div>`:''}
+      ${showWorkFacts && e.provider_form_link?`<div class="tl-sub"><b>Provider Form:</b> <a href="${e.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">${e.provider_form_link}</a></div>`:''}
+      ${e.tech_notes?`<div class="tl-sub"><b>Notes:</b> ${e.tech_notes}</div>`:''}
       <div class="tl-badges">
         ${workBadge(label)}
         ${e.priority?priorityBadge(e.priority):''}
@@ -10406,21 +10489,18 @@ function renderLiveCharts() {
     }
     try {
       window._charts.push(new Chart(trendCtx, {
-        type: 'line',
+        type: 'bar',
         data: {
           labels,
           datasets: [{
-            data, fill: true,
-            backgroundColor: isDark ? 'rgba(29,78,216,.14)' : 'rgba(29,78,216,.08)',
-            borderColor: '#1D4ED8', borderWidth: 2, tension: 0.4,
-            pointBackgroundColor: '#1D4ED8', pointRadius: 3, pointHoverRadius: 5
+            label: 'Shipped', data, backgroundColor: '#1D4ED8', borderRadius: 4, maxBarThickness: 36,
           }]
         },
         options: {
           responsive: true, maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor, stepSize: 10 } },
+            y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: textColor, stepSize: 1, precision: 0 } },
             x: { grid: { display: false }, ticks: { color: textColor } }
           }
         }
@@ -10450,10 +10530,14 @@ async function renderKpiDashboard() {
   (window._kpiCharts||[]).forEach(c=>{try{c.destroy()}catch(e){}});
   window._kpiCharts = [];
 
-  // Current backlog -- real-time, from the same APP.data.service cache every
-  // other screen already refreshes on navigation (no RPC needed for this one).
+  // Current Backlog, as a business concept, not the app's specific
+  // status='Backlog' triage state -- everything that hasn't been
+  // refurbished/shipped out yet (Ready Queue, TRT Stock, and every other
+  // active/in-progress status), except units already marked Scrap. A
+  // scrapped unit can still carry any of these statuses on its way through
+  // Final QC/shipping, so it's excluded by work_done, not by status.
   const ACTIVE = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','Stocked','Backlog','Credit Hold'];
-  document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r => ACTIVE.includes(r.status)).length;
+  document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r => ACTIVE.includes(r.status) && (r.work_done||'').toUpperCase() !== 'SCRAP').length;
 
   // Avg Turnaround: dock-in (checked_in_at, mapped to .date) -> ship
   // (billing_entries.sent_out_at, mapped to .shipped_date) -- both already
