@@ -1431,7 +1431,24 @@ canvas { max-width: 100%; }
                  style="width:100%;height:42px;border:1px solid #D9E2EC;border-radius:var(--r-sm);padding:0 12px;font-size:13px;font-family:var(--font);outline:none;margin-bottom:10px;color:#0F172A;background:#F8FAFC;"
                  onkeydown="if(event.key==='Enter'){event.preventDefault();signInWithPasswordFlow();}">
           <button class="ls-btn" onclick="signInWithPasswordFlow()">Sign in with password</button>
+          <div style="text-align:center;margin-top:8px">
+            <button type="button" onclick="sendPasswordResetEmail()" style="background:none;border:none;color:#94A3B8;font-size:11px;cursor:pointer;text-decoration:underline;font-family:var(--font)">Forgot password?</button>
+          </div>
         </div>
+      </div>
+
+      <!-- Set New Password -- shown when a PASSWORD_RECOVERY auth event
+           fires (i.e. the device just landed here via a reset-password
+           email link, see onAuthStateChange/sendPasswordResetEmail). Not
+           reachable via any nav click; only this one auth event opens it. -->
+      <div class="ls-pin-view" id="lsResetPasswordView" style="display:none">
+        <div class="ls-pin-who">Set a new password</div>
+        <div class="ls-pin-sub">You're resetting your sign-in password.</div>
+        <input id="lsNewPasswordInput" type="password" placeholder="New password" autocomplete="new-password"
+               style="width:100%;height:42px;border:1px solid #D9E2EC;border-radius:var(--r-sm);padding:0 12px;font-size:13px;font-family:var(--font);outline:none;margin-bottom:10px;color:#0F172A;background:#F8FAFC;"
+               onkeydown="if(event.key==='Enter'){event.preventDefault();submitNewPassword();}">
+        <button class="ls-btn primary" onclick="submitNewPassword()">Set password</button>
+        <div id="lsResetPasswordStatus" style="font-size:12px;color:#B91C1C;margin-top:10px;min-height:16px;text-align:center"></div>
       </div>
 
       <!-- Technician PIN view -->
@@ -4530,6 +4547,18 @@ function showSso() {
   document.getElementById('lsSsoView').style.display='block';
   document.getElementById('lsTechView').style.display='none';
   document.getElementById('lsEmailView').style.display='none';
+  const rpv = document.getElementById('lsResetPasswordView');
+  if (rpv) rpv.style.display='none';
+}
+// Opened only by a real PASSWORD_RECOVERY auth event (see
+// onAuthStateChange) -- i.e. the device just followed a reset-password
+// email link, which gives it a genuine, if temporary, authenticated
+// session scoped to changing the password.
+function showResetPassword() {
+  document.getElementById('lsSsoView').style.display='none';
+  document.getElementById('lsEmailView').style.display='none';
+  document.getElementById('lsTechView').style.display='none';
+  document.getElementById('lsResetPasswordView').style.display='block';
 }
 async function showTechPin() {
   // Never trust the cached APP.deviceAuthed flag alone — bfcache page restores
@@ -4613,6 +4642,36 @@ async function signInWithPasswordFlow() {
   if (error) { status.style.color='#B91C1C'; status.textContent=error.message; }
 }
 
+async function sendPasswordResetEmail() {
+  const email = document.getElementById('lsEmailInput').value.trim();
+  const status = document.getElementById('lsEmailStatus');
+  if (!email || !email.includes('@')) {
+    status.style.color='#B91C1C'; status.textContent='Enter your email above first, then tap "Forgot password?" again.'; return;
+  }
+  status.style.color='#64748B'; status.textContent='Sending reset link…';
+  // No domain/TEMP_TEST_EMAILS check here (unlike sendMagicLink) --
+  // resetPasswordForEmail already no-ops silently for an unknown address
+  // (Supabase never confirms whether an email exists, to avoid leaking
+  // that), so there's nothing meaningful to gate client-side.
+  const { error } = await sb.auth.resetPasswordForEmail(email);
+  if (error) { status.style.color='#B91C1C'; status.textContent=error.message; }
+  else { status.style.color='#047857'; status.textContent='Check your inbox — reset link sent to '+email; }
+}
+
+async function submitNewPassword() {
+  const password = document.getElementById('lsNewPasswordInput')?.value || '';
+  const status = document.getElementById('lsResetPasswordStatus');
+  if (password.length < 8) { status.textContent='Password must be at least 8 characters.'; return; }
+  status.style.color='#64748B'; status.textContent='Saving…';
+  const { error } = await sb.auth.updateUser({ password });
+  if (error) { status.style.color='#B91C1C'; status.textContent=error.message; return; }
+  status.style.color='#047857'; status.textContent='Password updated — signing you in…';
+  // The recovery session IS a real session at this point (updateUser
+  // succeeded), so just route into the app the same way any other
+  // successful sign-in does rather than making them log in again.
+  setTimeout(() => resumeOrShowPin(), 800);
+}
+
 // ── Device-level Supabase Auth (shared workstation model) ──────
 // The workstation authenticates ONCE via SSO/magic link (satisfies RLS's
 // @softwavetrt.com check). The PIN screen on top doesn't create a new
@@ -4682,6 +4741,14 @@ sb.auth.onAuthStateChange(async (event, session) => {
     sessionStorage.removeItem('tf_session');
     APP.session = null;
     showSso();
+  }
+  // Fires when this device just landed here via a reset-password email
+  // link (see sendPasswordResetEmail) -- a real, temporary session scoped
+  // to changing the password, distinct from a normal SIGNED_IN. Routes
+  // straight to the "set a new password" screen instead of the PIN picker.
+  if (event === 'PASSWORD_RECOVERY') {
+    authResolved = true;
+    showResetPassword();
   }
 });
 
