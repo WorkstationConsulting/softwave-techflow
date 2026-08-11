@@ -2961,6 +2961,10 @@ canvas { max-width: 100%; }
                    style="font-size:20px;font-family:var(--mono);padding:14px;text-align:center;text-transform:uppercase"
                    onkeydown="if(event.key==='Enter'){event.preventDefault();submitScanShip();}">
           </div>
+          <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text2);cursor:pointer;margin-top:10px">
+            <input type="checkbox" id="scanShipOtherCarrier" style="accent-color:var(--navy);width:14px;height:14px">
+            Other — not a UPS label (skips the 1Z format check)
+          </label>
           <button class="primary-action" style="width:100%;margin-top:12px" onclick="submitScanShip()">Verify Shipment →</button>
           <div id="scanShipResult" style="margin-top:14px;text-align:center;font-size:13px;min-height:20px"></div>
         </div>
@@ -2971,6 +2975,30 @@ canvas { max-width: 100%; }
             <tbody id="scanShipQueueBody"></tbody></table>
           </div>
         </div>
+      </div>
+
+      <!-- SERIAL LOOKUP -- client-requested (2026-08-11 call), built for
+           Leithan: scan/type an applicator serial and it isolates just
+           that one record instead of a search results list, staying
+           pinned on screen until Clear is clicked or a new search
+           replaces it. -->
+      <div class="view" id="view-seriallookup">
+        <div class="pg-hd">
+          <div><div class="pg-title">Serial Lookup</div><div class="pg-sub">Scan or type an applicator serial — shows just that one record</div></div>
+        </div>
+        <div class="panel pp" style="max-width:560px;margin:0 auto 20px auto">
+          <div class="fg" style="margin:0">
+            <label class="fl">Applicator Serial Number</label>
+            <input class="fi" id="serialLookupInput" placeholder="Scan or type serial…" autocomplete="off"
+                   style="font-size:20px;font-family:var(--mono);padding:14px;text-align:center;text-transform:uppercase"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault();submitSerialLookup();}">
+          </div>
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button class="primary-action" style="flex:1" onclick="submitSerialLookup()">Look Up →</button>
+            <button class="btn-g" onclick="clearSerialLookup()">Clear</button>
+          </div>
+        </div>
+        <div id="serialLookupResult" style="max-width:560px;margin:0 auto"></div>
       </div>
 
       <!-- Log call modal -->
@@ -3471,6 +3499,60 @@ function applySnCap(snInputId, appType) {
   const max = appType ? snMaxLenForType(appType) : 12;
   el.maxLength = max;
   if (el.value.length > max) el.value = el.value.slice(0, max);
+}
+
+// The printed label on these applicators (a full GS1 UDI DataMatrix) encodes
+// GTIN (AI 01), Serial Number (AI 21), and manufacture date (AI 11) all in
+// one code -- scanning it can type out the whole encoded string instead of
+// just the serial. Pulls the real serial out either way (a plain typed/
+// scanned bare serial still matches, falls through to itself). Digit count
+// fixed at 6 regardless of prefix (confirmed against real labels) so a
+// no-separator scan doesn't swallow the next field's digits into the
+// extracted serial. Client-requested (2026-08-11 call): every Applicator SN
+// field in the app should do this, not just one screen -- see
+// wireAppSnScanExtraction below for how it's applied everywhere.
+const APP_SN_SCAN_PATTERN = /(OP155S|OP155|OE035S|OE035|OE050S|OE050)\d{6}/i;
+function extractScannedAppSn(raw) {
+  const match = (raw||'').match(APP_SN_SCAN_PATTERN);
+  return (match ? match[0] : (raw||'')).trim().toUpperCase();
+}
+// Adds (never replaces) an input listener that rewrites the field down to
+// just the extracted serial once a GS1-wrapped scan finishes landing --
+// debounced so it acts on the settled value, not mid-keystroke/mid-scan
+// (a scanner "types" its whole payload in one fast burst; rewriting too
+// early would just have the rest of that burst append onto the now-
+// shortened value and corrupt it). addEventListener specifically, not
+// el.oninput = ..., since several of these fields already have their own
+// oninput="..." lookup handler in their HTML -- assigning .oninput would
+// silently overwrite that (the exact bug just found and fixed on fqPrio's
+// onchange). Re-dispatches a real 'input' event after rewriting so those
+// existing handlers (autoLookupSwid, lookupOrderForUpdate, etc.) see the
+// cleaned-up value and run their own lookup against it. Idempotent --
+// dataset guard means calling it again on an already-wired field (e.g. a
+// re-render) is a harmless no-op.
+const appSnScanTimers = {};
+function wireAppSnScanExtraction(inputId) {
+  const el = document.getElementById(inputId);
+  if (!el || el.dataset.scanWired) return;
+  el.dataset.scanWired = '1';
+  el.addEventListener('input', () => {
+    clearTimeout(appSnScanTimers[inputId]);
+    appSnScanTimers[inputId] = setTimeout(() => {
+      const raw = el.value;
+      const match = raw.match(APP_SN_SCAN_PATTERN);
+      if (match && match[0].toUpperCase() !== raw.trim().toUpperCase()) {
+        el.value = match[0].toUpperCase();
+        el.dispatchEvent(new Event('input', {bubbles:true}));
+      }
+    }, 120);
+  });
+}
+// Static fields wired once at boot; dynamically-rendered per-row fields
+// (Active Jobs' snEdit/replacement inputs, Backlog's replacement input)
+// are wired at the end of their own render functions instead, since fresh
+// DOM elements exist after every re-render.
+function wireAllStaticAppSnFields() {
+  ['ciSn','mwCiSn','ahSn','quAppSn','quReplacementSn','rcAppSn','prSn','historySearch'].forEach(wireAppSnScanExtraction);
 }
 
 function mapServiceRow(r, qc) {
@@ -4371,6 +4453,7 @@ function init() {
   if (window.innerWidth <= 900) document.querySelector('.sidebar')?.classList.add('collapsed');
   const quPartsTagsEl = document.getElementById('quPartsTags');
   if (quPartsTagsEl) quPartsTagsEl.innerHTML = repairTagChipsHtml('');
+  wireAllStaticAppSnFields();
   // service/applicators/customers/priorityAlerts/announcements are now live Supabase
   // data — populated by refreshOperationalData(), called from goTo() on navigation
   // (requires APP.deviceAuthed, so nothing loads until a device is signed in).
@@ -5020,6 +5103,7 @@ const NAV_SECTIONS = {
       // just removes the ability to navigate to or create new entries.
     ]},
     { section: 'RECORDS', items: [
+      {id:'seriallookup', icon:'scan',label:'Serial Lookup'},
       {id:'history', icon:'history',label:'Client History'},
       {id:'billing', icon:'billing',label:'Billing Log'},
       {id:'voids',   icon:'voids',label:'Voids & Corrections'},
@@ -5037,6 +5121,7 @@ const NAV_SECTIONS = {
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
     { section: 'RECORDS', items: [
+      {id:'seriallookup', icon:'scan',label:'Serial Lookup'},
       {id:'history', icon:'history',label:'Client History'},
       {id:'billing', icon:'billing',label:'Billing Log'},
       {id:'voids',   icon:'voids',label:'Voids & Corrections'},
@@ -5073,7 +5158,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',scanship:'Scan to Ship'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',scanship:'Scan to Ship',seriallookup:'Serial Lookup'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
@@ -5204,6 +5289,7 @@ function goTo(id, el) {
     if (id==='voids') renderVoids();
     if (id==='kpidash') renderKpiDashboard();
     if (id==='scanship') renderScanToShip();
+    if (id==='seriallookup') renderSerialLookup();
   });
 }
 
@@ -5440,13 +5526,29 @@ function extractScannedTracking(raw) {
   return (match ? match[0] : (raw||'')).trim().toUpperCase();
 }
 
+// Strict, whole-string check (unlike TRACKING_SCAN_PATTERN's find-within-
+// noise version above) -- used to reject a scan/typo BEFORE it ever hits
+// the database, with a distinct "wrong format" message instead of the
+// generic "no match found" one. Client-requested (2026-08-11 call): "if
+// it's not that long, it should give him an error... rescan it."
+const TRACKING_STRICT_PATTERN = /^1Z[0-9A-Z]{16}$/i;
+
 let scanShipBusy = false;
 async function submitScanShip() {
   if (scanShipBusy) return;
   const input = document.getElementById('scanShipInput');
+  const otherCarrier = document.getElementById('scanShipOtherCarrier')?.checked;
   const trk = extractScannedTracking(input.value);
   const resultEl = document.getElementById('scanShipResult');
   if (!trk) { resultEl.innerHTML = '<span style="color:var(--danger)">Enter or scan a UPS tracking number</span>'; return; }
+  // "Other" carrier bypasses UPS's strict 1Z+16 format -- a real tracking #
+  // from a different courier won't match it and shouldn't be rejected for
+  // that alone, same reasoning as the Other checkbox on Final QC.
+  if (!otherCarrier && !TRACKING_STRICT_PATTERN.test(trk)) {
+    resultEl.innerHTML = '<span style="color:var(--danger);font-weight:700">✕ Invalid tracking number format — rescan the label or check the entry</span>';
+    input.select();
+    return;
+  }
   scanShipBusy = true;
   resultEl.innerHTML = '<span style="color:var(--muted)">Checking…</span>';
   try {
@@ -5472,6 +5574,86 @@ async function submitScanShip() {
     scanShipBusy = false;
     input.focus();
   }
+}
+
+// Serial Lookup -- client-requested (2026-08-11 call), built for Leithan:
+// isolates just the one record for a scanned/typed serial, stays pinned on
+// screen (serialLookupCurrentSn is module-level, not reset by navigation)
+// until Clear is clicked or a different serial is looked up.
+let serialLookupCurrentSn = null;
+function renderSerialLookup() {
+  wireAppSnScanExtraction('serialLookupInput');
+  const input = document.getElementById('serialLookupInput');
+  // Auto-search once a complete serial lands in the field -- whether that's
+  // from a fast barcode scan or a tech finishing typing it by hand, either
+  // way there's no reason to make them also click Look Up separately.
+  if (input && !input.dataset.autoSearchWired) {
+    input.dataset.autoSearchWired = '1';
+    let autoTimer = null;
+    input.addEventListener('input', () => {
+      clearTimeout(autoTimer);
+      autoTimer = setTimeout(() => {
+        if (APP_SN_SCAN_PATTERN.test(input.value.trim())) submitSerialLookup();
+      }, 150);
+    });
+  }
+  if (input && serialLookupCurrentSn) input.value = serialLookupCurrentSn;
+  if (serialLookupCurrentSn) renderSerialLookupResultFor(serialLookupCurrentSn);
+  else { const r = document.getElementById('serialLookupResult'); if (r) r.innerHTML = ''; }
+}
+function submitSerialLookup() {
+  const input = document.getElementById('serialLookupInput');
+  const raw = input?.value.trim() || '';
+  if (!raw) { toast('Enter or scan a serial number'); return; }
+  const sn = extractScannedAppSn(raw);
+  input.value = sn;
+  serialLookupCurrentSn = sn;
+  renderSerialLookupResultFor(sn);
+}
+function clearSerialLookup() {
+  serialLookupCurrentSn = null;
+  const input = document.getElementById('serialLookupInput');
+  if (input) input.value = '';
+  const r = document.getElementById('serialLookupResult');
+  if (r) r.innerHTML = '';
+}
+function renderSerialLookupResultFor(sn) {
+  const resultEl = document.getElementById('serialLookupResult');
+  if (!resultEl) return;
+  const matches = APP.data.service.filter(r => (r.app_sn||'').toUpperCase() === sn);
+  if (!matches.length) {
+    resultEl.innerHTML = `<div class="panel pp" style="text-align:center;color:var(--faint)">No record found for ${escapeHtml(sn)}</div>`;
+    return;
+  }
+  // "The record" a quick lookup like this means is whatever's actually
+  // relevant right now -- an active/in-progress one if there is one,
+  // otherwise the most recent by date, not just the oldest/newest by raw
+  // timestamp regardless of relevance.
+  const ACTIVE_STATUSES = ['Checked In','In Progress','Pending Final QC','Failed QC','Backlog','Needs Sorting','Credit Hold','Out of Order'];
+  const active = matches.find(r => ACTIVE_STATUSES.includes(r.status));
+  const r = active || matches.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
+  resultEl.innerHTML = `
+    <div class="panel pp">
+      <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:12px">
+        <div>
+          <div style="font-family:var(--mono);font-size:20px;font-weight:700">${r.app_sn}</div>
+          <div style="font-size:13px;color:var(--text2);margin-top:2px">${r.clinic||'Unknown'}</div>
+        </div>
+        ${statusBadge(r.status)}
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px">
+        <div><div class="fl">SWID</div><div>${r.swid||'—'}</div></div>
+        <div><div class="fl">App Type</div><div>${r.app_type||'—'}</div></div>
+        <div><div class="fl">Work Done</div><div>${workBadge(r.work_done)}</div></div>
+        <div><div class="fl">Priority</div><div>${priorityBadge(r.priority)}</div></div>
+        <div><div class="fl">Technician</div><div>${r.technician||'—'}</div></div>
+        <div><div class="fl">Checked In</div><div>${r.date||'—'}</div></div>
+        <div><div class="fl">Shipped</div><div>${r.shipped_date||'—'}</div></div>
+        <div><div class="fl">Tracking #</div><div class="mono">${r.tracking||'—'}</div></div>
+      </div>
+      ${r.tech_notes?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-top:12px"><b>Notes:</b> ${r.tech_notes}</div>`:''}
+      ${matches.length>1?`<div style="font-size:10px;color:var(--faint);margin-top:10px">${matches.length} total records for this serial — showing the most relevant one.</div>`:''}
+    </div>`;
 }
 
 async function renderAnnouncements() {
@@ -5888,6 +6070,7 @@ function renderBacklogTab() {
       </td>
     </tr>` : ''}`;
   }).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing in Backlog</td></tr>';
+  rows.forEach(r => wireAppSnScanExtraction('backlogReplSn-'+r.request_id));
 }
 
 function toggleBacklogReplRow(id) {
@@ -6115,7 +6298,13 @@ async function renderActiveJobs() {
       </div>` : ''}
     </div>`;
   }).join('');
-  combined.forEach(r => { initShockUnit('js-'+r.request_id); initShockUnit('jso-'+r.request_id); });
+  combined.forEach(r => {
+    initShockUnit('js-'+r.request_id); initShockUnit('jso-'+r.request_id);
+    // Fresh DOM elements every render -- can't wire these once at boot
+    // like the static fields (see wireAllStaticAppSnFields).
+    wireAppSnScanExtraction('snEditSn-'+r.request_id);
+    wireAppSnScanExtraction('jrsn-'+r.request_id);
+  });
 }
 
 function toggleJobCard(id) {
