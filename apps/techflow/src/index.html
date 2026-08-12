@@ -3541,6 +3541,15 @@ function extractScannedAppSn(raw) {
 // cleaned-up value and run their own lookup against it. Idempotent --
 // dataset guard means calling it again on an already-wired field (e.g. a
 // re-render) is a harmless no-op.
+//
+// Client-requested (2026-08-12): the raw scan visibly "flashes" on screen
+// before snapping to the clean serial -- shortened the debounce from
+// 120ms to 50ms to cut that flash down as much as it safely can be
+// without risking the rewrite firing mid-scan (still enough margin for a
+// real handheld 2D scanner's keystroke-simulation burst, which sends
+// characters far faster than that). Can't make it fully invisible without
+// risking exactly the corruption this delay exists to prevent -- there's
+// no reliable "scan is done" signal to key off of instead of a timer.
 const appSnScanTimers = {};
 function wireAppSnScanExtraction(inputId) {
   const el = document.getElementById(inputId);
@@ -3555,7 +3564,7 @@ function wireAppSnScanExtraction(inputId) {
         el.value = match[0].toUpperCase();
         el.dispatchEvent(new Event('input', {bubbles:true}));
       }
-    }, 120);
+    }, 50);
   });
 }
 // Static fields wired once at boot; dynamically-rendered per-row fields
