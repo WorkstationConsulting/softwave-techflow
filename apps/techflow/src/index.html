@@ -954,6 +954,8 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .tl-date { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-bottom: 2px; }
 .tl-title { font-size: 12px; font-weight: 600; color: var(--text); }
 .tl-sub { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+.tl-notes-toggle { display: block; margin-top: 4px; background: none; border: none; padding: 0; font-family: var(--font); font-size: 10px; font-weight: 600; color: var(--navy); cursor: pointer; text-align: left; }
+.tl-notes-toggle:hover { text-decoration: underline; }
 .tl-badges { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; align-items: center; }
 .tracking-link { display: inline-flex; align-items: center; gap: 3px; color: var(--navy); font-family: var(--mono); font-size: 10px; font-weight: 600; text-decoration: none; padding: 2px 5px; background: var(--navy-s); border-radius: var(--r-xs); }
 .tracking-link:hover { background: var(--navy-s2); }
@@ -1871,7 +1873,8 @@ canvas { max-width: 100%; }
             <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Applicator arrived without a portal service request. Use this for walk-ins or unexpected returns.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
               <div class="fg" style="margin:0"><label class="fl">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
-              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" maxlength="12"></div>
+              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" maxlength="12" oninput="onAhSnInput()"></div>
+              <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic"></div>
               <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ahPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option></select></div>
@@ -3552,7 +3555,7 @@ function wireAppSnScanExtraction(inputId) {
 // are wired at the end of their own render functions instead, since fresh
 // DOM elements exist after every re-render.
 function wireAllStaticAppSnFields() {
-  ['ciSn','mwCiSn','ahSn','quAppSn','quReplacementSn','rcAppSn','prSn','historySearch'].forEach(wireAppSnScanExtraction);
+  ['ciSn','mwCiSn','ahSn','quAppSn','quReplacementSn','rcAppSn','prSn','historySearch','vlookupValue'].forEach(wireAppSnScanExtraction);
 }
 
 function mapServiceRow(r, qc) {
@@ -3562,6 +3565,7 @@ function mapServiceRow(r, qc) {
     app_type: r.app_type, app_sn: r.app_sn || '',
     shock_reported: escapeHtml(r.customer_reported_shock), shock_actual: escapeHtml(r.actual_shock_count),
     shock_outgoing: escapeHtml(r.outgoing_shock_count), work_completed_at: r.work_completed_at||'',
+    el_pos: escapeHtml(r.el_pos),
     work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'', shipped_by:'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
@@ -4117,6 +4121,7 @@ async function demoApi(action, p) {
       if (p.parts_replaced) patch.parts_replaced = p.parts_replaced;
       if (p.shock_actual !== undefined) patch.actual_shock_count = p.shock_actual;
       if (p.shock_outgoing !== undefined) patch.outgoing_shock_count = p.shock_outgoing;
+      if (p.el_pos !== undefined) patch.el_pos = p.el_pos || null;
       if (p.tech_notes) patch.tech_notes = p.tech_notes;
       if (p.provider_form_link !== undefined) patch.provider_form_link = p.provider_form_link;
       if (p.shipping_address !== undefined) patch.shipping_address = p.shipping_address || null;
@@ -4138,8 +4143,11 @@ async function demoApi(action, p) {
       // Quick Update can claim a job by typing its App SN rather than
       // clicking Grab first (see saveQuickUpdate) -- the client already
       // refuses to do this if the job is actively claimed by someone else,
-      // so this is safe to apply unconditionally here.
-      if (p.technician) patch.technician = techNameToId(p.technician) || undefined;
+      // so this is safe to apply unconditionally here. p.technician===null
+      // (as opposed to omitted/undefined) explicitly clears it -- used by
+      // returnToReadyQueue to unclaim a job back to Ready Queue.
+      if (p.technician === null) patch.technician = null;
+      else if (p.technician) patch.technician = techNameToId(p.technician) || undefined;
       // NOTE: p.mts_date isn't captured yet — full MTS event lifecycle (mts_events
       // table) is out of scope for this pass; this only updates the fields above.
       // Guards against editing a record after it's been voided in another
@@ -6006,6 +6014,11 @@ async function rcFillFromDraft(requestId) {
     // are the only things left for the tech to physically go take.
     rcLoadPreset('elecsafety', true);
     rcLoadPreset('refdrive', true);
+    // El_Pos captured on the job itself (Active Jobs, REFURB/REPAIR-REFURB
+    // only -- see the inline card's jelpos field) is job-specific and wins
+    // over whatever the generic refdrive preset just set above.
+    if (r.el_pos) document.getElementById('rcElPos').value = r.el_pos;
+    rcCheckRefDrive();
     rcValidate();
     toast(`Recharge Sheet prefilled from ${r.app_sn||requestId} — finish Function Check + Full Reference Drive`);
   } finally {
@@ -6189,6 +6202,10 @@ async function renderActiveJobs() {
     const currentWork = (r.work_done||'').toUpperCase();
     const needsReplSn = NEEDS_REPLACEMENT_SN.has(currentWork);
     const needsMts = NEEDS_MTS.has(currentWork);
+    // El_Pos (Recharge Sheet §12) captured here for REFURB work, carried
+    // through automatically when this job's Recharge Draft gets filled
+    // (see rcFillFromDraft) instead of needing to be re-typed there.
+    const needsElPos = currentWork === 'REFURB' || currentWork === 'REPAIR-REFURB';
     const isUpgrade = currentWork === 'UPGRADE TO';
     const replacementLabel = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
     const replacementSnLabel = isUpgrade ? 'Work Done *' : 'Replacement App SN *';
@@ -6270,6 +6287,13 @@ async function renderActiveJobs() {
             <div class="wip-label">Outgoing Shock Count</div>
             <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}">${shockUnitToggleHtml('jso-'+r.request_id)}</div>
           </div>
+          <div class="wip-field" id="jelpos-wrap-${r.request_id}" style="display:${needsElPos?'block':'none'}">
+            <div class="wip-label">El_Pos <span style="color:var(--faint);font-weight:400">(Recharge Sheet §12)</span></div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="font-family:var(--mono);font-size:11px;color:var(--muted)">−</span>
+              <input class="wip-val" id="jelpos-${r.request_id}" placeholder="21000" inputmode="numeric" value="${r.el_pos||''}" oninput="this.value=this.value.replace(/\D/g,'')">
+            </div>
+          </div>
           <div class="wip-field inline-grid single">
             <div class="wip-label">Parts Replaced / Reason</div>
             <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced)}</div>
@@ -6294,7 +6318,10 @@ async function renderActiveJobs() {
             <div class="inline-done-label">Sends to Leithan · Final QC</div>
           </div>
         </div>
-        <button type="button" class="inline-delete-job" onclick="deleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job</button>
+        <div style="display:flex;justify-content:center;gap:14px">
+          <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
+          <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="deleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job</button>
+        </div>
       </div>` : ''}
     </div>`;
   }).join('');
@@ -6376,6 +6403,8 @@ function onInlineWorkChange(id) {
   const hintEl = document.querySelector(`#jr-${id} div[style*="font-size:10px"]`);
   if (replGroup) replGroup.style.display = NEEDS_REPLACEMENT_SN.has(w) ? 'block' : 'none';
   if (mtsGroup) mtsGroup.style.display = NEEDS_MTS.has(w) ? 'block' : 'none';
+  const elPosWrap = document.getElementById('jelpos-wrap-'+id);
+  if (elPosWrap) elPosWrap.style.display = (w === 'REFURB' || w === 'REPAIR-REFURB') ? 'block' : 'none';
   const isUpgrade = w === 'UPGRADE TO';
   const replacementTypeOptions = isUpgrade
     ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
@@ -6443,6 +6472,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     priority: document.getElementById('jprio-'+id)?.value||'',
     shock_actual: shockVal('js-'+id),
     shock_outgoing: shockVal('jso-'+id),
+    el_pos: document.getElementById('jelpos-'+id)?.value||'',
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
     provider_form_link: providerLink,
@@ -6468,6 +6498,20 @@ async function deleteActiveJob(id, appSn) {
   if (!result) return; // case already toasted the real error
   toast('Deleted · '+(appSn||id));
   renderActiveJobs();
+}
+
+// Unclaims a job back to Ready Queue (status -> Checked In, technician
+// cleared) instead of deleting it -- for "I grabbed this by mistake" or
+// "someone else should take this," where the record itself is still good,
+// just not this tech's anymore. technician:null is the explicit-clear
+// signal 'update_status' needs (see the case's comment).
+async function returnToReadyQueue(id, appSn) {
+  if (!confirm(`Return ${appSn||id} to the Ready Queue?\n\nIt'll be unclaimed and back up for anyone to grab, including you.`)) return;
+  const result = await api('update_status', {request_id: id, status: 'Checked In', technician: null, user: APP.session.name});
+  if (!result) return; // case already toasted the real error
+  toast((appSn||id)+' → Ready Queue');
+  renderActiveJobs();
+  renderReadyQueue();
 }
 
 async function updateJobStatus(id, status) {
@@ -7108,6 +7152,46 @@ function logComplaintFor(requestId) {
   document.getElementById('csAppSn').value = row?.app_sn || '';
 }
 
+// Ad-Hoc Entry lookup (client-requested 2026-08-11): typing/scanning a
+// serial that's already known -- either flagged on Important Spreadsheet
+// (open Flag Priority request) or sitting in Backlog -- surfaces that
+// immediately instead of the tech re-typing clinic/type from scratch (or
+// not realizing this unit is already something Customer Service is
+// tracking). Important Spreadsheet takes priority over Backlog when a
+// serial happens to match both, since it's the more time-sensitive signal.
+// Only fills fields that are still blank -- never overwrites something the
+// tech already typed.
+let ahLookupTimer = null;
+function onAhSnInput() {
+  clearTimeout(ahLookupTimer);
+  ahLookupTimer = setTimeout(doAhLookup, 300);
+}
+function doAhLookup() {
+  const sn = document.getElementById('ahSn')?.value.trim().toUpperCase();
+  const notice = document.getElementById('ahLookupNotice');
+  if (!notice) return;
+  if (!sn || sn.length < 5) { notice.innerHTML = ''; return; }
+  const alert = (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === sn);
+  if (alert) {
+    notice.innerHTML = `<div class="alert-strip" style="margin:0">⚠ On Important Spreadsheet — ${alert.clinic||'clinic on file'}${alert.priority_set?' · '+alert.priority_set:''}</div>`;
+    fillAhFromKnown(alert.clinic, alert.app_type);
+    return;
+  }
+  const backlogRow = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Backlog');
+  if (backlogRow) {
+    notice.innerHTML = `<div class="confirm-strip" style="margin:0">Found in Backlog — clinic/type filled in from that record.</div>`;
+    fillAhFromKnown(backlogRow.clinic, backlogRow.app_type);
+    return;
+  }
+  notice.innerHTML = '';
+}
+function fillAhFromKnown(clinic, appType) {
+  const clinicEl = document.getElementById('ahClinic');
+  const typeEl = document.getElementById('ahType');
+  if (clinicEl && !clinicEl.value && clinic) clinicEl.value = clinic;
+  if (typeEl && !typeEl.value && appType) typeEl.value = appType;
+}
+
 async function submitAdHoc() {
   const sn = document.getElementById('ahSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
@@ -7130,6 +7214,7 @@ async function submitAdHoc() {
       // grabOrder's identical check).
       if (!claimed || claimed.technician !== APP.session.name) return;
       ['ahSn','ahSwid','ahClinic','ahType','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
+      document.getElementById('ahLookupNotice').innerHTML = '';
       toast(`${sn} was already in the Ready Queue — claimed straight into your Active Jobs.`);
       renderReadyQueue();
       renderActiveJobs();
@@ -7853,7 +7938,8 @@ function renderTimelineEvent(e) {
       ${showWorkFacts && e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
       ${showWorkFacts && e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
       ${showWorkFacts && e.provider_form_link?`<div class="tl-sub"><b>Provider Form:</b> <a href="${e.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">${e.provider_form_link}</a></div>`:''}
-      ${e.tech_notes?`<div class="tl-sub"><b>Notes:</b> ${e.tech_notes}</div>`:''}
+      ${e.tech_notes?`<button type="button" class="tl-notes-toggle" onclick="const n=this.nextElementSibling; const open=n.style.display!=='none'; n.style.display=open?'none':'block'; this.textContent=(open?'▸':'▾')+' Tech Notes'">▸ Tech Notes</button>
+      <div class="tl-sub" style="display:none"><b>Notes:</b> ${e.tech_notes}</div>`:''}
       <div class="tl-badges">
         ${workBadge(label)}
         ${e.priority?priorityBadge(e.priority):''}
