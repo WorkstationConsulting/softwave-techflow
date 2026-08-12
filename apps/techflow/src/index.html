@@ -2960,7 +2960,7 @@ canvas { max-width: 100%; }
         </div>
         <div class="panel pp" style="max-width:520px;margin:0 auto 20px auto">
           <div class="fg" style="margin:0">
-            <label class="fl">UPS Tracking Number</label>
+            <label class="fl">Tracking Number</label>
             <input class="fi" id="scanShipInput" placeholder="Scan the label or type 1Z…" autocomplete="off"
                    style="font-size:20px;font-family:var(--mono);padding:14px;text-align:center;text-transform:uppercase"
                    onkeydown="if(event.key==='Enter'){event.preventDefault();submitScanShip();}">
@@ -7472,12 +7472,16 @@ function updateFinalQcButtonState() {
   const prioEl = document.getElementById('fqPrio');
   const cartsEl = document.getElementById('fqCarts');
   const trkEl = document.getElementById('fqTracking');
+  const otherCarrier = document.getElementById('fqOtherCarrier')?.checked;
   const btn = document.getElementById('confirmFinalQcBtn');
   if (!btn) return;
   // Pickup means the customer collects it in person -- nothing ships via
-  // UPS, so there's no tracking # to require.
+  // UPS, so there's no tracking # to require. Otherwise, a filled tracking
+  // # also has to actually look like one (unless Other carrier is checked)
+  // -- see checkFqTrackingFormat.
   const isPickup = prioEl?.value === 'Pickup';
-  const trackingOk = isPickup || trkEl?.value.trim();
+  const trkVal = trkEl?.value.trim();
+  const trackingOk = isPickup || (trkVal && (otherCarrier || TRACKING_STRICT_PATTERN.test(trkVal)));
   const valid = !isLeithanOrBilling || (costEl?.value && prioEl?.value && cartsEl?.value.trim() && trackingOk);
   btn.disabled = !valid;
   if (valid) {
@@ -7487,24 +7491,43 @@ function updateFinalQcButtonState() {
     if (!costEl?.value) missing.push('Cost');
     if (!prioEl?.value) missing.push('Priority');
     if (!cartsEl?.value.trim()) missing.push('Cartridges');
-    if (!trackingOk) missing.push('Tracking #');
+    if (!trackingOk) missing.push(trkVal ? 'valid Tracking #' : 'Tracking #');
     btn.textContent = 'Required: ' + missing.join(' · ');
   } else {
     btn.textContent = 'Fill required fields';
   }
 }
 
-// Pickup removes UPS Tracking # entirely, not just its required-ness --
-// the customer collects it in person, nothing ships via UPS, so the field
-// itself is hidden (per client request), not just disabled.
+// Pickup removes Tracking # entirely, not just its required-ness -- the
+// customer collects it in person, nothing ships via UPS, so the field
+// (and the Other-carrier checkbox under it) is hidden, not just disabled.
 function onFqPriorityChange() {
   const isPickup = document.getElementById('fqPrio')?.value === 'Pickup';
   const trkWrap = document.getElementById('fqTrackingWrap');
   const trkInput = document.getElementById('fqTracking');
+  const otherWrap = document.getElementById('fqOtherCarrierWrap');
   if (trkWrap) trkWrap.style.display = isPickup ? 'none' : '';
+  if (otherWrap) otherWrap.style.display = isPickup ? 'none' : '';
   if (trkInput) {
     trkInput.required = !isPickup;
     if (isPickup) trkInput.value = '';
+  }
+  checkFqTrackingFormat();
+}
+
+// Same strict-format check as Perry's Scan to Ship (TRACKING_STRICT_PATTERN),
+// applied up front so Leithan catches a typo/wrong carrier right when she
+// enters it instead of Perry discovering it doesn't scan later. The Other
+// checkbox bypasses it for a genuinely non-UPS tracking number, same
+// reasoning as Scan to Ship's own Other checkbox.
+function checkFqTrackingFormat() {
+  const trkInput = document.getElementById('fqTracking');
+  const errEl = document.getElementById('fqTrackingError');
+  const otherCarrier = document.getElementById('fqOtherCarrier')?.checked;
+  if (trkInput && errEl) {
+    const v = trkInput.value.trim();
+    const bad = v && !otherCarrier && !TRACKING_STRICT_PATTERN.test(v);
+    errEl.style.display = bad ? 'block' : 'none';
   }
   updateFinalQcButtonState();
 }
@@ -7519,8 +7542,8 @@ function openFinalQc(id) {
     ? '<span style="color:#dc2626;font-weight:700;margin-left:2px;">✻</span>'
     : '<span style="color:#dc2626;margin-left:2px;">*</span>';
   document.getElementById('finalQcBody').innerHTML = `
-    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, Priority Override, and UPS Tracking # (unless Pickup) must all be filled to enable the confirm button.</div>' : ''}
-    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and mark the unit Shipped immediately. Perry separately scans the UPS label to mark it Shipment Verified — the tracking # entered below is what ties his scan back to this unit.</div>
+    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, Priority Override, and Tracking # (unless Pickup) must all be filled to enable the confirm button.</div>' : ''}
+    <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and mark the unit Shipped immediately. Perry separately scans the shipping label to mark it Shipment Verified — the tracking # entered below is what ties his scan back to this unit.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
       <div><div class="fl">Clinic</div><div style="font-size:13px;font-weight:500">${r.clinic}</div></div>
@@ -7553,17 +7576,23 @@ function openFinalQc(id) {
       <div class="fg" style="margin:0"><label class="fl">Cartridges *</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..." required></div>
       <!-- Credit Note removed per client request -- Final QC Notes below is
            the only free-text field left on this modal. -->
-      <div class="fg" style="margin:0" id="fqTrackingWrap"><label class="fl" id="fqTrackingLabel">UPS Tracking #${reqMark}</label><input class="fi" id="fqTracking" placeholder="1Z999AA10123456784" style="font-family:var(--mono)" required></div>
+      <div class="fg" style="margin:0" id="fqTrackingWrap"><label class="fl" id="fqTrackingLabel">Tracking #${reqMark}</label><input class="fi" id="fqTracking" placeholder="1Z999AA10123456784" style="font-family:var(--mono)" oninput="checkFqTrackingFormat()" required>
+        <div id="fqTrackingError" style="display:none;color:var(--danger);font-size:10px;margin-top:4px">Invalid tracking number format — check it or use Other below</div>
+      </div>
     </div>
-    <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>`;
-  // fqPrio deliberately excluded here -- it has its own dedicated
-  // onchange="onFqPriorityChange()" (which calls updateFinalQcButtonState
-  // itself at the end); setting el.onchange on it in this generic loop was
-  // silently overwriting that inline handler, so selecting Pickup after
-  // the modal first opened never actually hid/un-required the tracking
-  // field, even though the very first render (via the explicit call below)
-  // looked right.
-  ['fqCost','fqCarts','fqTracking','fqNotes'].forEach(id => {
+    <div class="fg"><label class="fl">Final QC Notes</label><textarea class="note-area" id="fqNotes"></textarea></div>
+    <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text2);cursor:pointer;margin-top:2px" id="fqOtherCarrierWrap">
+      <input type="checkbox" id="fqOtherCarrier" style="accent-color:var(--navy);width:14px;height:14px" onchange="checkFqTrackingFormat()">
+      Other — not a UPS label (skips the tracking # format check)
+    </label>`;
+  // fqPrio and fqTracking deliberately excluded here -- both have their own
+  // dedicated inline handler (onFqPriorityChange / checkFqTrackingFormat)
+  // that already calls updateFinalQcButtonState itself at the end; setting
+  // el.oninput/onchange on them in this generic loop silently overwrites
+  // that inline handler (confirmed bug, see onFqPriorityChange's history --
+  // selecting Pickup after the modal first opened never actually hid/
+  // un-required the tracking field until this was excluded).
+  ['fqCost','fqCarts','fqNotes'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.oninput = updateFinalQcButtonState;
@@ -7588,9 +7617,13 @@ async function confirmFinalQc() {
   const priority = document.getElementById('fqPrio')?.value;
   const carts = document.getElementById('fqCarts')?.value.trim();
   const tracking = document.getElementById('fqTracking')?.value.trim();
+  const otherCarrier = document.getElementById('fqOtherCarrier')?.checked;
   const isPickup = priority === 'Pickup';
-  if (isLeithanOrBilling && (!cost || !priority || !carts || (!isPickup && !tracking))) {
-    toast('Service Cost, Cartridges, Priority, and UPS Tracking # (unless Pickup) are required before confirming.');
+  const trackingValid = isPickup || (tracking && (otherCarrier || TRACKING_STRICT_PATTERN.test(tracking)));
+  if (isLeithanOrBilling && (!cost || !priority || !carts || !trackingValid)) {
+    toast(tracking && !otherCarrier && !isPickup && !TRACKING_STRICT_PATTERN.test(tracking)
+      ? 'Tracking # doesn\'t look like a valid UPS number — check it, or check Other if it\'s a different carrier.'
+      : 'Service Cost, Cartridges, Priority, and Tracking # (unless Pickup) are required before confirming.');
     return;
   }
   finalQcBusy = true;
@@ -7977,6 +8010,7 @@ function renderTimelineEvent(e) {
       ${showWorkFacts && e.shock_actual?`<div class="tl-sub">Shock: ${e.shock_reported||'?'} → ${e.shock_actual}</div>`:''}
       ${showWorkFacts && e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
       ${showWorkFacts && e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
+      ${!isCheckin && e.cartridges_sent?`<div class="tl-sub">Cartridges Shipped: ${e.cartridges_sent}</div>`:''}
       ${showWorkFacts && e.provider_form_link?`<div class="tl-sub"><b>Provider Form:</b> <a href="${e.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">${e.provider_form_link}</a></div>`:''}
       ${e.tech_notes?`<button type="button" class="tl-notes-toggle" onclick="const n=this.nextElementSibling; const open=n.style.display!=='none'; n.style.display=open?'none':'block'; this.textContent=(open?'▸':'▾')+' Tech Notes'">▸ Tech Notes</button>
       <div class="tl-sub" style="display:none"><b>Notes:</b> ${e.tech_notes}</div>`:''}
