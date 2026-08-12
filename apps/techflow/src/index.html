@@ -3484,7 +3484,14 @@ const STATUS_TO_DB = {
   'Backlog':'backlog', 'Credit Hold':'credit_hold',
 };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
-const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup','N/A':'n_a'};
+// Next Day Air Early/Next Day Air/2nd Day Air/Pickup already have canonical
+// simple-label equivalents below (Early AM Overnight/Overnight/2-Day/
+// Pickup) -- Leithan's Final QC dropdown (fqPrio) maps its UPS-branded
+// option TEXT to those existing VALUEs rather than adding duplicate keys
+// here, so a value read back anywhere else in the app (Ready Queue badge,
+// Client History, ...) still shows the one consistent label. Only these 3
+// genuinely have no existing equivalent.
+const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup','N/A':'n_a','Next Day Air Saver':'next_day_air_saver','UPS Ground':'ups_ground','3 Day Select':'three_day_select'};
 const PRIORITY_FROM_DB = Object.fromEntries(Object.entries(PRIORITY_TO_DB).map(([k,v])=>[v,k]));
 
 function techIdToName(id) { const u = APP.data.users.find(x=>x.user_id===id); return u ? escapeHtml(u.name) : ''; }
@@ -5351,7 +5358,10 @@ function priorityBadge(p) {
   if (p === 'N/A')           return '<span class="badge b-pending">N/A</span>';
   if (p === 'Overnight')     return '<span class="badge b-overnight">OVERNIGHT</span>';
   if (p === 'Early AM Overnight') return '<span class="badge b-overnight">EARLY AM</span>';
+  if (p === 'Next Day Air Saver') return '<span class="badge b-overnight">NDA SAVER</span>';
   if (p === '2-Day')         return '<span class="badge b-rts">2-DAY</span>';
+  if (p === '3 Day Select')  return '<span class="badge b-rts">3-DAY</span>';
+  if (p === 'UPS Ground')    return '<span class="badge b-regular">GROUND</span>';
   return `<span class="badge b-pending">${p.toUpperCase()}</span>`;
 }
 
@@ -5861,7 +5871,7 @@ async function renderReadyQueue() {
 function renderReadyQueueBody() {
   const q = (document.getElementById('readyQueueSearch')?.value||'').trim().toLowerCase();
   const ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q)) : readyQueueCache.slice();
-  const order = {'Overnight':0,'Early AM Overnight':0,'2-Day':1,'Pickup':2,'Regular':3,'Ground':3};
+  const order = {'Overnight':0,'Early AM Overnight':0,'Next Day Air Saver':0,'2-Day':1,'3 Day Select':1,'Pickup':2,'Regular':3,'Ground':3,'UPS Ground':3};
   ready.sort((a,b) => (order[a.priority]??3) - (order[b.priority]??3));
   // Flags a row whose serial also has an open entry in Important Spreadsheet
   // (Flag Priority / expedite-or-replace requests Customer Service logs) --
@@ -7521,7 +7531,25 @@ function openFinalQc(id) {
     ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="fg" style="margin:0"><label class="fl">Service Cost ($)${reqMark}</label><input class="fi" id="fqCost" type="number" min="0" step="0.01" placeholder="1750" required></div>
-      <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label><select class="fi" id="fqPrio" required onchange="onFqPriorityChange()"><option value="">Select</option><option>Overnight</option><option>2-Day</option><option>Regular</option><option>Pickup</option></select></div>
+      <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label>
+        <!-- Matches the exact UPS service levels on Leithan's own shipping
+             tool (client-provided screenshot, 2026-08-12) so she can pick
+             precisely what she sees there. Option TEXT is UPS-branded;
+             VALUE is the app's existing canonical priority label wherever
+             one already exists (see the comment on PRIORITY_TO_DB) so
+             every other screen still shows one consistent label. -->
+        <select class="fi" id="fqPrio" required onchange="onFqPriorityChange()">
+          <option value="">Select</option>
+          <option value="Early AM Overnight">UPS Next Day Air Early</option>
+          <option value="Overnight">UPS Next Day Air</option>
+          <option value="Next Day Air Saver">UPS Next Day Air Saver</option>
+          <option value="2-Day">UPS 2nd Day Air</option>
+          <option value="UPS Ground">UPS Ground</option>
+          <option value="3 Day Select">UPS 3 Day Select</option>
+          <option value="Pickup">Pickup</option>
+          <option value="Regular">Regular</option>
+        </select>
+      </div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges *</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..." required></div>
       <!-- Credit Note removed per client request -- Final QC Notes below is
            the only free-text field left on this modal. -->
