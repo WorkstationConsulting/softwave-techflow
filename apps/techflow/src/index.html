@@ -2073,6 +2073,7 @@ canvas { max-width: 100%; }
                 <span class="p-title">Final QC</span>
                 <div style="font-size:10px;color:var(--muted);margin-top:2px">Leithan · Pre-ship + billing trigger</div>
               </div>
+              <input type="text" id="finalQcSearch" placeholder="Search serial or clinic…" oninput="renderFinalQcList()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px">
               <span class="p-meta info" id="finalQcCount">0 ready</span>
             </div>
             <div id="finalQcList"></div>
@@ -5381,6 +5382,34 @@ function renderOrderFeedBody() {
   }).join('') || `<tr><td colspan="7" class="empty-state compact">${q ? 'No matching serial number' : 'No open service orders'}</td></tr>`;
 }
 
+// Final QC Queue search -- client-requested (Leithan's screen was showing
+// a couple hundred rows with no way to jump to one). Cached separately from
+// APP.data.service since list_final_qc is its own scoped query (pending_
+// final_qc only), same reasoning as orderFeedCache above.
+let finalQcCache = [];
+let finalQcCanFinalHere = false;
+function renderFinalQcList() {
+  const finalQcCountEl = document.getElementById('finalQcCount');
+  const finalQcListEl = document.getElementById('finalQcList');
+  if (finalQcCountEl) finalQcCountEl.textContent = finalQcCanFinalHere ? (finalQcCache.length+' ready') : '—';
+  if (!finalQcListEl) return;
+  finalQcListEl.style.display = finalQcCanFinalHere ? '' : 'none';
+  if (!finalQcCanFinalHere) {
+    finalQcListEl.innerHTML = '<div class="empty-state">Final QC is not available for this user.</div>';
+    return;
+  }
+  const q = (document.getElementById('finalQcSearch')?.value||'').trim().toLowerCase();
+  const filtered = q ? finalQcCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q)) : finalQcCache;
+  finalQcListEl.innerHTML = filtered.length === 0
+    ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'No pending Final QC'}</div>`
+    : filtered.map(r => `<div class="qc-row">
+        <div class="qi"><div class="qi-id">${r.app_sn}</div>
+        <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div></div>
+        <button class="qc-btn qc-final-pass" onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
+        <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
+      </div>`).join('');
+}
+
 async function renderLiveRoom() {
   const k = await api('live_kpis');
   const today = new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -7346,26 +7375,9 @@ async function renderAdmin() {
   const dateArrivalEl = document.getElementById('ciDateArrival');
   if (dateArrivalEl && !dateArrivalEl.value) dateArrivalEl.value = new Date().toISOString().slice(0,10);
 
-  const final = canFinalHere ? await api('list_final_qc') : [];
-
-  const finalQcCountEl = document.getElementById('finalQcCount');
-  const finalQcListEl = document.getElementById('finalQcList');
-  if (finalQcCountEl) finalQcCountEl.textContent = canFinalHere ? (final.length+' ready') : '—';
-  if (finalQcListEl) {
-    finalQcListEl.style.display = canFinalHere ? '' : 'none';
-    if (canFinalHere) {
-      finalQcListEl.innerHTML = final.length === 0
-        ? '<div class="empty-state">No pending Final QC</div>'
-        : final.map(r => `<div class="qc-row">
-            <div class="qi"><div class="qi-id">${r.app_sn}</div>
-            <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div></div>
-            <button class="qc-btn qc-final-pass" onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
-            <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
-          </div>`).join('');
-    } else {
-      finalQcListEl.innerHTML = '<div class="empty-state">Final QC is not available for this user.</div>';
-    }
-  }
+  finalQcCache = canFinalHere ? await api('list_final_qc') : [];
+  finalQcCanFinalHere = canFinalHere;
+  renderFinalQcList();
 
   await refreshAuditLog();
   document.getElementById('activityLog').innerHTML = APP.data.auditEntries.slice(0,8).map(l =>
