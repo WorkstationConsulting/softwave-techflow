@@ -1556,7 +1556,7 @@ canvas { max-width: 100%; }
       <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX" maxlength="12"></div>
       <div class="fg" id="prCartCountWrap" style="display:none"><label class="fl">Cartridge Count</label><input class="fi" id="prCartCount" placeholder="e.g. 2 Blue, 1 Clear"></div>
       <div class="fg"><label class="fl">Shipping Address</label><input class="fi" id="prAddress" placeholder="Where the replacement/expedite ships to..."></div>
-      <div class="fg"><label class="fl">Priority Level</label><select class="fi" id="prLevel"><option>Overnight</option><option>Early AM Overnight</option><option>2-Day</option><option>Pickup</option></select></div>
+      <div class="fg"><label class="fl">Priority Level</label><select class="fi" id="prLevel"><option>Overnight</option><option>Early AM Overnight</option><option>2-Day</option><option>Saturday Delivery</option><option>Pickup</option></select></div>
       <div class="fg"><label class="fl">Reason</label><textarea class="note-area" id="prReason" placeholder="What did they need? Any context..."></textarea></div>
     </div>
     <div class="modal-foot"><button class="btn-p" style="margin:0;flex:1;background:var(--danger)" onclick="submitPriority()">Flag Priority →</button><button class="btn-g" onclick="closeModal('priorityModal')">Cancel</button></div>
@@ -1789,6 +1789,7 @@ canvas { max-width: 100%; }
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
+          <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -1854,9 +1855,13 @@ canvas { max-width: 100%; }
 
                 <div class="fg"><label class="fl">Tech Notes</label><textarea class="fi" id="quNote" style="min-height:60px"></textarea></div>
                 <div class="fg"><label class="fl">Provider Form Link</label><input class="fi" id="quProviderLink" placeholder="Paste the provider form URL..."></div>
+                <!-- "Done -> Final QC" removed per client request -- techs
+                     use the Active Jobs inline card's own "Transfer to
+                     Final QC" button for that now. markJobDone() itself is
+                     left defined, just unreachable, same pattern as other
+                     retired controls in this file. -->
                 <div style="display:flex;gap:8px">
                   <button class="btn-p" id="quSaveBtn" onclick="saveQuickUpdate()" style="flex:1">Save Update →</button>
-                  <button class="btn-g" onclick="markJobDone()" id="quDoneBtn" style="display:none">Done → Final QC</button>
                 </div>
               </div>
             </div>
@@ -1877,7 +1882,7 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic"></div>
-              <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ahPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option></select></div>
+              <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ahPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Shock Reported %</label><input class="fi" id="ahShock"></div>
               <div class="fg" style="margin:0"><label class="fl">Arrival Condition</label><select class="fi" id="ahCond"><option>Good</option><option>Damaged Packaging</option><option>Physically Damaged</option><option>Unknown</option></select></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Tech Notes</label><textarea class="fi" id="ahNotes" style="min-height:70px"></textarea></div>
@@ -1941,13 +1946,14 @@ canvas { max-width: 100%; }
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="mwCiSn" placeholder="OP155XXXXXXX" maxlength="12" oninput="autoLookupSwidMyWork()"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
+              <div class="fg" style="margin:0;grid-column:1/-1" id="mwCiCreditHoldNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…"></div>
               <div class="fg" style="margin:0"><label class="fl">App Type *</label>
                 <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
               </div>
               <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="mwCiEmail" placeholder="Auto-fills if on file"></div>
-              <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="mwCiPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>N/A</option></select></div>
+              <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="mwCiPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>N/A</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Date of Arrival</label><input class="fi" type="date" id="mwCiDateArrival"></div>
               <div class="fg" style="margin:0"><label class="fl">Cartridges Received</label><input class="fi" id="mwCiCartridges" placeholder="e.g. 2 Blue, 1 Clear"></div>
               <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="mwCiShock" placeholder="e.g. 42%"></div>
@@ -1988,6 +1994,13 @@ canvas { max-width: 100%; }
             <div id="rcDraftsList"></div>
           </div>
         </div>
+
+        <div class="subview" id="sub-trtstock">
+          <div class="panel">
+            <div class="p-hd"><span class="p-title">TRT Stock</span><span class="p-meta">internal units · not tied to a customer</span></div>
+            <div id="trtStockList"></div>
+          </div>
+        </div>
       </div>
 
       <!-- ADMIN PANEL -->
@@ -2007,13 +2020,14 @@ canvas { max-width: 100%; }
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
             <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ciSn" placeholder="OP155XXXXXXX" maxlength="12" oninput="autoLookupSwid()"></div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
+            <div class="fg" style="margin:0;grid-column:1/-1" id="ciCreditHoldNotice"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…"></div>
             <div class="fg" style="margin:0"><label class="fl">App Type *</label>
               <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
             </div>
             <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="ciEmail" placeholder="Auto-fills if on file"></div>
-            <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>Regular</option><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>N/A</option></select></div>
+            <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>N/A</option></select></div>
             <div class="fg" style="margin:0"><label class="fl">Date of Arrival</label><input class="fi" type="date" id="ciDateArrival"></div>
             <div class="fg" style="margin:0"><label class="fl">Cartridges Received</label><input class="fi" id="ciCartridges" placeholder="e.g. 2 Blue, 1 Clear"></div>
             <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="ciShock" placeholder="e.g. 42%"></div>
@@ -3491,7 +3505,7 @@ const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v
 // here, so a value read back anywhere else in the app (Ready Queue badge,
 // Client History, ...) still shows the one consistent label. Only these 3
 // genuinely have no existing equivalent.
-const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup','N/A':'n_a','Next Day Air Saver':'next_day_air_saver','UPS Ground':'ups_ground','3 Day Select':'three_day_select'};
+const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup','N/A':'n_a','Next Day Air Saver':'next_day_air_saver','UPS Ground':'ups_ground','3 Day Select':'three_day_select','Saturday Delivery':'saturday_delivery'};
 const PRIORITY_FROM_DB = Object.fromEntries(Object.entries(PRIORITY_TO_DB).map(([k,v])=>[v,k]));
 
 function techIdToName(id) { const u = APP.data.users.find(x=>x.user_id===id); return u ? escapeHtml(u.name) : ''; }
@@ -4082,6 +4096,30 @@ async function demoApi(action, p) {
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
+    // Same optimistic-lock claim as grab_order, but for TRT Stock's own
+    // status ('stocked') instead of the Ready Queue's ('checked_in') --
+    // grab_order's own status check would just reject every stock claim
+    // outright, so this needed to be its own case rather than reusing it.
+    // Client-requested (2026-08-13): a tech grabbing a stock unit to use as
+    // a replacement pulls it out of the stock pool this way, same as
+    // grabbing any other job.
+    case 'grab_from_stock': {
+      const techId = techNameToId(p.technician) || APP.session.user_id;
+      const { data: claimed, error } = await withRetry(() => sb.from('service_requests')
+        .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString()})
+        .eq('request_id', p.request_id).eq('status', 'stocked')
+        .select(), {label:'Claim from stock'});
+      if (error) { toast(friendlyError(error, 'Claim failed')); return null; }
+      if (!claimed || !claimed.length) {
+        toast('Too late — someone else already claimed this unit.');
+        await refreshServiceData();
+        return D.service.find(r=>r.request_id===p.request_id);
+      }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
+        action:'Claimed from TRT Stock', request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===p.request_id);
+    }
     // Taylor's job is check-in/triage, not hands-on repair work (see
     // startSession) -- her Grab click must never claim a job under her own
     // name. This diverts it to a Backlog holding status instead, same
@@ -4213,7 +4251,16 @@ async function demoApi(action, p) {
       const isFinalPass = p.result === 'pass';
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
       if (isFinalPass) {
-        patch.status = 'shipped';
+        // Client-requested (2026-08-13): RETURN TO STOCK work lands in TRT
+        // Stock (same sentinel swid/clinic_name the Check-In "TRT Stock"
+        // destination already uses), not shipped out to the original
+        // customer -- it was never actually going back to them.
+        const passingWork = (D.service.find(r => r.request_id === p.request_id)?.work_done||'').toUpperCase();
+        if (passingWork === 'RETURN TO STOCK') {
+          patch.status = 'stocked'; patch.swid = 0; patch.clinic_name = 'TRT Stock';
+        } else {
+          patch.status = 'shipped';
+        }
         if (p.priority) patch.priority = PRIORITY_TO_DB[p.priority] || p.priority;
       } else {
         patch.status = 'in_progress';
@@ -4975,17 +5022,18 @@ function startSession(u, colorIdx=0) {
   document.getElementById('sessionName').textContent=u.name;
   document.getElementById('sessionRole').textContent = u.role==='admin'?'Admin':u.role==='billing'?'Billing · Final QC':u.role==='cs'?'Customer Service':'Technician';
   document.getElementById('myWorkSub').textContent='Signed in as '+u.name;
-  // Customer Service is who actually flags most of these day-to-day
-  // (expedited shipments / customer-requested replacements called in) --
-  // previously only admin/billing could reach this button at all.
-  document.getElementById('priorityBtn').style.display = (u.role==='admin'||u.role==='billing'||u.role==='cs') ? 'inline-flex' : 'none';
+  // Restricted to admin only per client request (2026-08-13) -- NOTE this
+  // reverses the earlier reasoning right above (CS is who actually flags
+  // most of these day-to-day); flagged back to the client as a real
+  // conflict worth double-checking, not silently overridden.
+  document.getElementById('priorityBtn').style.display = (u.role==='admin') ? 'inline-flex' : 'none';
   const impBtn = document.getElementById('importExcelBtn');
   if (impBtn) impBtn.style.display = (u.role==='admin') ? 'inline-flex' : 'none';
   // Taylor's job is check-in/triage, not hands-on repair work -- her My Work
   // view only needs Ready Queue. Specific to her by name (not the admin
   // role generally), since Terence -- also admin -- does QC/repair-adjacent
   // work and needs the other tabs same as a technician would.
-  ['stabActive','stabAdhoc','stabHistory','stabImpSpread','stabRcDrafts'].forEach(id => {
+  ['stabActive','stabAdhoc','stabHistory','stabImpSpread','stabRcDrafts','stabTrtStock'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = (u.name === 'Taylor') ? 'none' : '';
   });
@@ -4994,7 +5042,7 @@ function startSession(u, colorIdx=0) {
   // never has active hands-on work, and doesn't log ad-hoc entries. My
   // History stays visible but is re-scoped to what he's shipped (see
   // renderMyHistory) instead of what he's worked on.
-  ['stabReady','stabActive','stabAdhoc','stabImpSpread','stabRcDrafts'].forEach(id => {
+  ['stabReady','stabActive','stabAdhoc','stabImpSpread','stabRcDrafts','stabTrtStock'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = (u.name === 'Perry') ? 'none' : '';
   });
@@ -5371,6 +5419,7 @@ function priorityBadge(p) {
   if (p === '2-Day')         return '<span class="badge b-rts">2-DAY</span>';
   if (p === '3 Day Select')  return '<span class="badge b-rts">3-DAY</span>';
   if (p === 'UPS Ground')    return '<span class="badge b-regular">GROUND</span>';
+  if (p === 'Saturday Delivery') return '<span class="badge b-overnight">SATURDAY</span>';
   return `<span class="badge b-pending">${p.toUpperCase()}</span>`;
 }
 
@@ -5855,7 +5904,7 @@ async function dismissAnnouncement(id) {
 
 // ══ MY WORK ════════════════════════════════════════════════════════════════
 function renderMyWork() {
-  renderReadyQueue(); renderActiveJobs(); renderMyHistory(); renderImportantSpreadsheetTable(); renderRcDrafts();
+  renderReadyQueue(); renderActiveJobs(); renderMyHistory(); renderImportantSpreadsheetTable(); renderRcDrafts(); renderTrtStockTab();
   if (APP.session.name === 'Taylor' || APP.session.role === 'tech') { renderBacklogTab(); renderHeldTab(); }
   // Same today-default as the Admin Panel's Check-In (see renderAdmin) --
   // Taylor only has to touch this to backdate an entry, and it's re-applied
@@ -5880,7 +5929,7 @@ async function renderReadyQueue() {
 function renderReadyQueueBody() {
   const q = (document.getElementById('readyQueueSearch')?.value||'').trim().toLowerCase();
   const ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q)) : readyQueueCache.slice();
-  const order = {'Overnight':0,'Early AM Overnight':0,'Next Day Air Saver':0,'2-Day':1,'3 Day Select':1,'Pickup':2,'Regular':3,'Ground':3,'UPS Ground':3};
+  const order = {'Overnight':0,'Early AM Overnight':0,'Next Day Air Saver':0,'2-Day':1,'3 Day Select':1,'Saturday Delivery':1,'Pickup':2,'Regular':3,'Ground':3,'UPS Ground':3};
   ready.sort((a,b) => (order[a.priority]??3) - (order[b.priority]??3));
   // Flags a row whose serial also has an open entry in Important Spreadsheet
   // (Flag Priority / expedite-or-replace requests Customer Service logs) --
@@ -5941,27 +5990,37 @@ const IMPORTANT_SPREADSHEET_TARGETS = [
 function renderImportantSpreadsheetTable() {
   IMPORTANT_SPREADSHEET_TARGETS.forEach(renderImportantSpreadsheetBody);
 }
+// Client-requested (2026-08-13): non-admins only ever see UNCLAIMED
+// entries -- once claimed it "goes" (disappears from their view) instead
+// of sticking around with a Mark Handled control, since that action (plus
+// adding entries and editing Address) is admin-only now. Admins still see
+// everything, including already-claimed-but-unresolved rows, since
+// they're the ones who can actually resolve those.
 function renderImportantSpreadsheetBody(t) {
   const bodyEl = document.getElementById(t.body);
   if (!bodyEl) return;
+  const isAdmin = APP.session?.role === 'admin';
   const q = (document.getElementById(t.search)?.value||'').trim().toLowerCase();
-  const all = APP.data.priorityAlerts || [];
+  const all = (APP.data.priorityAlerts || []).filter(a => isAdmin || !a.picked_up_by);
   const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q)) : all;
   const countEl = document.getElementById(t.count);
   if (countEl) countEl.textContent = `${rows.length} open`;
   bodyEl.innerHTML = rows.length ? rows.map(a => {
     const addrId = `impAddr-${t.body}-${a.alert_id}`;
+    const addrCell = isAdmin
+      ? `<input class="fi" style="padding:3px 6px;font-size:11px;width:150px" id="${addrId}" value="${a.shipping_address||''}" placeholder="Shipping address…" onchange="saveImportantSpreadsheetAddress('${a.alert_id}', this.value)">`
+      : `<span style="font-size:11px;color:var(--text2)">${a.shipping_address||'<span style="color:var(--faint)">—</span>'}</span>`;
     return `<tr>
       <td class="mono" style="font-size:10px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td style="font-size:11px">${a.app_type||'—'}</td>
       <td class="mono">${a.app_sn||'—'}</td>
       <td>${a.clinic||'Unknown'}</td>
-      <td><input class="fi" style="padding:3px 6px;font-size:11px;width:150px" id="${addrId}" value="${a.shipping_address||''}" placeholder="Shipping address…" onchange="saveImportantSpreadsheetAddress('${a.alert_id}', this.value)"></td>
+      <td>${addrCell}</td>
       <td>${priorityBadge(a.priority_set)}</td>
       <td>${a.picked_up_by||'<span style="color:var(--faint)">—</span>'}</td>
       <td style="display:flex;gap:5px">
         ${a.picked_up_by
-          ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>`
+          ? (isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : '')
           : `<button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim →</button>`}
       </td>
     </tr>`;
@@ -6079,6 +6138,39 @@ async function saveImportantSpreadsheetAddress(alertId, value) {
 }
 
 // Backs the two Taylor-only tabs (see the visibility toggle in startSession).
+// TRT Stock -- client-requested (2026-08-13): a My Work tab for internal
+// stock units (status 'Stocked', swid 0, not tied to a customer) so techs
+// can pull one when they need it -- most commonly to use as a replacement
+// on a different job, which is why "Grab" here just claims it into their
+// own Active Jobs the same way any other job-claim does, rather than doing
+// anything replacement-specific itself. The tech then has the unit's SN in
+// hand (from their own Active Jobs) to enter wherever a replacement SN is
+// asked for on the actual job it's replacing.
+function renderTrtStockTab() {
+  const rows = APP.data.service.filter(r => r.status === 'Stocked');
+  const countEl = document.getElementById('trtStockCount');
+  if (countEl) countEl.textContent = rows.length;
+  const listEl = document.getElementById('trtStockList');
+  if (!listEl) return;
+  listEl.innerHTML = rows.length ? rows.map(r => `
+    <div class="ready-row">
+      <div class="rr-body">
+        <div class="rr-name">${r.app_type||'Unknown type'}</div>
+        <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${r.date})</span>`:''}</div>
+      </div>
+      <button class="grab-btn" onclick="grabFromStock('${r.request_id}')">Grab →</button>
+    </div>`).join('') : '<div class="empty-state">Nothing in TRT Stock right now</div>';
+}
+async function grabFromStock(id) {
+  const result = await api('grab_from_stock', {request_id:id, technician:APP.session.name});
+  // Same claim-lock race handling as grabOrder -- only a technician match
+  // confirms this device's claim actually went through.
+  if (!result || result.technician !== APP.session.name) return;
+  toast(id+' added to your active jobs');
+  renderTrtStockTab();
+  renderActiveJobs();
+}
+
 function renderBacklogTab() {
   const rows = APP.data.service.filter(r => r.status === 'Backlog');
   const countEl = document.getElementById('backlogTabCount');
@@ -7578,8 +7670,8 @@ function openFinalQc(id) {
           <option value="2-Day">UPS 2nd Day Air</option>
           <option value="UPS Ground">UPS Ground</option>
           <option value="3 Day Select">UPS 3 Day Select</option>
+          <option value="Saturday Delivery">Saturday Delivery</option>
           <option value="Pickup">Pickup</option>
-          <option value="Regular">Regular</option>
         </select>
       </div>
       <div class="fg" style="margin:0"><label class="fl">Cartridges *</label><input class="fi" id="fqCarts" placeholder="1 Blue, 2 Clear..." required></div>
@@ -7672,6 +7764,19 @@ function autoLookupSwid() {
   clearTimeout(ciLookupTimer);
   ciLookupTimer = setTimeout(doAutoLookupSwid, 300);
 }
+// Client-requested (2026-08-13): if a clinic/SWID being checked in already
+// has another unit sitting on Credit Hold, warn staff right at intake
+// instead of it only surfacing later. Checked against the already-loaded
+// APP.data.service cache (refreshed on every navigation) rather than a
+// separate query -- no extra round trip needed, and this is exactly the
+// same data the RTS/Credit Hold/OOO tab itself is built from.
+function checkCreditHoldNotice(swid, noticeElId) {
+  const el = document.getElementById(noticeElId);
+  if (!el) return;
+  const onHold = swid && APP.data.service.some(r => r.swid === String(swid) && r.status === 'Credit Hold');
+  el.innerHTML = onHold ? '<div class="alert-strip" style="margin:0">⚠ On Credit Hold — this clinic has a unit currently held</div>' : '';
+}
+
 async function doAutoLookupSwid() {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   if (sn.length < 5) return;
@@ -7690,6 +7795,7 @@ async function doAutoLookupSwid() {
   // option here (safe no-op, not an error).
   if (data.app_type && typeEl && !typeEl.value) { typeEl.value = data.app_type; applySnCap('ciSn', data.app_type); }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
+  checkCreditHoldNotice(data.current_customer_swid, 'ciCreditHoldNotice');
 }
 
 const CI_DEST_LABELS = { ready: 'Checked in — moved to Ready Queue', ooo: 'Checked in — Out of Order', rts: 'Checked in — added to TRT Stock', needs_sorting: 'Checked in — Needs Sorting' };
@@ -7726,6 +7832,7 @@ async function submitCheckIn(dest) {
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
+    document.getElementById('ciCreditHoldNotice').innerHTML = '';
     toast(CI_DEST_LABELS[dest] || 'Checked in');
     renderAdmin();
   } finally {
@@ -7759,6 +7866,7 @@ async function doAutoLookupSwidMyWork() {
   }
   if (data.app_type && typeEl && !typeEl.value) { typeEl.value = data.app_type; applySnCap('mwCiSn', data.app_type); }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
+  checkCreditHoldNotice(data.current_customer_swid, 'mwCiCreditHoldNotice');
 }
 
 async function submitCheckInMyWork(dest) {
@@ -7791,6 +7899,7 @@ async function submitCheckInMyWork(dest) {
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
+    document.getElementById('mwCiCreditHoldNotice').innerHTML = '';
     toast(CI_DEST_LABELS[dest] || 'Checked in');
     renderMyWork();
   } finally {
@@ -8017,6 +8126,7 @@ function renderTimelineEvent(e) {
       <div class="tl-title">${label}</div>
       ${isCheckin && e.shock_reported && !(isLiveCheckin && e.shock_actual)?`<div class="tl-sub">Reported Shock: ${e.shock_reported}</div>`:''}
       ${showWorkFacts && e.shock_actual?`<div class="tl-sub">Shock: ${e.shock_reported||'?'} → ${e.shock_actual}</div>`:''}
+      ${!isCheckin && e.shock_outgoing?`<div class="tl-sub">Sent Out Shock Count: ${e.shock_outgoing}</div>`:''}
       ${showWorkFacts && e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
       ${showWorkFacts && e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
       ${!isCheckin && e.cartridges_sent?`<div class="tl-sub">Cartridges Shipped: ${e.cartridges_sent}</div>`:''}
@@ -8269,6 +8379,14 @@ async function submitPriority() {
   // and forcing a type pick with no unit to attach it to would just be
   // friction with no real data behind it.
   if (appSn && !appType) { toast('App Type required when Applicator SN is entered'); return; }
+  // Client-requested (2026-08-13): if a serial is entered, it has to be a
+  // real one already on file -- not required at all (see the comment
+  // above), but a typo'd/made-up one shouldn't be allowed through just
+  // because the field itself is optional.
+  if (appSn) {
+    const { data: known } = await sb.from('applicators').select('app_sn').eq('app_sn', appSn).maybeSingle();
+    if (!known) { toast(`${appSn} isn't a serial number on file — check it, or leave it blank if not yet known.`); return; }
+  }
   const cartCount = document.getElementById('prCartCount').value.trim();
   const result = await api('add_priority_alert', {clinic, swid:'', app_sn:appSn, app_type:appType,
     cart_count: (appType==='100 CART'||appType==='S CART') ? cartCount : '',
