@@ -1553,7 +1553,14 @@ canvas { max-width: 100%; }
       <div class="fg"><label class="fl">App Type (required if SN entered)</label>
         <select class="fi" id="prType" onchange="togglePriorityCartCount();applySnCap('prSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
       </div>
-      <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX" maxlength="12"></div>
+      <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX" maxlength="12" oninput="togglePriorityHereWrap()"></div>
+      <!-- Client-requested (2026-08-13 followup): only meaningful once a
+           specific unit is named -- mirrors prCartCountWrap's show/hide
+           pattern above. Answering "Yes" gets checked against Backlog
+           status on submit; "No"/unanswered gets no extra validation. -->
+      <div class="fg" id="prHereWrap" style="display:none"><label class="fl">Is the applicator here?</label>
+        <select class="fi" id="prHere"><option value="">Select</option><option value="yes">Yes — it's here</option><option value="no">No — not here</option></select>
+      </div>
       <div class="fg" id="prCartCountWrap" style="display:none"><label class="fl">Cartridge Count</label><input class="fi" id="prCartCount" placeholder="e.g. 2 Blue, 1 Clear"></div>
       <div class="fg"><label class="fl">Shipping Address</label><input class="fi" id="prAddress" placeholder="Where the replacement/expedite ships to..."></div>
       <div class="fg"><label class="fl">Priority Level</label><select class="fi" id="prLevel"><option>Overnight</option><option>Early AM Overnight</option><option>2-Day</option><option>Saturday Delivery</option><option>Pickup</option></select></div>
@@ -1948,7 +1955,9 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="mwCiCreditHoldNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…"></div>
-              <div class="fg" style="margin:0"><label class="fl">App Type *</label>
+              <!-- Not actually required (see submitCheckInMyWork) -- the *
+                   was misleading, dropped per client request 2026-08-13. -->
+              <div class="fg" style="margin:0"><label class="fl">App Type</label>
                 <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
               </div>
               <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
@@ -2022,7 +2031,9 @@ canvas { max-width: 100%; }
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0;grid-column:1/-1" id="ciCreditHoldNotice"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…"></div>
-            <div class="fg" style="margin:0"><label class="fl">App Type *</label>
+            <!-- Not actually required (see submitCheckIn) -- the * was
+                 misleading, dropped per client request 2026-08-13. -->
+            <div class="fg" style="margin:0"><label class="fl">App Type</label>
               <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
             </div>
             <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
@@ -4430,6 +4441,25 @@ async function demoApi(action, p) {
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Priority alert picked up', app_sn:claimed[0].app_sn, entity_type:'priority_alert'}).then(()=>{});
+      // Client-requested (2026-08-13 followup): claiming an alert should
+      // also grab the matching job into the tech's Active Jobs, not just
+      // mark the alert itself picked up -- same optimistic-lock claim as
+      // grab_order, best-effort (an alert isn't guaranteed to have a
+      // matching unclaimed job -- no app_sn on the alert yet, the job's
+      // already claimed by someone else, or it hasn't been checked in at
+      // all -- none of those should undo the alert claim that already
+      // succeeded above, just silently skip the job-claim part).
+      if (claimed[0].app_sn) {
+        const { data: jobClaimed } = await withRetry(() => sb.from('service_requests')
+          .update({technician:APP.session.user_id, status:'in_progress', grabbed_at:new Date().toISOString()})
+          .eq('app_sn', claimed[0].app_sn).eq('status', 'checked_in')
+          .select(), {label:'Claim job from alert'});
+        if (jobClaimed && jobClaimed.length) {
+          sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+            action:'Job claimed (from Important Spreadsheet)', request_id:jobClaimed[0].request_id, app_sn:claimed[0].app_sn, entity_type:'service_request'}).then(()=>{});
+        }
+      }
+      await refreshServiceData();
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
     }
@@ -5580,9 +5610,19 @@ async function renderLiveRoom() {
 async function pickUpPriorityAlert(alertId) {
   const result = await api('pick_up_priority_alert', {alert_id: alertId});
   if (!result) return; // case already toasted the real error
-  if (result.picked_up_by === APP.session.name) toast('Picked up — everyone can see you\'ve got it');
+  if (result.picked_up_by === APP.session.name) {
+    // The matching job (by app_sn) gets grabbed into Active Jobs too, best-
+    // effort -- check whether that actually landed on this tech before
+    // wording the toast, rather than always claiming it did.
+    const jobGrabbed = result.app_sn && APP.data.service.some(r => r.app_sn === result.app_sn && r.technician === APP.session.name && r.status === 'In Progress');
+    toast(jobGrabbed ? 'Picked up — added to your Active Jobs too' : 'Picked up — everyone can see you\'ve got it');
+  }
   renderLiveRoom();
   renderImportantSpreadsheetTable();
+  // Guarded -- this can be triggered from Live Room's own Priority Alerts
+  // panel, where activeCount (a My Work-only element) doesn't exist;
+  // renderActiveJobs() isn't null-safe against that.
+  if (document.getElementById('activeCount')) renderActiveJobs();
 }
 
 // Scan to Ship -- Perry's replacement for the old manual Box & Ship form.
@@ -8358,7 +8398,7 @@ function downloadMasterSheetCsv(dataRows) {
 }
 
 // ══ PRIORITY ═══════════════════════════════════════════════════════════════
-function openPriority() { document.getElementById('priorityModal').classList.add('show'); togglePriorityCartCount(); }
+function openPriority() { document.getElementById('priorityModal').classList.add('show'); togglePriorityCartCount(); togglePriorityHereWrap(); }
 // Cartridge count only makes sense once a cartridge App Type is picked --
 // same conditional-visibility idea as Replacement SN elsewhere, just driven
 // live off this select since the modal is static markup, not re-rendered
@@ -8368,6 +8408,13 @@ function togglePriorityCartCount() {
   const isCart = type === '100 CART' || type === 'S CART';
   document.getElementById('prCartCountWrap').style.display = isCart ? '' : 'none';
   if (!isCart) document.getElementById('prCartCount').value = '';
+}
+// Client-requested (2026-08-13 followup): "Is the applicator here?" only
+// makes sense once a serial's actually been typed in.
+function togglePriorityHereWrap() {
+  const hasSn = document.getElementById('prSn').value.trim().length > 0;
+  document.getElementById('prHereWrap').style.display = hasSn ? '' : 'none';
+  if (!hasSn) document.getElementById('prHere').value = '';
 }
 async function submitPriority() {
   const clinic = document.getElementById('prClinic').value.trim();
@@ -8387,6 +8434,18 @@ async function submitPriority() {
     const { data: known } = await sb.from('applicators').select('app_sn').eq('app_sn', appSn).maybeSingle();
     if (!known) { toast(`${appSn} isn't a serial number on file — check it, or leave it blank if not yet known.`); return; }
   }
+  // Client-requested (2026-08-13 followup): if they've confirmed the
+  // applicator is physically here, it should actually be sitting in
+  // Backlog -- not just "on file" (the check above only proves it exists
+  // as an applicator record, not that it's been checked in and triaged
+  // there yet). If it hasn't, this is a data problem, not a priority-alert
+  // problem -- send them to get it checked in first instead of creating an
+  // alert against a unit that isn't where it's claimed to be.
+  const isHere = document.getElementById('prHere').value;
+  if (appSn && isHere === 'yes') {
+    const inBacklog = APP.data.service.some(r => (r.app_sn||'').toUpperCase() === appSn && r.status === 'Backlog');
+    if (!inBacklog) { toast(`${appSn} isn't showing in Backlog yet — have an admin check it in first.`); return; }
+  }
   const cartCount = document.getElementById('prCartCount').value.trim();
   const result = await api('add_priority_alert', {clinic, swid:'', app_sn:appSn, app_type:appType,
     cart_count: (appType==='100 CART'||appType==='S CART') ? cartCount : '',
@@ -8394,8 +8453,9 @@ async function submitPriority() {
     priority_set:document.getElementById('prLevel').value,
     reason:document.getElementById('prReason').value, created_by:APP.session.name});
   if (!result) return;
-  ['prClinic','prSn','prType','prCartCount','prAddress','prReason'].forEach(i => document.getElementById(i).value='');
+  ['prClinic','prSn','prType','prHere','prCartCount','prAddress','prReason'].forEach(i => document.getElementById(i).value='');
   togglePriorityCartCount();
+  togglePriorityHereWrap();
   closeModal('priorityModal');
   toast('Priority alert created');
   renderLiveRoom();
