@@ -3596,8 +3596,21 @@ function wireAppSnScanExtraction(inputId) {
 // (Active Jobs' snEdit/replacement inputs, Backlog's replacement input)
 // are wired at the end of their own render functions instead, since fresh
 // DOM elements exist after every re-render.
+// Client-asked (2026-08-13): "did you sort the scanner for all the search
+// and applicator SN fields" -- audit found this list was missing several
+// real App SN entry fields (csAppSn, rfAppSn, tkAppSn) and nearly every
+// "Search serial number..." box in the app (only historySearch had been
+// wired). addEventListener (not el.oninput=) means this stacks safely
+// alongside each field's own existing oninput="..." re-render handler --
+// see the onchange/oninput overwrite bug this app has hit before.
+// rfDeviceSn (Distributor Complaint Form's "Device unit SN") is
+// deliberately left out -- it's a different serial number, not an
+// applicator's, so auto-rewriting it against the applicator SN pattern
+// would be wrong even though it'd rarely actually match.
 function wireAllStaticAppSnFields() {
-  ['ciSn','mwCiSn','ahSn','quAppSn','quReplacementSn','rcAppSn','prSn','historySearch','vlookupValue'].forEach(wireAppSnScanExtraction);
+  ['ciSn','mwCiSn','ahSn','quAppSn','quReplacementSn','rcAppSn','prSn','historySearch','vlookupValue',
+   'csAppSn','rfAppSn','tkAppSn',
+   'orderFeedSearch','readyQueueSearch','mwImpSpreadSearch','finalQcSearch','billingSearch','auditSearch','impSpreadSearch','ticketSearch'].forEach(wireAppSnScanExtraction);
 }
 
 function mapServiceRow(r, qc) {
