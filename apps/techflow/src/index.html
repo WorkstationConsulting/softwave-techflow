@@ -1553,7 +1553,7 @@ canvas { max-width: 100%; }
       <div class="fg"><label class="fl">App Type (required if SN entered)</label>
         <select class="fi" id="prType" onchange="togglePriorityCartCount();applySnCap('prSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
       </div>
-      <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX" maxlength="12" oninput="togglePriorityHereWrap()"></div>
+      <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX" oninput="togglePriorityHereWrap()"></div>
       <!-- Client-requested (2026-08-13 followup): only meaningful once a
            specific unit is named -- mirrors prCartCountWrap's show/hide
            pattern above. Answering "Yes" gets checked against Backlog
@@ -1838,7 +1838,7 @@ canvas { max-width: 100%; }
                   <label class="fl" id="quReplacementTypeLabel">Replacement App Type *</label>
                   <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
                   <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
-                  <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)" maxlength="12">
+                  <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
                   <div style="font-size:10px;color:var(--muted);margin-bottom:8px" id="quReplacementHint">The SN of the unit being sent to replace the customer's unit</div>
                 </div>
 
@@ -1884,7 +1884,7 @@ canvas { max-width: 100%; }
             <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Applicator arrived without a portal service request. Use this for walk-ins or unexpected returns.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
               <div class="fg" style="margin:0"><label class="fl">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
-              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" maxlength="12" oninput="onAhSnInput()"></div>
+              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic"></div>
@@ -1950,7 +1950,7 @@ canvas { max-width: 100%; }
             <div class="p-title" style="margin-bottom:4px">Check-In</div>
             <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Scan or type applicator serial → auto-lookup SWID, clinic, doctor + email</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
-              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="mwCiSn" placeholder="OP155XXXXXXX" maxlength="12" oninput="autoLookupSwidMyWork()"></div>
+              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="mwCiSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwidMyWork()"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="mwCiCreditHoldNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…"></div>
@@ -2026,7 +2026,7 @@ canvas { max-width: 100%; }
           </div>
           <div class="pp">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
-            <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ciSn" placeholder="OP155XXXXXXX" maxlength="12" oninput="autoLookupSwid()"></div>
+            <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ciSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwid()"></div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0;grid-column:1/-1" id="ciCreditHoldNotice"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…"></div>
@@ -3574,6 +3574,16 @@ function extractScannedAppSn(raw) {
 // characters far faster than that). Can't make it fully invisible without
 // risking exactly the corruption this delay exists to prevent -- there's
 // no reliable "scan is done" signal to key off of instead of a timer.
+// Real bug, client-reported 2026-08-13: ahSn/ciSn/mwCiSn/prSn/
+// quReplacementSn all had maxlength="12" left over from before scan
+// extraction existed (back when only a clean typed serial, <=13 chars,
+// ever went in). A scanner emulates the raw GS1-wrapped scan as
+// keystrokes -- with maxlength in place the browser silently drops
+// everything past the 12th character at the DOM level, before this
+// extraction logic (or even an 'input' event) ever sees the rest, so the
+// embedded clean serial further into the string never arrives and the
+// field is left holding raw leading metadata. Removed maxlength from all
+// five to match every other scanner-wired field, which never had one.
 const appSnScanTimers = {};
 function wireAppSnScanExtraction(inputId) {
   const el = document.getElementById(inputId);
