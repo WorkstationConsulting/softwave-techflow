@@ -1804,7 +1804,6 @@ canvas { max-width: 100%; }
             <div class="p-hd"><span class="p-title">Ready to Work · Sorted by Priority</span>
               <span class="p-meta">checked in · unclaimed</span>
               <input type="text" id="readyQueueSearch" placeholder="Search serial number…" oninput="renderReadyQueueBody()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
-              <button class="tb-btn" id="importExcelBtn" style="display:none" onclick="openImportModal()">⇪ Import from Excel</button>
             </div>
             <div id="readyList"></div>
           </div>
@@ -5070,8 +5069,6 @@ function startSession(u, colorIdx=0) {
   // most of these day-to-day); flagged back to the client as a real
   // conflict worth double-checking, not silently overridden.
   document.getElementById('priorityBtn').style.display = (u.role==='admin') ? 'inline-flex' : 'none';
-  const impBtn = document.getElementById('importExcelBtn');
-  if (impBtn) impBtn.style.display = (u.role==='admin') ? 'inline-flex' : 'none';
   // Taylor's job is check-in/triage, not hands-on repair work -- her My Work
   // view only needs Ready Queue. Specific to her by name (not the admin
   // role generally), since Terence -- also admin -- does QC/repair-adjacent
