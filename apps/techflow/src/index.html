@@ -682,6 +682,26 @@ input, select, textarea { font-family: var(--font); }
 
 /* ── PAGE / VIEW ──────────────────────────────────────────────────── */
 .page { flex: 1; overflow-y: auto; }
+/* View Only mode (client-requested 2026-08-15): disables write controls
+   inside the main content area only -- sidebar nav and search/filter
+   text inputs stay usable (search boxes carry [id*="earch"], matching
+   every "*Search" input id in this app, so browsing/filtering still
+   works; toggle buttons like Day/Week/Month or the RTS/OOO/Credit Hold
+   filter also aren't real writes, but a blanket rule can't tell those
+   apart from ones that are -- broad-strokes, not a field-by-field audit). */
+.view-only-mode .page button,
+.view-only-mode .page select,
+.view-only-mode .page textarea,
+.view-only-mode .page input:not([id*="earch"]),
+.view-only-mode .topbar button:not(#sbToggleBtn):not(#themeToggleBtn),
+.view-only-mode .modal-bg button:not(.close-btn),
+.view-only-mode .modal-bg select,
+.view-only-mode .modal-bg textarea,
+.view-only-mode .modal-bg input {
+  pointer-events: none !important;
+  opacity: .5;
+  cursor: not-allowed;
+}
 .page::-webkit-scrollbar { width: 4px; }
 .page::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
 .view { padding: 28px 32px; display: none; }
@@ -1701,6 +1721,11 @@ canvas { max-width: 100%; }
     </div>
 
     <div class="page">
+      <!-- View Only banner (client-requested 2026-08-15) -- shown for
+           accounts with the View Only toggle set (Team Management). -->
+      <div id="viewOnlyBanner" style="display:none;margin:24px 24px 0 24px;background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--muted);border-radius:var(--r-sm);padding:10px 14px;align-items:center;gap:8px;font-size:12px;color:var(--text2)">
+        👁 <b>View Only</b> — you can browse everything, but changes are disabled on this account.
+      </div>
       <!-- Config banner: Supabase Auth is live, but operational data (service requests, billing, etc.) isn't wired to Supabase yet -->
       <div class="config-banner hidden" id="configBanner" style="margin:24px 24px 0 24px">
         <div class="cb-text"><b>Mostly live.</b> Auth, Live Room, My Work, QC, billing, history, priority alerts, announcements, tickets, voids/corrections, audit log, admin, and customer service are all live Supabase. Only the Repair/MTS log and in-app Recharge Sheet form (17-step DHR) are still in-memory demo — Recharge Sheet is intentionally an external link to the separate production app per design.</div>
@@ -1994,7 +2019,7 @@ canvas { max-width: 100%; }
             </div>
             <div class="tbl-wrap" style="max-height:520px">
               <table><thead><tr>
-                <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
+                <th>Time Added</th><th>Sched. Date</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
               </tr></thead><tbody id="mwImpSpreadBody"></tbody></table>
             </div>
           </div>
@@ -2982,7 +3007,7 @@ canvas { max-width: 100%; }
           </div>
           <div class="tbl-wrap" style="max-height:560px">
             <table><thead><tr>
-              <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
+              <th>Time Added</th><th>Sched. Date</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
             </tr></thead><tbody id="impSpreadBody"></tbody></table>
           </div>
         </div>
@@ -3330,6 +3355,13 @@ canvas { max-width: 100%; }
         Can perform Final QC + create billing entries
       </label>
       <div style="font-size:10px;color:var(--faint);margin-top:8px">Taylor can toggle these when Perry, Alex, or any tech is covering for Terence or Leithan.</div>
+      <!-- Client-requested (2026-08-15 call): "View Only" for accounts like
+           the Operational Director -- can see statuses without making
+           changes. -->
+      <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer;margin-top:10px">
+        <input type="checkbox" id="editViewOnly" style="accent-color:var(--navy);width:14px;height:14px">
+        View Only (can browse everything, can't make any changes)
+      </label>
     </div>
   </div>
   <div class="drawer-foot"><button class="btn-p" style="flex:1;margin:0" onclick="saveUserAction()">Save →</button><button class="btn-g" onclick="closeDrawer()">Cancel</button></div>
@@ -3809,6 +3841,10 @@ async function refreshPriorityAlerts() {
     priority_set: PRIORITY_FROM_DB[a.priority_set]||a.priority_set, reason: escapeHtml(a.reason), resolved:false,
     cart_count: a.cart_count||'', shipping_address: escapeHtml(a.shipping_address),
     picked_up_by_id: a.picked_up_by||null, picked_up_by: a.picked_up_by ? techIdToName(a.picked_up_by) : '',
+    // Client-requested (2026-08-15 call): lets an entry be moved to a
+    // specific date, e.g. one that missed the 2:30 PM cutoff and needs to
+    // roll to the next day's sheet.
+    scheduled_date: a.scheduled_date || '',
   }));
 }
 
@@ -4532,6 +4568,17 @@ async function demoApi(action, p) {
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
     }
+    case 'update_priority_alert_date': {
+      const before = D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
+      const { error } = await withRetry(() => sb.from('priority_alerts')
+        .update({scheduled_date: p.scheduled_date}).eq('alert_id', p.alert_id), {label:'Priority alert date save'});
+      if (error) { toast(friendlyError(error, 'Date save failed')); return null; }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system',
+        action:'Important Spreadsheet scheduled date changed', detail:`${before?.clinic||''}: ${before?.scheduled_date||''} → ${p.scheduled_date}`,
+        app_sn: before?.app_sn||'', entity_type:'priority_alert'}).then(()=>{});
+      await refreshPriorityAlerts();
+      return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
+    }
     case 'resolve_priority_alert': {
       const { data: resolved, error } = await withRetry(() => sb.from('priority_alerts')
         .update({resolved:true, resolved_at:new Date().toISOString(), resolved_by:APP.session.user_id})
@@ -5014,7 +5061,7 @@ async function loadUsersFromSupabase() {
   // picker (buildLoginScreen) filters to active-only itself.
   const { data, error } = await sb
     .from('users')
-    .select('user_id,name,initials,role,active,can_room_qc,can_final_qc,can_stage_ship,color_index')
+    .select('user_id,name,initials,role,active,can_room_qc,can_final_qc,can_stage_ship,color_index,view_only')
     .order('color_index');
   if (error) { toast(friendlyError(error, 'Could not load users')); return; }
   if (!data.length) {
@@ -5160,10 +5207,23 @@ function checkPin() {
 }
 
 function startSession(u, colorIdx=0) {
-  APP.session = {user_id:u.user_id, name:u.name, initials:u.initials, role:u.role, colorIdx:colorIdx};
+  APP.session = {user_id:u.user_id, name:u.name, initials:u.initials, role:u.role, colorIdx:colorIdx, view_only:!!u.view_only};
   sessionStorage.setItem('tf_session', JSON.stringify(APP.session));
   document.getElementById('loginScreen').style.display='none';
   document.getElementById('app').classList.add('show');
+  // Client-requested (2026-08-15 call): View Only accounts (e.g. the
+  // Operational Director) can browse everything but not make changes.
+  // Enforced client-side only, same as every other role-based restriction
+  // in this app (is_softwavetrt_user() is the real DB-level security
+  // boundary -- see CLAUDE_CONTEXT.md). This is a broad-strokes guard (a
+  // body class + CSS disabling write controls app-wide, plus a visible
+  // banner) rather than a field-by-field audit of every one of this app's
+  // write paths -- flag anything that still slips through for a follow-up
+  // pass, this is meant to cover the vast majority of cases, not guarantee
+  // a zero-gap lockdown.
+  document.body.classList.toggle('view-only-mode', !!u.view_only);
+  const voBanner = document.getElementById('viewOnlyBanner');
+  if (voBanner) voBanner.style.display = u.view_only ? 'flex' : 'none';
   // Sidebar avatar
   const sAv = document.getElementById('sessionAv');
   if (sAv) { sAv.style.background=userGradient(colorIdx); sAv.textContent=u.initials; }
@@ -6227,8 +6287,15 @@ function renderImportantSpreadsheetBody(t) {
     const clinicCell = isAdmin
       ? `<input class="fi" style="padding:3px 6px;font-size:11px;width:130px" id="${clinicId}" value="${a.clinic||''}" placeholder="Customer / clinic…" onchange="saveImportantSpreadsheetClinic('${a.alert_id}', this.value)">`
       : (a.clinic||'Unknown');
+    // Client-requested (2026-08-15 call): move an entry to a specific date
+    // (e.g. one that missed the 2:30 PM cutoff, rolling to the next day's
+    // sheet) -- admin-only, same as Address/Customer edits above.
+    const dateCell = isAdmin
+      ? `<input class="fi" type="date" style="padding:3px 6px;font-size:11px;width:130px" value="${a.scheduled_date||''}" onchange="saveImportantSpreadsheetDate('${a.alert_id}', this.value)">`
+      : `<span style="font-size:11px;color:var(--text2)">${a.scheduled_date||'—'}</span>`;
     return `<tr>
       <td class="mono" style="font-size:10px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td>${dateCell}</td>
       <td style="font-size:11px">${a.app_type||'—'}</td>
       <td class="mono">${a.app_sn||'—'}</td>
       <td>${clinicCell}</td>
@@ -6401,6 +6468,11 @@ async function saveImportantSpreadsheetAddress(alertId, value) {
 }
 async function saveImportantSpreadsheetClinic(alertId, value) {
   await api('update_priority_alert_clinic', {alert_id:alertId, clinic:value.trim()});
+}
+async function saveImportantSpreadsheetDate(alertId, value) {
+  if (!value) { toast('Pick a date'); renderImportantSpreadsheetTable(); return; }
+  await api('update_priority_alert_date', {alert_id:alertId, scheduled_date:value});
+  renderImportantSpreadsheetTable();
 }
 
 // Backs the two Taylor-only tabs (see the visibility toggle in startSession).
@@ -8842,6 +8914,7 @@ async function removeRepairPartUi(name) {
 function openDrawer(userId) {
   document.getElementById('activeToggleGroup').style.display = userId ? 'block' : 'none';
   const fqc = document.getElementById('editCanFinalQC');
+  const vo = document.getElementById('editViewOnly');
   if (userId) {
     const u = APP.data.users.find(x => x.user_id===userId);
     document.getElementById('drawerTitle').textContent = 'Edit User';
@@ -8852,6 +8925,7 @@ function openDrawer(userId) {
     document.getElementById('editPin').placeholder = 'Leave blank to keep PIN';
     document.getElementById('editActive').value = String(u.active);
     if (fqc) fqc.checked = u.can_final_qc || u.role==='billing' || u.role==='admin';
+    if (vo) vo.checked = !!u.view_only;
   } else {
     document.getElementById('drawerTitle').textContent = 'Add Team Member';
     document.getElementById('editUserId').value = '';
@@ -8860,6 +8934,7 @@ function openDrawer(userId) {
     document.getElementById('editPin').value = '';
     document.getElementById('editPin').placeholder = '4-digit PIN';
     if (fqc) fqc.checked = false;
+    if (vo) vo.checked = false;
   }
   document.getElementById('userDrawer').classList.add('open');
   document.getElementById('drawerOverlay').classList.add('open');
@@ -8875,6 +8950,7 @@ async function saveUserAction() {
   const pin = document.getElementById('editPin').value.trim();
   const active = document.getElementById('editActive').value==='true';
   const can_final_qc = document.getElementById('editCanFinalQC')?.checked || false;
+  const view_only = document.getElementById('editViewOnly')?.checked || false;
   if (!name) { toast('Name required'); return; }
   if (!id && (!pin||pin.length!==4||isNaN(pin))) { toast('PIN must be 4 digits'); return; }
 
@@ -8896,7 +8972,12 @@ async function saveUserAction() {
     const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: targetId, p_new_pin: pin});
     if (pinErr) { toast('Saved, but PIN update failed: ' + pinErr.message); return; }
   }
-  await logAudit('system','User '+(id?'updated':'created')+': '+name,'Role: '+role+' · Final QC: '+can_final_qc,'','',APP.session?.name||'admin');
+  // view_only isn't part of admin_upsert_user's signature -- a separate
+  // direct write, same pattern as manufacturing_date elsewhere in this app
+  // (a field that doesn't belong to that shared RPC's contract).
+  const { error: voErr } = await sb.from('users').update({view_only}).eq('user_id', targetId);
+  if (voErr) { toast('Saved, but View Only update failed: ' + voErr.message); return; }
+  await logAudit('system','User '+(id?'updated':'created')+': '+name,'Role: '+role+' · Final QC: '+can_final_qc+' · View Only: '+view_only,'','',APP.session?.name||'admin');
   toast(name+(id?' updated':' added'));
   closeDrawer();
   await renderUsers();
