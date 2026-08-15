@@ -703,6 +703,11 @@ input, select, textarea { font-family: var(--font); }
   display: grid; grid-template-columns: repeat(4,1fr);
   gap: 14px; margin-bottom: 32px;
 }
+/* Live Room only (Billing/KPI Dashboard keep the fixed 4-up grid above) --
+   client-requested (2026-08-15): freed up room for more KPI tiles in this
+   row (the Shipped Today -> To Be Shipped/Confirmed Shipped split) by
+   letting it grow past 4 columns instead of staying locked to exactly 4. */
+#liveKpis { grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); }
 .kpi {
   background: var(--surface); border-radius: var(--r-lg);
   box-shadow: var(--shadow-sm); padding: 20px 20px 20px 18px;
@@ -1716,7 +1721,7 @@ canvas { max-width: 100%; }
           </div>
         </div>
         <div class="kpi-row" id="liveKpis"></div>
-        <div class="smg" style="grid-template-columns:repeat(3,1fr);margin-bottom:20px" id="liveKpisCompact"></div>
+        <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:20px" id="liveKpisCompact"></div>
         <!-- Analytics -->
         <div class="live-charts-row">
           <div class="mini-chart-panel">
@@ -1732,16 +1737,18 @@ canvas { max-width: 100%; }
                column further down the page; still shows full content, just
                laid out narrower to fit. -->
           <div class="live-alerts-col">
+            <!-- Client-requested (2026-08-15 call): Priority Alerts moved
+                 above Operational Notices -- order swapped, no other change. -->
+            <div class="panel panel-flat">
+              <div class="p-hd"><span class="p-title">Priority Alerts</span><span class="p-meta alert" id="priorityCount">— open</span></div>
+              <div id="priorityFeed"></div>
+            </div>
             <div class="panel panel-flat" id="announcementsPanel">
               <div class="p-hd">
                 <span class="p-title">Operational Notices</span>
                 <button class="tb-btn" id="postAnnounceBtn" onclick="openAnnounceModal()" style="display:none;padding:3px 9px;font-size:10px">+ Post</button>
               </div>
               <div id="announceFeed"></div>
-            </div>
-            <div class="panel panel-flat">
-              <div class="p-hd"><span class="p-title">Priority Alerts</span><span class="p-meta alert" id="priorityCount">— open</span></div>
-              <div id="priorityFeed"></div>
             </div>
             <div class="panel panel-flat">
               <div class="p-hd"><span class="p-title">Failed QC · Rework Required</span><span class="p-meta alert" id="failedCount">—</span></div>
@@ -1989,6 +1996,18 @@ canvas { max-width: 100%; }
               <table><thead><tr>
                 <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
               </tr></thead><tbody id="mwImpSpreadBody"></tbody></table>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="p-hd">
+              <span class="p-title">History — Handled</span>
+              <input type="text" id="mwImpSpreadHistorySearch" placeholder="Search serial or clinic…" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px" oninput="renderImportantSpreadsheetHistoryTable()">
+              <span class="p-meta mono" style="font-size:9px" id="mwImpSpreadHistoryCount">—</span>
+            </div>
+            <div class="tbl-wrap" style="max-height:300px">
+              <table><thead><tr>
+                <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Handled By</th><th>Handled At</th>
+              </tr></thead><tbody id="mwImpSpreadHistoryBody"></tbody></table>
             </div>
           </div>
         </div>
@@ -2357,7 +2376,7 @@ canvas { max-width: 100%; }
                   <option value="OP155S">OP155S</option>
                 </select>
               </div>
-              <div class="fg" style="margin:0"><label class="fl">App SN (optional — links this PDF to a job for billing)</label><input class="fi" id="rcAppSn" placeholder="e.g. OP155S009002"></div>
+              <div class="fg" style="margin:0"><label class="fl">App SN (optional — links this PDF to a job for billing)</label><input class="fi" id="rcAppSn" placeholder="e.g. OP155S009002" oninput="rcAutoFillFromAppSn()"></div>
             </div>
             <div id="rcRefurbStrip" style="margin-top:10px;font-size:11px;color:var(--muted);font-family:var(--mono)"></div>
           </div>
@@ -2967,6 +2986,24 @@ canvas { max-width: 100%; }
             </tr></thead><tbody id="impSpreadBody"></tbody></table>
           </div>
         </div>
+        <!-- Client-requested (2026-08-15 call): entries were disappearing
+             for good once marked handled -- a real history, mirroring
+             Billing's history pattern, showing when each was added and
+             when/by whom it was resolved. -->
+        <div class="panel">
+          <div class="p-hd">
+            <span class="p-title">History — Handled</span>
+            <div style="display:flex;gap:8px;align-items:center;margin-left:auto">
+              <input type="text" id="impSpreadHistorySearch" placeholder="Search serial or clinic…" class="fi" style="width:180px;padding:5px 10px" oninput="renderImportantSpreadsheetHistoryTable()">
+              <span class="p-meta" id="impSpreadHistoryCount">—</span>
+            </div>
+          </div>
+          <div class="tbl-wrap" style="max-height:400px">
+            <table><thead><tr>
+              <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Handled By</th><th>Handled At</th>
+            </tr></thead><tbody id="impSpreadHistoryBody"></tbody></table>
+          </div>
+        </div>
       </div>
 
       <!-- SCAN TO SHIP -- Perry-only. Replaces the old manual Box & Ship
@@ -3525,16 +3562,19 @@ function seriesFromSn(sn) { return sn && sn.startsWith('OP155S') ? 'S_series' : 
 // Serial number character cap by App Type -- 100-series serials are 11
 // characters (e.g. OP155002435), S-series are 12 (e.g. OP155S009002),
 // mirroring the exact OP155/OP155S prefix distinction seriesFromSn() above
-// already uses. Defaults to 12 (the more permissive cap) until a type is
-// actually picked, so typing isn't blocked before then.
+// already uses.
 function snMaxLenForType(appType) { return appType && appType.includes('S') ? 12 : 11; }
-function applySnCap(snInputId, appType) {
-  const el = document.getElementById(snInputId);
-  if (!el) return;
-  const max = appType ? snMaxLenForType(appType) : 12;
-  el.maxLength = max;
-  if (el.value.length > max) el.value = el.value.slice(0, max);
-}
+// Found + fixed 2026-08-15: this used to set el.maxLength (and hard-trim
+// the value) whenever an App Type dropdown changed -- ahType/ciType/
+// mwCiType/prType/quReplacementType all call this onchange. That silently
+// re-broke the maxlength=12 scanner fix from a couple days ago on every
+// one of those same 5 fields, since picking an App Type is a completely
+// normal step around when someone scans (the DOM drops keystrokes past
+// maxLength before the scan-extraction code ever sees them, same root
+// cause as before). Left callable (many call sites) but now a no-op --
+// extraction already shrinks the field to a clean serial after scanning,
+// and typed entry never needed a hard DOM cap in the first place.
+function applySnCap(snInputId, appType) {}
 
 // The printed label on these applicators (a full GS1 UDI DataMatrix) encodes
 // GTIN (AI 01), Serial Number (AI 21), and manufacture date (AI 11) all in
@@ -3629,6 +3669,11 @@ function mapServiceRow(r, qc) {
     app_type: r.app_type, app_sn: r.app_sn || '',
     shock_reported: escapeHtml(r.customer_reported_shock), shock_actual: escapeHtml(r.actual_shock_count),
     shock_outgoing: escapeHtml(r.outgoing_shock_count), work_completed_at: r.work_completed_at||'',
+    // grabbed_at = when a tech first picked this job up (set by every
+    // claim path: Ready Queue grab, TRT Stock grab, IS-claim job-grab) --
+    // "First Worked On" for the Wait Time / Repair Time turnaround split
+    // (client-requested 2026-08-15).
+    grabbed_at: r.grabbed_at||'',
     el_pos: escapeHtml(r.el_pos),
     work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'', shipped_by:'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
@@ -3767,6 +3812,25 @@ async function refreshPriorityAlerts() {
   }));
 }
 
+// Client-requested (2026-08-15 call): a history of resolved Important
+// Spreadsheet entries -- refreshPriorityAlerts() above only ever loads
+// resolved=false rows, so resolved ones vanish from APP.data entirely,
+// not just from the UI, once marked handled. Bounded to the most recent
+// 500 like the other "recent history" windows in this app (Client
+// History's non-active window, etc.) rather than unbounded.
+async function refreshPriorityAlertsHistory() {
+  const { data, error } = await sb.from('priority_alerts').select('*').eq('resolved', true).order('resolved_at',{ascending:false}).limit(500);
+  if (error) { toast(friendlyError(error, 'Load Important Spreadsheet history failed')); return; }
+  APP.data.priorityAlertsHistory = (data||[]).map(a => ({
+    alert_id: a.alert_id, timestamp: a.created_at, created_by: techIdToName(a.created_by),
+    clinic: escapeHtml(a.clinic_name), app_sn: a.app_sn||'', swid: String(a.swid??''), app_type: a.app_type||'',
+    priority_set: PRIORITY_FROM_DB[a.priority_set]||a.priority_set, reason: escapeHtml(a.reason),
+    cart_count: a.cart_count||'', shipping_address: escapeHtml(a.shipping_address),
+    picked_up_by: a.picked_up_by ? techIdToName(a.picked_up_by) : '',
+    resolved_at: a.resolved_at||'', resolved_by: a.resolved_by ? techIdToName(a.resolved_by) : '',
+  }));
+}
+
 async function refreshAnnouncementsData() {
   const { data, error } = await sb.from('announcements').select('*').order('posted_at',{ascending:false});
   if (error) { toast(friendlyError(error, 'Load announcements failed')); return; }
@@ -3785,8 +3849,12 @@ async function refreshOperationalData(viewId) {
   // on every single navigation (Tickets, Admin, Billing, Users, ...) was pure
   // waste. Only fetch them when the destination screen needs them.
   const needsCatalog = viewId === 'history';
+  // Important Spreadsheet history only needed on the screens that actually
+  // show it (both places renderImportantSpreadsheetTable renders into).
+  const needsImpSpreadHistory = viewId === 'cs' || viewId === 'mywork';
   const jobs = [refreshPriorityAlerts(), refreshAnnouncementsData()];
   if (needsCatalog) jobs.push(refreshApplicatorsData(), refreshCustomersData());
+  if (needsImpSpreadHistory) jobs.push(refreshPriorityAlertsHistory());
   await Promise.all(jobs);
 }
 
@@ -3919,8 +3987,18 @@ async function demoApi(action, p) {
       // label says and not what "Shipped Today" needs to mean for a
       // shop-floor dashboard someone glances at once a shift.
       const todayStr = new Date().toISOString().slice(0,10);
+      // Client-requested (2026-08-15 call): split "Shipped Today" into
+      // units with a tracking number entered but not yet physically
+      // confirmed gone (To Be Shipped) vs. ones Perry's confirmed shipped
+      // (Confirmed Shipped) -- confirmed_shipped_at already exists
+      // (Scan to Ship work, earlier session) so this is a read-side split
+      // only, no new data needed. apps_done_today kept for anything still
+      // reading the old combined field.
+      const shippedTodayRows = D.service.filter(r=>r.status==='Shipped' && r.shipped_date===todayStr);
       return {
-        apps_done_today: D.service.filter(r=>r.status==='Shipped' && r.shipped_date===todayStr).length,
+        apps_done_today: shippedTodayRows.length,
+        to_be_shipped_today: shippedTodayRows.filter(r=>!r.confirmed_shipped_at).length,
+        confirmed_shipped_today: shippedTodayRows.filter(r=>!!r.confirmed_shipped_at).length,
         in_progress: D.service.filter(r=>r.status==='In Progress').length,
         pending_final_qc: D.service.filter(r=>r.status==='Pending Final QC').length,
         ready_queue: D.service.filter(r=>r.status==='Checked In').length,
@@ -4430,9 +4508,27 @@ async function demoApi(action, p) {
       return D.priorityAlerts.find(a=>a.alert_id===data.alert_id);
     }
     case 'update_priority_alert_address': {
+      const before = D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
       const { error } = await withRetry(() => sb.from('priority_alerts')
         .update({shipping_address: p.address||null}).eq('alert_id', p.alert_id), {label:'Priority alert address save'});
       if (error) { toast(friendlyError(error, 'Address save failed')); return null; }
+      // Client-requested (2026-08-15 call): every admin edit to shipping
+      // address/customer name on Important Spreadsheet must hit the audit
+      // log -- this one previously didn't.
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system',
+        action:'Important Spreadsheet address edited', detail:`${before?.clinic||''}: "${before?.shipping_address||''}" → "${p.address||''}"`,
+        app_sn: before?.app_sn||'', entity_type:'priority_alert'}).then(()=>{});
+      await refreshPriorityAlerts();
+      return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
+    }
+    case 'update_priority_alert_clinic': {
+      const before = D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
+      const { error } = await withRetry(() => sb.from('priority_alerts')
+        .update({clinic_name: p.clinic||null}).eq('alert_id', p.alert_id), {label:'Priority alert clinic save'});
+      if (error) { toast(friendlyError(error, 'Customer name save failed')); return null; }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system',
+        action:'Important Spreadsheet customer name edited', detail:`"${before?.clinic||''}" → "${p.clinic||''}"`,
+        app_sn: before?.app_sn||'', entity_type:'priority_alert'}).then(()=>{});
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
     }
@@ -5102,11 +5198,16 @@ function startSession(u, colorIdx=0) {
   }
   // Inverse of the above -- Backlog and RTS/Credit Hold/OOO started as
   // Taylor-only triage-management tabs, now also open to any technician
-  // (e.g. to pull a unit back from Backlog themselves) -- but not to
-  // billing/admin roles, which have their own dedicated views already.
+  // (e.g. to pull a unit back from Backlog themselves). Client-reported
+  // bug 2026-08-15: Isaac (admin) couldn't see the Backlog tab at all,
+  // even though a tech account could -- the "admin has their own
+  // dedicated view" assumption doesn't actually hold here: Admin Panel's
+  // triage grid only has Needs Sorting/Out of Order/RTS panels, nothing
+  // for Credit Hold or Backlog-status (waiting-for-replacement) units.
+  // Opened to admin too rather than building a parallel admin-only view.
   ['stabBacklog','stabHeld'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.style.display = (u.name === 'Taylor' || u.role === 'tech') ? '' : 'none';
+    if (el) el.style.display = (u.name === 'Taylor' || u.role === 'tech' || u.role === 'admin') ? '' : 'none';
   });
   // Check-In in My Work stays Taylor-only -- it's a genuine duplicate of
   // her Admin Panel form, not a general technician tool.
@@ -5532,15 +5633,12 @@ async function renderLiveRoom() {
   const k = await api('live_kpis');
   const today = new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
   document.getElementById('liveDate').textContent = `SoftWave TRT · Applicator Refurbishment Operations · ${today}`;
+  // Client-requested (2026-08-15 call): the original 4 KPIs kept together
+  // on the left (In Progress/Pending Final QC/Ready Queue first, matching
+  // their original relative order), "Shipped Today" split into two --
+  // freeing this row up to grow instead of staying locked at exactly 4
+  // (see #liveKpis grid-template-columns override in the CSS).
   document.getElementById('liveKpis').innerHTML = `
-    <div class="kpi kpi-primary">
-      <div class="kpi-icon">${ICONS.kpiPackage}</div>
-      <div class="kpi-body">
-        <div class="kpi-lbl">Shipped Today</div>
-        <div class="kpi-val">${k.apps_done_today}</div>
-        <div class="kpi-d">units out today</div>
-      </div>
-    </div>
     <div class="kpi kpi-ok">
       <div class="kpi-icon">${ICONS.kpiActivity}</div>
       <div class="kpi-body">
@@ -5564,17 +5662,53 @@ async function renderLiveRoom() {
         <div class="kpi-val">${k.ready_queue}</div>
         <div class="kpi-d">unclaimed</div>
       </div>
+    </div>
+    <div class="kpi kpi-primary">
+      <div class="kpi-icon">${ICONS.kpiPackage}</div>
+      <div class="kpi-body">
+        <div class="kpi-lbl">To Be Shipped</div>
+        <div class="kpi-val">${k.to_be_shipped_today}</div>
+        <div class="kpi-d">tracking added, not yet confirmed</div>
+      </div>
+    </div>
+    <div class="kpi kpi-primary">
+      <div class="kpi-icon">${ICONS.kpiPackage}</div>
+      <div class="kpi-body">
+        <div class="kpi-lbl">Confirmed Shipped</div>
+        <div class="kpi-val">${k.confirmed_shipped_today}</div>
+        <div class="kpi-d">physically out today</div>
+      </div>
     </div>`;
 
-  // Compact per-day tiles -- same KPI Dashboard formulas (Avg Turnaround,
-  // Current Backlog), scoped to today and shown small so Live Room stays
-  // the at-a-glance floor view rather than duplicating the full dashboard.
+  // Compact per-day tiles -- shown small so Live Room stays the at-a-glance
+  // floor view rather than duplicating the full KPI Dashboard.
+  // Client-requested (2026-08-15 call), formula per Isaac's screenshot
+  // (supersedes the old dock-in->ship-date version this used to compute):
+  //   Turnaround Time = Time Work Completed − Time Received
+  //   Average Daily/Weekly TAT = SUM(turnaround times in window) ÷ completed in window
+  // Also added, per his own reasoning on the call for why this is more
+  // actionable than one blended number: splitting into Wait Time
+  // (Received -> First Worked On, i.e. checked_in_at -> grabbed_at) and
+  // Repair Time (First Worked On -> Completed) shows whether delay is
+  // queueing or repair-process-caused. Plus his other requested KPIs:
+  // Oldest Waiting Applicator, Received Today, Completed Today.
   const todayStr = new Date().toISOString().slice(0,10);
-  const todayTurnaround = APP.data.service
-    .filter(r => r.status === 'Shipped' && r.shipped_date === todayStr && r.date)
-    .map(r => (new Date(r.shipped_date) - new Date(r.date)) / 86400000)
-    .filter(d => d >= 0);
-  const avgTurnaroundToday = todayTurnaround.length ? (todayTurnaround.reduce((a,b)=>a+b,0)/todayTurnaround.length).toFixed(1)+' days' : '—';
+  const now = new Date();
+  const startOfWeek = new Date(now); startOfWeek.setDate(now.getDate() - now.getDay()); startOfWeek.setHours(0,0,0,0);
+  const turnaroundOf = r => (new Date(r.work_completed_at) - new Date(r.checked_in_at)) / 86400000;
+  const completedRows = APP.data.service.filter(r => r.work_completed_at && r.checked_in_at);
+  const completedToday = completedRows.filter(r => (r.work_completed_at||'').slice(0,10) === todayStr);
+  const completedThisWeek = completedRows.filter(r => new Date(r.work_completed_at) >= startOfWeek);
+  const avgOf = rows => rows.length ? (rows.reduce((a,r)=>a+turnaroundOf(r),0)/rows.length).toFixed(1)+' days' : '—';
+  const avgTurnaroundToday = avgOf(completedToday);
+  const avgTurnaroundWeek = avgOf(completedThisWeek);
+  const withGrab = completedRows.filter(r => r.grabbed_at);
+  const avgWaitTime = withGrab.length ? (withGrab.reduce((a,r)=>a+(new Date(r.grabbed_at)-new Date(r.checked_in_at))/86400000,0)/withGrab.length).toFixed(1)+' days' : '—';
+  const avgRepairTime = withGrab.length ? (withGrab.reduce((a,r)=>a+(new Date(r.work_completed_at)-new Date(r.grabbed_at))/86400000,0)/withGrab.length).toFixed(1)+' days' : '—';
+  const readyRows = APP.data.service.filter(r => r.status === 'Checked In' && r.checked_in_at);
+  const oldestWaitingDays = readyRows.length ? Math.max(...readyRows.map(r => Math.floor((now - new Date(r.checked_in_at))/86400000))) : null;
+  const oldestWaitingLabel = oldestWaitingDays == null ? '—' : oldestWaitingDays+'d';
+  const receivedToday = APP.data.service.filter(r => (r.checked_in_at||'').slice(0,10) === todayStr).length;
   const BACKLOG_STATUSES = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','Stocked','Backlog','Credit Hold'];
   const currentBacklog = APP.data.service.filter(r => BACKLOG_STATUSES.includes(r.status) && (r.work_done||'').toUpperCase() !== 'SCRAP').length;
   // Shop-wide First Pass Yield -- same formula as My Work's per-tech FTQ
@@ -5585,9 +5719,15 @@ async function renderLiveRoom() {
   const firstPassCleanAll = shippedAll.filter(r => !r.qc_final_ever_failed).length;
   const fpyToday = qcCompletedAll.size > 0 ? Math.round((firstPassCleanAll/qcCompletedAll.size)*100)+'%' : '—';
   document.getElementById('liveKpisCompact').innerHTML = `
-    <div class="smc"><div class="smc-v">${avgTurnaroundToday}</div><div class="smc-l">Avg Turnaround Today</div></div>
+    <div class="smc"><div class="smc-v">${oldestWaitingLabel}</div><div class="smc-l">Oldest Waiting Applicator</div></div>
+    <div class="smc"><div class="smc-v">${avgWaitTime}</div><div class="smc-l">Avg Wait Before Pickup</div></div>
+    <div class="smc"><div class="smc-v">${avgRepairTime}</div><div class="smc-l">Avg Repair Time</div></div>
+    <div class="smc"><div class="smc-v">${receivedToday}</div><div class="smc-l">Received Today</div></div>
+    <div class="smc"><div class="smc-v">${completedToday.length}</div><div class="smc-l">Completed Today</div></div>
     <div class="smc"><div class="smc-v">${currentBacklog}</div><div class="smc-l">Current Backlog</div></div>
-    <div class="smc"><div class="smc-v">${fpyToday}</div><div class="smc-l">First Pass Yield</div></div>`;
+    <div class="smc"><div class="smc-v">${fpyToday}</div><div class="smc-l">First Pass Yield</div></div>
+    <div class="smc"><div class="smc-v">${avgTurnaroundToday}</div><div class="smc-l">Avg Turnaround Today</div></div>
+    <div class="smc"><div class="smc-v">${avgTurnaroundWeek}</div><div class="smc-l">Avg Turnaround This Week</div></div>`;
 
   orderFeedCache = await api('list_service_open');
   renderOrderFeedBody();
@@ -5965,7 +6105,7 @@ async function dismissAnnouncement(id) {
 // ══ MY WORK ════════════════════════════════════════════════════════════════
 function renderMyWork() {
   renderReadyQueue(); renderActiveJobs(); renderMyHistory(); renderImportantSpreadsheetTable(); renderRcDrafts(); renderTrtStockTab();
-  if (APP.session.name === 'Taylor' || APP.session.role === 'tech') { renderBacklogTab(); renderHeldTab(); }
+  if (APP.session.name === 'Taylor' || APP.session.role === 'tech' || APP.session.role === 'admin') { renderBacklogTab(); renderHeldTab(); }
   // Same today-default as the Admin Panel's Check-In (see renderAdmin) --
   // Taylor only has to touch this to backdate an entry, and it's re-applied
   // here since submitCheckInMyWork() clears the form after every submit.
@@ -5996,16 +6136,24 @@ function renderReadyQueueBody() {
   // a tech grabbing from here should be able to see at a glance that this
   // unit is already being tracked for something urgent.
   const flaggedSns = new Set((APP.data.priorityAlerts||[]).map(a => (a.app_sn||'').toUpperCase()).filter(Boolean));
+  // Days In counter (client-requested 2026-08-15 call): how long a unit
+  // has sat in Ready Queue since check-in, feeding into Average Turnaround.
+  // Compared as calendar dates (not exact-instant math) -- same fix as the
+  // Backlog tab's version, otherwise something checked in exactly N days
+  // ago can flip a day depending what time it currently is.
+  const todayStr = new Date().toISOString().slice(0,10);
   document.getElementById('readyList').innerHTML = ready.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial number' : 'Nothing in the queue'}</div>`
     : ready.map(r => {
         const dc = r.priority==='Overnight'||r.priority==='Early AM Overnight' ? 'dr' : r.priority==='2-Day' ? 'dy' : 'dg';
         const isFlagged = r.app_sn && flaggedSns.has(r.app_sn.toUpperCase());
+        const daysIn = r.date ? Math.max(0, Math.round((new Date(todayStr) - new Date(r.date)) / 86400000)) : null;
+        const daysInBadge = daysIn == null ? '' : `<span style="margin-left:6px;font-weight:700;${daysIn>=3?'color:var(--danger)':'color:var(--muted)'}">${daysIn}d in</span>`;
         return `<div class="ready-row" style="${isFlagged?'background:var(--flag-s);border-left:3px solid var(--danger);':''}" title="${isFlagged?'Also in Important Spreadsheet':''}">
           <span class="dot ${dc}"></span>
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
-            <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}</div>
+            <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}</div>
           </div>
           <button class="grab-btn" onclick="grabOrder('${r.request_id}')">Grab →</button>
         </div>`;
@@ -6049,6 +6197,7 @@ const IMPORTANT_SPREADSHEET_TARGETS = [
 ];
 function renderImportantSpreadsheetTable() {
   IMPORTANT_SPREADSHEET_TARGETS.forEach(renderImportantSpreadsheetBody);
+  renderImportantSpreadsheetHistoryTable();
 }
 // Client-requested (2026-08-13): non-admins only ever see UNCLAIMED
 // entries -- once claimed it "goes" (disappears from their view) instead
@@ -6070,11 +6219,19 @@ function renderImportantSpreadsheetBody(t) {
     const addrCell = isAdmin
       ? `<input class="fi" style="padding:3px 6px;font-size:11px;width:150px" id="${addrId}" value="${a.shipping_address||''}" placeholder="Shipping address…" onchange="saveImportantSpreadsheetAddress('${a.alert_id}', this.value)">`
       : `<span style="font-size:11px;color:var(--text2)">${a.shipping_address||'<span style="color:var(--faint)">—</span>'}</span>`;
+    // Client-requested (2026-08-15 call): admins can also edit the
+    // customer/provider name here, same pattern as Address above --
+    // both now write to the audit log (see the two update_priority_alert_*
+    // cases).
+    const clinicId = `impClinic-${t.body}-${a.alert_id}`;
+    const clinicCell = isAdmin
+      ? `<input class="fi" style="padding:3px 6px;font-size:11px;width:130px" id="${clinicId}" value="${a.clinic||''}" placeholder="Customer / clinic…" onchange="saveImportantSpreadsheetClinic('${a.alert_id}', this.value)">`
+      : (a.clinic||'Unknown');
     return `<tr>
       <td class="mono" style="font-size:10px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td style="font-size:11px">${a.app_type||'—'}</td>
       <td class="mono">${a.app_sn||'—'}</td>
-      <td>${a.clinic||'Unknown'}</td>
+      <td>${clinicCell}</td>
       <td>${addrCell}</td>
       <td>${priorityBadge(a.priority_set)}</td>
       <td>${a.picked_up_by||'<span style="color:var(--faint)">—</span>'}</td>
@@ -6090,8 +6247,36 @@ async function resolveImportantSpreadsheetAlert(alertId) {
   const result = await api('resolve_priority_alert', {alert_id: alertId});
   if (!result) return;
   toast('Marked handled');
-  renderImportantSpreadsheetTable();
+  renderImportantSpreadsheetTable(); // also re-renders the history table
   renderLiveRoom();
+}
+
+// History of resolved Important Spreadsheet entries (client-requested
+// 2026-08-15) -- same one-render-function-for-both-containers pattern as
+// renderImportantSpreadsheetBody above.
+const IMPORTANT_SPREADSHEET_HISTORY_TARGETS = [
+  { body: 'impSpreadHistoryBody', search: 'impSpreadHistorySearch', count: 'impSpreadHistoryCount' },
+  { body: 'mwImpSpreadHistoryBody', search: 'mwImpSpreadHistorySearch', count: 'mwImpSpreadHistoryCount' },
+];
+function renderImportantSpreadsheetHistoryTable() {
+  IMPORTANT_SPREADSHEET_HISTORY_TARGETS.forEach(renderImportantSpreadsheetHistoryBody);
+}
+function renderImportantSpreadsheetHistoryBody(t) {
+  const bodyEl = document.getElementById(t.body);
+  if (!bodyEl) return;
+  const q = (document.getElementById(t.search)?.value||'').trim().toLowerCase();
+  const all = APP.data.priorityAlertsHistory || [];
+  const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q)) : all;
+  const countEl = document.getElementById(t.count);
+  if (countEl) countEl.textContent = `${rows.length} handled`;
+  bodyEl.innerHTML = rows.length ? rows.map(a => `<tr>
+      <td class="mono" style="font-size:10px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td style="font-size:11px">${a.app_type||'—'}</td>
+      <td class="mono">${a.app_sn||'—'}</td>
+      <td>${a.clinic||'Unknown'}</td>
+      <td>${a.resolved_by||'<span style="color:var(--faint)">—</span>'}</td>
+      <td class="mono" style="font-size:10px;color:var(--faint)">${a.resolved_at ? new Date(a.resolved_at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+    </tr>`).join('') : `<tr><td colspan="6" class="empty-state compact">${q?'No matching serial or clinic':'Nothing handled yet'}</td></tr>`;
 }
 // Recharge Sheet Drafts -- every REFURB job this tech has done is a
 // candidate for a recharge sheet; no separate "draft" table, derived live
@@ -6152,6 +6337,24 @@ function rcParseAppSn(appSn) {
   const digits = sn.slice(prefix.length).replace(/\D/g,'');
   return { type: prefix, serial: digits.slice(-4) };
 }
+// Client-requested (2026-08-15 call): App SN should auto-populate the
+// rest of the identity fields, not just when filled in from a Recharge
+// Draft (rcFillFromDraft already did this) but also when typed/scanned in
+// directly. Debounced to let scan extraction settle first (same 50ms as
+// the scanner fields), and only fills App Type/Serial if still blank --
+// never overwrites something already picked/typed.
+let rcAppSnAutoFillTimer = null;
+function rcAutoFillFromAppSn() {
+  clearTimeout(rcAppSnAutoFillTimer);
+  rcAppSnAutoFillTimer = setTimeout(() => {
+    const { type, serial } = rcParseAppSn(document.getElementById('rcAppSn')?.value);
+    const typeEl = document.getElementById('rcAppType');
+    const serialEl = document.getElementById('rcAppSerial');
+    if (type && typeEl && !typeEl.value) typeEl.value = type;
+    if (serial && serialEl && !serialEl.value) serialEl.value = serial;
+    if (type || serial) rcOnAppIdentityChange();
+  }, 60);
+}
 
 // Busy-guarded the same way Ad-Hoc Entry's submit is -- a rapid double
 // click here fires goTo('recharge') twice concurrently, which is harmless
@@ -6195,6 +6398,9 @@ async function rcFillFromDraft(requestId) {
 
 async function saveImportantSpreadsheetAddress(alertId, value) {
   await api('update_priority_alert_address', {alert_id:alertId, address:value.trim()});
+}
+async function saveImportantSpreadsheetClinic(alertId, value) {
+  await api('update_priority_alert_clinic', {alert_id:alertId, clinic:value.trim()});
 }
 
 // Backs the two Taylor-only tabs (see the visibility toggle in startSession).
@@ -6277,7 +6483,7 @@ function renderBacklogTab() {
             <option value="">${isUpgrade?'Upgrade To':'Replacement'} Type</option>
             ${replTypeOptions.map(o=>`<option value="${o}">${o}</option>`).join('')}
           </select>
-          <input class="wip-val" id="backlogReplSn-${r.request_id}" placeholder="${isUpgrade?'Describe the upgrade work...':'Replacement Serial Number'}" style="max-width:220px" maxlength="${isUpgrade?120:12}">
+          <input class="wip-val" id="backlogReplSn-${r.request_id}" placeholder="${isUpgrade?'Describe the upgrade work...':'Replacement Serial Number'}" style="max-width:220px" maxlength="120">
           <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="resumeFromBacklogWithReplacement('${r.request_id}')">Resume — Replacement Found</button>
         </div>
       </td>
@@ -6338,9 +6544,13 @@ function renderHeldTab() {
       <td>${r.swid||''}</td>
       <td>${statusBadge(r.status)}</td>
       <td>
-        <div style="display:flex;gap:5px">
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
+          ${r.status !== 'Stocked' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">→ RTS</button>` : ''}
+          ${r.status !== 'Out of Order' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">→ OOO</button>` : ''}
+          ${r.status !== 'Credit Hold' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">→ Credit Hold</button>` : ''}
         </div>
       </td>
     </tr>
@@ -6468,7 +6678,7 @@ async function renderActiveJobs() {
             ${replacementTypeOptions.map(o=>`<option value="${o}">${o}</option>`).join('')}
           </select>
           <div class="wip-label" style="margin-top:8px">${replacementSnLabel}</div>
-          <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'}" value="${r.replacement_sn||''}" maxlength="${isUpgrade ? 120 : 12}">
+          <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'}" value="${r.replacement_sn||''}" maxlength="120">
           <div style="font-size:10px;color:var(--muted);margin-top:4px">${replacementHint}</div>
           ${!isUpgrade ? `<button type="button" class="tb-btn" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't have it yet? Send to Backlog</button>` : ''}
         </div>
@@ -6616,7 +6826,7 @@ function onInlineWorkChange(id) {
   }
   if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
   if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : 'Replacement App SN *';
-  if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'; snEl.maxLength = isUpgrade ? 120 : 12; }
+  if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'; snEl.maxLength = 120; }
   if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
 }
 
@@ -6649,6 +6859,17 @@ async function sendJobToBacklogWaitingReplacement(id) {
 async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   const appType = document.getElementById('jt-'+id)?.value||'';
   if (!appType) { toast('App Type required'); return; }
+  // Client-requested (2026-08-15 call): can't transfer to Final QC until
+  // the App SN is actually filled in -- jobs can exist without one (see
+  // snEdit-${id}, the dedicated fix-it-later row), so this was previously
+  // possible. Checks the live edit field if that row's open, otherwise
+  // the record's own app_sn.
+  if (markDone) {
+    const sr = APP.data.service.find(r=>r.request_id===id);
+    const liveSnEl = document.getElementById('snEditSn-'+id);
+    const currentSn = (liveSnEl && liveSnEl.offsetParent !== null ? liveSnEl.value : sr?.app_sn || '').trim();
+    if (!currentSn) { toast('Applicator Serial Number required before sending to Final QC'); return; }
+  }
   const w = document.getElementById('jw-'+id)?.value||'';
   const wu = w.toUpperCase();
   const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
@@ -6658,6 +6879,12 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   }
   if (NEEDS_REPLACEMENT_SN.has(wu) && !replType) {
     toast(wu === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + w); return;
+  }
+  // Client-requested (2026-08-15 call): Scrap requires a note (no separate
+  // Scrap Reason field here like Quick Update has -- Tech Notes doubles
+  // as it) and routes straight to Out of Order, never through Final QC.
+  if (NEEDS_SCRAP.has(wu) && !document.getElementById('jn-'+id)?.value.trim()) {
+    toast('A note is required for SCRAP'); return;
   }
   const providerLink = document.getElementById('jpl-'+id)?.value.trim()||'';
   if (markDone && !providerLink && !skipProviderCheck) {
@@ -6681,8 +6908,15 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     user: APP.session.name,
   };
   if (markDone) params.status = 'Done';
+  if (NEEDS_SCRAP.has(wu)) params.status = 'Out of Order';
+  // Same RTS-routing gap as saveQuickUpdate -- fixed the same way.
+  if (wu === 'RETURN TO STOCK') params.status = 'Stocked';
   const result = await api('update_status', params);
   if (!result) return; // demoApi's case already toasted the real error -- don't also claim success
+  if (wu === 'RETURN TO STOCK') {
+    const sr = APP.data.service.find(r=>r.request_id===id);
+    if (sr?.app_sn) await sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', sr.app_sn);
+  }
   if (NEEDS_MTS.has(wu)) {
     const sr = APP.data.service.find(r=>r.request_id===id);
     logAudit('mts','Sent to MTS Germany',`App: ${sr?.app_sn||''} · ${document.getElementById('jmr-'+id)?.value||''}`,id,sr?.app_sn||'',APP.session.name);
@@ -6782,7 +7016,7 @@ function toggleWorkFields() {
   if (typeEl) applyReplacementTypeOptions(typeEl, w);
   if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
   if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : 'Replacement App SN *';
-  if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : 'OP155S… (unit going out to customer)'; snEl.maxLength = isUpgrade ? 120 : 12; }
+  if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : 'OP155S… (unit going out to customer)'; snEl.maxLength = 120; }
   if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
   // Clear fields when switching types
   if (!NEEDS_REPLACEMENT_SN.has(w) && snEl) {
@@ -6845,6 +7079,16 @@ async function lookupOrderForUpdate() {
   const matches = APP.data.service.filter(r => r.app_sn && r.app_sn.toUpperCase() === sn && r.status !== 'Shipped' && r.status !== 'Voided');
   const sr = matches.sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
   if (!sr) return;
+  // Client-requested (2026-08-15 call): this already auto-fills from
+  // Ready Queue/Backlog matches (the "Find" behavior Isaac asked for, just
+  // automatic on typing instead of needing a button click) -- the one gap
+  // was TRT Stock: a Stocked unit isn't an open job to edit, it's
+  // inventory, so alert instead of silently treating it like a normal
+  // match.
+  if (sr.status === 'Stocked') {
+    toast(`${sn} is in TRT Stock, not an open job — grab it from the TRT Stock tab instead if you need to use it.`);
+    return;
+  }
   quMatchedRequestId = sr.request_id;
   if (clinicEl) clinicEl.value = sr.clinic || '';
   if (typeEl) typeEl.value = sr.app_type || '';
@@ -6926,6 +7170,15 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     toast(w === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + workDone);
     return;
   }
+  // Client-requested (2026-08-15 call): Scrap requires a note explaining
+  // why, and routes straight to Out of Order rather than going through
+  // the normal Done -> Pending Final QC pipeline like every other Work
+  // Done value -- a scrapped unit was never going to pass QC.
+  if (NEEDS_SCRAP.has(w) && !document.getElementById('quScrapReason')?.value.trim()) {
+    toast('Scrap Reason required for SCRAP');
+    document.getElementById('quScrapReason')?.focus();
+    return;
+  }
 
   const providerLink = document.getElementById('quProviderLink')?.value.trim()||'';
   if (markDone && !providerLink && !skipProviderCheck) {
@@ -6964,8 +7217,21 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // same time as saving the work, instead of leaving it sitting wherever it
   // was (Ready Queue/Backlog/etc.) under the old status.
   else if (!sr || sr.status !== 'In Progress') params.status = 'In Progress';
+  // SCRAP always overrides -- never goes through Done/Pending Final QC or
+  // sits In Progress, straight to Out of Order regardless of which button
+  // was clicked (client-requested 2026-08-15).
+  if (NEEDS_SCRAP.has(w)) params.status = 'Out of Order';
+  // Same gap, same fix, for RETURN TO STOCK -- it was only ever routed to
+  // Stocked (the RTS tab) when sorted there from Checked-In Triage; saving
+  // it as a Work Done value here went through the normal Done -> Pending
+  // Final QC pipeline like everything else instead, so it never actually
+  // reached the RTS tab (client-requested 2026-08-15).
+  if (w === 'RETURN TO STOCK') params.status = 'Stocked';
 
   await api('update_status', params);
+  if (w === 'RETURN TO STOCK' && sr?.app_sn) {
+    await sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', sr.app_sn);
+  }
 
   // Manufacturing date lives on applicators, not service_requests -- a
   // direct, separate write here (not routed through update_status, which is
@@ -7252,6 +7518,7 @@ function renderCheckedInTriage() {
           <div style="display:flex;gap:5px;flex-wrap:wrap">
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">Refurb</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">Repair</button>
+            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">Refurb + Repair</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px;background:linear-gradient(180deg,#7c3aed,#5b21b6);color:#fff;border:1px solid #6d28d9" onclick="sortTriageRow('${r.request_id}','UPGRADE TO')">Upgrade To</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">RTS</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">OOO</button>
@@ -7276,9 +7543,12 @@ function renderOutOfOrder() {
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td>
-        <div style="display:flex;gap:5px">
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">→ RTS</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">→ Credit Hold</button>
         </div>
       </td>
     </tr>
@@ -7297,16 +7567,28 @@ function renderRtsPanel() {
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td>
-        <div style="display:flex;gap:5px">
+        <div style="display:flex;gap:5px;flex-wrap:wrap">
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">→ OOO</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">→ Credit Hold</button>
         </div>
       </td>
     </tr>
   `).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing RTS\'d</td></tr>';
 }
 
-// dest: 'REFURB'|'REPAIR' → into the Ready Queue (checked_in + work_done set,
+// Client-requested (2026-08-15 call): a "Refurb + Repair" quick-sort
+// destination (dest 'REPAIR-REFURB', an existing Work Type already used
+// everywhere else in the app -- badges, El Pos capture, electrode
+// auto-select) alongside the existing Refurb/Repair-only ones, since
+// there was no way to send a unit needing both in one triage action. Also
+// brought the Held/OOO/RTS panels' triage buttons up to parity with each
+// other (cross-sorting directly between RTS/OOO/Credit Hold, not just
+// back to Refurb/Repair) -- these three views had drifted out of sync
+// with each other over time.
+// dest: 'REFURB'|'REPAIR'|'REPAIR-REFURB' → into the Ready Queue (checked_in + work_done set,
 // so techs see Repair/Refurb immediately, matching the new triage workflow).
 // 'RTS' → returns to stock, never enters the Ready Queue. 'OOO' → holds in
 // the Out of Order tab until someone here or on that screen re-sorts it.
@@ -7318,7 +7600,7 @@ async function sortTriageRow(requestId, dest) {
   const row = APP.data.service.find(r => r.request_id === requestId);
   if (!row) return;
   let update;
-  if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'UPGRADE TO') update = { status: 'checked_in', work_done: dest };
+  if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = { status: 'checked_in', work_done: dest };
   else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK' };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
   else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
@@ -7332,7 +7614,7 @@ async function sortTriageRow(requestId, dest) {
     await withRetry(() => sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', row.app_sn), {label:'Sort (applicator)'});
   }
 
-  const destLabel = dest==='RTS' ? 'RTS / TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold' : dest==='READY' ? 'Ready Queue' : dest==='UPGRADE TO' ? 'Upgrade Work Queue' : dest;
+  const destLabel = dest==='RTS' ? 'RTS / TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold' : dest==='READY' ? 'Ready Queue' : dest==='UPGRADE TO' ? 'Upgrade Work Queue' : dest==='REPAIR-REFURB' ? 'Refurb + Repair' : dest;
   await logAudit('system', `Sorted → ${destLabel}`, '', requestId, row.app_sn||'', APP.session.name);
   await refreshServiceData();
   renderCheckedInTriage();
@@ -8464,7 +8746,8 @@ async function submitPriority() {
   const isHere = document.getElementById('prHere').value;
   if (appSn && isHere === 'yes') {
     const inBacklog = APP.data.service.some(r => (r.app_sn||'').toUpperCase() === appSn && r.status === 'Backlog');
-    if (!inBacklog) { toast(`${appSn} isn't showing in Backlog yet — have an admin check it in first.`); return; }
+    // Wording matched to Isaac's exact phrasing from the 2026-08-15 call.
+    if (!inBacklog) { toast(`${appSn}: Not in system, please find and check in.`); return; }
   }
   const cartCount = document.getElementById('prCartCount').value.trim();
   const result = await api('add_priority_alert', {clinic, swid:'', app_sn:appSn, app_type:appType,
