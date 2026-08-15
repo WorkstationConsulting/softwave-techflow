@@ -340,6 +340,18 @@ input, select, textarea { font-family: var(--font); }
   cursor: pointer; transition: all .11s;
 }
 .secondary-action:hover { background: var(--panel); color: var(--text); }
+/* Client-requested (2026-08-15 call, screenshot): the Check-In status
+   buttons (Out of Order / RTS-Returned to Stock / Check In - Needs
+   Sorting) next to "Check In + Mark Ready" were sized purely by their own
+   text length and styled as plain grey .secondary-action -- "make these
+   elements all the same size... keep the blue color." Scoped to a new
+   class (not .secondary-action itself, which is shared by many unrelated
+   buttons app-wide) so only this specific button row changes. */
+.ci-status-btn {
+  background: var(--navy); color: #fff; border: none;
+  flex: 1; min-width: 180px;
+}
+.ci-status-btn:hover { background: var(--navy-h); color: #fff; }
 .danger-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 8px 14px; border-radius: var(--r-sm);
@@ -2002,9 +2014,9 @@ canvas { max-width: 100%; }
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="primary-action" id="mwCiSubmitBtn" onclick="submitCheckInMyWork('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
-              <button class="secondary-action" id="mwCiBtnOoo" onclick="submitCheckInMyWork('ooo')">Out of Order</button>
-              <button class="secondary-action" id="mwCiBtnRts" onclick="submitCheckInMyWork('rts')">RTS / Returned to Stock</button>
-              <button class="secondary-action" id="mwCiBtnSorting" onclick="submitCheckInMyWork('needs_sorting')">Check In — Needs Sorting</button>
+              <button class="secondary-action ci-status-btn" id="mwCiBtnOoo" onclick="submitCheckInMyWork('ooo')">Out of Order</button>
+              <button class="secondary-action ci-status-btn" id="mwCiBtnRts" onclick="submitCheckInMyWork('rts')">RTS / Returned to Stock</button>
+              <button class="secondary-action ci-status-btn" id="mwCiBtnSorting" onclick="submitCheckInMyWork('needs_sorting')">Check In — Needs Sorting</button>
             </div>
           </div></div>
         </div>
@@ -2090,9 +2102,9 @@ canvas { max-width: 100%; }
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="primary-action" id="ciSubmitBtn" onclick="submitCheckIn('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
-            <button class="secondary-action" id="ciBtnOoo" onclick="submitCheckIn('ooo')">Out of Order</button>
-            <button class="secondary-action" id="ciBtnRts" onclick="submitCheckIn('rts')">RTS / Returned to Stock</button>
-            <button class="secondary-action" id="ciBtnSorting" onclick="submitCheckIn('needs_sorting')">Check In — Needs Sorting</button>
+            <button class="secondary-action ci-status-btn" id="ciBtnOoo" onclick="submitCheckIn('ooo')">Out of Order</button>
+            <button class="secondary-action ci-status-btn" id="ciBtnRts" onclick="submitCheckIn('rts')">RTS / Returned to Stock</button>
+            <button class="secondary-action ci-status-btn" id="ciBtnSorting" onclick="submitCheckIn('needs_sorting')">Check In — Needs Sorting</button>
           </div>
           </div>
         </div>
@@ -8800,11 +8812,18 @@ async function submitPriority() {
   // and forcing a type pick with no unit to attach it to would just be
   // friction with no real data behind it.
   if (appSn && !appType) { toast('App Type required when Applicator SN is entered'); return; }
+  const isHere = document.getElementById('prHere').value;
   // Client-requested (2026-08-13): if a serial is entered, it has to be a
   // real one already on file -- not required at all (see the comment
   // above), but a typo'd/made-up one shouldn't be allowed through just
   // because the field itself is optional.
-  if (appSn) {
+  // Client correction (2026-08-15, screenshot): this shouldn't apply when
+  // the applicator is marked NOT here -- that's exactly the case where a
+  // serial legitimately isn't on file yet (a replacement unit not seen by
+  // the system before). Only enforced when "here" is yes or unanswered.
+  // [Clarifies 8/13-followup's "if replacement app not here it should be
+  // a replacement" -- this was the missing piece.]
+  if (appSn && isHere !== 'no') {
     const { data: known } = await sb.from('applicators').select('app_sn').eq('app_sn', appSn).maybeSingle();
     if (!known) { toast(`${appSn} isn't a serial number on file — check it, or leave it blank if not yet known.`); return; }
   }
@@ -8815,7 +8834,6 @@ async function submitPriority() {
   // there yet). If it hasn't, this is a data problem, not a priority-alert
   // problem -- send them to get it checked in first instead of creating an
   // alert against a unit that isn't where it's claimed to be.
-  const isHere = document.getElementById('prHere').value;
   if (appSn && isHere === 'yes') {
     const inBacklog = APP.data.service.some(r => (r.app_sn||'').toUpperCase() === appSn && r.status === 'Backlog');
     // Wording matched to Isaac's exact phrasing from the 2026-08-15 call.
