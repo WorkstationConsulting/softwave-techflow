@@ -1590,7 +1590,18 @@ canvas { max-width: 100%; }
       <div class="fg"><label class="fl">App Type (required if SN entered)</label>
         <select class="fi" id="prType" onchange="togglePriorityCartCount();applySnCap('prSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
       </div>
-      <div class="fg"><label class="fl">Applicator SN (if known)</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX" oninput="togglePriorityHereWrap()"></div>
+      <!-- Client-requested (2026-08-16, resolves the earlier "don't let
+           them add a priority app without a serial number, unless it's a
+           cart" ask): applicators now require an SN, carts stay optional
+           -- with an override checkbox for the legitimate case where it's
+           genuinely not known yet (see submitPriority). -->
+      <div class="fg"><label class="fl" id="prSnLabel">Applicator SN</label><input class="fi" id="prSn" placeholder="OP155XXXXXXX" oninput="togglePriorityHereWrap()"></div>
+      <div class="fg" id="prSnOverrideWrap" style="display:none">
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer">
+          <input type="checkbox" id="prSnOverride" style="accent-color:var(--navy);width:14px;height:14px">
+          I don't have the serial number yet — let me submit without one
+        </label>
+      </div>
       <!-- Client-requested (2026-08-13 followup): only meaningful once a
            specific unit is named -- mirrors prCartCountWrap's show/hide
            pattern above. Answering "Yes" gets checked against Backlog
@@ -1836,7 +1847,7 @@ canvas { max-width: 100%; }
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Backlog <span class="stab-badge" id="backlogTabCount">0</span></div>
-          <div class="stab" id="stabHeld" style="display:none" onclick="setSub(this,'sub-held')">RTS / Credit Hold / OOO <span class="stab-badge" id="heldTabCount">0</span></div>
+          <div class="stab" id="stabHeld" style="display:none" onclick="setSub(this,'sub-held')">TRT Stock / MTS / Credit Hold / OOO <span class="stab-badge" id="heldTabCount">0</span></div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
@@ -1972,13 +1983,22 @@ canvas { max-width: 100%; }
 
         <div class="subview" id="sub-held">
           <div class="panel">
-            <div class="p-hd"><span class="p-title">RTS / Credit Hold / OOO</span><span class="p-meta">held units · not in the Ready Queue</span></div>
+            <div class="p-hd"><span class="p-title">TRT Stock / To MTS / Credit Hold / OOO</span><span class="p-meta">held units · not in the Ready Queue</span></div>
             <div style="padding:10px 16px 0">
               <div class="ptabs">
-                <button class="ptab on" onclick="setHeldFilter(this,'Stocked')">RTS</button>
+                <button class="ptab on" onclick="setHeldFilter(this,'TRT Stock')">TRT Stock</button>
+                <button class="ptab" onclick="setHeldFilter(this,'To MTS')">To MTS</button>
+                <button class="ptab" onclick="setHeldFilter(this,'Returned from MTS')">Returned from MTS</button>
                 <button class="ptab" onclick="setHeldFilter(this,'Credit Hold')">Credit Hold</button>
                 <button class="ptab" onclick="setHeldFilter(this,'Out of Order')">OOO</button>
               </div>
+            </div>
+            <!-- Client-requested (2026-08-16): scan-based check-in for
+                 units physically back from MTS -- looks up an open "To
+                 MTS" record by serial and flips it to Returned from MTS. -->
+            <div style="padding:10px 16px 0;display:flex;gap:8px;align-items:center">
+              <input class="fi" id="mtsReturnSn" placeholder="Scan or type serial to check in from MTS…" style="max-width:260px" onkeydown="if(event.key==='Enter')checkInReturnedFromMts()">
+              <button class="tb-btn dark" onclick="checkInReturnedFromMts()">Check In from MTS →</button>
             </div>
             <div class="tbl-wrap">
               <table>
@@ -2015,7 +2035,7 @@ canvas { max-width: 100%; }
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="primary-action" id="mwCiSubmitBtn" onclick="submitCheckInMyWork('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
               <button class="secondary-action ci-status-btn" id="mwCiBtnOoo" onclick="submitCheckInMyWork('ooo')">Out of Order</button>
-              <button class="secondary-action ci-status-btn" id="mwCiBtnRts" onclick="submitCheckInMyWork('rts')">RTS / Returned to Stock</button>
+              <button class="secondary-action ci-status-btn" id="mwCiBtnRts" onclick="submitCheckInMyWork('rts')">TRT Stock</button>
               <button class="secondary-action ci-status-btn" id="mwCiBtnSorting" onclick="submitCheckInMyWork('needs_sorting')">Check In — Needs Sorting</button>
             </div>
           </div></div>
@@ -2103,7 +2123,7 @@ canvas { max-width: 100%; }
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="primary-action" id="ciSubmitBtn" onclick="submitCheckIn('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
             <button class="secondary-action ci-status-btn" id="ciBtnOoo" onclick="submitCheckIn('ooo')">Out of Order</button>
-            <button class="secondary-action ci-status-btn" id="ciBtnRts" onclick="submitCheckIn('rts')">RTS / Returned to Stock</button>
+            <button class="secondary-action ci-status-btn" id="ciBtnRts" onclick="submitCheckIn('rts')">TRT Stock</button>
             <button class="secondary-action ci-status-btn" id="ciBtnSorting" onclick="submitCheckIn('needs_sorting')">Check In — Needs Sorting</button>
           </div>
           </div>
@@ -2133,9 +2153,9 @@ canvas { max-width: 100%; }
               </table>
             </div>
           </div>
-          <!-- RTS / Returned to Stock -->
+          <!-- TRT Stock (renamed from RTS/Returned to Stock, 2026-08-16) -->
           <div class="panel">
-            <div class="p-hd"><span class="p-title">RTS / Returned to Stock</span><span class="p-meta" id="rtsCount">—</span></div>
+            <div class="p-hd"><span class="p-title">TRT Stock</span><span class="p-meta" id="rtsCount">—</span></div>
             <div class="tbl-wrap" style="max-height:320px">
               <table>
                 <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Re-sort Into</th></tr></thead>
@@ -3585,8 +3605,17 @@ const STATUS_TO_DB = {
   'Checked In':'checked_in', 'In Progress':'in_progress',
   'Pending Final QC':'pending_final_qc', 'Pending Tracking':'pending_shipping',
   'Shipped':'shipped', 'Failed QC':'failed_qc', 'Voided':'voided',
-  'Needs Sorting':'needs_sorting', 'Out of Order':'out_of_order', 'Stocked':'stocked',
+  // 'RTS' renamed to 'TRT Stock' (client-requested 2026-08-16 -- "replace
+  // RTS entirely") -- same DB value ('stocked'), label changed everywhere
+  // it's shown.
+  'Needs Sorting':'needs_sorting', 'Out of Order':'out_of_order', 'TRT Stock':'stocked',
   'Backlog':'backlog', 'Credit Hold':'credit_hold',
+  // New Backlog categories (client-requested 2026-08-16): "To MTS" --
+  // anytime REPAIR-SENT TO MTS is saved, it lands here instead of going
+  // through the normal Done -> Pending Final QC pipeline (same override
+  // pattern as Scrap/TRT Stock, 2026-08-15). "Returned from MTS" -- a
+  // scan-based check-in moves a To MTS unit here once it's physically back.
+  'To MTS':'to_mts', 'Returned from MTS':'returned_from_mts',
 };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
 // Next Day Air Early/Next Day Air/2nd Day Air/Pickup already have canonical
@@ -3702,7 +3731,7 @@ function wireAppSnScanExtraction(inputId) {
 // would be wrong even though it'd rarely actually match.
 function wireAllStaticAppSnFields() {
   ['ciSn','mwCiSn','ahSn','quAppSn','quReplacementSn','rcAppSn','prSn','historySearch','vlookupValue',
-   'csAppSn','rfAppSn','tkAppSn',
+   'csAppSn','rfAppSn','tkAppSn','mtsReturnSn',
    'orderFeedSearch','readyQueueSearch','mwImpSpreadSearch','finalQcSearch','billingSearch','auditSearch','impSpreadSearch','ticketSearch'].forEach(wireAppSnScanExtraction);
 }
 
@@ -5242,11 +5271,13 @@ function startSession(u, colorIdx=0) {
   document.getElementById('sessionName').textContent=u.name;
   document.getElementById('sessionRole').textContent = u.role==='admin'?'Admin':u.role==='billing'?'Billing · Final QC':u.role==='cs'?'Customer Service':'Technician';
   document.getElementById('myWorkSub').textContent='Signed in as '+u.name;
-  // Restricted to admin only per client request (2026-08-13) -- NOTE this
-  // reverses the earlier reasoning right above (CS is who actually flags
-  // most of these day-to-day); flagged back to the client as a real
-  // conflict worth double-checking, not silently overridden.
-  document.getElementById('priorityBtn').style.display = (u.role==='admin') ? 'inline-flex' : 'none';
+  // Was admin-only per 8/13 client request; that conflicted with the
+  // original CS-flags-most-of-these reasoning, flagged back to Isaac who
+  // confirmed 2026-08-16: "Priority flags can be created by Customer
+  // Service and Admin, but only Admin can remove or downgrade a priority."
+  // Widened accordingly -- Mark Handled (the "remove" action) stays
+  // admin-only already, see renderImportantSpreadsheetBody.
+  document.getElementById('priorityBtn').style.display = (u.role==='admin' || u.role==='cs') ? 'inline-flex' : 'none';
   // Taylor's job is check-in/triage, not hands-on repair work -- her My Work
   // view only needs Ready Queue. Specific to her by name (not the admin
   // role generally), since Terence -- also admin -- does QC/repair-adjacent
@@ -5607,7 +5638,7 @@ function workBadge(w) {
   if (u === 'REPLACEMENT FOR APP NOT HERE') return '<span class="badge b-final">REPL-NR</span>';
   if (u === 'UPGRADE TO')             return '<span class="badge b-final">UPG</span>';
   if (u === 'SCRAP')                   return '<span class="badge b-fail">SCRAP</span>';
-  if (u === 'RETURN TO STOCK')         return '<span class="badge b-pending">RTS</span>';
+  if (u === 'RETURN TO STOCK')         return '<span class="badge b-pending">TRT STOCK</span>';
   if (u === 'CHECKED/CLEANED')         return '<span class="badge b-pass">CHK/CLN</span>';
   if (u.includes('MTS'))              return '<span class="badge b-mts">MTS</span>';
   if (u.includes('REFURB'))           return '<span class="badge b-refurb">REFURB</span>';
@@ -5781,7 +5812,10 @@ async function renderLiveRoom() {
   const oldestWaitingDays = readyRows.length ? Math.max(...readyRows.map(r => Math.floor((now - new Date(r.checked_in_at))/86400000))) : null;
   const oldestWaitingLabel = oldestWaitingDays == null ? '—' : oldestWaitingDays+'d';
   const receivedToday = APP.data.service.filter(r => (r.checked_in_at||'').slice(0,10) === todayStr).length;
-  const BACKLOG_STATUSES = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','Stocked','Backlog','Credit Hold'];
+  // 'TRT Stock' (was 'Stocked'/'RTS') plus 'To MTS'/'Returned from MTS'
+  // added (client-requested 2026-08-16) -- Isaac's "total backlog = all
+  // those categories plus the Ready Queue" formula from the original call.
+  const BACKLOG_STATUSES = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','TRT Stock','Backlog','Credit Hold','To MTS','Returned from MTS'];
   const currentBacklog = APP.data.service.filter(r => BACKLOG_STATUSES.includes(r.status) && (r.work_done||'').toUpperCase() !== 'SCRAP').length;
   // Shop-wide First Pass Yield -- same formula as My Work's per-tech FTQ
   // stat, just without the technician filter.
@@ -6489,15 +6523,16 @@ async function saveImportantSpreadsheetDate(alertId, value) {
 
 // Backs the two Taylor-only tabs (see the visibility toggle in startSession).
 // TRT Stock -- client-requested (2026-08-13): a My Work tab for internal
-// stock units (status 'Stocked', swid 0, not tied to a customer) so techs
-// can pull one when they need it -- most commonly to use as a replacement
-// on a different job, which is why "Grab" here just claims it into their
-// own Active Jobs the same way any other job-claim does, rather than doing
-// anything replacement-specific itself. The tech then has the unit's SN in
-// hand (from their own Active Jobs) to enter wherever a replacement SN is
+// stock units (status 'TRT Stock', was 'Stocked'/RTS -- see 2026-08-16
+// rename, swid 0, not tied to a customer) so techs can pull one when they
+// need it -- most commonly to use as a replacement on a different job,
+// which is why "Grab" here just claims it into their own Active Jobs the
+// same way any other job-claim does, rather than doing anything
+// replacement-specific itself. The tech then has the unit's SN in hand
+// (from their own Active Jobs) to enter wherever a replacement SN is
 // asked for on the actual job it's replacing.
 function renderTrtStockTab() {
-  const rows = APP.data.service.filter(r => r.status === 'Stocked');
+  const rows = APP.data.service.filter(r => r.status === 'TRT Stock');
   const countEl = document.getElementById('trtStockCount');
   if (countEl) countEl.textContent = rows.length;
   const listEl = document.getElementById('trtStockList');
@@ -6604,10 +6639,12 @@ async function resumeFromBacklogWithReplacement(id) {
   renderActiveJobs();
 }
 
-// RTS/Credit Hold/OOO filter buttons -- same .ptabs/.ptab toggle pattern
-// as Live Room's Day/Week/Month, but this one actually re-filters (that one
-// is cosmetic-only). 'Stocked' is the real status value RTS sorts into.
-let heldTabFilter = 'Stocked';
+// TRT Stock/To MTS/Returned from MTS/Credit Hold/OOO filter buttons --
+// same .ptabs/.ptab toggle pattern as Live Room's Day/Week/Month, but this
+// one actually re-filters (that one is cosmetic-only). 'TRT Stock' (was
+// 'Stocked'/RTS, renamed 2026-08-16) is the real status value TRT Stock
+// sorts into. 'To MTS'/'Returned from MTS' added same date.
+let heldTabFilter = 'TRT Stock';
 function setHeldFilter(btn, status) {
   btn.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
   btn.classList.add('on');
@@ -6615,12 +6652,15 @@ function setHeldFilter(btn, status) {
   renderHeldTab();
 }
 function renderHeldTab() {
-  const allHeld = APP.data.service.filter(r => ['Stocked','Credit Hold','Out of Order'].includes(r.status));
+  const allHeld = APP.data.service.filter(r => ['TRT Stock','Credit Hold','Out of Order','To MTS','Returned from MTS'].includes(r.status));
   const countEl = document.getElementById('heldTabCount');
   if (countEl) countEl.textContent = allHeld.length;
   const body = document.getElementById('heldTabBody');
   if (!body) return;
   const rows = allHeld.filter(r => r.status === heldTabFilter);
+  // To MTS rows are physically away -- there's nothing to triage until
+  // they're scanned back in (see checkInReturnedFromMts above), so no
+  // quick-sort actions for those. Every other status gets the normal set.
   body.innerHTML = rows.length ? rows.map(r => `
     <tr>
       <td>${r.clinic||'Unknown'}</td>
@@ -6628,17 +6668,39 @@ function renderHeldTab() {
       <td>${r.swid||''}</td>
       <td>${statusBadge(r.status)}</td>
       <td>
+        ${r.status === 'To MTS' ? '<span style="font-size:10px;color:var(--faint)">Scan it in above once it\'s back</span>' : `
         <div style="display:flex;gap:5px;flex-wrap:wrap">
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
-          ${r.status !== 'Stocked' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">→ RTS</button>` : ''}
+          ${r.status !== 'TRT Stock' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">→ TRT Stock</button>` : ''}
           ${r.status !== 'Out of Order' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">→ OOO</button>` : ''}
           ${r.status !== 'Credit Hold' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">→ Credit Hold</button>` : ''}
-        </div>
+        </div>`}
       </td>
     </tr>
   `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing held</td></tr>';
+}
+
+// Client-requested (2026-08-16): scan-based check-in for units physically
+// back from MTS -- looks up the matching open "To MTS" record by serial
+// (there should only ever be one at a time per unit) and flips it to
+// Returned from MTS, landing it in that filter above for triage. Mirrors
+// the applicators.status counterpart ('at_mts' -> back to 'in_service',
+// since it's now a working unit again, not sitting in TRT Stock).
+async function checkInReturnedFromMts() {
+  const snEl = document.getElementById('mtsReturnSn');
+  const sn = snEl?.value.trim().toUpperCase() || '';
+  if (!sn) { toast('Enter or scan a serial number'); return; }
+  const match = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'To MTS');
+  if (!match) { toast(`${sn} isn't showing as sent to MTS right now.`); return; }
+  const result = await api('update_status', {request_id: match.request_id, status: 'Returned from MTS', user: APP.session.name});
+  if (!result) return; // case already toasted the real error
+  await sb.from('applicators').update({status:'in_service'}).eq('app_sn', sn);
+  logAudit('mts','Returned from MTS Germany',`App: ${sn}`,match.request_id,sn,APP.session.name);
+  toast(`${sn} checked in — Returned from MTS`);
+  snEl.value = '';
+  renderHeldTab();
 }
 
 async function renderActiveJobs() {
@@ -6994,7 +7056,12 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   if (markDone) params.status = 'Done';
   if (NEEDS_SCRAP.has(wu)) params.status = 'Out of Order';
   // Same RTS-routing gap as saveQuickUpdate -- fixed the same way.
-  if (wu === 'RETURN TO STOCK') params.status = 'Stocked';
+  if (wu === 'RETURN TO STOCK') params.status = 'TRT Stock';
+  // Client-requested (2026-08-16): REPAIR-SENT TO MTS routes straight to
+  // "To MTS" (a real Backlog category now) instead of the normal
+  // Done -> Pending Final QC pipeline -- same override pattern as Scrap/
+  // TRT Stock above.
+  if (NEEDS_MTS.has(wu)) params.status = 'To MTS';
   const result = await api('update_status', params);
   if (!result) return; // demoApi's case already toasted the real error -- don't also claim success
   if (wu === 'RETURN TO STOCK') {
@@ -7003,9 +7070,10 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   }
   if (NEEDS_MTS.has(wu)) {
     const sr = APP.data.service.find(r=>r.request_id===id);
+    if (sr?.app_sn) await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
     logAudit('mts','Sent to MTS Germany',`App: ${sr?.app_sn||''} · ${document.getElementById('jmr-'+id)?.value||''}`,id,sr?.app_sn||'',APP.session.name);
   }
-  toast(markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
+  toast(NEEDS_MTS.has(wu) ? id+' → To MTS' : markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
   renderActiveJobs();
   renderMyHistory();
 }
@@ -7166,10 +7234,10 @@ async function lookupOrderForUpdate() {
   // Client-requested (2026-08-15 call): this already auto-fills from
   // Ready Queue/Backlog matches (the "Find" behavior Isaac asked for, just
   // automatic on typing instead of needing a button click) -- the one gap
-  // was TRT Stock: a Stocked unit isn't an open job to edit, it's
+  // was TRT Stock: a TRT Stock unit isn't an open job to edit, it's
   // inventory, so alert instead of silently treating it like a normal
   // match.
-  if (sr.status === 'Stocked') {
+  if (sr.status === 'TRT Stock') {
     toast(`${sn} is in TRT Stock, not an open job — grab it from the TRT Stock tab instead if you need to use it.`);
     return;
   }
@@ -7306,15 +7374,21 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // was clicked (client-requested 2026-08-15).
   if (NEEDS_SCRAP.has(w)) params.status = 'Out of Order';
   // Same gap, same fix, for RETURN TO STOCK -- it was only ever routed to
-  // Stocked (the RTS tab) when sorted there from Checked-In Triage; saving
+  // TRT Stock (the RTS tab) when sorted there from Checked-In Triage; saving
   // it as a Work Done value here went through the normal Done -> Pending
   // Final QC pipeline like everything else instead, so it never actually
-  // reached the RTS tab (client-requested 2026-08-15).
-  if (w === 'RETURN TO STOCK') params.status = 'Stocked';
+  // reached the TRT Stock tab (client-requested 2026-08-15).
+  if (w === 'RETURN TO STOCK') params.status = 'TRT Stock';
+  // Client-requested (2026-08-16): REPAIR-SENT TO MTS routes straight to
+  // "To MTS" instead of the normal pipeline, same override pattern.
+  if (NEEDS_MTS.has(w)) params.status = 'To MTS';
 
   await api('update_status', params);
   if (w === 'RETURN TO STOCK' && sr?.app_sn) {
     await sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', sr.app_sn);
+  }
+  if (NEEDS_MTS.has(w) && sr?.app_sn) {
+    await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
   }
 
   // Manufacturing date lives on applicators, not service_requests -- a
@@ -7604,7 +7678,7 @@ function renderCheckedInTriage() {
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">Repair</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">Refurb + Repair</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px;background:linear-gradient(180deg,#7c3aed,#5b21b6);color:#fff;border:1px solid #6d28d9" onclick="sortTriageRow('${r.request_id}','UPGRADE TO')">Upgrade To</button>
-            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">RTS</button>
+            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">TRT Stock</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">OOO</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">Credit Hold</button>
             <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="logComplaintFor('${r.request_id}')">⚠</button>
@@ -7631,7 +7705,7 @@ function renderOutOfOrder() {
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">→ RTS</button>
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">→ TRT Stock</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">→ Credit Hold</button>
         </div>
       </td>
@@ -7640,7 +7714,7 @@ function renderOutOfOrder() {
 }
 
 function renderRtsPanel() {
-  const rows = APP.data.service.filter(r => r.status === 'Stocked');
+  const rows = APP.data.service.filter(r => r.status === 'TRT Stock');
   const countEl = document.getElementById('rtsCount');
   if (countEl) countEl.textContent = `${rows.length} in stock`;
   const body = document.getElementById('rtsBody');
@@ -7660,7 +7734,7 @@ function renderRtsPanel() {
         </div>
       </td>
     </tr>
-  `).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing RTS\'d</td></tr>';
+  `).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing in TRT Stock</td></tr>';
 }
 
 // Client-requested (2026-08-15 call): a "Refurb + Repair" quick-sort
@@ -7698,7 +7772,7 @@ async function sortTriageRow(requestId, dest) {
     await withRetry(() => sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', row.app_sn), {label:'Sort (applicator)'});
   }
 
-  const destLabel = dest==='RTS' ? 'RTS / TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold' : dest==='READY' ? 'Ready Queue' : dest==='UPGRADE TO' ? 'Upgrade Work Queue' : dest==='REPAIR-REFURB' ? 'Refurb + Repair' : dest;
+  const destLabel = dest==='RTS' ? 'TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold' : dest==='READY' ? 'Ready Queue' : dest==='UPGRADE TO' ? 'Upgrade Work Queue' : dest==='REPAIR-REFURB' ? 'Refurb + Repair' : dest;
   await logAudit('system', `Sorted → ${destLabel}`, '', requestId, row.app_sn||'', APP.session.name);
   await refreshServiceData();
   renderCheckedInTriage();
@@ -8784,7 +8858,11 @@ function downloadMasterSheetCsv(dataRows) {
 }
 
 // ══ PRIORITY ═══════════════════════════════════════════════════════════════
-function openPriority() { document.getElementById('priorityModal').classList.add('show'); togglePriorityCartCount(); togglePriorityHereWrap(); }
+function openPriority() {
+  document.getElementById('priorityModal').classList.add('show');
+  togglePriorityCartCount(); togglePriorityHereWrap(); togglePrioritySnOverride();
+  const ov = document.getElementById('prSnOverride'); if (ov) ov.checked = false;
+}
 // Cartridge count only makes sense once a cartridge App Type is picked --
 // same conditional-visibility idea as Replacement SN elsewhere, just driven
 // live off this select since the modal is static markup, not re-rendered
@@ -8794,6 +8872,19 @@ function togglePriorityCartCount() {
   const isCart = type === '100 CART' || type === 'S CART';
   document.getElementById('prCartCountWrap').style.display = isCart ? '' : 'none';
   if (!isCart) document.getElementById('prCartCount').value = '';
+  togglePrioritySnOverride();
+}
+// Client-requested (2026-08-16): applicators (non-cart types) now require
+// an SN -- this surfaces the override checkbox only when it'd actually be
+// needed (a non-cart type picked, no SN typed yet), rather than showing it
+// unconditionally and adding noise to the common case.
+function togglePrioritySnOverride() {
+  const type = document.getElementById('prType').value;
+  const isCart = type === '100 CART' || type === 'S CART';
+  const hasSn = document.getElementById('prSn').value.trim().length > 0;
+  const label = document.getElementById('prSnLabel');
+  if (label) label.textContent = isCart ? 'Applicator SN (optional for carts)' : 'Applicator SN *';
+  document.getElementById('prSnOverrideWrap').style.display = (!isCart && !hasSn) ? '' : 'none';
 }
 // Client-requested (2026-08-13 followup): "Is the applicator here?" only
 // makes sense once a serial's actually been typed in.
@@ -8801,6 +8892,7 @@ function togglePriorityHereWrap() {
   const hasSn = document.getElementById('prSn').value.trim().length > 0;
   document.getElementById('prHereWrap').style.display = hasSn ? '' : 'none';
   if (!hasSn) document.getElementById('prHere').value = '';
+  togglePrioritySnOverride();
 }
 async function submitPriority() {
   const clinic = document.getElementById('prClinic').value.trim();
@@ -8812,6 +8904,17 @@ async function submitPriority() {
   // and forcing a type pick with no unit to attach it to would just be
   // friction with no real data behind it.
   if (appSn && !appType) { toast('App Type required when Applicator SN is entered'); return; }
+  // Client-requested (2026-08-16, resolves the earlier ambiguity): reverses
+  // the "SN always optional" rule above -- applicators (non-cart types) now
+  // require an SN unless the override checkbox is checked; carts stay
+  // optional either way. Only enforced once a type is actually picked (no
+  // type yet just falls through, same as before).
+  const isCartType = appType === '100 CART' || appType === 'S CART';
+  const snOverride = document.getElementById('prSnOverride')?.checked;
+  if (appType && !isCartType && !appSn && !snOverride) {
+    toast('Applicator SN required (check the override box if you genuinely don\'t have it yet)');
+    return;
+  }
   const isHere = document.getElementById('prHere').value;
   // Client-requested (2026-08-13): if a serial is entered, it has to be a
   // real one already on file -- not required at all (see the comment
@@ -11796,7 +11899,7 @@ async function renderKpiDashboard() {
   // active/in-progress status), except units already marked Scrap. A
   // scrapped unit can still carry any of these statuses on its way through
   // Final QC/shipping, so it's excluded by work_done, not by status.
-  const ACTIVE = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','Stocked','Backlog','Credit Hold'];
+  const ACTIVE = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','TRT Stock','Backlog','Credit Hold','To MTS','Returned from MTS'];
   document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r => ACTIVE.includes(r.status) && (r.work_done||'').toUpperCase() !== 'SCRAP').length;
 
   // Avg Turnaround: dock-in (checked_in_at, mapped to .date) -> ship
