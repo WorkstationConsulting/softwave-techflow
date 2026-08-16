@@ -18,7 +18,15 @@
      the right font. A <link> here is found immediately by the browser's
      preload scanner, in parallel with everything else. Same font, same URL,
      just discovered earlier. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<!-- Client-requested (2026-08-16): Inter as the ONLY typeface in the app
+     was the single biggest "AI-generated" tell found in the design audit
+     -- it's the exact font Anthropic's own frontend design guidance names
+     as the one to avoid, precisely because it's every AI tool's safe
+     default. Archivo added as a second voice for real headline moments
+     only (page titles, the sidebar wordmark) -- Inter stays for body/UI/
+     table text, where a plain workhorse face is genuinely the right call,
+     not a compromise. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Archivo:wght@700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
 /* ═══════════════════════════════════════════════════════════════
    TECHFLOW v5 — Authoritative Enterprise Operations System
@@ -80,6 +88,9 @@
   /* Typography */
   --font:  'Inter', system-ui, sans-serif;
   --mono:  'JetBrains Mono', 'Fira Code', monospace;
+  /* Headline voice only (page titles, sidebar wordmark) -- see the
+     <link> comment in <head>. Not used for body/UI/table text. */
+  --font-display: 'Archivo', 'Inter', system-ui, sans-serif;
 
   /* Geometry — softer, rounder "SaaS dashboard" card language.
      Bumped 2026-08-16 (client feedback: corners read sharp/unconsidered)
@@ -637,7 +648,7 @@ input, select, textarea { font-family: var(--font); }
   overflow: hidden;
 }
 .sb-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sb-name { font-size: 14px; font-weight: 700; letter-spacing: -.02em; color: #fff; }
+.sb-name { font-family: var(--font-display); font-size: 15px; font-weight: 800; letter-spacing: -.01em; color: #fff; }
 .sb-sub { font-size: 10px; color: var(--sb-text-dim); margin-top: 1px; }
 .sb-nav { padding: 8px 12px; }
 .sidebar-section { margin-bottom: 4px; }
@@ -655,6 +666,14 @@ input, select, textarea { font-family: var(--font); }
 .nav-item.on { background: var(--sb-active-bg); color: var(--sb-active-text); font-weight: 600; box-shadow: var(--shadow-sm); }
 .nav-item .ni { display: flex; flex-shrink: 0; opacity: .75; }
 .nav-item.on .ni, .nav-item:hover .ni { opacity: 1; }
+/* Static icon placeholders (client-requested 2026-08-16: real emoji were
+   doing permanent icon duty in the raw HTML body, which can't run
+   ${ICONS.x} template interpolation) -- populated once at init by
+   wireStaticIcons(), reading data-icon and looking up the real SVG.
+   inline-flex + middle vertical-align keeps it level with the text next
+   to it, same as every other inline icon in the app. */
+.si { display: inline-flex; vertical-align: -2px; }
+.si svg { display: block; }
 /* External nav link */
 .nav-item-external { text-decoration: none; }
 .nav-ext-icon {
@@ -733,7 +752,7 @@ input, select, textarea { font-family: var(--font); }
   display: flex; align-items: flex-start; justify-content: space-between;
   margin-bottom: 28px;
 }
-.pg-title { font-size: 26px; font-weight: 700; letter-spacing: -.03em; color: var(--text); }
+.pg-title { font-family: var(--font-display); font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
 .pg-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
 .pg-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
@@ -1682,7 +1701,7 @@ canvas { max-width: 100%; }
       <!-- Only shown when a sheet already exists for this exact type+serial
            (Refurb Count > 1) -- makes explicit this creates ANOTHER PDF on
            top of the ones already generated, not a silent auto-regenerate. -->
-      <div id="rcConfirmRegenWarning" class="confirm-strip" style="display:none;background:var(--warning-s);color:var(--warning);border-color:rgba(180,83,9,.2);margin-bottom:12px">⚠ A recharge sheet already exists for this applicator. This creates an additional one — it does not replace or overwrite the existing sheet(s).</div>
+      <div id="rcConfirmRegenWarning" class="confirm-strip" style="display:none;background:var(--warning-s);color:var(--warning);border-color:rgba(180,83,9,.2);margin-bottom:12px"><span class="si" data-icon="alertTriangle"></span> A recharge sheet already exists for this applicator. This creates an additional one — it does not replace or overwrite the existing sheet(s).</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;font-size:12px">
         <div><div class="fl">Applicator Type</div><div id="rcConfirmType" style="font-weight:600"></div></div>
         <div><div class="fl">Serial</div><div id="rcConfirmSerial" style="font-weight:700;font-size:16px;font-family:var(--mono)"></div></div>
@@ -1711,14 +1730,14 @@ canvas { max-width: 100%; }
 
 <div class="modal-bg" id="announceModal">
   <div class="modal-card" style="width:500px">
-    <div class="modal-hd"><div class="modal-title">📣 Post Shop Announcement</div><button class="close-btn" onclick="closeModal('announceModal')">✕</button></div>
+    <div class="modal-hd"><div class="modal-title">Post Shop Announcement</div><button class="close-btn" onclick="closeModal('announceModal')">✕</button></div>
     <div class="modal-body">
       <div class="confirm-strip" style="background:var(--blue-s);color:var(--blue);border-color:rgba(25,113,194,.2)">Visible to everyone who logs in. Use for ops updates, schedule changes, or important reminders.</div>
       <div class="fg"><label class="fl">Type *</label>
         <div style="display:flex;gap:8px">
-          <label class="ann-type-opt"><input type="radio" name="annType" value="info" checked> <span>📢 Info</span></label>
-          <label class="ann-type-opt"><input type="radio" name="annType" value="alert"> <span>⚠️ Alert</span></label>
-          <label class="ann-type-opt"><input type="radio" name="annType" value="ops"> <span>🔧 Ops</span></label>
+          <label class="ann-type-opt"><input type="radio" name="annType" value="info" checked> <span><span class="si" data-icon="infoCircle"></span> Info</span></label>
+          <label class="ann-type-opt"><input type="radio" name="annType" value="alert"> <span><span class="si" data-icon="alertTriangle"></span> Alert</span></label>
+          <label class="ann-type-opt"><input type="radio" name="annType" value="ops"> <span><span class="si" data-icon="wrench"></span> Ops</span></label>
         </div>
       </div>
       <div class="fg"><label class="fl">Title *</label><input class="fi" id="annTitle" placeholder="e.g. AC repair tomorrow 2pm — side door access only" maxlength="120"></div>
@@ -1769,7 +1788,7 @@ canvas { max-width: 100%; }
       <!-- View Only banner (client-requested 2026-08-15) -- shown for
            accounts with the View Only toggle set (Team Management). -->
       <div id="viewOnlyBanner" style="display:none;margin:24px 24px 0 24px;background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--muted);border-radius:var(--r-sm);padding:10px 14px;align-items:center;gap:8px;font-size:12px;color:var(--text2)">
-        👁 <b>View Only</b> — you can browse everything, but changes are disabled on this account.
+        <span class="si" data-icon="eye"></span> <b>View Only</b> — you can browse everything, but changes are disabled on this account.
       </div>
       <!-- Config banner: Supabase Auth is live, but operational data (service requests, billing, etc.) isn't wired to Supabase yet -->
       <div class="config-banner hidden" id="configBanner" style="margin:24px 24px 0 24px">
@@ -2113,7 +2132,7 @@ canvas { max-width: 100%; }
       <div class="view" id="view-admin">
         <div class="pg-hd">
           <div><div class="pg-title" id="adminPanelTitle">Admin Panel</div><div class="pg-sub" id="adminPanelSub">Control station — Check-In · Final QC · Activity Feed</div></div>
-          <div style="display:flex;gap:8px" id="adminExportBtnWrap"><div class="gs-tag">⚡ Live Sync</div><button class="secondary-action" onclick="exportCSV()">↓ Export</button></div>
+          <div style="display:flex;gap:8px" id="adminExportBtnWrap"><div class="gs-tag"><span class="si" data-icon="zap"></span> Live Sync</div><button class="secondary-action" onclick="exportCSV()">↓ Export</button></div>
         </div>
 
         <!-- Check-In -->
@@ -2329,7 +2348,7 @@ canvas { max-width: 100%; }
         <div class="pg-hd">
           <div><div class="pg-title">Client History</div><div class="pg-sub">Search by SWID, clinic name, applicator serial, or doctor</div></div>
           <div style="display:flex;gap:8px;align-items:center">
-            <div class="gs-tag">⚡ Live</div>
+            <div class="gs-tag"><span class="si" data-icon="zap"></span> Live</div>
             <span style="font-size:11px;color:var(--faint);font-family:var(--mono)" id="historyRecordCount">— records</span>
           </div>
         </div>
@@ -2378,7 +2397,7 @@ canvas { max-width: 100%; }
         <div class="pg-hd">
           <div><div class="pg-title">Billing Log</div><div class="pg-sub">Auto-populated on Final QC Pass · Leithan adds shipping + tracking</div></div>
           <div style="display:flex;gap:8px;align-items:center">
-            <div class="gs-tag">⚡ Live · Sheets</div>
+            <div class="gs-tag"><span class="si" data-icon="zap"></span> Live · Sheets</div>
             <input type="date" id="acctExportFrom" title="Export from date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
             <span style="font-size:11px;color:var(--muted)">to</span>
             <input type="date" id="acctExportTo" title="Export to date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
@@ -2533,7 +2552,7 @@ canvas { max-width: 100%; }
           <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">6 · Function Check</span><span class="p-meta">Defect / repair notes</span></summary>
           <div class="pp">
             <div class="fg" style="margin:0"><label class="fl">Defect / Repair Notes</label><input class="fi" id="rcDefectNotes" placeholder="Leave blank if none" oninput="rcOnDefectChange()"></div>
-            <div id="rcDefectWarning" style="display:none;margin-top:8px;font-size:11px;color:var(--warn)">⚠ Section 8 will automatically be marked "Yes" on the generated PDF.</div>
+            <div id="rcDefectWarning" style="display:none;margin-top:8px;font-size:11px;color:var(--warn)"><span class="si" data-icon="alertTriangle"></span> Section 8 will automatically be marked "Yes" on the generated PDF.</div>
           </div>
         </details>
 
@@ -2622,7 +2641,7 @@ canvas { max-width: 100%; }
         <div class="pg-hd">
           <div><div class="pg-title">Repair &amp; MTS Log</div><div class="pg-sub">Distributor Complaint Form · Replaces Excel fill → Drive upload workflow</div></div>
           <div style="display:flex;gap:8px;align-items:center">
-            <span class="dhr-tag">⚖ DHR Required</span>
+            <span class="dhr-tag"><span class="si" data-icon="scale"></span> DHR Required</span>
             <button class="btn-g" onclick="closeRepairForm()" id="rfBackBtn" style="display:none">← All Forms</button>
             <button class="tb-btn dark" id="rfPdfBtn" onclick="generateRepairPdf()" style="display:none">↓ Download PDF</button>
             <button class="btn-g" onclick="openNewRepairForm()" id="rfNewBtn">+ New Form</button>
@@ -2813,7 +2832,7 @@ canvas { max-width: 100%; }
 
         <!-- Immutable notice -->
         <div class="immutable-banner">
-          <span style="font-size:16px">🔒</span>
+          <span class="si" data-icon="lock" style="font-size:16px"></span>
           <div><strong>Entries are permanent and never deleted.</strong> This log is an append-only record of all system actions. It satisfies Device History Record requirements under FDA 21 CFR Part 820 and ISO 13485:2016 §8.3.</div>
         </div>
 
@@ -2868,7 +2887,7 @@ canvas { max-width: 100%; }
           <div>
             <div class="pg-title-row">
               <div class="pg-title">Tickets</div>
-              <span class="compliance-impact-tag">⚠ DEVIATION = COMPLIANCE RECORD</span>
+              <span class="compliance-impact-tag"><span class="si" data-icon="alertTriangle"></span> DEVIATION = COMPLIANCE RECORD</span>
             </div>
             <div class="pg-sub">Incidents · Complaints · Deviations · Follow-ups · Internal notes — Deviation tickets trigger DHR documentation</div>
           </div>
@@ -2883,11 +2902,11 @@ canvas { max-width: 100%; }
         <!-- Filters + search -->
         <div style="display:flex;gap:8px;margin-bottom:16px;align-items:center;flex-wrap:wrap">
           <button class="audit-filter-btn on" onclick="setTicketFilter(this,'all')">All</button>
-          <button class="audit-filter-btn" onclick="setTicketFilter(this,'incident')">🚨 Incidents</button>
-          <button class="audit-filter-btn" onclick="setTicketFilter(this,'complaint')">📞 Complaints</button>
-          <button class="audit-filter-btn" onclick="setTicketFilter(this,'deviation')">⚠️ Deviations</button>
-          <button class="audit-filter-btn" onclick="setTicketFilter(this,'followup')">📌 Follow-ups</button>
-          <button class="audit-filter-btn" onclick="setTicketFilter(this,'note')">💬 Notes</button>
+          <button class="audit-filter-btn" onclick="setTicketFilter(this,'incident')"><span class="si" data-icon="alertTriangle"></span> Incidents</button>
+          <button class="audit-filter-btn" onclick="setTicketFilter(this,'complaint')"><span class="si" data-icon="cs"></span> Complaints</button>
+          <button class="audit-filter-btn" onclick="setTicketFilter(this,'deviation')"><span class="si" data-icon="alertOctagon"></span> Deviations</button>
+          <button class="audit-filter-btn" onclick="setTicketFilter(this,'followup')"><span class="si" data-icon="pin"></span> Follow-ups</button>
+          <button class="audit-filter-btn" onclick="setTicketFilter(this,'note')"><span class="si" data-icon="messageSquare"></span> Notes</button>
           <div style="margin-left:auto;display:flex;gap:8px">
             <select class="fi" id="ticketStatusFilter" onchange="renderTickets()" style="width:140px;padding:5px 10px">
               <option value="all">All statuses</option>
@@ -2925,11 +2944,11 @@ canvas { max-width: 100%; }
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
               <div class="fg" style="margin:0"><label class="fl">Type *</label>
                 <select class="fi" id="tkType">
-                  <option value="incident">🚨 Incident</option>
-                  <option value="complaint">📞 Customer Complaint</option>
-                  <option value="deviation">⚠️ Deviation from Procedure</option>
-                  <option value="followup">📌 Follow-up Required</option>
-                  <option value="note">💬 Internal Note</option>
+                  <option value="incident">Incident</option>
+                  <option value="complaint">Customer Complaint</option>
+                  <option value="deviation">Deviation from Procedure</option>
+                  <option value="followup">Follow-up Required</option>
+                  <option value="note">Internal Note</option>
                 </select>
               </div>
               <div class="fg" style="margin:0"><label class="fl">Priority *</label>
@@ -2937,7 +2956,7 @@ canvas { max-width: 100%; }
                   <option value="low">Low</option>
                   <option value="normal" selected>Normal</option>
                   <option value="high">High</option>
-                  <option value="urgent">🔴 Urgent</option>
+                  <option value="urgent">Urgent</option>
                 </select>
               </div>
               <div class="fg" style="margin:0"><label class="fl">Linked Order ID</label>
@@ -3034,7 +3053,7 @@ canvas { max-width: 100%; }
               <textarea class="fi" id="voidNotes" style="min-height:70px" placeholder="Explain the reason fully — this note becomes part of the permanent audit record..."></textarea>
             </div>
             <div style="background:var(--warning-s);border:1px solid rgba(230,119,0,.2);border-radius:var(--r);padding:10px 12px;font-size:11px;color:var(--warn)">
-              ⚠️ <b>Cannot be undone.</b> This action is permanent and logged with your name and timestamp. Voided records remain visible to admins in the audit log.
+              <span class="si" data-icon="alertTriangle"></span> <b>Cannot be undone.</b> This action is permanent and logged with your name and timestamp. Voided records remain visible to admins in the audit log.
             </div>
           </div>
           <div class="modal-foot">
@@ -3179,7 +3198,7 @@ canvas { max-width: 100%; }
                   <option value="low">Low — info only</option>
                   <option value="medium" selected>Medium — needs follow-up</option>
                   <option value="high">High — unit unusable</option>
-                  <option value="critical">🔴 Critical — patient safety concern</option>
+                  <option value="critical">Critical — patient safety concern</option>
                 </select>
               </div>
             </div>
@@ -3220,7 +3239,7 @@ canvas { max-width: 100%; }
 
         <!-- Compliance notice — flat, no card -->
         <div class="immutable-banner">
-          <span style="font-size:14px">🔒</span>
+          <span class="si" data-icon="lock" style="font-size:14px"></span>
           <div><strong>Records are never deleted.</strong> Voids and corrections append a new compliance record with reason, actor, and timestamp. Original data is permanently preserved. Satisfies FDA 21 CFR Part 820 §4.16.</div>
         </div>
 
@@ -3422,7 +3441,7 @@ canvas { max-width: 100%; }
 </div>
 
 <div class="toast" id="toast"></div>
-<div class="api-status demo" id="apiStatus">⚙ Loading…</div>
+<div class="api-status demo" id="apiStatus">Loading…</div>
 <!-- Moved here from <head>, right before the script that needs them, in the
      same order -- was blocking the browser from parsing/painting any of the
      HTML above until this JS finished downloading and running. Nothing
@@ -3755,6 +3774,19 @@ function wireAllStaticAppSnFields() {
   ['ciSn','mwCiSn','ahSn','quAppSn','quReplacementSn','rcAppSn','prSn','historySearch','vlookupValue',
    'csAppSn','rfAppSn','tkAppSn','mtsReturnSn',
    'orderFeedSearch','readyQueueSearch','mwImpSpreadSearch','finalQcSearch','billingSearch','auditSearch','impSpreadSearch','ticketSearch'].forEach(wireAppSnScanExtraction);
+}
+
+// Client-requested (2026-08-16): populates every <span class="si"
+// data-icon="..."> placeholder in the static HTML with its real icon SVG.
+// Needed because that markup is plain HTML, not a JS template literal --
+// ${ICONS.x} can't interpolate there, so these spans hold a lookup key
+// instead and get filled in once at init, after ICONS exists (defined
+// earlier in this same script, well before init() ever runs).
+function wireStaticIcons() {
+  document.querySelectorAll('span.si[data-icon]').forEach(el => {
+    const svg = ICONS[el.dataset.icon];
+    if (svg) el.innerHTML = svg;
+  });
 }
 
 function mapServiceRow(r, qc) {
@@ -4784,6 +4816,7 @@ function init() {
   const quPartsTagsEl = document.getElementById('quPartsTags');
   if (quPartsTagsEl) quPartsTagsEl.innerHTML = repairTagChipsHtml('');
   wireAllStaticAppSnFields();
+  wireStaticIcons();
   // service/applicators/customers/priorityAlerts/announcements are now live Supabase
   // data — populated by refreshOperationalData(), called from goTo() on navigation
   // (requires APP.deviceAuthed, so nothing loads until a device is signed in).
@@ -4805,7 +4838,7 @@ function init() {
   APP.data.corrections = [];
 
   buildLoginScreen();
-  setApiStatus('connected', '⚡ Live');
+  setApiStatus('connected', 'Live');
   tickClock();
   setLiveDate();
 
@@ -5433,6 +5466,24 @@ const ICONS = {
   kpiActivity: iconSvg('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>', 20),
   kpiClock:    iconSvg('<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>', 20),
   kpiCheck:    iconSvg('<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>', 20),
+  // Client-requested (2026-08-16): real emoji were doing permanent icon
+  // duty across Tickets, Announcements, DHR tags, and a few other spots
+  // -- "uncontrolled hue" competing with the actual semantic palette.
+  // Swapped for icons in this same stroke-SVG language as everything
+  // else, sized for inline text (14-16px), color driven by the existing
+  // semantic tokens instead of whatever hue the emoji happened to be.
+  alertTriangle: iconSvg('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>', 14),
+  alertOctagon:  iconSvg('<polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 14),
+  messageSquare: iconSvg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>', 14),
+  pin:           iconSvg('<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>', 14),
+  infoCircle:    iconSvg('<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>', 14),
+  wrench:        iconSvg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94Z"/>', 14),
+  scale:         iconSvg('<path d="M12 3v18"/><path d="m7 8-4 8a4 4 0 0 0 8 0Z"/><path d="m21 8-4 8a4 4 0 0 0 8 0Z"/><path d="M3 8h18"/><path d="M12 3 8 8h8Z"/>', 12),
+  lock:          iconSvg('<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>', 12),
+  eye:           iconSvg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>', 14),
+  truck:         iconSvg('<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M14 9h4l4 4v4a1 1 0 0 1-1 1h-2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>', 12),
+  zap:           iconSvg('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>', 12),
+  packageSm:     iconSvg('<path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4a2 2 0 0 0 1-1.73Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>', 11),
 };
 
 // ══ NAV ════════════════════════════════════════════════════════════════════
@@ -5876,7 +5927,7 @@ async function renderLiveRoom() {
         <div class="pr-icon" style="font-family:var(--mono);font-size:9px;font-weight:700">!</div>
         <div style="flex:1;min-width:0">
           <div style="font-weight:600;font-size:12px;color:var(--text)">${a.clinic}</div>
-          <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px">${a.priority_set} · Flagged by ${a.created_by}${a.cart_count?` · 🧪 ${a.cart_count}`:''}</div>
+          <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-top:2px">${a.priority_set} · Flagged by ${a.created_by}${a.cart_count?` · ${ICONS.packageSm} ${a.cart_count}`:''}</div>
           <div style="font-size:11px;color:var(--text2);margin-top:3px;line-height:1.4">${a.reason||''}</div>
         </div>
         ${a.picked_up_by
@@ -6122,8 +6173,8 @@ async function renderAnnouncements() {
   const totalActiveTechs = APP.data.users.filter(u => u.active && u.role === 'tech').length;
 
   feed.innerHTML = announcements.map(a => {
-    const icons = {info:'📢', alert:'⚠️', ops:'🔧'};
-    const icon = icons[a.type] || '📢';
+    const icons = {info:ICONS.infoCircle, alert:ICONS.alertTriangle, ops:ICONS.wrench};
+    const icon = icons[a.type] || ICONS.infoCircle;
     const acked = (a.acks||[]).includes(me);
     const ackCount = (a.acks||[]).length;
     const timeAgo = relTime(a.timestamp);
@@ -6143,7 +6194,7 @@ async function renderAnnouncements() {
           <span class="ann-by">${a.posted_by}</span>
           <span class="ann-time">${timeAgo}</span>
           <button class="ann-ack-btn ${acked ? 'acked' : ''}" onclick="ackAnnouncement('${a.ann_id}')" ${acked ? 'disabled' : ''}>
-            ${acked ? `✓ Got it (${ackCount}/${totalActiveTechs})` : `👍 Got it (${ackCount}/${totalActiveTechs})`}
+            ✓ Got it (${ackCount}/${totalActiveTechs})
           </button>
         </div>
       </div>`;
@@ -6806,13 +6857,13 @@ async function renderActiveJobs() {
     const qcFailMatch = /^QC FAILED: (.*?)(?: \| |$)/.exec(r.tech_notes||'');
 
     return `<div class="job-card" id="jcard-${r.request_id}">
-      ${qcFailMatch ? `<div class="alert-strip">⚠ QC FAILED — ${escapeHtml(qcFailMatch[1])}</div>` : ''}
+      ${qcFailMatch ? `<div class="alert-strip">${ICONS.alertTriangle} QC FAILED — ${escapeHtml(qcFailMatch[1])}</div>` : ''}
       <div class="job-card-hd" onclick="toggleJobCard('${r.request_id}')">
         <span class="dot ${r.status==='In Progress'?'dy':'dg'}"></span>
         <div class="jb">
           <div class="j-id">${r.app_sn||''} ${canUpdate ? `<button type="button" class="sn-edit-btn" title="Edit Serial Number / Clinic Name" onclick="event.stopPropagation();toggleSnClinicEdit('${r.request_id}')">✎</button>` : ''}</div>
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}</div>
-          <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill">SWID ${r.swid}</span>`:''} ${r.cartridges_sent?`<span class="swid-pill" title="Cartridges">🧪 ${r.cartridges_sent}</span>`:''}</div>
+          <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill">SWID ${r.swid}</span>`:''} ${r.cartridges_sent?`<span class="swid-pill" title="Cartridges">${ICONS.packageSm} ${r.cartridges_sent}</span>`:''}</div>
         </div>
         ${canUpdate
           ? `<div class="job-expand-btn" title="Expand to update">▾</div>`
@@ -7711,7 +7762,7 @@ function renderCheckedInTriage() {
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">TRT Stock</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">OOO</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">Credit Hold</button>
-            <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="logComplaintFor('${r.request_id}')">⚠</button>
+            <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="logComplaintFor('${r.request_id}')" title="Log complaint">${ICONS.alertTriangle}</button>
           </div>
         </div>
       `).join('')}
@@ -7843,7 +7894,7 @@ function doAhLookup() {
   if (!sn || sn.length < 5) { notice.innerHTML = ''; return; }
   const alert = (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === sn);
   if (alert) {
-    notice.innerHTML = `<div class="alert-strip" style="margin:0">⚠ On Important Spreadsheet — ${alert.clinic||'clinic on file'}${alert.priority_set?' · '+alert.priority_set:''}</div>`;
+    notice.innerHTML = `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} On Important Spreadsheet — ${alert.clinic||'clinic on file'}${alert.priority_set?' · '+alert.priority_set:''}</div>`;
     fillAhFromKnown(alert.clinic, alert.app_type);
     return;
   }
@@ -8304,7 +8355,7 @@ function checkCreditHoldNotice(swid, noticeElId) {
   const el = document.getElementById(noticeElId);
   if (!el) return;
   const onHold = swid && APP.data.service.some(r => r.swid === String(swid) && r.status === 'Credit Hold');
-  el.innerHTML = onHold ? '<div class="alert-strip" style="margin:0">⚠ On Credit Hold — this clinic has a unit currently held</div>' : '';
+  el.innerHTML = onHold ? `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} On Credit Hold — this clinic has a unit currently held</div>` : '';
 }
 
 async function doAutoLookupSwid() {
@@ -8629,7 +8680,7 @@ function renderTimelineEvent(e) {
   else if (w.includes('REFURB')) dc='var(--blue)';
   else if (w.includes('REPAIR')) dc='var(--warning)';
   else if (w.includes('MTS')||w.includes('SENT')) dc='var(--danger)';
-  const trackHtml = e.tracking ? `<a href="https://www.ups.com/track?tracknum=${e.tracking}" target="_blank" class="tracking-link">🚚 ${e.tracking}</a>` : '';
+  const trackHtml = e.tracking ? `<a href="https://www.ups.com/track?tracknum=${e.tracking}" target="_blank" class="tracking-link">${ICONS.truck} ${e.tracking}</a>` : '';
   // checkin/work split (see showAppHistory): the intake entry shows
   // intake-time facts (reported shock, notes at drop-off); the completed-
   // work entry shows work-time facts (measured shock, parts, cost,
@@ -8713,7 +8764,7 @@ function renderBillingTable() {
   document.getElementById('billingCount').textContent = filtered.length+' records';
   document.getElementById('billingTableBody').innerHTML = filtered.slice(0,100).map(r => {
     const trk = r.tracking
-      ? `<a href="https://www.ups.com/track?tracknum=${r.tracking}" target="_blank" class="tracking-link">🚚 ${r.tracking}</a>`
+      ? `<a href="https://www.ups.com/track?tracknum=${r.tracking}" target="_blank" class="tracking-link">${ICONS.truck} ${r.tracking}</a>`
       : `<div class="track-edit"><input type="text" placeholder="1Z..." id="trk-${r.request_id}" maxlength="30"><button class="track-save" onclick="saveTracking('${r.request_id}')">Save</button></div>`;
     const isVoided = r.status === 'Voided';
     const hasCorrections = (r.corrections||[]).length > 0;
@@ -10336,12 +10387,17 @@ function generateRepairPdf() {
 
 // ══ TICKET SYSTEM ══════════════════════════════════════════════════════════
 
+// icon: was raw emoji ('🚨' etc) for every type except complaint, which was
+// the string 'cs' -- a leftover ICONS-lookup key that nothing ever actually
+// looked up, so it rendered as the literal text "cs" (real pre-existing
+// bug, found during the 2026-08-16 emoji audit). All five now reference
+// real ICONS entries directly, consistent with the fix everywhere else.
 const TICKET_TYPES = {
-  incident:  {label:'Incident',    icon:'🚨', color:'var(--danger)',  badge:'b-fail'},
-  complaint: {label:'Complaint',   icon:'cs', color:'var(--warning)',    badge:'b-repair'},
-  deviation: {label:'Deviation',   icon:'⚠️', color:'var(--warning)',   badge:'b-wip'},
-  followup:  {label:'Follow-up',   icon:'📌', color:'var(--blue)',   badge:'b-refurb'},
-  note:      {label:'Note',        icon:'💬', color:'var(--muted)',   badge:'b-pending'},
+  incident:  {label:'Incident',    icon:ICONS.alertTriangle, color:'var(--danger)',  badge:'b-fail'},
+  complaint: {label:'Complaint',   icon:ICONS.cs, color:'var(--warning)',    badge:'b-repair'},
+  deviation: {label:'Deviation',   icon:ICONS.alertOctagon, color:'var(--warning)',   badge:'b-wip'},
+  followup:  {label:'Follow-up',   icon:ICONS.pin, color:'var(--blue)',   badge:'b-refurb'},
+  note:      {label:'Note',        icon:ICONS.messageSquare, color:'var(--muted)',   badge:'b-pending'},
 };
 
 const TICKET_STATUS = {
@@ -10355,7 +10411,7 @@ const TICKET_PRIORITY = {
   low:    {label:'Low',    color:'var(--faint)'},
   normal: {label:'Normal', color:'var(--muted)'},
   high:   {label:'High',   color:'var(--warning)'},
-  urgent: {label:'🔴 Urgent', color:'var(--danger)'},
+  urgent: {label:'Urgent', color:'var(--danger)'},
 };
 
 let ticketFilter = 'all';
@@ -10450,7 +10506,7 @@ async function renderTickets() {
             <span class="mono" style="font-size:9px;color:var(--faint);font-weight:600">${t.id}</span>
             <span class="badge ${t.status==='open'?'badge-danger':t.status==='in_progress'?'badge-warning':t.status==='resolved'?'badge-success':'badge-neutral'}">${stat.label}</span>
             ${isDeviation ? `<span class="compliance-impact-tag" style="font-size:8px">COMPLIANCE IMPACT</span>` : ''}
-            <span style="font-size:9px;font-weight:700;color:${priColor};margin-left:auto">${pri.label.replace('🔴 ','')}</span>
+            <span style="font-size:9px;font-weight:700;color:${priColor};margin-left:auto">${pri.label}</span>
             ${isOverdue?`<span class="badge badge-danger" style="font-size:8px">OVERDUE</span>`:''}
           </div>
           <div style="font-size:12.5px;font-weight:600;line-height:1.35;margin-bottom:4px;color:var(--text)">${escapeHtml(t.title)}</div>
@@ -10458,7 +10514,7 @@ async function renderTickets() {
             ${t.app_sn?`<span class="mono" style="font-size:10px">${t.app_sn}</span>`:''}
             <span>by ${t.created_by}</span>
             <span style="margin-left:auto">${t.due_date?`Due ${t.due_date}`:relTime(t.created_at)}</span>
-            ${(t.comments||[]).length>0?`<span>💬 ${t.comments.length}</span>`:''}
+            ${(t.comments||[]).length>0?`<span>${ICONS.messageSquare} ${t.comments.length}</span>`:''}
           </div>
         </div>`;
       }).join('');
@@ -10501,7 +10557,7 @@ function viewTicket(id) {
     <div style="padding:14px 18px;border-bottom:1px solid var(--border)">
       <div style="font-size:12px;color:var(--text2);line-height:1.6">${escapeHtml(t.details)}</div>
       ${t.deviation_step?`<div style="margin-top:12px;background:var(--warning-s);border:1px solid rgba(230,119,0,.2);border-radius:var(--r-sm);padding:10px 12px">
-        <div style="font-size:9px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--warn);margin-bottom:4px">⚠️ Deviation from Step</div>
+        <div style="font-size:9px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--warn);margin-bottom:4px">${ICONS.alertTriangle} Deviation from Step</div>
         <div style="font-size:12px;font-weight:600;margin-bottom:4px">${t.deviation_step}</div>
         <div style="font-size:11px;color:var(--text2);line-height:1.5">${escapeHtml(t.deviation_reason||'')}</div>
       </div>`:''}
@@ -10620,7 +10676,7 @@ function exportTicketPdf(id) {
   </div>
   <div class="field" style="margin-bottom:10px"><div class="fl">Title</div><div class="fv" style="font-size:13px">${t.title}</div></div>
   <div class="field" style="margin-bottom:10px"><div class="fl">Details</div><div style="font-size:11px;margin-top:4px;line-height:1.5">${t.details||'—'}</div></div>
-  ${t.deviation_step?`<div class="dev-box"><div style="font-size:9px;font-weight:700;color:#e67700;text-transform:uppercase;margin-bottom:4px">⚠️ DEVIATION — DHR DOCUMENTATION</div>
+  ${t.deviation_step?`<div class="dev-box"><div style="font-size:9px;font-weight:700;color:#e67700;text-transform:uppercase;margin-bottom:4px">${ICONS.alertTriangle} DEVIATION — DHR DOCUMENTATION</div>
   <div style="font-weight:700;margin-bottom:4px">${t.deviation_step}</div><div style="font-size:11px;line-height:1.5">${t.deviation_reason}</div></div>`:''}
   ${(t.comments||[]).length>0?`<div style="margin-top:10px"><div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#999;margin-bottom:6px">Comments / Updates</div>
   ${t.comments.map(c=>`<div class="comment"><div style="font-size:9px;color:#666;margin-bottom:2px">${c.by} · ${new Date(c.ts).toLocaleString()}</div><div>${c.text}</div></div>`).join('')}</div>`:''}
