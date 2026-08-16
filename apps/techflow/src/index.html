@@ -26,7 +26,11 @@
      only (page titles, the sidebar wordmark) -- Inter stays for body/UI/
      table text, where a plain workhorse face is genuinely the right call,
      not a compromise. -->
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Archivo:wght@700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<!-- Inter 300 dropped (2026-08-16, load-time investigation) -- confirmed
+     zero uses of font-weight:300 anywhere in this file, so it was a whole
+     extra font file downloaded on every single page load for a weight
+     nothing ever rendered in. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Archivo:wght@700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <style>
 /* ═══════════════════════════════════════════════════════════════
    TECHFLOW v5 — Authoritative Enterprise Operations System
