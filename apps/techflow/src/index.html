@@ -2070,6 +2070,11 @@ canvas { max-width: 100%; }
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
           <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
+          <!-- Client-requested (2026-08-17): "add the confirmed shipped
+               tab to the bottom for everyone to see" -- last in the row,
+               no visibility restriction (unlike Backlog/Check-In above,
+               this one's open to every role). -->
+          <div class="stab" id="stabConfirmedShipped" onclick="setSub(this,'sub-confirmedshipped')">Confirmed Shipped <span class="stab-badge" id="confirmedShippedCount">0</span></div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -2306,6 +2311,21 @@ canvas { max-width: 100%; }
           <div class="panel">
             <div class="p-hd"><span class="p-title">TRT Stock</span><span class="p-meta">internal units · not tied to a customer</span></div>
             <div id="trtStockList"></div>
+          </div>
+        </div>
+
+        <div class="subview" id="sub-confirmedshipped">
+          <div class="panel">
+            <div class="p-hd">
+              <span class="p-title">Confirmed Shipped</span>
+              <span class="p-meta">physically out the door · tracking scanned and matched</span>
+              <input type="text" id="confirmedShippedSearch" placeholder="Search serial or clinic…" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px" oninput="renderConfirmedShippedTab()">
+            </div>
+            <div class="tbl-wrap" style="max-height:520px">
+              <table><thead><tr>
+                <th>Clinic</th><th>App SN</th><th>SWID</th><th>Tracking</th><th>Confirmed At</th><th>Confirmed By</th>
+              </tr></thead><tbody id="confirmedShippedBody"></tbody></table>
+            </div>
           </div>
         </div>
       </div>
@@ -6549,7 +6569,7 @@ async function dismissAnnouncement(id) {
 
 // ══ MY WORK ════════════════════════════════════════════════════════════════
 function renderMyWork() {
-  renderReadyQueue(); renderActiveJobs(); renderMyHistory(); renderImportantSpreadsheetTable(); renderRcDrafts(); renderTrtStockTab();
+  renderReadyQueue(); renderActiveJobs(); renderMyHistory(); renderImportantSpreadsheetTable(); renderRcDrafts(); renderTrtStockTab(); renderConfirmedShippedTab();
   if (APP.session.name === 'Taylor' || APP.session.role === 'tech' || APP.session.role === 'admin') { renderBacklogTab(); renderHeldTab(); }
   // Same today-default as the Admin Panel's Check-In (see renderAdmin) --
   // Taylor only has to touch this to backdate an entry, and it's re-applied
@@ -6884,6 +6904,31 @@ function renderTrtStockTab() {
       </div>
       <button class="grab-btn" onclick="grabFromStock('${r.request_id}')">Grab →</button>
     </div>`).join('') : '<div class="empty-state">Nothing in TRT Stock right now</div>';
+}
+// Client-requested (2026-08-17): open to every role, not gated like
+// Backlog/Check-In above -- a plain reference list of what's actually
+// left the building (status Shipped + confirmed_shipped_at set, the
+// same pairing the Live Room "Confirmed Shipped" KPI already counts).
+// Capped at 300 most-recent rather than unbounded, same reasoning as
+// every other "recent history" list in this app.
+function renderConfirmedShippedTab() {
+  const q = (document.getElementById('confirmedShippedSearch')?.value||'').trim().toLowerCase();
+  const all = APP.data.service
+    .filter(r => r.status === 'Shipped' && r.confirmed_shipped_at)
+    .sort((a,b) => (b.confirmed_shipped_at||'').localeCompare(a.confirmed_shipped_at||''));
+  const rows = (q ? all.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q)) : all).slice(0, 300);
+  const countEl = document.getElementById('confirmedShippedCount');
+  if (countEl) countEl.textContent = all.length;
+  const body = document.getElementById('confirmedShippedBody');
+  if (!body) return;
+  body.innerHTML = rows.length ? rows.map(r => `<tr>
+      <td>${r.clinic||'Unknown'}</td>
+      <td class="mono">${r.app_sn||'—'}</td>
+      <td>${r.swid||''}</td>
+      <td class="mono">${r.tracking||'—'}</td>
+      <td class="mono" style="font-size:10px;color:var(--faint)">${r.confirmed_shipped_at ? new Date(r.confirmed_shipped_at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td>${r.confirmed_shipped_by||'—'}</td>
+    </tr>`).join('') : `<tr><td colspan="6" class="empty-state compact">${q?'No matching serial or clinic':'Nothing confirmed shipped yet'}</td></tr>`;
 }
 async function grabFromStock(id) {
   const result = await api('grab_from_stock', {request_id:id, technician:APP.session.name});
