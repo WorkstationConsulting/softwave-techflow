@@ -2186,7 +2186,10 @@ canvas { max-width: 100%; }
              is unchanged, just relocated. -->
         <div class="subview" id="sub-backlog">
           <div class="panel">
-            <div class="p-hd"><span class="p-title">General Backlog</span><span class="p-meta">grabbed, then deferred · not assigned to anyone</span></div>
+            <!-- Client-requested (2026-08-17): renamed from "General
+                 Backlog" -- Clinic column (and everything else about this
+                 table) unchanged, just the title. -->
+            <div class="p-hd"><span class="p-title">Waiting for Replacement</span><span class="p-meta">grabbed, then deferred · not assigned to anyone</span></div>
             <div class="tbl-wrap">
               <table>
                 <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Work</th><th>Days In</th><th></th></tr></thead>
@@ -6952,23 +6955,33 @@ function setHeldFilter(btn, status) {
   renderHeldTab();
 }
 function renderHeldTab() {
-  const allHeld = APP.data.service.filter(r => ['TRT Stock','Credit Hold','Out of Order','To MTS','Returned from MTS'].includes(r.status));
+  // Client-requested (2026-08-17): units sent to MTS that are ALSO
+  // waiting on a replacement (status='Backlog', not 'To MTS' -- they went
+  // through the sendJobToBacklogWaitingReplacement escape hatch instead
+  // of the normal save path) now show up in the To MTS filter too, on top
+  // of staying in Waiting for Replacement (the general Backlog panel
+  // above) -- dual-listed, not moved, since both are true about them at
+  // once. isMtsBacklog is the shared check for "does this Backlog-status
+  // row belong in the To MTS list."
+  const isMtsBacklog = r => r.status === 'Backlog' && (r.work_done||'').toUpperCase() === 'REPAIR-SENT TO MTS';
+  const allHeld = APP.data.service.filter(r => ['TRT Stock','Credit Hold','Out of Order','To MTS','Returned from MTS'].includes(r.status) || isMtsBacklog(r));
   const countEl = document.getElementById('heldTabCount');
   if (countEl) countEl.textContent = allHeld.length;
   const body = document.getElementById('heldTabBody');
   if (!body) return;
-  const rows = allHeld.filter(r => r.status === heldTabFilter);
-  // To MTS rows are physically away -- there's nothing to triage until
-  // they're scanned back in (see checkInReturnedFromMts above), so no
-  // quick-sort actions for those. Every other status gets the normal set.
+  const rows = allHeld.filter(r => heldTabFilter === 'To MTS' ? (r.status === 'To MTS' || isMtsBacklog(r)) : r.status === heldTabFilter);
+  // To MTS rows (real status or Backlog-but-really-at-MTS) are physically
+  // away -- there's nothing to triage until they're scanned back in (see
+  // checkInReturnedFromMts above), so no quick-sort actions for those.
+  // Every other status gets the normal set.
   body.innerHTML = rows.length ? rows.map(r => `
     <tr>
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
-      <td>${statusBadge(r.status)}</td>
+      <td>${r.status === 'Backlog' ? statusBadge('To MTS')+' <span style="font-size:9px;color:var(--faint)">(waiting on replacement too)</span>' : statusBadge(r.status)}</td>
       <td>
-        ${r.status === 'To MTS' ? '<span style="font-size:10px;color:var(--faint)">Scan it in above once it\'s back</span>' : `
+        ${(r.status === 'To MTS' || isMtsBacklog(r)) ? '<span style="font-size:10px;color:var(--faint)">Scan it in above once it\'s back</span>' : `
         <div style="display:flex;gap:5px;flex-wrap:wrap">
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
