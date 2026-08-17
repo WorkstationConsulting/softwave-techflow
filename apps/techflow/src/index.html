@@ -3296,15 +3296,24 @@ canvas { max-width: 100%; }
            increasingly block/suppress outright (especially during screen-
            sharing/recording, exactly the situation an investor demo is).
            Replaced with an in-app modal, consistent with every other
-           confirmation in this app -- confirmAdminPin() below returns a
-           Promise the same shape prompt() did (PIN string or null), so
-           saveUserAction/toggleActive barely changed. -->
+           confirmation in this app.
+           Client follow-up (same day): switched from the 4-digit PIN to
+           the admin's real Supabase Auth account password -- verified via
+           signInWithPassword() against whatever email this device is
+           currently signed in as, not yet per-technician (most accounts
+           don't have their own linked email/password yet -- that's the
+           separate "tie each user to their SoftWave email" ask, deferred).
+           Admins without a password set on their account will get a clear
+           error here rather than being silently blocked. confirmAdminPassword()
+           below returns a Promise (password string or null on cancel), same
+           shape the old confirmAdminPin()/prompt() had. -->
       <div class="modal-bg" id="adminPinModal">
         <div class="modal-card" style="width:340px">
-          <div class="modal-hd"><div class="modal-title">Confirm Admin PIN</div><button class="close-btn" onclick="cancelAdminPin()">✕</button></div>
+          <div class="modal-hd"><div class="modal-title">Confirm Admin Password</div><button class="close-btn" onclick="cancelAdminPin()">✕</button></div>
           <div class="modal-body">
-            <div id="adminPinModalText" style="font-size:12px;color:var(--text2);margin-bottom:10px">Confirm your admin PIN to save this change:</div>
-            <input class="fi" id="adminPinInput" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" style="text-align:center;letter-spacing:.3em;font-size:18px" onkeydown="if(event.key==='Enter')submitAdminPin()">
+            <div id="adminPinModalText" style="font-size:12px;color:var(--text2);margin-bottom:10px">Confirm your account password to save this change:</div>
+            <input class="fi" id="adminPinInput" type="password" placeholder="Account password" style="font-size:14px" onkeydown="if(event.key==='Enter')submitAdminPin()">
+            <div style="font-size:10px;color:var(--faint);margin-top:6px">This is your SoftWave login password, not a 4-digit PIN. If your account doesn't have one set yet, ask another admin to help you set one.</div>
           </div>
           <div class="modal-foot">
             <button class="btn-p" style="margin:0;flex:1" onclick="submitAdminPin()">Confirm →</button>
@@ -9574,10 +9583,23 @@ function confirmAdminPin(promptText) {
   setTimeout(() => input.focus(), 50);
   return new Promise(resolve => { _adminPinResolve = resolve; });
 }
-function submitAdminPin() {
-  const pin = document.getElementById('adminPinInput').value.trim();
+// Client follow-up (2026-08-17): actually verifies the password now
+// (against whatever Supabase Auth email this device is currently signed
+// in as) via signInWithPassword -- succeeding just re-confirms/refreshes
+// the same session that's already active, no harmful side effect. Wrong
+// password (or no password set on the account yet) leaves the modal
+// open with an error instead of resolving, so a bad attempt can't sneak
+// through as "confirmed."
+async function submitAdminPin() {
+  const password = document.getElementById('adminPinInput').value.trim();
+  if (!password) { toast('Password required'); return; }
+  const { data: { session } } = await sb.auth.getSession();
+  const email = session?.user?.email;
+  if (!email) { toast('No active session found — try signing in again'); return; }
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (error) { toast('Incorrect password, or no password set on this account yet.'); return; }
   closeModal('adminPinModal');
-  if (_adminPinResolve) { _adminPinResolve(pin || null); _adminPinResolve = null; }
+  if (_adminPinResolve) { _adminPinResolve(password); _adminPinResolve = null; }
 }
 function cancelAdminPin() {
   closeModal('adminPinModal');
