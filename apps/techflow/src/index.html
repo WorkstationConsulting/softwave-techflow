@@ -434,6 +434,24 @@ input, select, textarea { font-family: var(--font); }
   .authGate-mark { animation: none; opacity: .9; }
 }
 
+#loadingBar {
+  position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 3000;
+  overflow: hidden; opacity: 0; transition: opacity .2s ease; pointer-events: none;
+}
+#loadingBar.active { opacity: 1; }
+#loadingBar::before {
+  content: ''; position: absolute; top: 0; left: 0; height: 100%; width: 40%;
+  background: linear-gradient(90deg, var(--navy), var(--info));
+  animation: loadingBarSweep 1.1s ease-in-out infinite;
+}
+@keyframes loadingBarSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loadingBar::before { animation: none; width: 100%; }
+}
+
 /* ── LOGIN — Two-panel with animated characters ─────────────────── */
 #loginScreen {
   position: fixed; inset: 0; z-index: 1000;
@@ -1116,8 +1134,28 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .close-btn:hover { background: var(--panel); color: var(--text); }
 
 /* ── TOAST ──────────────────────────────────────────────────────── */
-.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--text); color: #fff; padding: 8px 16px; border-radius: var(--r-sm); font-size: 12px; font-weight: 600; z-index: 2000; transition: transform .28s cubic-bezier(.4,0,.2,1); max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
-.toast.show { transform: translateX(-50%) translateY(0); }
+/* Client-requested (2026-08-17): more considered entrance + a real
+   visual distinction between "this worked" and "this failed" -- every
+   genuine error toast in this app already flows through the single
+   friendlyError() chokepoint (55 call sites, one function), so that's
+   where the error/success split is made, not by touching every toast()
+   call site individually (see friendlyError's sentinel prefix). Fade +
+   scale replaces the old slide-only entrance; opacity:0 (not just an
+   off-screen transform) so it doesn't intercept clicks while hidden. */
+.toast {
+  position: fixed; bottom: 24px; left: 50%;
+  transform: translateX(-50%) translateY(10px) scale(.96); opacity: 0; pointer-events: none;
+  background: var(--text); color: #fff; padding: 10px 18px; border-radius: var(--r-lg);
+  font-size: 12px; font-weight: 600; z-index: 2000;
+  display: flex; align-items: center; gap: 8px;
+  box-shadow: var(--shadow-md);
+  transition: transform .28s cubic-bezier(.34,1.4,.64,1), opacity .2s ease;
+  max-width: calc(100vw - 32px); white-space: normal; text-align: center;
+}
+.toast.show { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; }
+.toast.error { background: var(--danger); }
+.toast .toast-icon { flex-shrink: 0; display: flex; }
+.toast .toast-icon svg { width: 14px; height: 14px; }
 
 /* ── AUDIT LOG ───────────────────────────────────────────────────── */
 .audit-kpi-row { display: grid; grid-template-columns: repeat(5,1fr); gap: 14px; margin-bottom: 20px; }
@@ -1222,6 +1260,22 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
    doing the same job in different tables/lists -- collapsed to exactly one
    documented second variant for dense contexts. */
 .empty-state.compact { padding: 16px 20px; }
+/* Client-requested (2026-08-17): a bare line of gray text read as
+   unfinished -- a subtle icon above it is the difference between "we
+   forgot this state" and "we designed this state." Pure CSS (mask,
+   not an <img>/<svg> tag) so this reaches all 35 existing .empty-state
+   call sites without touching any of their HTML; mask + background-
+   color:currentColor (not a plain background-image) so it inherits
+   .empty-state's own --faint color/opacity correctly in every theme,
+   the same inbox glyph ICONS.mywork already uses elsewhere in the app
+   (nav icon) for visual consistency rather than a new one-off shape. */
+.empty-state::before {
+  content: ''; display: block; width: 26px; height: 26px; margin: 0 auto 10px;
+  background-color: currentColor; opacity: .35;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.empty-state.compact::before { width: 18px; height: 18px; margin-bottom: 6px; }
 .ssel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); color: var(--text2); font-size: 11px; font-weight: 500; padding: 4px 8px; cursor: pointer; outline: none; font-family: var(--font); }
 .note-area { width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 7px 9px; font-family: var(--font); font-size: 12px; min-height: 70px; resize: vertical; outline: none; color: var(--text); }
 .note-area:focus { border-color: var(--navy); background: var(--surface); }
@@ -1437,6 +1491,14 @@ canvas { max-width: 100%; }
 <div id="authGate">
   <div class="authGate-mark"><img src="https://vqgdqjiobsxktkdalsgb.supabase.co/storage/v1/object/public/static-assets/logo.png" alt=""></div>
 </div>
+
+<!-- Client-requested (2026-08-17): visible feedback while a screen's
+     data is loading, not just a static/stale view sitting there until
+     Supabase responds. Fixed to the viewport (not .page) so it's
+     visible immediately on navigation, before any destination screen
+     has even rendered. Shown/hidden around goTo()'s data refresh --
+     the one place every screen switch already passes through. -->
+<div id="loadingBar"></div>
 
 <!-- ============= LOGIN ============= -->
 <div id="loginScreen">
@@ -3666,9 +3728,17 @@ async function ensurePDFLib() {
 // replaced with `toast(friendlyError(error, label))`, same label text as
 // before, so what failed is still exactly as specific as it always was --
 // only the raw database/network reason after it got clearer.
+// Client-requested (2026-08-17): error toasts should look visually
+// distinct from success ones. Every genuine error message in this app
+// flows through this one function (55 call sites, all toast(friendlyError
+// (...))) so this is the one place to mark it -- a leading Unicode
+// Private Use Area character (U+E000, never appears in real text, and
+// unlike a NUL byte -- tried first, reverted -- doesn't make grep/git
+// treat this file as binary) that toast() strips and reads as "style
+// this one red."
 function friendlyError(error, label) {
   console.error(`[${label}]`, error);
-  return `${label} — ${friendlyReason(error)}`;
+  return `${label} — ${friendlyReason(error)}`;
 }
 function friendlyReason(error) {
   if (!error) return 'something went wrong. Try again, and if it keeps happening, let an admin know.';
@@ -5818,6 +5888,7 @@ function goTo(id, el) {
   // needs to overlay values AFTER the destination screen's own render --
   // e.g. rcFillFromDraft prefilling Recharge Sheet fields -- can await it
   // instead of racing a second, separately-timed refresh+render of its own.
+  document.getElementById('loadingBar')?.classList.add('active');
   return refreshOperationalData(id).then(() => {
     if (id==='live') renderLiveRoom();
     if (id==='mywork') renderMyWork();
@@ -5834,6 +5905,8 @@ function goTo(id, el) {
     if (id==='kpidash') renderKpiDashboard();
     if (id==='scanship') renderScanToShip();
     if (id==='seriallookup') renderSerialLookup();
+  }).finally(() => {
+    document.getElementById('loadingBar')?.classList.remove('active');
   });
 }
 
@@ -9346,8 +9419,19 @@ async function toggleActive(id) {
 
 // ══ UTILS ══════════════════════════════════════════════════════════════════
 function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+// Client-requested (2026-08-17): error toasts get a distinct red style
+// + icon (see TOAST_ERR_MARK in friendlyError). Uses innerHTML now
+// (was textContent) to fit the icon span -- escapeHtml keeps this as
+// safe against injection as textContent was, message content here is
+// always either a hardcoded string or friendlyError’s own output, never
+// raw user input, but no reason to loosen that guarantee.
 function toast(msg) {
-  const t = document.getElementById('toast'); t.textContent = msg;
+  const t = document.getElementById('toast');
+  const isError = msg.charCodeAt(0) === 0xE000;
+  const cleanMsg = isError ? msg.slice(1) : msg;
+  t.classList.toggle('error', isError);
+  const icon = isError ? ICONS.alertTriangle : ICONS.kpiCheck;
+  t.innerHTML = `<span class="toast-icon">${icon}</span><span>${escapeHtml(cleanMsg)}</span>`;
   t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2800);
 }
 function tickClock() {
