@@ -714,21 +714,28 @@ input, select, textarea { font-family: var(--font); }
 /* Floats as its own card above the page background instead of sitting flush
    edge-to-edge -- matches the rest of the redesign's card language. */
 .topbar {
+  /* Sticky within .page (client-requested 2026-08-17, second attempt --
+     first version had .topbar as a plain sibling of .page, which never
+     actually had anything scroll behind it, so the frosted-glass effect
+     below had nothing to reveal and looked like it wasn't working at
+     all. Moved into .page as its first child in the HTML -- see the
+     comment there -- so real content now passes underneath it.) */
+  position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; justify-content: space-between;
   padding: 0 20px; height: 56px;
   margin: 16px 20px 0 20px; border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
   background: var(--surface); flex-shrink: 0;
   transition: background .2s ease, backdrop-filter .2s ease, box-shadow .2s ease;
 }
-/* Client-requested (2026-08-17): frosted-glass effect once the page below
-   it has scrolled -- background goes translucent + blurred, everything
-   drawn on top of it (breadcrumb, Live chip, buttons) stays fully opaque
-   and readable, only the bar's own background changes. .scrolled is
-   toggled by a scroll listener on .page (see wireTopbarScrollFade), not
-   CSS-only, since .page (not the window) is what actually scrolls here.
-   color-mix keeps this correct across all three themes (light/dark/gray)
-   without a separate override per theme -- it's just a translucent cut
-   of whatever --surface currently resolves to. */
+/* Frosted-glass effect once .page has scrolled -- background goes
+   translucent + blurred, everything drawn on top of it (breadcrumb,
+   Live chip, buttons) stays fully opaque and readable, only the bar's
+   own background changes. .scrolled is toggled by a scroll listener on
+   .page (see wireTopbarScrollFade), not CSS-only, since .page (not the
+   window) is what actually scrolls here. color-mix keeps this correct
+   across all three themes (light/dark/gray) without a separate override
+   per theme -- it's just a translucent cut of whatever --surface
+   currently resolves to. */
 .topbar.scrolled {
   background: color-mix(in srgb, var(--surface) 72%, transparent);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
@@ -1814,20 +1821,27 @@ canvas { max-width: 100%; }
     <div class="sb-user"><div class="user-chip" onclick="logout()"><div class="u-av" id="sessionAv">—</div><div><div class="u-nm" id="sessionName">—</div><div class="u-rl" id="sessionRole">—</div></div><div class="u-out">Sign out</div></div></div>
   </aside>
   <div class="main">
-    <div class="topbar">
-      <div style="display:flex;align-items:center">
-        <button class="sb-toggle" id="sbToggleBtn" onclick="toggleSidebar()" title="Toggle sidebar"></button>
-        <div class="crumb">SoftWave / <span id="crumb">Live Room</span></div>
-      </div>
-      <div class="tb-right">
-        <div class="live-chip"><div class="ldot"></div>Live · <span id="clock">—</span></div>
-        <button class="icon-btn-lg" id="themeToggleBtn" onclick="cycleTheme()" title="Switch theme"></button>
-        <button class="tb-btn priority" id="priorityBtn" onclick="openPriority()" style="display:none"><span class="ni-inline"></span>Flag Priority</button>
-        <button class="tb-btn" onclick="refreshAll()"><span class="ni-inline"></span>Sync</button>
-      </div>
-    </div>
-
+    <!-- Client-requested (2026-08-17): moved from a plain sibling of
+         .page (its own flex row, never actually overlapping anything) to
+         .page's own first child with position:sticky -- the frosted-
+         glass effect (see .topbar.scrolled) needs real content passing
+         underneath it to be visible at all, which only happens if the
+         topbar shares .page's scroll context instead of sitting outside
+         it. -->
     <div class="page">
+      <div class="topbar">
+        <div style="display:flex;align-items:center">
+          <button class="sb-toggle" id="sbToggleBtn" onclick="toggleSidebar()" title="Toggle sidebar"></button>
+          <div class="crumb">SoftWave / <span id="crumb">Live Room</span></div>
+        </div>
+        <div class="tb-right">
+          <div class="live-chip"><div class="ldot"></div>Live · <span id="clock">—</span></div>
+          <button class="icon-btn-lg" id="themeToggleBtn" onclick="cycleTheme()" title="Switch theme"></button>
+          <button class="tb-btn priority" id="priorityBtn" onclick="openPriority()" style="display:none"><span class="ni-inline"></span>Flag Priority</button>
+          <button class="tb-btn" onclick="refreshAll()"><span class="ni-inline"></span>Sync</button>
+        </div>
+      </div>
+
       <!-- View Only banner (client-requested 2026-08-15) -- shown for
            accounts with the View Only toggle set (Team Management). -->
       <div id="viewOnlyBanner" style="display:none;margin:24px 24px 0 24px;background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--muted);border-radius:var(--r-sm);padding:10px 14px;align-items:center;gap:8px;font-size:12px;color:var(--text2)">
