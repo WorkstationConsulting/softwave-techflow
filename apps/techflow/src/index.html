@@ -718,6 +718,21 @@ input, select, textarea { font-family: var(--font); }
   padding: 0 20px; height: 56px;
   margin: 16px 20px 0 20px; border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
   background: var(--surface); flex-shrink: 0;
+  transition: background .2s ease, backdrop-filter .2s ease, box-shadow .2s ease;
+}
+/* Client-requested (2026-08-17): frosted-glass effect once the page below
+   it has scrolled -- background goes translucent + blurred, everything
+   drawn on top of it (breadcrumb, Live chip, buttons) stays fully opaque
+   and readable, only the bar's own background changes. .scrolled is
+   toggled by a scroll listener on .page (see wireTopbarScrollFade), not
+   CSS-only, since .page (not the window) is what actually scrolls here.
+   color-mix keeps this correct across all three themes (light/dark/gray)
+   without a separate override per theme -- it's just a translucent cut
+   of whatever --surface currently resolves to. */
+.topbar.scrolled {
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--shadow-md);
 }
 .sb-toggle {
   width: 40px; height: 40px; border-radius: var(--r-sm); border: none;
@@ -3832,6 +3847,21 @@ function wireStaticIcons() {
   });
 }
 
+// Client-requested (2026-08-17): frosted-glass topbar on scroll (see the
+// .topbar.scrolled CSS). One-time listener -- .page is a stable element
+// that's never replaced/re-rendered, only its .view children toggle
+// visibility, so this doesn't need to be re-wired on navigation. Plain
+// scroll (not IntersectionObserver) since the threshold is just "has
+// .page moved off the top at all," not tied to any specific element.
+function wireTopbarScrollFade() {
+  const page = document.querySelector('.page');
+  const topbar = document.querySelector('.topbar');
+  if (!page || !topbar) return;
+  page.addEventListener('scroll', () => {
+    topbar.classList.toggle('scrolled', page.scrollTop > 8);
+  }, { passive: true });
+}
+
 function mapServiceRow(r, qc) {
   return {
     request_id: r.request_id, date: (r.checked_in_at||'').slice(0,10), checked_in_at: r.checked_in_at||'',
@@ -4860,6 +4890,7 @@ function init() {
   if (quPartsTagsEl) quPartsTagsEl.innerHTML = repairTagChipsHtml('');
   wireAllStaticAppSnFields();
   wireStaticIcons();
+  wireTopbarScrollFade();
   // service/applicators/customers/priorityAlerts/announcements are now live Supabase
   // data — populated by refreshOperationalData(), called from goTo() on navigation
   // (requires APP.deviceAuthed, so nothing loads until a device is signed in).
