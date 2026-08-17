@@ -8927,7 +8927,7 @@ async function runVlookup() {
       </tr></thead><tbody><tr>
         <td class="mono">${a.app_sn||'—'}</td><td>${a.current_owner_clinic||'—'}</td><td>${a.current_owner_swid||'—'}</td>
         <td>${a.service_count||0}</td><td>${a.refurb_count||0}</td><td>${a.repair_count||0}</td>
-        <td>${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">At MTS</span>':''}</td>
+        <td>${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">To MTS</span>':''}</td>
         <td style="font-size:11px;color:var(--muted)">${a.last_serviced||'—'}</td><td style="font-size:11px;color:var(--muted)">${a.last_technician||'—'}</td>
         <td><button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="showAppHistory('${a.app_sn}')">View History →</button></td>
       </tr></tbody></table></div>`;
@@ -8981,7 +8981,7 @@ async function searchHistory() {
         <td>${a.service_count||0}</td>
         <td>${a.refurb_count||0}</td>
         <td>${a.repair_count||0}</td>
-        <td>${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">At MTS</span>':''}</td>
+        <td>${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">To MTS</span>':''}</td>
         <td style="font-size:11px;color:var(--muted)">${a.last_serviced||'—'}</td>
         <td style="font-size:11px;color:var(--muted)">${a.last_technician||'—'}</td>
       </tr>`).join('')}
@@ -8993,7 +8993,7 @@ async function searchHistory() {
           <span>${a.service_count||0} services</span>
           ${parseInt(a.refurb_count||0)>0?`<span style="color:var(--blue)">${a.refurb_count} refurb</span>`:''}
           ${parseInt(a.repair_count||0)>0?`<span style="color:var(--warn)">${a.repair_count} repair</span>`:''}
-          ${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">At MTS</span>':''}
+          ${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">To MTS</span>':''}
           ${a.last_serviced?`<span>Arrived ${a.last_serviced}${a.last_technician?' · '+a.last_technician:''}</span>`:''}
         </div></div>`).join('');
 
@@ -9052,7 +9052,7 @@ async function showAppHistory(sn) {
         <span>${a.app_type||'—'}</span><span>${events.length} events</span>
         <span style="color:var(--blue)">${a.refurb_count||0} refurb</span>
         <span style="color:var(--warn)">${a.repair_count||0} repair</span>
-        ${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">At MTS now</span>':''}
+        ${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">To MTS</span>':''}
       </div>
     </div>
     <div>${events.map(e => renderTimelineEvent(e)).join('')}</div>`;
