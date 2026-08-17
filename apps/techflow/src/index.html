@@ -619,7 +619,22 @@ input, select, textarea { font-family: var(--font); }
 .shake { animation: shake .38s ease; }
 
 /* ── APP SHELL ──────────────────────────────────────────────────── */
-#app { display: none; height: 100vh; overflow: hidden; }
+/* Client-reported (2026-08-17): topbar looked like it was clipping the
+   top of the KPI cards while scrolling. The topbar itself isn't sticky
+   or overlapping anything -- .page (the scrollable area) sits in its own
+   flex slot below it. The real cause is classic mobile-viewport 100vh:
+   it doesn't shrink for the browser's own address bar showing/hiding, so
+   #app can render taller than what's actually visible, and the resulting
+   scroll/resize behavior makes fixed content appear to clip into
+   whatever's scrolling underneath. 100dvh (dynamic viewport height)
+   tracks the real visible area instead -- kept 100vh as the line above
+   it for browsers that don't support dvh yet, dvh overrides where it's
+   understood. Same fix applied everywhere else 100vh was used as a
+   full-height container (sidebar, mobile sidebar override, user drawer).
+   Fixes the underlying clipping, which is a more reliable fix than
+   patching the header's own appearance (fading/shrinking it) would be --
+   that would just make an actual overlap look softer, not stop it happening. */
+#app { display: none; height: 100vh; height: 100dvh; overflow: hidden; }
 #app.show { display: flex; }
 
 /* ── SIDEBAR ─────────────────────────────────────────────────────── */
@@ -628,7 +643,7 @@ input, select, textarea { font-family: var(--font); }
    --sb-* tokens rather than the theme-swapped --surface/--text tokens. */
 .sidebar {
   width: var(--sw); background: var(--sb-bg);
-  display: flex; flex-direction: column; flex-shrink: 0; height: 100vh;
+  display: flex; flex-direction: column; flex-shrink: 0; height: 100vh; height: 100dvh;
   /* One continuous scroll for the whole sidebar (logo, nav, user chip)
      instead of a fixed header/footer sandwiching an independently-scrolling
      middle -- on a short viewport the logo/user chip now scroll with the
@@ -1132,7 +1147,7 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .ni-inline { display: inline-flex; }
 
 /* ── DRAWER ──────────────────────────────────────────────────────── */
-#userDrawer { position: fixed; top: 0; right: -360px; width: 360px; height: 100vh; background: var(--surface); border-left: 1px solid var(--border); z-index: 500; transition: right .22s cubic-bezier(.4,0,.2,1); display: flex; flex-direction: column; }
+#userDrawer { position: fixed; top: 0; right: -360px; width: 360px; height: 100vh; height: 100dvh; background: var(--surface); border-left: 1px solid var(--border); z-index: 500; transition: right .22s cubic-bezier(.4,0,.2,1); display: flex; flex-direction: column; }
 #userDrawer.open { right: 0; }
 .drawer-hd { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid var(--border); }
 .drawer-title { font-size: 14px; font-weight: 700; color: var(--text); }
@@ -1301,7 +1316,7 @@ canvas { max-width: 100%; }
      mechanism changes (slide-off vs. width-collapse). Initial state is set
      in JS at boot based on viewport width — see init(). */
   .sidebar {
-    position: fixed; left: 0; top: 0; z-index: 100; height: 100vh;
+    position: fixed; left: 0; top: 0; z-index: 100; height: 100vh; height: 100dvh;
     width: var(--sw) !important; transform: translateX(0);
     transition: transform .2s ease; box-shadow: var(--shadow-lg);
   }
