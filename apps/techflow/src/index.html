@@ -7504,6 +7504,16 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // Done -> Pending Final QC pipeline -- same override pattern as Scrap/
   // TRT Stock above.
   if (NEEDS_MTS.has(wu)) params.status = 'To MTS';
+  // Client-requested (2026-08-17): a TRT Stock unit (clinic 'TRT Stock',
+  // swid 0, no real customer) that's marked Done with no replacement_sn
+  // tying it to another job has nowhere real to ship to -- Final QC/
+  // Billing would be trying to bill/ship a phantom customer. Routes to
+  // Backlog instead, same as every other "this can't proceed normally
+  // yet" override above.
+  {
+    const srForTrt = APP.data.service.find(r=>r.request_id===id);
+    if (markDone && srForTrt?.clinic === 'TRT Stock' && !replSn) params.status = 'Backlog';
+  }
   const result = await api('update_status', params);
   if (!result) return; // demoApi's case already toasted the real error -- don't also claim success
   if (wu === 'RETURN TO STOCK') {
@@ -7824,6 +7834,11 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // Client-requested (2026-08-16): REPAIR-SENT TO MTS routes straight to
   // "To MTS" instead of the normal pipeline, same override pattern.
   if (NEEDS_MTS.has(w)) params.status = 'To MTS';
+  // Client-requested (2026-08-17): a TRT Stock unit (clinic 'TRT Stock',
+  // no real customer) marked Done with no replacement SN tying it to
+  // another job has nowhere real to ship to -- Backlog instead, same
+  // reasoning as the overrides above.
+  if (markDone && sr?.clinic === 'TRT Stock' && !replacementSn) params.status = 'Backlog';
 
   await api('update_status', params);
   if (w === 'RETURN TO STOCK' && sr?.app_sn) {
