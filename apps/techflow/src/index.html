@@ -906,7 +906,16 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .stab-badge { background: var(--panel); color: var(--muted); font-size: 9px; font-weight: 700; font-family: var(--mono); padding: 1px 5px; border-radius: var(--r-pill); border: 1px solid var(--border); }
 .stab.on .stab-badge { background: var(--navy); color: #fff; border-color: var(--navy); }
 .subview { display: none; }
-.subview.on { display: block; }
+/* Systemic fix (found 2026-08-17, reported as cards touching/overlapping):
+   .panel carries no margin of its own -- every subview here is uniformly
+   just one or more stacked .panel elements (never mixed with a .pg-hd/
+   .kpi-row/other margin-bearing element the way top-level .view content
+   sometimes is), so flex+gap is safe everywhere this class is used,
+   unlike .view below where it isn't. A single-panel subview looks
+   identical to plain block; a multi-panel one (sub-backlog, sub-
+   impspread) now actually has space between its panels instead of them
+   sitting flush against each other. */
+.subview.on { display: flex; flex-direction: column; gap: 16px; }
 
 /* ── READY QUEUE ─────────────────────────────────────────────────── */
 .ready-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--divider); transition: background .07s; }
@@ -3084,7 +3093,7 @@ canvas { max-width: 100%; }
           <div><div class="pg-title">Important Spreadsheet</div><div class="pg-sub">Expedited shipments &amp; customer-requested replacements · Flag Priority to add one</div></div>
           <button class="tb-btn dark" onclick="openPriority()">+ Flag Priority</button>
         </div>
-        <div class="panel">
+        <div class="panel" style="margin-bottom:16px">
           <div class="p-hd">
             <span class="p-title">Open Alerts</span>
             <div style="display:flex;gap:8px;align-items:center;margin-left:auto">
@@ -3101,7 +3110,12 @@ canvas { max-width: 100%; }
         <!-- Client-requested (2026-08-15 call): entries were disappearing
              for good once marked handled -- a real history, mirroring
              Billing's history pattern, showing when each was added and
-             when/by whom it was resolved. -->
+             when/by whom it was resolved.
+             Bug found 2026-08-17 (client-reported "cards touching"): this
+             panel and Open Alerts above had no space between them --
+             .panel carries no margin of its own in this app, top-level
+             .view content needs it added explicitly per panel (unlike
+             .subview, which now gets it systemically -- see that class). -->
         <div class="panel">
           <div class="p-hd">
             <span class="p-title">History — Handled</span>
