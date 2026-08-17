@@ -630,30 +630,9 @@ input, select, textarea { font-family: var(--font); }
   position: absolute; border-radius: 50%;
   background: rgba(255,255,255,.04); filter: blur(60px); pointer-events: none;
 }
-/* Keep old classes working for PIN overlay */
 @keyframes fadeUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
 .login-divider { display: flex; align-items: center; gap: 10px; margin: 12px 0; color: var(--faint); font-size: 11px; }
 .login-divider::before, .login-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
-
-/* ── PIN OVERLAY ────────────────────────────────────────────────── */
-#pinOverlay { position: fixed; inset: 0; background: rgba(11,31,58,.6); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; z-index: 1001; }
-#pinOverlay.show { display: flex; }
-.pin-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 28px 24px; width: 306px; box-shadow: 0 12px 40px rgba(11,31,58,.18); text-align: center; animation: fadeUp .2s ease; }
-.pin-avatar-lg { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 18px; color: #fff; margin: 0 auto 10px; }
-.pin-who { font-size: 16px; font-weight: 700; margin-bottom: 2px; color: var(--text); }
-.pin-label { font-size: 12px; color: var(--muted); margin-bottom: 18px; }
-.pin-dots { display: flex; justify-content: center; gap: 9px; margin-bottom: 20px; }
-.pin-dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--border2); background: transparent; transition: all .13s; }
-.pin-dot.filled { background: var(--navy); border-color: var(--navy); transform: scale(1.1); }
-.pin-dot.error { background: var(--danger); border-color: var(--danger); }
-.pin-error-msg { font-size: 11px; color: var(--danger); min-height: 15px; margin-bottom: 6px; }
-.pin-pad { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-bottom: 10px; }
-.pin-key { height: 46px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--panel); font-family: var(--mono); font-size: 18px; font-weight: 600; color: var(--text); transition: all .09s; display: flex; align-items: center; justify-content: center; }
-.pin-key:hover { background: var(--border); }
-.pin-key:active { transform: scale(.94); }
-.pin-key.wide { grid-column: 1/-1; font-size: 11px; font-family: var(--font); color: var(--muted); height: 34px; }
-@keyframes shake { 0%,100%{transform:translateX(0)} 20%{transform:translateX(-6px)} 40%{transform:translateX(6px)} 60%{transform:translateX(-4px)} 80%{transform:translateX(4px)} }
-.shake { animation: shake .38s ease; }
 
 /* ── APP SHELL ──────────────────────────────────────────────────── */
 /* Client-reported (2026-08-17): topbar looked like it was clipping the
@@ -1720,22 +1699,13 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
-<div id="pinOverlay">
-  <div class="pin-card" id="pinCard">
-    <div class="pin-avatar-lg" id="pinAvatarLg"></div>
-    <div class="pin-who" id="pinWho">—</div>
-    <div class="pin-label">Enter your 4-digit PIN</div>
-    <div class="pin-dots"><div class="pin-dot" id="pd0"></div><div class="pin-dot" id="pd1"></div><div class="pin-dot" id="pd2"></div><div class="pin-dot" id="pd3"></div></div>
-    <div class="pin-error-msg" id="pinErr"></div>
-    <div class="pin-pad">
-      <button class="pin-key" onclick="pinKey('1')">1</button><button class="pin-key" onclick="pinKey('2')">2</button><button class="pin-key" onclick="pinKey('3')">3</button>
-      <button class="pin-key" onclick="pinKey('4')">4</button><button class="pin-key" onclick="pinKey('5')">5</button><button class="pin-key" onclick="pinKey('6')">6</button>
-      <button class="pin-key" onclick="pinKey('7')">7</button><button class="pin-key" onclick="pinKey('8')">8</button><button class="pin-key" onclick="pinKey('9')">9</button>
-      <button class="pin-key" onclick="pinKey('del')" style="font-size:14px">⌫</button><button class="pin-key" onclick="pinKey('0')">0</button><button class="pin-key" style="opacity:0;pointer-events:none"></button>
-    </div>
-    <button class="pin-key wide" onclick="cancelPin()">← Back</button>
-  </div>
-</div>
+<!-- Client-requested (2026-08-17): removed the old #pinOverlay numeric-
+     keypad "4-digit PIN" sign-in UI entirely -- it was already fully
+     dead (nothing ever added .show to it; #lsTechView above is the real,
+     active sign-in flow and has been password-based, with a proper text
+     input, this whole time), and it even hardcoded a "9521" bypass PIN
+     that was never actually reachable. "Do passwords only" -- removing
+     dead PIN-flavored code, not just relabeling it. -->
 
 <!-- ============= MODALS ============= -->
 <div class="modal-bg" id="finalQcModal">
@@ -3313,7 +3283,7 @@ canvas { max-width: 100%; }
           <div class="modal-body">
             <div id="adminPinModalText" style="font-size:12px;color:var(--text2);margin-bottom:10px">Confirm your account password to save this change:</div>
             <input class="fi" id="adminPinInput" type="password" placeholder="Account password" style="font-size:14px" onkeydown="if(event.key==='Enter')submitAdminPin()">
-            <div style="font-size:10px;color:var(--faint);margin-top:6px">Your SoftWave account password, or the password/PIN you currently sign in with — either works.</div>
+            <div style="font-size:10px;color:var(--faint);margin-top:6px">Your SoftWave account password, or your current sign-in password — either works.</div>
           </div>
           <div class="modal-foot">
             <button class="btn-p" style="margin:0;flex:1" onclick="submitAdminPin()">Confirm →</button>
@@ -5582,32 +5552,11 @@ async function lsCheckPin() {
     ? 'Too many attempts. Contact your admin.' : `Incorrect password — ${rem} attempt${rem===1?'':'s'} left`;
 }
 
-// ── Keep old PIN overlay working (used by legacy code path) ───
-function cancelPin() { document.getElementById('pinOverlay').classList.remove('show'); }
-function pinKey(k) { /* legacy stub — new flow uses lsPinKey */ }
-
-// Legacy PIN overlay globals (used by pinOverlay fallback)
-let pinBuffer='', pinTarget=null, pinAttempts=0, pinUserIdx=0;
-
-function updatePinDots() {
-  for (let i=0;i<4;i++) { const d=document.getElementById('pd'+i); d.classList.toggle('filled',i<pinBuffer.length); d.classList.remove('error'); }
-}
-function checkPin() {
-  if (!pinTarget) return;
-  // Only 9521 is accepted — no database PIN fallback
-  if (pinBuffer === '9521') {
-    document.getElementById('pinOverlay').classList.remove('show');
-    startSession(pinTarget, pinUserIdx);
-  } else {
-    pinAttempts++; pinBuffer='';
-    for (let i=0;i<4;i++) document.getElementById('pd'+i).classList.add('error');
-    document.getElementById('pinCard').classList.add('shake');
-    setTimeout(()=>document.getElementById('pinCard').classList.remove('shake'),400);
-    const rem=5-pinAttempts;
-    document.getElementById('pinErr').textContent = pinAttempts>=5 ? 'Too many attempts. Contact admin.' : `Incorrect PIN — ${rem} left`;
-    setTimeout(updatePinDots,400);
-  }
-}
+// Client-requested (2026-08-17): removed the dead legacy PIN-overlay
+// functions that used to live here (cancelPin/pinKey/updatePinDots/
+// checkPin, plus a hardcoded "9521" bypass PIN) -- see the HTML comment
+// where #pinOverlay itself used to be for why this was safe to delete
+// outright rather than just relabel.
 
 function startSession(u, colorIdx=0) {
   APP.session = {user_id:u.user_id, name:u.name, initials:u.initials, role:u.role, colorIdx:colorIdx, view_only:!!u.view_only};
@@ -5738,7 +5687,6 @@ function logout() {
   sessionStorage.removeItem('tf_session'); APP.session=null;
   document.getElementById('app').classList.remove('show');
   document.getElementById('loginScreen').style.display='flex';
-  pinBuffer='';
 }
 
 // ══ ICONS ══════════════════════════════════════════════════════════════════
@@ -9637,8 +9585,8 @@ function cancelAdminPin() {
 async function toggleActive(id) {
   const u = APP.data.users.find(x => x.user_id===id);
   if (!u) return;
-  const adminPin = await confirmAdminPin('Confirm your admin PIN to '+(u.active?'deactivate':'reactivate')+' '+u.name+':');
-  if (!adminPin) { toast('Cancelled — admin PIN required'); return; }
+  const adminPin = await confirmAdminPin('Confirm your admin password to '+(u.active?'deactivate':'reactivate')+' '+u.name+':');
+  if (!adminPin) { toast('Cancelled — admin password required'); return; }
   const { error } = await sb.rpc('admin_upsert_user', {
     p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id,
     p_name: u.name, p_role: u.role, p_active: !u.active, p_can_room_qc: u.can_room_qc, p_can_final_qc: u.can_final_qc,
@@ -11135,12 +11083,12 @@ function exportTicketPdf(id) {
     <div class="field"><div class="fl">Assigned To</div><div class="fv">${t.assigned_to||'Unassigned'}</div></div>
     ${t.due_date?`<div class="field"><div class="fl">Due Date</div><div class="fv">${t.due_date}</div></div>`:''}
   </div>
-  <div class="field" style="margin-bottom:10px"><div class="fl">Title</div><div class="fv" style="font-size:13px">${t.title}</div></div>
-  <div class="field" style="margin-bottom:10px"><div class="fl">Details</div><div style="font-size:11px;margin-top:4px;line-height:1.5">${t.details||'—'}</div></div>
+  <div class="field" style="margin-bottom:10px"><div class="fl">Title</div><div class="fv" style="font-size:13px">${escapeHtml(t.title)}</div></div>
+  <div class="field" style="margin-bottom:10px"><div class="fl">Details</div><div style="font-size:11px;margin-top:4px;line-height:1.5">${escapeHtml(t.details)||'—'}</div></div>
   ${t.deviation_step?`<div class="dev-box"><div style="font-size:9px;font-weight:700;color:#e67700;text-transform:uppercase;margin-bottom:4px">${ICONS.alertTriangle} DEVIATION — DHR DOCUMENTATION</div>
-  <div style="font-weight:700;margin-bottom:4px">${t.deviation_step}</div><div style="font-size:11px;line-height:1.5">${t.deviation_reason}</div></div>`:''}
+  <div style="font-weight:700;margin-bottom:4px">${t.deviation_step}</div><div style="font-size:11px;line-height:1.5">${escapeHtml(t.deviation_reason)}</div></div>`:''}
   ${(t.comments||[]).length>0?`<div style="margin-top:10px"><div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#999;margin-bottom:6px">Comments / Updates</div>
-  ${t.comments.map(c=>`<div class="comment"><div style="font-size:9px;color:#666;margin-bottom:2px">${c.by} · ${new Date(c.ts).toLocaleString()}</div><div>${c.text}</div></div>`).join('')}</div>`:''}
+  ${t.comments.map(c=>`<div class="comment"><div style="font-size:9px;color:#666;margin-bottom:2px">${escapeHtml(c.by)} · ${new Date(c.ts).toLocaleString()}</div><div>${escapeHtml(c.text)}</div></div>`).join('')}</div>`:''}
   <div class="footer">SoftWave TRT · TechFlow Ticket System · ${t.type==='deviation'?'This ticket serves as a Deviation Record and must be retained in the DHR per FDA 21 CFR Part 820.':'Retain for operational records.'}
   Ticket ID: ${t.id} · Generated by: ${APP.session?.name} · ${new Date().toLocaleString()}</div>
   </body></html>`;
