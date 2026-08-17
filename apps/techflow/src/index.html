@@ -3313,7 +3313,7 @@ canvas { max-width: 100%; }
           <div class="modal-body">
             <div id="adminPinModalText" style="font-size:12px;color:var(--text2);margin-bottom:10px">Confirm your account password to save this change:</div>
             <input class="fi" id="adminPinInput" type="password" placeholder="Account password" style="font-size:14px" onkeydown="if(event.key==='Enter')submitAdminPin()">
-            <div style="font-size:10px;color:var(--faint);margin-top:6px">This is your SoftWave login password, not a 4-digit PIN. If your account doesn't have one set yet, ask another admin to help you set one.</div>
+            <div style="font-size:10px;color:var(--faint);margin-top:6px">Your SoftWave account password, or the password/PIN you currently sign in with — either works.</div>
           </div>
           <div class="modal-foot">
             <button class="btn-p" style="margin:0;flex:1" onclick="submitAdminPin()">Confirm →</button>
@@ -3682,7 +3682,13 @@ canvas { max-width: 100%; }
     <input type="hidden" id="editUserId">
     <div class="fg"><label class="fl">Full Name *</label><input class="fi" id="editName"></div>
     <div class="fg"><label class="fl">Role *</label><select class="fi" id="editRole"><option value="tech">Technician</option><option value="admin">Admin</option><option value="billing">Billing / Final QC</option><option value="cs">Customer Service</option></select></div>
-    <div class="fg"><label class="fl">4-Digit PIN *</label><input class="fi" id="editPin" type="text" maxlength="4"></div>
+    <!-- Client-requested (2026-08-17): "it's capped at 4 characters,
+         change the syntax to just a regular password" -- check_tech_pin
+         (what this value is verified against at sign-in) already does a
+         plain bcrypt comparison against whatever string it's given, no
+         4-digit assumption baked in server-side, so this was purely a
+         client-side UI restriction. -->
+    <div class="fg"><label class="fl">Password *</label><input class="fi" id="editPin" type="text"></div>
     <div class="fg" id="activeToggleGroup"><label class="fl">Status</label><select class="fi" id="editActive"><option value="true">Active</option><option value="false">Inactive</option></select></div>
     <div style="background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:12px;margin-top:4px">
       <div style="font-size:9px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);margin-bottom:10px">Permission Toggles (override role)</div>
@@ -9509,7 +9515,7 @@ function openDrawer(userId) {
     document.getElementById('editName').value = u.name;
     document.getElementById('editRole').value = u.role;
     document.getElementById('editPin').value = '';
-    document.getElementById('editPin').placeholder = 'Leave blank to keep PIN';
+    document.getElementById('editPin').placeholder = 'Leave blank to keep password';
     document.getElementById('editActive').value = String(u.active);
     if (fqc) fqc.checked = u.can_final_qc || u.role==='billing' || u.role==='admin';
     if (vo) vo.checked = !!u.view_only;
@@ -9519,7 +9525,7 @@ function openDrawer(userId) {
     document.getElementById('editName').value = '';
     document.getElementById('editRole').value = 'tech';
     document.getElementById('editPin').value = '';
-    document.getElementById('editPin').placeholder = '4-digit PIN';
+    document.getElementById('editPin').placeholder = 'Password';
     if (fqc) fqc.checked = false;
     if (vo) vo.checked = false;
   }
@@ -9539,15 +9545,19 @@ async function saveUserAction() {
   const can_final_qc = document.getElementById('editCanFinalQC')?.checked || false;
   const view_only = document.getElementById('editViewOnly')?.checked || false;
   if (!name) { toast('Name required'); return; }
-  if (!id && (!pin||pin.length!==4||isNaN(pin))) { toast('PIN must be 4 digits'); return; }
+  // Client-requested (2026-08-17): was locked to exactly 4 numeric digits
+  // -- check_tech_pin already does a plain bcrypt comparison against
+  // whatever's stored, so this was a client-side-only restriction, not
+  // a real constraint. Just needs to be non-empty for a new user now.
+  if (!id && !pin) { toast('Password required'); return; }
 
   // Team management is a sensitive action — re-verify the calling admin's own
   // PIN server-side on every save (see docs/CLAUDE_CONTEXT.md / migration
   // 20260701000006: the shared-device model means the database can't tell
   // WHICH signed-in tech is acting, only that the device itself is
   // authenticated, so this re-check is the real authorization boundary).
-  const adminPin = await confirmAdminPin('Confirm your admin PIN to save this change:');
-  if (!adminPin) { toast('Cancelled — admin PIN required'); return; }
+  const adminPin = await confirmAdminPin('Confirm your admin password to save this change:');
+  if (!adminPin) { toast('Cancelled — admin password required'); return; }
 
   const { data: targetId, error } = await sb.rpc('admin_upsert_user', {
     p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id || null,
@@ -9555,9 +9565,9 @@ async function saveUserAction() {
   });
   if (error) { toast(friendlyError(error, 'Save failed')); return; }
 
-  if (pin.length===4 && !isNaN(pin)) {
+  if (pin) {
     const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: targetId, p_new_pin: pin});
-    if (pinErr) { toast('Saved, but PIN update failed: ' + pinErr.message); return; }
+    if (pinErr) { toast('Saved, but password update failed: ' + pinErr.message); return; }
   }
   // view_only isn't part of admin_upsert_user's signature -- a separate
   // direct write, same pattern as manufacturing_date elsewhere in this app
@@ -9593,11 +9603,30 @@ function confirmAdminPin(promptText) {
 async function submitAdminPin() {
   const password = document.getElementById('adminPinInput').value.trim();
   if (!password) { toast('Password required'); return; }
+  // Client-reported (2026-08-17): Isaac's own "Isaac" row in the users
+  // table has no auth_user_id linking it to a specific Supabase Auth
+  // account -- none of the public.users rows do yet, this app has never
+  // actually tied a technician to their own login. Whatever email a
+  // device happens to be signed in as (checked below) isn't reliably
+  // "this specific admin's own account," so a genuine admin can be
+  // holding a real Supabase password that isn't the one this device is
+  // signed in as, or no meaningful one at all -- a hard lockout otherwise.
+  // Falls back to the same check_tech_pin() the tech-picker sign-in
+  // already uses (a plain comparison against whatever's stored in this
+  // person's own users.pin -- already not limited to 4 digits, see the
+  // Add/Edit Team Member password field). Either credential passes.
   const { data: { session } } = await sb.auth.getSession();
   const email = session?.user?.email;
-  if (!email) { toast('No active session found — try signing in again'); return; }
-  const { error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) { toast('Incorrect password, or no password set on this account yet.'); return; }
+  let verified = false;
+  if (email) {
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    verified = !error;
+  }
+  if (!verified && APP.session?.user_id) {
+    const { data: pinOk } = await sb.rpc('check_tech_pin', { p_user_id: APP.session.user_id, p_pin: password });
+    verified = !!pinOk;
+  }
+  if (!verified) { toast('Incorrect password. Try your account password, or your current sign-in password.'); return; }
   closeModal('adminPinModal');
   if (_adminPinResolve) { _adminPinResolve(password); _adminPinResolve = null; }
 }
