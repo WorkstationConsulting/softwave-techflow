@@ -1268,18 +1268,6 @@ canvas { max-width: 100%; }
 .live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; gap: 16px; margin-bottom: 32px; align-items: start; }
 .mini-chart-panel { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
 .mini-chart-title { font-size: 12px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 14px; }
-/* Work Type Distribution -- horizontal stacked bar (client-requested
-   2026-08-16, replacing a donut; see the HTML comment above #wtBar for
-   why). 2px gaps between segments (the panel background shows through)
-   instead of borders -- the dataviz spec's "surface gap" separator.
-   Rounded ends come from the container's own radius clipping the first/
-   last segment, not from rounding each segment individually. */
-.wt-bar { display: flex; gap: 2px; height: 20px; border-radius: var(--r-sm); overflow: hidden; background: var(--panel); }
-.wt-bar-seg { height: 100%; flex-shrink: 0; }
-.wt-legend { display: flex; flex-wrap: wrap; gap: 7px 16px; margin-top: 14px; }
-.wt-legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text2); }
-.wt-legend-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.wt-legend-val { font-family: var(--mono); color: var(--faint); font-weight: 600; }
 .live-alerts-col { display: flex; flex-direction: column; gap: 14px; }
 
 /* ── RESPONSIVE ──────────────────────────────────────────────────────
@@ -1829,20 +1817,18 @@ canvas { max-width: 100%; }
         <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(155px,1fr));margin-bottom:20px" id="liveKpisCompact"></div>
         <!-- Analytics -->
         <div class="live-charts-row">
-          <!-- Client-requested (2026-08-16): was a 6-slice donut -- Chart.js
-               clips its own canvas-rendered legend text at the container
-               edge (not CSS truncation), so "REPLACEMENT FOR APP NOT HERE"
-               was rendering as "REPLACEMENT FOR APP N". This is genuinely
-               a part-to-whole question with long category names, which
-               calls for a horizontal stacked bar, not a donut -- donut/pie
-               make precise share comparison harder (angle vs. length) on
-               top of the label problem. Plain HTML/CSS instead of Chart.js
-               (see wtBar/wtLegend in renderLiveCharts) -- short display
-               labels instead of clipping, real legend with counts. -->
+          <!-- Client correction (2026-08-16): back to a donut with
+               click-a-legend-item-to-filter (Chart.js's default
+               legend.onClick already does exactly this, unmodified below).
+               The clipping bug that caused the brief switch to a bar chart
+               (Chart.js clips its own canvas-rendered legend text at the
+               container edge, so "REPLACEMENT FOR APP NOT HERE" rendered
+               as "REPLACEMENT FOR APP N") is fixed by feeding it short
+               display labels (WT_SHORT, see renderLiveCharts) instead of
+               the raw DB values -- same fix, without giving up the donut. -->
           <div class="mini-chart-panel">
             <div class="mini-chart-title">Work Type Distribution · This Week</div>
-            <div id="wtBar" class="wt-bar"></div>
-            <div id="wtLegend" class="wt-legend"></div>
+            <div class="chart-container" style="height:140px"><canvas id="chartWorkTypes"></canvas></div>
           </div>
           <div class="mini-chart-panel">
             <div class="mini-chart-title">Units Shipped · Last 7 Days</div>
@@ -1915,7 +1901,6 @@ canvas { max-width: 100%; }
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Backlog <span class="stab-badge" id="backlogTabCount">0</span></div>
-          <div class="stab" id="stabHeld" style="display:none" onclick="setSub(this,'sub-held')">TRT Stock / MTS / Credit Hold / OOO <span class="stab-badge" id="heldTabCount">0</span></div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
@@ -2037,9 +2022,14 @@ canvas { max-width: 100%; }
           </div>
         </div>
 
+        <!-- Client correction (2026-08-16): TRT Stock/To MTS/Credit
+             Hold/OOO folded under the Backlog tab as a second panel,
+             rather than living in their own separate My Work tab -- the
+             filter sub-tab mechanism itself (setHeldFilter/renderHeldTab)
+             is unchanged, just relocated. -->
         <div class="subview" id="sub-backlog">
           <div class="panel">
-            <div class="p-hd"><span class="p-title">Backlog</span><span class="p-meta">grabbed, then deferred · not assigned to anyone</span></div>
+            <div class="p-hd"><span class="p-title">General Backlog</span><span class="p-meta">grabbed, then deferred · not assigned to anyone</span></div>
             <div class="tbl-wrap">
               <table>
                 <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Work</th><th>Days In</th><th></th></tr></thead>
@@ -2047,11 +2037,8 @@ canvas { max-width: 100%; }
               </table>
             </div>
           </div>
-        </div>
-
-        <div class="subview" id="sub-held">
           <div class="panel">
-            <div class="p-hd"><span class="p-title">TRT Stock / To MTS / Credit Hold / OOO</span><span class="p-meta">held units · not in the Ready Queue</span></div>
+            <div class="p-hd"><span class="p-title">TRT Stock / To MTS / Credit Hold / OOO</span><span class="p-meta">held units · not in the Ready Queue</span><span class="p-meta mono" style="font-size:9px" id="heldTabCount">—</span></div>
             <div style="padding:10px 16px 0">
               <div class="ptabs">
                 <button class="ptab on" onclick="setHeldFilter(this,'TRT Stock')">TRT Stock</button>
@@ -5381,19 +5368,19 @@ function startSession(u, colorIdx=0) {
     const historyTab = document.getElementById('stabHistory');
     if (historyTab) setSub(historyTab, 'sub-history');
   }
-  // Inverse of the above -- Backlog and RTS/Credit Hold/OOO started as
-  // Taylor-only triage-management tabs, now also open to any technician
-  // (e.g. to pull a unit back from Backlog themselves). Client-reported
-  // bug 2026-08-15: Isaac (admin) couldn't see the Backlog tab at all,
-  // even though a tech account could -- the "admin has their own
-  // dedicated view" assumption doesn't actually hold here: Admin Panel's
-  // triage grid only has Needs Sorting/Out of Order/RTS panels, nothing
-  // for Credit Hold or Backlog-status (waiting-for-replacement) units.
-  // Opened to admin too rather than building a parallel admin-only view.
-  ['stabBacklog','stabHeld'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.style.display = (u.name === 'Taylor' || u.role === 'tech' || u.role === 'admin') ? '' : 'none';
-  });
+  // Inverse of the above -- Backlog (which now also holds TRT Stock/To
+  // MTS/Credit Hold/OOO as a second panel, folded in 2026-08-16) started
+  // as a Taylor-only triage-management tab, now also open to any
+  // technician (e.g. to pull a unit back from Backlog themselves).
+  // Client-reported bug 2026-08-15: Isaac (admin) couldn't see the
+  // Backlog tab at all, even though a tech account could -- the "admin
+  // has their own dedicated view" assumption doesn't actually hold here:
+  // Admin Panel's triage grid only has Needs Sorting/Out of Order/RTS
+  // panels, nothing for Credit Hold or Backlog-status (waiting-for-
+  // replacement) units. Opened to admin too rather than building a
+  // parallel admin-only view.
+  const stabBacklogEl = document.getElementById('stabBacklog');
+  if (stabBacklogEl) stabBacklogEl.style.display = (u.name === 'Taylor' || u.role === 'tech' || u.role === 'admin') ? '' : 'none';
   // Check-In in My Work stays Taylor-only -- it's a genuine duplicate of
   // her Admin Panel form, not a general technician tool.
   const stabCheckInEl = document.getElementById('stabCheckIn');
@@ -5912,10 +5899,12 @@ async function renderLiveRoom() {
   const oldestWaitingDays = readyRows.length ? Math.max(...readyRows.map(r => Math.floor((now - new Date(r.checked_in_at))/86400000))) : null;
   const oldestWaitingLabel = oldestWaitingDays == null ? '—' : oldestWaitingDays+'d';
   const receivedToday = APP.data.service.filter(r => (r.checked_in_at||'').slice(0,10) === todayStr).length;
-  // 'TRT Stock' (was 'Stocked'/'RTS') plus 'To MTS'/'Returned from MTS'
-  // added (client-requested 2026-08-16) -- Isaac's "total backlog = all
-  // those categories plus the Ready Queue" formula from the original call.
-  const BACKLOG_STATUSES = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','TRT Stock','Backlog','Credit Hold','To MTS','Returned from MTS'];
+  // Client correction (2026-08-16, after seeing the wider version live):
+  // "only count what is in TRT stock, to MTS, credit hold, and ready
+  // queue as backlog total" -- narrower than the original call's "all
+  // those categories plus Ready Queue," dropping Out of Order/general
+  // Backlog/Returned from MTS/In Progress/Pending Final QC/etc.
+  const BACKLOG_STATUSES = ['Checked In','TRT Stock','To MTS','Credit Hold'];
   const currentBacklog = APP.data.service.filter(r => BACKLOG_STATUSES.includes(r.status) && (r.work_done||'').toUpperCase() !== 'SCRAP').length;
   // Shop-wide First Pass Yield -- same formula as My Work's per-tech FTQ
   // stat, just without the technician filter.
@@ -11919,28 +11908,18 @@ function renderLiveCharts() {
   Chart.defaults.font.family = "'Inter', sans-serif";
   Chart.defaults.font.size = 11;
 
-  // Work Type Distribution — horizontal stacked bar, plain HTML/CSS (see
-  // the HTML comment above #wtBar for why this isn't a Chart.js donut
-  // anymore). Palette is the dataviz skill's validated categorical
-  // default (--pairs adjacent, both modes) -- the app's own semantic
-  // tokens (navy/success/warning/danger/purple) were tried first and
-  // FAILED validation as a 6-series set: navy reads as near-black (too
-  // low-chroma to carry identity) and danger-red/warning-orange sit at
-  // CVD ΔE 4.9, both under the 15 normal-vision floor -- a colorblind
-  // AND a full-color reader would both struggle to tell those two
-  // segments apart. Ran `validate_palette.js` on both before shipping;
-  // don't hand-pick a replacement without re-running it.
-  const wtBarEl = document.getElementById('wtBar');
-  const wtLegendEl = document.getElementById('wtLegend');
-  if (wtBarEl && wtLegendEl) {
+  // Donut — work types (client correction 2026-08-16: back from the
+  // stacked-bar experiment, keeping only the short-label fix that
+  // actually solved the clipping bug -- see the HTML comment above the
+  // canvas). Not overriding legend.onClick: Chart.js's default already
+  // toggles a slice's visibility on legend click, which is the "filter by
+  // clicking which one you want to remove" behavior asked for.
+  const wtCtx = document.getElementById('chartWorkTypes');
+  if (wtCtx) {
     const D = APP.data;
     const counts = {};
     D.service.forEach(r => { if (r.work_done) counts[r.work_done] = (counts[r.work_done]||0) + 1; });
     const entries = Object.entries(counts).sort((a,b) => b[1]-a[1]).slice(0,6);
-    const total = entries.reduce((a,[,c]) => a+c, 0);
-    const palette = isDark
-      ? ['#3987e5','#d95926','#199e70','#c98500','#d55181','#008300']
-      : ['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#008300'];
     // Raw work_done values can run long ("REPLACEMENT FOR APP NOT HERE")
     // -- shortened for display rather than clipped (a label that won't
     // fit doesn't get clipped, per the dataviz spec); the underlying
@@ -11952,19 +11931,30 @@ function renderLiveCharts() {
       'CHECKED/CLEANED': 'Checked/Cleaned', 'SCRAP': 'Scrap',
     };
     const shortLabel = w => WT_SHORT[w] || (w.charAt(0) + w.slice(1).toLowerCase());
-    if (!total) {
-      wtBarEl.innerHTML = '';
-      wtLegendEl.innerHTML = '<div class="empty-state compact" style="padding:8px 0">No work logged yet this week</div>';
-    } else {
-      wtBarEl.innerHTML = entries.map(([w,c],i) => {
-        const pct = (c/total*100);
-        const label = shortLabel(w);
-        return `<div class="wt-bar-seg" style="width:${pct}%;background:${palette[i]}" title="${escapeHtml(label)}: ${c} (${pct.toFixed(1)}%)"></div>`;
-      }).join('');
-      wtLegendEl.innerHTML = entries.map(([w,c],i) => `
-        <div class="wt-legend-item"><span class="wt-legend-dot" style="background:${palette[i]}"></span>${escapeHtml(shortLabel(w))} <span class="wt-legend-val">${c}</span></div>
-      `).join('');
-    }
+    const labels = entries.map(([w]) => shortLabel(w));
+    const data = entries.map(([,c]) => c);
+    // Validated categorical palette (validate_palette.js) -- the app's own
+    // semantic tokens (navy/success/warning/danger/purple) FAILED
+    // validation as a 6-series set: navy reads as near-black (too
+    // low-chroma to carry identity) and danger-red/warning-orange sit at
+    // CVD ΔE 4.9, under the 15 normal-vision floor. Don't hand-pick a
+    // replacement without re-running that script.
+    const colors = isDark
+      ? ['#3987e5','#d95926','#199e70','#c98500','#d55181','#008300']
+      : ['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#008300'];
+    try {
+      window._charts.push(new Chart(wtCtx, {
+        type: 'doughnut',
+        data: { labels, datasets: [{ data, backgroundColor: colors, borderWidth: 0, hoverOffset: 4 }] },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '65%',
+          plugins: {
+            legend: { position: 'right', labels: { color: textColor, boxWidth: 10, font: { size: 10 } } },
+            tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}` } }
+          }
+        }
+      }));
+    } catch(e) {}
   }
 
   // Line — shipped last 7 days
@@ -12028,13 +12018,10 @@ async function renderKpiDashboard() {
   (window._kpiCharts||[]).forEach(c=>{try{c.destroy()}catch(e){}});
   window._kpiCharts = [];
 
-  // Current Backlog, as a business concept, not the app's specific
-  // status='Backlog' triage state -- everything that hasn't been
-  // refurbished/shipped out yet (Ready Queue, TRT Stock, and every other
-  // active/in-progress status), except units already marked Scrap. A
-  // scrapped unit can still carry any of these statuses on its way through
-  // Final QC/shipping, so it's excluded by work_done, not by status.
-  const ACTIVE = ['Checked In','In Progress','Pending Final QC','Failed QC','Pending Tracking','Needs Sorting','Out of Order','TRT Stock','Backlog','Credit Hold','To MTS','Returned from MTS'];
+  // Client correction (2026-08-16): narrowed to exactly Ready Queue/TRT
+  // Stock/To MTS/Credit Hold -- was every non-shipped status, matching
+  // renderLiveRoom's BACKLOG_STATUSES (kept in sync, same formula).
+  const ACTIVE = ['Checked In','TRT Stock','To MTS','Credit Hold'];
   document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r => ACTIVE.includes(r.status) && (r.work_done||'').toUpperCase() !== 'SCRAP').length;
 
   // Avg Turnaround: dock-in (checked_in_at, mapped to .date) -> ship
