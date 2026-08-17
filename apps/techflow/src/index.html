@@ -3288,6 +3288,31 @@ canvas { max-width: 100%; }
         </div>
       </div>
 
+      <!-- Client-reported bug (2026-08-17): "it's not letting me add a new
+           user" -- the underlying admin_upsert_user RPC and INSERT tested
+           clean directly against the DB, so this wasn't a server-side bug;
+           the only step between clicking Save and the account existing was
+           a native window.prompt() for the admin PIN, which browsers
+           increasingly block/suppress outright (especially during screen-
+           sharing/recording, exactly the situation an investor demo is).
+           Replaced with an in-app modal, consistent with every other
+           confirmation in this app -- confirmAdminPin() below returns a
+           Promise the same shape prompt() did (PIN string or null), so
+           saveUserAction/toggleActive barely changed. -->
+      <div class="modal-bg" id="adminPinModal">
+        <div class="modal-card" style="width:340px">
+          <div class="modal-hd"><div class="modal-title">Confirm Admin PIN</div><button class="close-btn" onclick="cancelAdminPin()">✕</button></div>
+          <div class="modal-body">
+            <div id="adminPinModalText" style="font-size:12px;color:var(--text2);margin-bottom:10px">Confirm your admin PIN to save this change:</div>
+            <input class="fi" id="adminPinInput" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN" style="text-align:center;letter-spacing:.3em;font-size:18px" onkeydown="if(event.key==='Enter')submitAdminPin()">
+          </div>
+          <div class="modal-foot">
+            <button class="btn-p" style="margin:0;flex:1" onclick="submitAdminPin()">Confirm →</button>
+            <button class="btn-g" onclick="cancelAdminPin()">Cancel</button>
+          </div>
+        </div>
+      </div>
+
       <!-- IMPORTANT SPREADSHEET (was Customer Service Dashboard) -->
       <div class="view" id="view-cs">
         <div class="pg-hd">
@@ -6078,7 +6103,20 @@ function renderFinalQcList() {
         <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div></div>
         <button class="qc-btn qc-final-pass" onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
         <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
+        <button class="qc-btn" onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')">→ TRT Stock</button>
       </div>`).join('');
+}
+// Client-requested (2026-08-17): Leithan needs a way to route a unit
+// straight to TRT Stock from Final QC instead of shipping it to a
+// customer or failing it -- reuses the same sortTriageRow('RTS') path
+// every other "send to TRT Stock" action in this app already goes
+// through, then refreshes his own queue (sortTriageRow doesn't know
+// about finalQcCache, that's local to this screen).
+async function sendFinalQcToTrtStock(requestId, appSn) {
+  if (!confirm(`Send ${appSn||requestId} to TRT Stock instead of Final QC?\n\nIt won't ship to a customer -- it lands in TRT Stock for a tech to grab later.`)) return;
+  await sortTriageRow(requestId, 'RTS');
+  finalQcCache = finalQcCanFinalHere ? await api('list_final_qc') : [];
+  renderFinalQcList();
 }
 
 async function renderLiveRoom() {
@@ -9484,7 +9522,7 @@ async function saveUserAction() {
   // 20260701000006: the shared-device model means the database can't tell
   // WHICH signed-in tech is acting, only that the device itself is
   // authenticated, so this re-check is the real authorization boundary).
-  const adminPin = prompt('Confirm your admin PIN to save this change:');
+  const adminPin = await confirmAdminPin('Confirm your admin PIN to save this change:');
   if (!adminPin) { toast('Cancelled — admin PIN required'); return; }
 
   const { data: targetId, error } = await sb.rpc('admin_upsert_user', {
@@ -9507,10 +9545,33 @@ async function saveUserAction() {
   closeDrawer();
   await renderUsers();
 }
+// Client-reported bug (2026-08-17): replaces window.prompt() for the
+// admin-PIN re-check on sensitive Team Management actions (see the
+// #adminPinModal HTML comment for why). Returns the same shape prompt()
+// did -- resolves to the PIN string, or null on cancel -- so call sites
+// just get an `await` in front of them.
+let _adminPinResolve = null;
+function confirmAdminPin(promptText) {
+  document.getElementById('adminPinModalText').textContent = promptText;
+  const input = document.getElementById('adminPinInput');
+  input.value = '';
+  document.getElementById('adminPinModal').classList.add('show');
+  setTimeout(() => input.focus(), 50);
+  return new Promise(resolve => { _adminPinResolve = resolve; });
+}
+function submitAdminPin() {
+  const pin = document.getElementById('adminPinInput').value.trim();
+  closeModal('adminPinModal');
+  if (_adminPinResolve) { _adminPinResolve(pin || null); _adminPinResolve = null; }
+}
+function cancelAdminPin() {
+  closeModal('adminPinModal');
+  if (_adminPinResolve) { _adminPinResolve(null); _adminPinResolve = null; }
+}
 async function toggleActive(id) {
   const u = APP.data.users.find(x => x.user_id===id);
   if (!u) return;
-  const adminPin = prompt('Confirm your admin PIN to '+(u.active?'deactivate':'reactivate')+' '+u.name+':');
+  const adminPin = await confirmAdminPin('Confirm your admin PIN to '+(u.active?'deactivate':'reactivate')+' '+u.name+':');
   if (!adminPin) { toast('Cancelled — admin PIN required'); return; }
   const { error } = await sb.rpc('admin_upsert_user', {
     p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id,
