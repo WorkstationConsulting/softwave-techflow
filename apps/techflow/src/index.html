@@ -7195,8 +7195,9 @@ async function renderActiveJobs() {
     // (see rcFillFromDraft) instead of needing to be re-typed there.
     const needsElPos = currentWork === 'REFURB' || currentWork === 'REPAIR-REFURB';
     const isUpgrade = currentWork === 'UPGRADE TO';
+    const snOptional = REPLACEMENT_SN_OPTIONAL.has(currentWork);
     const replacementLabel = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
-    const replacementSnLabel = isUpgrade ? 'Work Done *' : 'Replacement App SN *';
+    const replacementSnLabel = isUpgrade ? 'Work Done *' : (snOptional ? 'Replacement App SN' : 'Replacement App SN *');
     const replacementHint = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
     const replacementTypeOptions = isUpgrade
       ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
@@ -7256,7 +7257,7 @@ async function renderActiveJobs() {
             ${replacementTypeOptions.map(o=>`<option value="${o}">${o}</option>`).join('')}
           </select>
           <div class="wip-label" style="margin-top:8px">${replacementSnLabel}</div>
-          <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'}" value="${r.replacement_sn||''}" maxlength="120">
+          <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… unit going to customer')}" value="${r.replacement_sn||''}" maxlength="120">
           <div style="font-size:10px;color:var(--muted);margin-top:4px">${replacementHint}</div>
           ${!isUpgrade ? `<button type="button" class="tb-btn" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't have it yet? Send to Backlog</button>` : ''}
         </div>
@@ -7403,8 +7404,12 @@ function onInlineWorkChange(id) {
     if (current && replacementTypeOptions.includes(current)) typeEl.value = current;
   }
   if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
-  if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : 'Replacement App SN *';
-  if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : 'OP155S… unit going to customer'; snEl.maxLength = 120; }
+  // Client-requested (2026-08-18): SN not mandatory for "not here" -- drop
+  // the asterisk and clarify in the placeholder so the field doesn't still
+  // look required once it no longer blocks saving.
+  const snOptional = REPLACEMENT_SN_OPTIONAL.has(w);
+  if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : (snOptional ? 'Replacement App SN' : 'Replacement App SN *');
+  if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… unit going to customer'); snEl.maxLength = 120; }
   if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
 }
 
@@ -7452,7 +7457,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   const wu = w.toUpperCase();
   const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
   const replType = document.getElementById('jrat-'+id)?.value||'';
-  if (NEEDS_REPLACEMENT_SN.has(wu) && !replSn) {
+  if (NEEDS_REPLACEMENT_SN.has(wu) && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replSn) {
     toast(wu === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + w); return;
   }
   if (NEEDS_REPLACEMENT_SN.has(wu) && !replType) {
@@ -7555,6 +7560,16 @@ const NEEDS_REPLACEMENT_SN = new Set([
   'REPLACEMENT FOR APP NOT HERE','RETURN TO STOCK','UPGRADE TO',
   'REPAIR-SENT TO MTS',
 ]);
+// Client-requested (2026-08-18): "make the sn not mandatory when they
+// select replacement for app not here" -- stays in NEEDS_REPLACEMENT_SN
+// above (Replacement fields still show, Replacement App Type is still
+// required), just exempted from the strict Replacement SN requirement at
+// the two save-time checks below. By definition the original unit isn't
+// in hand for this work type, and the specific outgoing replacement may
+// not be picked/known yet either -- same "SN may not exist yet" reasoning
+// already applied to Flag Priority's override checkbox for this same
+// "not here" case.
+const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT FOR APP NOT HERE']);
 const NEEDS_MTS = new Set(['REPAIR-SENT TO MTS']);
 const NEEDS_SCRAP = new Set(['SCRAP']);
 
@@ -7609,8 +7624,12 @@ function toggleWorkFields() {
   if (db) db.style.display = w ? '' : 'none';
   if (typeEl) applyReplacementTypeOptions(typeEl, w);
   if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
-  if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : 'Replacement App SN *';
-  if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : 'OP155S… (unit going out to customer)'; snEl.maxLength = 120; }
+  // Client-requested (2026-08-18): SN not mandatory for "not here" -- drop
+  // the asterisk and clarify in the placeholder so the field doesn't still
+  // look required once it no longer blocks saving.
+  const snOptional = REPLACEMENT_SN_OPTIONAL.has(w);
+  if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : (snOptional ? 'Replacement App SN' : 'Replacement App SN *');
+  if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… (unit going out to customer)'); snEl.maxLength = 120; }
   if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
   // Clear fields when switching types
   if (!NEEDS_REPLACEMENT_SN.has(w) && snEl) {
@@ -7755,7 +7774,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   const w = workDone.toUpperCase();
 
   // Validate replacement SN + type when required
-  if (NEEDS_REPLACEMENT_SN.has(w) && !replacementSn) {
+  if (NEEDS_REPLACEMENT_SN.has(w) && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementSn) {
     toast(w === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + workDone);
     document.getElementById('quReplacementSn')?.focus();
     return;
