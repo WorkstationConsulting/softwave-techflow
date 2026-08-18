@@ -11731,7 +11731,7 @@ function toggleVoidType() {
   const reasonSel = document.getElementById('voidReason');
   if (isCorrection) {
     reasonSel.innerHTML = '<option value="">Select reason...</option>' +
-      ['Refurb cost correction','Shipping cost correction','Wrong tracking number',
+      ['Refurb cost correction','Wrong tracking number',
        'Wrong tech name','Shock count correction','Wrong electrode SN',
        'Wrong cartridge SN','Parts list correction','Other — see notes']
       .map(r=>`<option>${r}</option>`).join('');
