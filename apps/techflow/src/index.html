@@ -1374,13 +1374,14 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 /* ── CHARTS ───────────────────────────────────────────────────── */
 .chart-container { position: relative; width: 100%; height: 160px; }
 canvas { max-width: 100%; }
-/* Third column carries the Operational Notices / Priority Alerts / Failed QC
-   panels -- previously stacked in a separate 300px column beside the Service
-   Order Feed table, now on the same line as the two charts above it instead. */
-.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; gap: 16px; margin-bottom: 20px; align-items: start; }
+/* 2x3 grid: two charts + Operational Notices/Failed QC fill the left two
+   columns across two rows, Priority Alerts spans both rows in the narrow
+   right column (grid-template-areas below). Previously all three alert
+   panels sat stacked in that right column alone, leaving the space under
+   the charts empty -- see the dated comment further down for why. */
+.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; grid-template-areas: "chart1 chart2 alerts" "notices failedqc alerts"; gap: 16px; margin-bottom: 20px; align-items: start; }
 .mini-chart-panel { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
 .mini-chart-title { font-size: 12px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 14px; }
-.live-alerts-col { display: flex; flex-direction: column; gap: 14px; }
 
 /* ── RESPONSIVE ──────────────────────────────────────────────────────
    This app was built desktop-first with a permanent sidebar and several
@@ -1422,7 +1423,7 @@ canvas { max-width: 100%; }
   .pg-hd { flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
 
   .kpi-row { grid-template-columns: repeat(2,1fr); gap: 10px; margin-bottom: 20px; }
-  .live-charts-row { grid-template-columns: 1fr; gap: 10px; margin-bottom: 20px; }
+  .live-charts-row { grid-template-columns: 1fr; grid-template-areas: "chart1" "chart2" "alerts" "notices" "failedqc"; gap: 10px; margin-bottom: 20px; }
   .two-col { grid-template-columns: 1fr; }
   .audit-kpi-row { grid-template-columns: repeat(2,1fr); }
   .two-col-billing { grid-template-columns: 1fr; }
@@ -1967,37 +1968,38 @@ canvas { max-width: 100%; }
                reserved chart height (140px) with axis labels but no real
                bars/slices to show yet on a freshly-reset database.
                Trimmed to 105px -- still fine once real data accumulates,
-               just less wasted space while it's this quiet. -->
-          <div class="mini-chart-panel">
+               just less wasted space while it's this quiet.
+               Client-requested (2026-08-18, Isaac/Tobiloba text thread):
+               the 105px trim alone still left a visible gap, circled again.
+               Fix: Operational Notices + Failed QC move down to fill that
+               gap (grid-area notices/failedqc, row 2 under the charts);
+               Priority Alerts spans both rows on the right (grid-area
+               alerts, align-self:stretch) so it reads as one tall column
+               instead of a short panel floating above whitespace. -->
+          <div class="mini-chart-panel" style="grid-area:chart1">
             <div class="mini-chart-title">Work Type Distribution · This Week</div>
             <div class="chart-container" style="height:105px"><canvas id="chartWorkTypes"></canvas></div>
           </div>
-          <div class="mini-chart-panel">
+          <div class="mini-chart-panel" style="grid-area:chart2">
             <div class="mini-chart-title">Units Shipped · Last 7 Days</div>
             <div class="chart-container" style="height:105px"><canvas id="chartShippedTrend"></canvas></div>
           </div>
-          <!-- Alert stuff -- Operational Notices / Priority Alerts / Failed
-               QC. Same line as the two charts above instead of a separate
-               column further down the page; still shows full content, just
-               laid out narrower to fit. -->
-          <div class="live-alerts-col">
-            <!-- Client-requested (2026-08-15 call): Priority Alerts moved
-                 above Operational Notices -- order swapped, no other change. -->
-            <div class="panel panel-flat">
-              <div class="p-hd"><span class="p-title">Priority Alerts</span><span class="p-meta alert" id="priorityCount">— open</span></div>
-              <div id="priorityFeed"></div>
+          <!-- Client-requested (2026-08-15 call): Priority Alerts moved
+               above Operational Notices -- order swapped, no other change. -->
+          <div class="panel panel-flat" style="grid-area:alerts;align-self:stretch">
+            <div class="p-hd"><span class="p-title">Priority Alerts</span><span class="p-meta alert" id="priorityCount">— open</span></div>
+            <div id="priorityFeed"></div>
+          </div>
+          <div class="panel panel-flat" id="announcementsPanel" style="grid-area:notices">
+            <div class="p-hd">
+              <span class="p-title">Operational Notices</span>
+              <button class="tb-btn" id="postAnnounceBtn" onclick="openAnnounceModal()" style="display:none;padding:3px 9px;font-size:10px">+ Post</button>
             </div>
-            <div class="panel panel-flat" id="announcementsPanel">
-              <div class="p-hd">
-                <span class="p-title">Operational Notices</span>
-                <button class="tb-btn" id="postAnnounceBtn" onclick="openAnnounceModal()" style="display:none;padding:3px 9px;font-size:10px">+ Post</button>
-              </div>
-              <div id="announceFeed"></div>
-            </div>
-            <div class="panel panel-flat">
-              <div class="p-hd"><span class="p-title">Failed QC · Rework Required</span><span class="p-meta alert" id="failedCount">—</span></div>
-              <div id="failedFeed"></div>
-            </div>
+            <div id="announceFeed"></div>
+          </div>
+          <div class="panel panel-flat" style="grid-area:failedqc">
+            <div class="p-hd"><span class="p-title">Failed QC · Rework Required</span><span class="p-meta alert" id="failedCount">—</span></div>
+            <div id="failedFeed"></div>
           </div>
         </div>
         <!-- Order feed — logistics table. Full width now that the alert
@@ -2610,7 +2612,7 @@ canvas { max-width: 100%; }
               </div>
             </div>
             <div class="tbl-wrap" style="max-height:560px"><table><thead><tr>
-              <th>Date</th><th>SWID</th><th>Clinic</th><th>App SN</th><th>Type</th><th>Work</th><th>Tech</th><th>Service $</th><th>Ship $</th><th>Tracking</th><th></th>
+              <th>Date</th><th>SWID</th><th>Clinic</th><th>App SN</th><th>Type</th><th>Work</th><th>Tech</th><th>Service $</th><th>Tracking</th><th></th>
             </tr></thead><tbody id="billingTableBody"></tbody></table></div>
           </div>
           <div>
@@ -3214,7 +3216,6 @@ canvas { max-width: 100%; }
               <select class="fi" id="correctionReason">
                 <option value="">Select correction type...</option>
                 <option>Refurb cost correction</option>
-                <option>Shipping cost correction</option>
                 <option>Wrong tracking number</option>
                 <option>Wrong tech name</option>
                 <option>Shock count correction</option>
@@ -3544,7 +3545,7 @@ canvas { max-width: 100%; }
               <div id="corrSelectedOrder" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:10px;font-size:12px"></div>
               <div class="fg"><label class="fl">Field corrected</label>
                 <select class="fi" id="corrField" style="font-family:var(--mono)">
-                  <option>refurb_cost</option><option>shipping_cost</option><option>tracking_number</option>
+                  <option>refurb_cost</option><option>tracking_number</option>
                   <option>work_done</option><option>tech_notes</option><option>app_sn</option><option>clinic</option><option>other</option>
                 </select>
               </div>
@@ -4177,8 +4178,8 @@ async function refreshCustomersData() {
   const { data: rows, error } = await sb.from('customers').select('*').eq('account_type','clinic').limit(3000);
   if (error) { toast(friendlyError(error, 'Load customers failed')); return; }
   const billTotals = {};
-  const { data: billRows } = await sb.from('billing_entries').select('swid, refurb_cost, shipping_cost');
-  (billRows||[]).forEach(b => { billTotals[b.swid] = (billTotals[b.swid]||0) + (Number(b.refurb_cost)||0) + (Number(b.shipping_cost)||0); });
+  const { data: billRows } = await sb.from('billing_entries').select('swid, refurb_cost');
+  (billRows||[]).forEach(b => { billTotals[b.swid] = (billTotals[b.swid]||0) + (Number(b.refurb_cost)||0); });
   const svcCounts = {}, svcLast = {};
   APP.data.service.forEach(r => {
     const s = Number(r.swid); if (!s) return;
@@ -4839,7 +4840,7 @@ async function demoApi(action, p) {
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'add_tracking': {
-      await withRetry(() => sb.from('billing_entries').update({tracking_number:p.tracking, shipping_cost:p.shipping_cost||null, sent_out_at:new Date().toISOString(), shipped_by:APP.session.user_id}).eq('request_id', p.request_id), {label:'Tracking save'});
+      await withRetry(() => sb.from('billing_entries').update({tracking_number:p.tracking, sent_out_at:new Date().toISOString(), shipped_by:APP.session.user_id}).eq('request_id', p.request_id), {label:'Tracking save'});
       const { error } = await withRetry(() => sb.from('service_requests').update({status:'shipped'}).eq('request_id', p.request_id), {label:'Tracking save'});
       if (error) { toast(friendlyError(error, 'Tracking save failed')); return null; }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
@@ -5913,6 +5914,24 @@ function startAuditAutoRefresh() {
 function stopAuditAutoRefresh() {
   if (auditInterval) { clearInterval(auditInterval); auditInterval = null; }
 }
+// Client-requested (2026-08-18 text thread): Recharge Drafts should update
+// without a manual refresh, same as Live Room/Audit above. Scoped to just
+// the Recharge Drafts sub-tab (not a blind renderMyWork() every 8s) --
+// My Work also holds Active Jobs/Quick Update/Check-In forms a tech could
+// be mid-typing in, and a full re-render would risk wiping those.
+let myWorkInterval = null;
+const MYWORK_REFRESH_MS = 8000;
+function startMyWorkAutoRefresh() {
+  stopMyWorkAutoRefresh();
+  myWorkInterval = setInterval(() => {
+    if (currentView !== 'mywork' || document.hidden) return;
+    if (!document.getElementById('sub-rcdrafts')?.classList.contains('on')) return;
+    refreshServiceData().then(renderRcDrafts);
+  }, MYWORK_REFRESH_MS);
+}
+function stopMyWorkAutoRefresh() {
+  if (myWorkInterval) { clearInterval(myWorkInterval); myWorkInterval = null; }
+}
 function goTo(id, el) {
   const hiddenRechargeUser = ['Perry','Leithan'].includes(APP.session?.name);
   if (id === 'recharge' && hiddenRechargeUser) {
@@ -5935,6 +5954,7 @@ function goTo(id, el) {
   }
   if (id === 'live') startLiveRoomAutoRefresh(); else stopLiveRoomAutoRefresh();
   if (id === 'audit') startAuditAutoRefresh(); else stopAuditAutoRefresh();
+  if (id === 'mywork') startMyWorkAutoRefresh(); else stopMyWorkAutoRefresh();
   // Refresh the live Supabase-backed cache before rendering whichever screen is
   // being shown — keeps My Work/Billing/History in sync with changes made
   // elsewhere (another device, or your own last mutation).
@@ -9091,14 +9111,11 @@ async function renderBilling() {
   });
   const data = await api('list_billing');
   const rows = data.rows||[];
-  const totalRev = rows.reduce((s,r) => s+(parseFloat(r.refurb_cost)||0), 0);
-  const totalShip = rows.reduce((s,r) => s+(parseFloat(r.shipping_cost)||0), 0);
-  const totalBilling = totalRev + totalShip;
+  const totalBilling = rows.reduce((s,r) => s+(parseFloat(r.refurb_cost)||0), 0);
   const pending = rows.filter(r => !r.tracking).length;
   document.getElementById('billingKpis').innerHTML = `
     <div class="kpi"><div class="kpi-lbl">Total Records</div><div class="kpi-val">${rows.length}</div><div class="kpi-d">all time</div></div>
-    <div class="kpi"><div class="kpi-lbl">Total Billing</div><div class="kpi-val">$${totalBilling.toLocaleString('en',{maximumFractionDigits:0})}</div><div class="kpi-d">service + shipping</div></div>
-    <div class="kpi"><div class="kpi-lbl">Shipping Logged</div><div class="kpi-val">$${totalShip.toLocaleString('en',{maximumFractionDigits:0})}</div><div class="kpi-d">total</div></div>
+    <div class="kpi"><div class="kpi-lbl">Total Billing</div><div class="kpi-val">$${totalBilling.toLocaleString('en',{maximumFractionDigits:0})}</div><div class="kpi-d">service</div></div>
     <div class="kpi"><div class="kpi-lbl">Pending Tracking</div><div class="kpi-val" style="color:${pending>0?'var(--warning)':'var(--text)'}">${pending}</div><div class="kpi-d">need UPS #</div></div>`;
   renderBillingTable(); renderPendingTrack(); renderSwidCoverage();
 }
@@ -9124,7 +9141,6 @@ function renderBillingTable() {
       <td>${workBadge(r.work_done)}${r.replacement_sn?`<br><span style="font-family:var(--mono);font-size:9px;color:var(--navy)">→ ${r.replacement_sn}</span>`:''}</td>
       <td style="font-size:12px">${r.technician||'—'}</td>
       <td style="font-family:var(--mono);font-weight:500;color:${r.refurb_cost?'var(--success)':'var(--faint)'}">${r.refurb_cost?'$'+r.refurb_cost:'—'}${hasCorrections?'<span title="Has corrections" style="color:var(--warn);font-size:9px;margin-left:3px">✎</span>':''}</td>
-      <td style="font-family:var(--mono);font-weight:500;color:${r.shipping_cost?'var(--success)':'var(--faint)'}">${r.shipping_cost?'$'+r.shipping_cost:'—'}</td>
       <td>${isVoided?'<span style="color:var(--danger);font-size:10px">Voided</span>':trk}</td>
       <td>${canVoid&&!isVoided?`<button class="icon-btn" title="Void or correct this entry" onclick="openVoidModal('${r.request_id}','service','${(r.clinic||'').replace(/'/g,'')} · ${r.app_sn||''}')">⊘</button>`:''}
           ${hasCorrections?`<span title="${r.corrections.length} correction(s) on file" style="font-size:9px;color:var(--warn);cursor:help">✎${r.corrections.length}</span>`:''}</td>
@@ -9141,11 +9157,7 @@ async function saveTracking(id) {
   const candidates = ['trk-'+id, 'pt-'+id, 'as-trk-'+id].map(i => document.getElementById(i)).filter(Boolean);
   const inp = candidates.find(el => el.value.trim());
   if (!inp) { toast('Enter tracking #'); return; }
-  // Shipping Cost input only exists on the "Awaiting Shipping" panel (Perry)
-  // -- the two Billing Log call sites have no such input, so this is
-  // undefined there and shipping_cost stays unset, exactly as before.
-  const shipInp = document.getElementById('as-ship-'+id);
-  await api('add_tracking', {request_id:id, tracking:inp.value.trim(), shipping_cost: shipInp?.value||undefined, user:APP.session.name});
+  await api('add_tracking', {request_id:id, tracking:inp.value.trim(), user:APP.session.name});
   toast(`Tracking saved for ${id}`);
   renderBilling();
   renderAwaitingShipping();
@@ -9167,8 +9179,7 @@ function renderPendingTrack() {
 
 // Perry-only panel in the Admin Panel -- same underlying data/action as
 // renderPendingTrack() (both call the shared saveTracking()), just scoped
-// to his workflow and with Shipping Cost added, since that's naturally
-// known at pack/ship time, not at Final QC time.
+// to his workflow.
 function renderAwaitingShipping() {
   const body = document.getElementById('awaitingShippingList');
   if (!body) return;
@@ -9182,8 +9193,7 @@ function renderAwaitingShipping() {
           <span class="sn">${r.app_sn}</span><span style="font-size:10px;color:var(--faint)">${r.date}</span>
         </div>
         <div style="font-size:12px;font-weight:500;margin-bottom:6px">${r.clinic}</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
-          <input class="fi" style="margin:0" type="number" placeholder="Shipping $" id="as-ship-${r.request_id}">
+        <div style="margin-bottom:6px">
           <input class="fi" style="margin:0" type="text" placeholder="UPS #" id="as-trk-${r.request_id}" maxlength="30">
         </div>
         <div style="text-align:right"><button class="track-save" onclick="saveTracking('${r.request_id}')">Mark Boxed &amp; Shipped →</button></div>
@@ -11768,7 +11778,6 @@ async function confirmVoid() {
     const billPatch = {};
     if (corrReason.includes('cost') && corrNew) billPatch.refurb_cost = corrNew;
     if (corrReason.includes('tracking') && corrNew) billPatch.tracking_number = corrNew;
-    if (corrReason.includes('shipping cost') && corrNew) billPatch.shipping_cost = corrNew;
     if (Object.keys(billPatch).length) await sb.from('billing_entries').update(billPatch).eq('request_id', pendingVoidId);
     await logAudit('void', 'Correction added', `${pendingVoidId} · ${corrReason} · ${corrOld} → ${corrNew}`, pendingVoidId, sr.app_sn, APP.session.name);
     toast(`Correction recorded for ${pendingVoidId}`);
@@ -12143,7 +12152,6 @@ async function resolveComplaint(id) {
 
 const CORRECTION_FIELD_TABLE = {
   refurb_cost: {table:'billing_entries', column:'refurb_cost'},
-  shipping_cost: {table:'billing_entries', column:'shipping_cost'},
   tracking_number: {table:'billing_entries', column:'tracking_number'},
   work_done: {table:'service_requests', column:'work_done'},
   tech_notes: {table:'service_requests', column:'tech_notes'},
