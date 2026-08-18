@@ -1377,7 +1377,7 @@ canvas { max-width: 100%; }
 /* Third column carries the Operational Notices / Priority Alerts / Failed QC
    panels -- previously stacked in a separate 300px column beside the Service
    Order Feed table, now on the same line as the two charts above it instead. */
-.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; gap: 16px; margin-bottom: 32px; align-items: start; }
+.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; gap: 16px; margin-bottom: 20px; align-items: start; }
 .mini-chart-panel { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
 .mini-chart-title { font-size: 12px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 14px; }
 .live-alerts-col { display: flex; flex-direction: column; gap: 14px; }
@@ -1961,13 +1961,20 @@ canvas { max-width: 100%; }
                as "REPLACEMENT FOR APP N") is fixed by feeding it short
                display labels (WT_SHORT, see renderLiveCharts) instead of
                the raw DB values -- same fix, without giving up the donut. -->
+          <!-- Client-requested (2026-08-18): "fill in that space by
+               pushing the service order feed up" -- the empty-looking gap
+               circled wasn't a layout bug, it's genuinely this much
+               reserved chart height (140px) with axis labels but no real
+               bars/slices to show yet on a freshly-reset database.
+               Trimmed to 105px -- still fine once real data accumulates,
+               just less wasted space while it's this quiet. -->
           <div class="mini-chart-panel">
             <div class="mini-chart-title">Work Type Distribution · This Week</div>
-            <div class="chart-container" style="height:140px"><canvas id="chartWorkTypes"></canvas></div>
+            <div class="chart-container" style="height:105px"><canvas id="chartWorkTypes"></canvas></div>
           </div>
           <div class="mini-chart-panel">
             <div class="mini-chart-title">Units Shipped · Last 7 Days</div>
-            <div class="chart-container" style="height:140px"><canvas id="chartShippedTrend"></canvas></div>
+            <div class="chart-container" style="height:105px"><canvas id="chartShippedTrend"></canvas></div>
           </div>
           <!-- Alert stuff -- Operational Notices / Priority Alerts / Failed
                QC. Same line as the two charts above instead of a separate
