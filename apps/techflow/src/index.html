@@ -1755,6 +1755,22 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<!-- Client-requested (2026-08-19): purely informational block, no bypass --
+     replaces the old silent auto-claim in Ad-Hoc Entry when a scanned/typed
+     serial is already sitting unclaimed in the Ready Queue. -->
+<div class="modal-bg" id="alreadyReadyModal">
+  <div class="modal-card" style="width:420px">
+    <div class="modal-hd"><div class="modal-title">Already in the Ready Queue</div><button class="close-btn" onclick="closeModal('alreadyReadyModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="alert-strip">This applicator is already checked in and sitting in the Ready Queue. Grab it from there instead of creating a new entry.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-g" style="margin:0" onclick="closeModal('alreadyReadyModal')">Close</button>
+      <button class="btn-p" style="margin:0;flex:1" onclick="goToReadyQueueFromModal()">Go to Ready Queue →</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="priorityModal">
   <div class="modal-card" style="width:480px">
     <div class="modal-hd"><div class="modal-title">Flag Priority — Customer Call</div><button class="close-btn" onclick="closeModal('priorityModal')">✕</button></div>
@@ -1835,6 +1851,10 @@ canvas { max-width: 100%; }
            (Refurb Count > 1) -- makes explicit this creates ANOTHER PDF on
            top of the ones already generated, not a silent auto-regenerate. -->
       <div id="rcConfirmRegenWarning" class="confirm-strip" style="display:none;background:var(--warning-s);color:var(--warning);border-color:rgba(180,83,9,.2);margin-bottom:12px"><span class="si" data-icon="alertTriangle"></span> A recharge sheet already exists for this applicator. This creates an additional one — it does not replace or overwrite the existing sheet(s).</div>
+      <!-- Client-requested (2026-08-19): edit-a-past-generation flow. This
+           still inserts a brand-new row -- the original is never touched --
+           just linked back via edited_from_id and badged "✎ Edited". -->
+      <div id="rcConfirmEditNote" class="confirm-strip" style="display:none;margin-bottom:12px"><span class="si" data-icon="alertTriangle"></span> This will be saved as a new, "✎ Edited" version — the original generation stays on file unchanged.</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;font-size:12px">
         <div><div class="fl">Applicator Type</div><div id="rcConfirmType" style="font-weight:600"></div></div>
         <div><div class="fl">Serial</div><div id="rcConfirmSerial" style="font-weight:700;font-size:16px;font-family:var(--mono)"></div></div>
@@ -1855,6 +1875,7 @@ canvas { max-width: 100%; }
     <div class="modal-hd"><div class="modal-title" id="rcHistoryDetailTitle">Recharge Sheet</div><button class="close-btn" onclick="closeModal('rcHistoryDetailModal')">✕</button></div>
     <div class="modal-body" style="max-height:70vh;overflow-y:auto" id="rcHistoryDetailBody"></div>
     <div class="modal-foot">
+      <button class="btn-g" style="margin:0" onclick="rcEditGeneration()">✎ Edit</button>
       <button class="btn-p" style="margin:0;flex:1" id="rcRedownloadBtn" onclick="rcRedownload()">↓ Re-download PDF</button>
       <button class="btn-g" onclick="closeModal('rcHistoryDetailModal')">Close</button>
     </div>
@@ -2071,62 +2092,6 @@ canvas { max-width: 100%; }
             <div>
               <div class="sh" style="margin-top:0">Stats · Today</div>
               <div class="smg" style="margin-bottom:14px" id="myStats"></div>
-              <div class="panel pp">
-                <div class="p-title" style="margin-bottom:4px">Quick Update</div>
-                <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Select a work type — extra fields appear automatically</div>
-                <div class="fg"><label class="fl">Applicator Serial Number *</label><input class="fi" id="quAppSn" placeholder="OP155S..." oninput="lookupOrderForUpdate()"></div>
-                <div class="fg"><label class="fl">Clinic Name</label><input class="fi" id="quClinicName" placeholder="Auto-fills once found"></div>
-                <div class="fg"><label class="fl">App Type *</label>
-                  <select class="fi" id="quAppType" onchange="autoFillOutgoingShockPct(document.getElementById('quWorkDone')?.value, this.value, 'quShockOut')"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
-                </div>
-                <div class="fg"><label class="fl">Work Done *</label>
-                  <!-- Options come from the admin-manageable work_types table
-                       (see refreshWorkTypesAndParts/renderWorkDoneSelects) --
-                       this starting option is just the pre-load placeholder. -->
-                  <select class="fi" id="quWorkDone" onchange="toggleWorkFields()">
-                    <option value="">Select work type...</option>
-                  </select>
-                </div>
-                <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK + REPAIR-SENT TO MTS.
-                     Moved up to right after Work Done -- the client asked for this to be the first thing a tech
-                     fills in on a replacement job, since it's the unit they actually have in hand (the original
-                     stays the job's record identity; this is a display-order change only, not a data-model one). -->
-                <div class="fg" id="quReplacementGroup" style="display:none">
-                  <label class="fl" id="quReplacementTypeLabel">Replacement App Type *</label>
-                  <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
-                  <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
-                  <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
-                  <div style="font-size:10px;color:var(--muted);margin-bottom:8px" id="quReplacementHint">The SN of the unit being sent to replace the customer's unit</div>
-                </div>
-
-                <div class="fg"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShock"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
-                <div class="fg"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
-                <div class="fg"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="quMfgDate"></div>
-                <div class="fg"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
-
-                <!-- MTS fields — shows for REPAIR-SENT TO MTS -->
-                <div id="quMtsGroup" style="display:none">
-                  <div class="fg"><label class="fl">MTS Shipment Date</label><input class="fi" type="date" id="quMtsDate"></div>
-                  <div class="fg"><label class="fl">Reason Sending to MTS</label><input class="fi" id="quMtsReason" placeholder="Short in motor wires, cracked housing..."></div>
-                </div>
-
-                <!-- SCRAP note -->
-                <div class="fg" id="quScrapGroup" style="display:none">
-                  <label class="fl">Scrap Reason</label>
-                  <input class="fi" id="quScrapReason" placeholder="Why is this unit being scrapped?">
-                </div>
-
-                <div class="fg"><label class="fl">Tech Notes</label><textarea class="fi" id="quNote" style="min-height:60px"></textarea></div>
-                <div class="fg"><label class="fl">Provider Form Link</label><input class="fi" id="quProviderLink" placeholder="Paste the provider form URL..."></div>
-                <!-- "Done -> Final QC" removed per client request -- techs
-                     use the Active Jobs inline card's own "Transfer to
-                     Final QC" button for that now. markJobDone() itself is
-                     left defined, just unreachable, same pattern as other
-                     retired controls in this file. -->
-                <div style="display:flex;gap:8px">
-                  <button class="btn-p" id="quSaveBtn" onclick="saveQuickUpdate()" style="flex:1">Save Update →</button>
-                </div>
-              </div>
             </div>
             <div>
               <div class="sh" style="margin-top:0">Active Jobs</div>
@@ -2135,20 +2100,68 @@ canvas { max-width: 100%; }
           </div>
         </div>
 
+        <!-- Client-requested (2026-08-19): "merge ad hoc and quick update,
+             put most of the quick update fields in the ad hoc" -- this is
+             now the one place a tech logs an applicator, new walk-in or
+             continuing a job already in progress. The old separate Quick
+             Update panel (previously above, in sub-active) is gone; its
+             fields live here now under their original qu* ids. Manufacturing
+             Date was dropped per the same request, not carried over.
+             ahSn/ahType/ahClinic/ahNotes now do double duty as the identity
+             + notes fields for both create and update (see doAhLookup/
+             saveQuickUpdate) -- the old duplicate quAppSn/quAppType/
+             quClinicName/quNote fields are gone. -->
         <div class="subview" id="sub-adhoc">
           <div style="max-width:620px"><div class="panel pp">
             <div class="p-title" style="margin-bottom:4px">Ad-Hoc Entry</div>
-            <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Applicator arrived without a portal service request. Use this for walk-ins or unexpected returns.</div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Log an applicator, new or already in progress. Type or scan its serial — an open job you already have gets filled in and updated; anything else creates a new entry.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
               <div class="fg" style="margin:0"><label class="fl">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
-              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic"></div>
+              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic" placeholder="Auto-fills once found"></div>
               <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ahPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>Pickup</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Shock Reported %</label><input class="fi" id="ahShock"></div>
               <div class="fg" style="margin:0"><label class="fl">Arrival Condition</label><select class="fi" id="ahCond"><option>Good</option><option>Damaged Packaging</option><option>Physically Damaged</option><option>Unknown</option></select></div>
+              <div class="fg" style="margin:0;grid-column:1/-1">
+                <label class="fl">Work Done</label>
+                <!-- Options come from the admin-manageable work_types table
+                     (see refreshWorkTypesAndParts/renderWorkDoneSelects) --
+                     this starting option is just the pre-load placeholder.
+                     Left blank on a brand-new walk-in (nothing's been done
+                     yet); fills in automatically when continuing a job that
+                     already has one. -->
+                <select class="fi" id="quWorkDone" onchange="toggleWorkFields()">
+                  <option value="">Select work type...</option>
+                </select>
+              </div>
+              <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK + REPAIR-SENT TO MTS. -->
+              <div class="fg" id="quReplacementGroup" style="display:none;grid-column:1/-1">
+                <label class="fl" id="quReplacementTypeLabel">Replacement App Type *</label>
+                <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
+                <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
+                <div style="font-size:10px;color:var(--muted);margin-bottom:8px" id="quReplacementHint">The SN of the unit being sent to replace the customer's unit</div>
+              </div>
+              <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShock"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
+              <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
+              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
+
+              <!-- MTS fields — shows for REPAIR-SENT TO MTS -->
+              <div id="quMtsGroup" style="display:none;grid-column:1/-1">
+                <div class="fg"><label class="fl">MTS Shipment Date</label><input class="fi" type="date" id="quMtsDate"></div>
+                <div class="fg"><label class="fl">Reason Sending to MTS</label><input class="fi" id="quMtsReason" placeholder="Short in motor wires, cracked housing..."></div>
+              </div>
+
+              <!-- SCRAP note -->
+              <div class="fg" id="quScrapGroup" style="display:none;grid-column:1/-1">
+                <label class="fl">Scrap Reason</label>
+                <input class="fi" id="quScrapReason" placeholder="Why is this unit being scrapped?">
+              </div>
+
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Tech Notes</label><textarea class="fi" id="ahNotes" style="min-height:70px"></textarea></div>
+              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Provider Form Link</label><input class="fi" id="quProviderLink" placeholder="Paste the provider form URL..."></div>
               <div class="fg" style="margin:0;grid-column:1/-1;display:flex;align-items:center;gap:7px">
                 <input type="checkbox" id="ahTrtStock" style="accent-color:var(--navy);width:14px;height:14px">
                 <label for="ahTrtStock" style="font-size:12px;color:var(--text2);cursor:pointer">TRT Stock — internal unit, not a customer job. Goes straight to stock, skips the repair/Final QC workflow entirely.</label>
@@ -3970,7 +3983,7 @@ function extractScannedAppSn(raw) {
 // oninput="..." lookup handler in their HTML -- assigning .oninput would
 // silently overwrite that (the exact bug just found and fixed on fqPrio's
 // onchange). Re-dispatches a real 'input' event after rewriting so those
-// existing handlers (autoLookupSwid, lookupOrderForUpdate, etc.) see the
+// existing handlers (autoLookupSwid, doAhLookup, etc.) see the
 // cleaned-up value and run their own lookup against it. Idempotent --
 // dataset guard means calling it again on an already-wired field (e.g. a
 // re-render) is a harmless no-op.
@@ -4026,7 +4039,7 @@ function wireAppSnScanExtraction(inputId) {
 // applicator's, so auto-rewriting it against the applicator SN pattern
 // would be wrong even though it'd rarely actually match.
 function wireAllStaticAppSnFields() {
-  ['ciSn','mwCiSn','ahSn','quAppSn','quReplacementSn','rcAppSn','prSn','historySearch','vlookupValue',
+  ['ciSn','mwCiSn','ahSn','quReplacementSn','rcAppSn','prSn','historySearch','vlookupValue',
    'csAppSn','rfAppSn','tkAppSn','mtsReturnSn',
    'orderFeedSearch','readyQueueSearch','mwImpSpreadSearch','finalQcSearch','billingSearch','auditSearch','impSpreadSearch','ticketSearch'].forEach(wireAppSnScanExtraction);
 }
@@ -6606,10 +6619,11 @@ function renderMyWork() {
     const mwDateArrivalEl = document.getElementById('mwCiDateArrival');
     if (mwDateArrivalEl && !mwDateArrivalEl.value) mwDateArrivalEl.value = new Date().toISOString().slice(0,10);
   }
-  // Quick Update panel: its static HTML starts with all 8 replacement type
-  // options (including 100 APP). Apply the work-done driven filter right
-  // away so UPGRADE TO jobs never show 100 APP as an option on view load,
-  // without the user having to re-select the work done dropdown manually.
+  // Ad-Hoc Entry's merged-in Work Done fields: its static HTML starts with
+  // all 8 replacement type options (including 100 APP). Apply the
+  // work-done driven filter right away so UPGRADE TO jobs never show
+  // 100 APP as an option on view load, without the user having to
+  // re-select the work done dropdown manually.
   if (typeof toggleWorkFields === 'function') toggleWorkFields();
 }
 
@@ -6867,10 +6881,12 @@ async function rcFillFromDraft(requestId) {
   if (!r) { toast('Job not found'); return; }
   rcFillingDraft = true;
   try {
-    // Await goTo's own refresh+renderRechargeSheet() (it resets the form to
-    // blank defaults) before overlaying job-specific values below -- goTo now
-    // returns that promise chain specifically so this doesn't have to run a
-    // second, separately-timed refresh that could race it and get clobbered.
+    // Await goTo's own refresh+renderRechargeSheet() (it resets every
+    // stale field to blank and re-applies saved presets -- see the
+    // 2026-08-19 reset fix there) before overlaying job-specific values
+    // below -- goTo now returns that promise chain specifically so this
+    // doesn't have to run a second, separately-timed refresh that could
+    // race it and get clobbered.
     await goTo('recharge');
     const { type, serial } = rcParseAppSn(r.app_sn);
     document.getElementById('rcSwid').value = r.swid && r.swid !== '0' ? r.swid : '';
@@ -6879,9 +6895,13 @@ async function rcFillFromDraft(requestId) {
     if (type) document.getElementById('rcAppType').value = type;
     if (serial) document.getElementById('rcAppSerial').value = serial;
     rcOnAppIdentityChange();
-    // If they have presets saved (Electrical Safety, Full Reference Drive),
-    // autofill those too -- Function Check (§6) and the actual §12 measurement
-    // are the only things left for the tech to physically go take.
+    // renderRechargeSheet() above already re-applied all three saved
+    // presets (electrode/elecsafety/refdrive, including rcElectrodeSerial --
+    // a draft never carries a job-specific electrode serial of its own, so
+    // the tech's generic preset is the right default here too). Re-loading
+    // elecsafety/refdrive again here is redundant now but harmless -- kept
+    // so this function still works standalone if that reset step ever
+    // changes.
     rcLoadPreset('elecsafety', true);
     rcLoadPreset('refdrive', true);
     // El_Pos captured on the job itself (Active Jobs, REFURB/REPAIR-REFURB
@@ -7606,12 +7626,11 @@ function setRepairTags(containerId, selectedCsv) {
 
 function toggleWorkFields() {
   const w = (document.getElementById('quWorkDone')?.value||'').toUpperCase();
-  autoFillOutgoingShockPct(w, document.getElementById('quAppType')?.value, 'quShockOut');
+  autoFillOutgoingShockPct(w, document.getElementById('ahType')?.value, 'quShockOut');
   autoSelectElectrodeIfRefurb(w, 'quPartsTags');
   const rg = document.getElementById('quReplacementGroup');
   const mg = document.getElementById('quMtsGroup');
   const sg = document.getElementById('quScrapGroup');
-  const db = document.getElementById('quDoneBtn');
   const typeEl = document.getElementById('quReplacementType');
   const typeLabel = document.getElementById('quReplacementTypeLabel');
   const snLabel = document.getElementById('quReplacementSnLabel');
@@ -7621,7 +7640,6 @@ function toggleWorkFields() {
   if (rg) rg.style.display = NEEDS_REPLACEMENT_SN.has(w) ? '' : 'none';
   if (mg) mg.style.display = NEEDS_MTS.has(w) ? '' : 'none';
   if (sg) sg.style.display = NEEDS_SCRAP.has(w) ? '' : 'none';
-  if (db) db.style.display = w ? '' : 'none';
   if (typeEl) applyReplacementTypeOptions(typeEl, w);
   if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
   // Client-requested (2026-08-18): SN not mandatory for "not here" -- drop
@@ -7638,121 +7656,80 @@ function toggleWorkFields() {
 }
 
 // The typed Applicator Serial Number isn't itself a unique key (a unit can
-// have multiple past service_requests), so lookupOrderForUpdate/
-// fillUpdateForm resolve it to a specific request_id here -- every save
-// function reads this instead of re-deriving it from the input.
+// have multiple past service_requests), so doAhLookup resolves it to a
+// specific request_id here -- saveQuickUpdate reads this instead of
+// re-deriving it from the input.
 let quMatchedRequestId = null;
 
-function fillUpdateForm(requestId) {
-  // Click a job card to auto-fill the update form
-  const el = document.getElementById('quAppSn');
-  const clinicEl = document.getElementById('quClinicName');
-  if (el) {
-    const sr = APP.data.service.find(r => r.request_id === requestId);
-    el.value = sr?.app_sn || '';
-    if (clinicEl) clinicEl.value = sr?.clinic || '';
-    const typeEl = document.getElementById('quAppType');
-    if (typeEl) typeEl.value = sr?.app_type || '';
-    quMatchedRequestId = requestId;
-    if (sr) {
-      const wdEl = document.getElementById('quWorkDone');
-      if (wdEl && sr.work_done) {
-        wdEl.value = sr.work_done;
-        toggleWorkFields();
-      }
-      const shockEl = document.getElementById('quShock');
-      if (shockEl && sr.shock_actual) shockEl.value = sr.shock_actual;
-      initShockUnit('quShock');
-      const shockOutEl = document.getElementById('quShockOut');
-      if (shockOutEl && sr.shock_outgoing) shockOutEl.value = sr.shock_outgoing;
-      initShockUnit('quShockOut');
-      if (sr.parts_replaced) setRepairTags('quPartsTags', sr.parts_replaced);
-      const replEl = document.getElementById('quReplacementSn');
-      if (replEl && sr.replacement_sn) replEl.value = sr.replacement_sn;
-      const linkEl = document.getElementById('quProviderLink');
-      if (linkEl && sr.provider_form_link) linkEl.value = sr.provider_form_link;
-    }
-    // Scroll update form into view
-    el.closest('.panel')?.scrollIntoView({behavior:'smooth', block:'start'});
-    el.focus();
-  }
+function updateAhSubmitBtnLabel() {
+  const btn = document.getElementById('ahSubmitBtn');
+  // Don't fight an in-flight submit's own "Creating…/Saving…" label.
+  if (!btn || btn.disabled) return;
+  btn.textContent = quMatchedRequestId ? 'Save Update →' : 'Create Entry + Start Working →';
 }
 
-async function lookupOrderForUpdate() {
-  const sn = document.getElementById('quAppSn')?.value.trim().toUpperCase();
-  const clinicEl = document.getElementById('quClinicName');
-  const typeEl = document.getElementById('quAppType');
-  quMatchedRequestId = null;
-  if (clinicEl) clinicEl.value = '';
-  if (typeEl) typeEl.value = '';
-  if (!sn) return;
-  // A unit can have multiple past service_requests -- only one should ever
-  // be open at a time, so prefer the most recently checked-in match that
-  // isn't already Shipped/Voided.
-  const matches = APP.data.service.filter(r => r.app_sn && r.app_sn.toUpperCase() === sn && r.status !== 'Shipped' && r.status !== 'Voided');
-  const sr = matches.sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
-  if (!sr) return;
-  // Client-requested (2026-08-15 call): this already auto-fills from
-  // Ready Queue/Backlog matches (the "Find" behavior Isaac asked for, just
-  // automatic on typing instead of needing a button click) -- the one gap
-  // was TRT Stock: a TRT Stock unit isn't an open job to edit, it's
-  // inventory, so alert instead of silently treating it like a normal
-  // match.
-  if (sr.status === 'TRT Stock') {
-    toast(`${sn} is in TRT Stock, not an open job — grab it from the TRT Stock tab instead if you need to use it.`);
-    return;
-  }
-  quMatchedRequestId = sr.request_id;
-  if (clinicEl) clinicEl.value = sr.clinic || '';
-  if (typeEl) typeEl.value = sr.app_type || '';
+// Fills the merged form from an already-open job match -- same fields
+// Quick Update's old lookupOrderForUpdate/fillUpdateForm used to fill,
+// just writing into ahClinic/ahType now instead of the removed quClinicName/
+// quAppType duplicates. Never overwrites something the tech already typed.
+function fillAdHocFromMatch(sr) {
+  const clinicEl = document.getElementById('ahClinic');
+  if (clinicEl && !clinicEl.value) clinicEl.value = sr.clinic || '';
+  const typeEl = document.getElementById('ahType');
+  if (typeEl && !typeEl.value) typeEl.value = sr.app_type || '';
   const wdEl = document.getElementById('quWorkDone');
   if (wdEl && sr.work_done && !wdEl.value) {
     wdEl.value = sr.work_done;
     toggleWorkFields();
   }
-  // Live query rather than APP.data.applicators -- that cache is only
-  // populated when viewing Client History, not here.
-  const mfgEl = document.getElementById('quMfgDate');
-  if (sr.app_sn && mfgEl && !mfgEl.value) {
-    const { data } = await sb.from('applicators').select('manufacturing_date').eq('app_sn', sr.app_sn).maybeSingle();
-    if (data?.manufacturing_date) mfgEl.value = data.manufacturing_date;
-  }
-}
-
-async function markJobDone() {
-  if (!quMatchedRequestId) { toast('Enter an Applicator Serial Number that matches an open job first'); return; }
-  await saveQuickUpdate(true);
+  const shockEl = document.getElementById('quShock');
+  if (shockEl && sr.shock_actual && !shockEl.value) shockEl.value = sr.shock_actual;
+  initShockUnit('quShock');
+  const shockOutEl = document.getElementById('quShockOut');
+  if (shockOutEl && sr.shock_outgoing && !shockOutEl.value) shockOutEl.value = sr.shock_outgoing;
+  initShockUnit('quShockOut');
+  if (sr.parts_replaced) setRepairTags('quPartsTags', sr.parts_replaced);
+  const replEl = document.getElementById('quReplacementSn');
+  if (replEl && sr.replacement_sn && !replEl.value) replEl.value = sr.replacement_sn;
+  const linkEl = document.getElementById('quProviderLink');
+  if (linkEl && sr.provider_form_link && !linkEl.value) linkEl.value = sr.provider_form_link;
 }
 
 async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
-  const saveBtn = document.getElementById('quSaveBtn'), doneBtn = document.getElementById('quDoneBtn');
-  // Same duplicate-click guard as submitAdHoc -- this can now create a new
-  // check-in (not just update an existing one), so it has the identical
-  // risk of a slow save getting fired several times in a row. Released in
-  // the finally below, so every early-return validation path (and the
-  // no-provider-form confirm's recursive re-call) still works normally.
+  const saveBtn = document.getElementById('ahSubmitBtn');
+  // Same duplicate-click guard as submitAdHocTrtStock -- this can now
+  // create a new check-in (not just update an existing one), so it has the
+  // identical risk of a slow save getting fired several times in a row.
+  // Released in the finally below, so every early-return validation path
+  // (and the no-provider-form confirm's recursive re-call) still works
+  // normally.
   if (saveBtn?.disabled) return;
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = markDone ? 'Sending…' : 'Saving…'; }
-  if (doneBtn) doneBtn.disabled = true;
   try {
   let id = quMatchedRequestId;
-  const appType = document.getElementById('quAppType').value;
+  const appType = document.getElementById('ahType').value;
   if (!appType) { toast('App Type required'); return; }
   if (!id) {
     // No existing open job matches this serial -- rather than refusing (the
     // old "Enter an Applicator Serial Number that matches an open job"
     // message, which techs kept hitting on genuinely new/unlogged units),
-    // check it in on the spot using whatever this panel already has (App
-    // SN, Clinic Name, App Type), then fall through and apply the rest of
-    // the form (Work Done, shock counts, etc.) to that new record in the
-    // same save -- Quick Update becomes check-in-or-update, not update-only.
-    const sn = document.getElementById('quAppSn')?.value.trim().toUpperCase() || '';
+    // check it in on the spot using whatever this form already has (App
+    // SN, SWID, Clinic, App Type, Priority, Shock Reported, Notes), then
+    // fall through and apply the rest of the form (Work Done, shock
+    // counts, etc.) to that new record in the same save -- this merged
+    // form is check-in-or-update, not update-only (2026-08-19 merge of the
+    // old separate Ad-Hoc Entry and Quick Update panels).
+    const sn = document.getElementById('ahSn')?.value.trim().toUpperCase() || '';
     if (!sn) { toast('Enter an Applicator Serial Number'); return; }
     const created = await api('check_in', {
       app_sn: sn,
-      clinic: document.getElementById('quClinicName')?.value.trim() || '',
+      swid: document.getElementById('ahSwid')?.value.trim() || '',
+      clinic: document.getElementById('ahClinic')?.value.trim() || '',
       app_type: appType,
-      priority: 'Regular',
+      priority: document.getElementById('ahPrio')?.value || 'Regular',
+      shock_reported: document.getElementById('ahShock')?.value || '',
+      notes: document.getElementById('ahNotes')?.value || '',
+      created_by: APP.session.name,
       user: APP.session.name,
     });
     if (!created) return; // check_in already toasted the real error
@@ -7806,7 +7783,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     shock_actual: shockVal('quShock'),
     shock_outgoing: shockVal('quShockOut'),
     parts_replaced: getRepairTags('quPartsTags'),
-    tech_notes: document.getElementById('quNote').value,
+    tech_notes: document.getElementById('ahNotes').value,
     provider_form_link: providerLink,
     replacement_sn: replacementSn.toUpperCase(),
     replacement_app_type: replacementType,
@@ -7857,15 +7834,6 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
   }
 
-  // Manufacturing date lives on applicators, not service_requests -- a
-  // direct, separate write here (not routed through update_status, which is
-  // shared with saveInlineUpdate/updateJobStatus and is service_request-
-  // shaped) rather than changing that shared handler's contract.
-  const mfgDate = document.getElementById('quMfgDate')?.value || '';
-  if (mfgDate && sr?.app_sn) {
-    await sb.from('applicators').update({manufacturing_date: mfgDate}).eq('app_sn', sr.app_sn);
-  }
-
   // Auto-log MTS event if REPAIR-SENT TO MTS
   if (NEEDS_MTS.has(w)) {
     logAudit('mts', 'Sent to MTS Germany',
@@ -7874,8 +7842,10 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   }
 
   // Clear form
-  ['quAppSn','quClinicName','quAppType','quShock','quShockOut','quMfgDate','quNote','quProviderLink','quReplacementSn','quReplacementType','quMtsReason','quScrapReason']
+  ['ahSn','ahSwid','ahClinic','quShock','quShockOut','ahNotes','quProviderLink','quReplacementSn','quReplacementType','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
+  document.getElementById('ahType').value='';
+  document.getElementById('ahLookupNotice').innerHTML = '';
   initShockUnit('quShock'); initShockUnit('quShockOut');
   quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
@@ -7888,8 +7858,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   renderActiveJobs();
   renderMyHistory();
   } finally {
-    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Update →'; }
-    if (doneBtn) doneBtn.disabled = false;
+    if (saveBtn) { saveBtn.disabled = false; updateAhSubmitBtnLabel(); }
   }
 }
 
@@ -8139,11 +8108,14 @@ function renderCheckedInTriage() {
             <span class="mono">${r.app_sn||'—'}</span>
             ${r.swid ? `<span class="swid-pill">SWID ${r.swid}</span>` : ''}
           </div>
+          <!-- Client-requested (2026-08-19): purple "Upgrade To" quick-sort
+               button removed from this grid. sortTriageRow('UPGRADE TO'),
+               the UPG badge, and Backlog's upgrade-replacement handling are
+               all untouched -- only this one triage shortcut is gone. -->
           <div style="display:flex;gap:5px;flex-wrap:wrap">
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">Refurb</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">Repair</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">Refurb + Repair</button>
-            <button class="tb-btn" style="padding:3px 8px;font-size:10px;background:linear-gradient(180deg,#7c3aed,#5b21b6);color:#fff;border:1px solid #6d28d9" onclick="sortTriageRow('${r.request_id}','UPGRADE TO')">Upgrade To</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">TRT Stock</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">OOO</button>
             <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">Credit Hold</button>
@@ -8258,15 +8230,23 @@ function logComplaintFor(requestId) {
   document.getElementById('csAppSn').value = row?.app_sn || '';
 }
 
-// Ad-Hoc Entry lookup (client-requested 2026-08-11): typing/scanning a
-// serial that's already known -- either flagged on Important Spreadsheet
-// (open Flag Priority request) or sitting in Backlog -- surfaces that
-// immediately instead of the tech re-typing clinic/type from scratch (or
-// not realizing this unit is already something Customer Service is
-// tracking). Important Spreadsheet takes priority over Backlog when a
-// serial happens to match both, since it's the more time-sensitive signal.
-// Only fills fields that are still blank -- never overwrites something the
-// tech already typed.
+// Ad-Hoc Entry lookup, expanded in the 2026-08-19 merge with Quick Update.
+// Typing/scanning a serial now resolves it to one of five outcomes:
+//  1. Already unclaimed in the Ready Queue -- new popup, grab it from
+//     there instead (see openAlreadyInReadyQueueModal). Was a silent
+//     auto-claim before; client-requested reversal.
+//  2. TRT Stock inventory -- alert, not an open job to edit.
+//  3. An open job (any other non-Shipped/non-Voided/non-Backlog status) --
+//     matched and auto-filled the same way Quick Update's old
+//     lookupOrderForUpdate used to, so saving updates it instead of
+//     creating a duplicate. Still matched (and the field filled in) even
+//     when it's someone else's claimed job, so the existing "Already
+//     claimed by X" block in saveQuickUpdate can catch it correctly at
+//     save time instead of this falling through to a duplicate create.
+//  4/5. Important Spreadsheet flag / Backlog row (client-requested
+//     2026-08-11) -- informational only, prefills clinic/type, doesn't set
+//     a match (deliberately out of scope for the new duplicate-prevention
+//     popup above -- only the literal "Checked In" case was asked for).
 let ahLookupTimer = null;
 function onAhSnInput() {
   clearTimeout(ahLookupTimer);
@@ -8275,8 +8255,34 @@ function onAhSnInput() {
 function doAhLookup() {
   const sn = document.getElementById('ahSn')?.value.trim().toUpperCase();
   const notice = document.getElementById('ahLookupNotice');
+  quMatchedRequestId = null;
+  updateAhSubmitBtnLabel();
   if (!notice) return;
   if (!sn || sn.length < 5) { notice.innerHTML = ''; return; }
+
+  const readyMatch = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Checked In');
+  if (readyMatch) {
+    notice.innerHTML = `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} Already in the Ready Queue — grab it from there instead of creating a new entry.</div>`;
+    return;
+  }
+
+  const openMatches = APP.data.service.filter(r => (r.app_sn||'').toUpperCase() === sn &&
+    r.status !== 'Shipped' && r.status !== 'Voided' && r.status !== 'Checked In' && r.status !== 'Backlog');
+  const openMatch = openMatches.sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
+  if (openMatch) {
+    if (openMatch.status === 'TRT Stock') {
+      notice.innerHTML = `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} ${sn} is in TRT Stock, not an open job — grab it from the TRT Stock tab instead if you need to use it.</div>`;
+      return;
+    }
+    quMatchedRequestId = openMatch.request_id;
+    fillAdHocFromMatch(openMatch);
+    updateAhSubmitBtnLabel();
+    notice.innerHTML = (openMatch.technician && openMatch.technician !== APP.session.name)
+      ? `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} Already claimed by ${openMatch.technician} — saving will be blocked. Ask them, or Grab it yourself from the Ready Queue.</div>`
+      : `<div class="confirm-strip" style="margin:0">Open job found — fields filled in below, saving will update it.</div>`;
+    return;
+  }
+
   const alert = (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === sn);
   if (alert) {
     notice.innerHTML = `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} On Important Spreadsheet — ${alert.clinic||'clinic on file'}${alert.priority_set?' · '+alert.priority_set:''}</div>`;
@@ -8298,39 +8304,40 @@ function fillAhFromKnown(clinic, appType) {
   if (typeEl && !typeEl.value && appType) typeEl.value = appType;
 }
 
+// Client-requested (2026-08-19): pure informational block, no bypass --
+// matches "tell them to grab it from ready queue" literally rather than
+// offering a "continue anyway" override the way openNoProviderFormConfirm
+// does elsewhere in this file.
+function openAlreadyInReadyQueueModal() {
+  document.getElementById('alreadyReadyModal').classList.add('show');
+}
+function goToReadyQueueFromModal() {
+  closeModal('alreadyReadyModal');
+  const tab = document.getElementById('stabReady');
+  if (tab) setSub(tab, 'sub-ready');
+}
+
 async function submitAdHoc() {
   const sn = document.getElementById('ahSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
-  // Already sitting in the Ready Queue (checked in, unclaimed) -- creating
-  // another entry for the same unit here would just duplicate it. Matched
-  // by serial number since that's what the tech actually has in hand.
-  // Claim the existing record straight into this tech's Active Jobs instead
-  // of blocking them and making them go find it in the Ready Queue
-  // themselves -- same outcome they'd get from a fresh Ad-Hoc entry anyway.
-  const alreadyReady = APP.data.service.find(r => r.app_sn && r.app_sn.toUpperCase() === sn && r.status === 'Checked In');
-  if (alreadyReady) {
-    const claimBtn = document.getElementById('ahSubmitBtn');
-    if (claimBtn?.disabled) return;
-    if (claimBtn) { claimBtn.disabled = true; claimBtn.textContent = 'Claiming…'; }
-    try {
-      const claimed = await api('grab_order', {request_id: alreadyReady.request_id, technician: APP.session.name});
-      // grab_order has a DB-level claim lock -- on a lost race it returns the
-      // job (now claimed by whoever won), not null, so only a technician
-      // match confirms this device's claim actually went through (see
-      // grabOrder's identical check).
-      if (!claimed || claimed.technician !== APP.session.name) return;
-      ['ahSn','ahSwid','ahClinic','ahType','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
-      document.getElementById('ahLookupNotice').innerHTML = '';
-      toast(`${sn} was already in the Ready Queue — claimed straight into your Active Jobs.`);
-      renderReadyQueue();
-      renderActiveJobs();
-    } finally {
-      if (claimBtn) { claimBtn.disabled = false; claimBtn.textContent = 'Create Entry + Start Working →'; }
-    }
-    return;
-  }
+  // Client-requested (2026-08-19): tell them to grab it from the Ready
+  // Queue instead of creating a duplicate or silently auto-claiming it (the
+  // old behavior here -- see git history on this function).
+  const readyMatch = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Checked In');
+  if (readyMatch) { openAlreadyInReadyQueueModal(); return; }
+  // TRT Stock intake skips the repair/Final QC workflow entirely -- kept as
+  // its own dedicated path, unchanged from before the merge. Everything
+  // else (brand-new entry or continuing an already-open job matched by
+  // doAhLookup) is now handled by the same saveQuickUpdate() the old
+  // separate Quick Update panel used -- see the 2026-08-19 merge.
+  const isTrtStock = document.getElementById('ahTrtStock')?.checked || false;
+  if (isTrtStock) { await submitAdHocTrtStock(sn); return; }
+  await saveQuickUpdate();
+}
+
+async function submitAdHocTrtStock(sn) {
   const appType = document.getElementById('ahType').value;
-  if (!appType) { toast('App Type required'); return; } // field already showed "*" but was never actually enforced
+  if (!appType) { toast('App Type required'); return; }
   const btn = document.getElementById('ahSubmitBtn');
   // Check-in takes a beat -- without this guard, tapping the button several
   // times while it's still working (real incident: reported as "it wasn't
@@ -8338,7 +8345,6 @@ async function submitAdHoc() {
   // request even resolves, creating several duplicate entries for one SN.
   if (btn?.disabled) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
-  const isTrtStock = document.getElementById('ahTrtStock')?.checked || false;
   try {
     // Only clear the form on confirmed success — clearing unconditionally
     // meant a failed submit (network blip, validation error) silently threw
@@ -8349,22 +8355,18 @@ async function submitAdHoc() {
       priority:document.getElementById('ahPrio').value,
       shock_reported:document.getElementById('ahShock').value,
       notes:document.getElementById('ahNotes').value, created_by:APP.session.name,
-      trt_stock: isTrtStock, ad_hoc: true});
+      trt_stock: true, ad_hoc: true});
     if (!result) return; // demoApi already toasted the specific error
-    // Ad-Hoc Entry is filled out by the tech about to do the work, not a
-    // separate check-in/triage role -- claim it into their own Active Jobs
-    // immediately instead of dropping it in the Ready Queue for someone
-    // (possibly themselves, a second time) to come grab. Doesn't apply to
-    // TRT Stock -- that's not a job anyone works, it goes straight to
-    // stock and should never appear in anyone's Active Jobs at all.
-    if (!isTrtStock) await api('update_status', {request_id: result.request_id, status: 'In Progress', technician: APP.session.name, user: APP.session.name});
-    ['ahSn','ahSwid','ahClinic','ahType','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
+    ['ahSn','ahSwid','ahClinic','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
+    document.getElementById('ahType').value = '';
+    document.getElementById('ahLookupNotice').innerHTML = '';
     if (document.getElementById('ahTrtStock')) document.getElementById('ahTrtStock').checked = false;
-    toast(isTrtStock ? 'Added to TRT Stock' : 'Ad-hoc entry created — in your Active Jobs');
+    quMatchedRequestId = null;
+    toast('Added to TRT Stock');
     renderReadyQueue();
     renderActiveJobs();
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Create Entry + Start Working →'; }
+    if (btn) { btn.disabled = false; updateAhSubmitBtnLabel(); }
   }
 }
 
@@ -10373,6 +10375,8 @@ function rcOpenConfirm() {
   // instead of a silent duplicate, per the client's request.
   const warnEl = document.getElementById('rcConfirmRegenWarning');
   if (warnEl) warnEl.style.display = count > 1 ? 'block' : 'none';
+  const editNoteEl = document.getElementById('rcConfirmEditNote');
+  if (editNoteEl) editNoteEl.style.display = rcEditingGenerationId ? 'block' : 'none';
   rcFilenameFor(input.applicatorType, input.applicatorSerial).then(fn => {
     document.getElementById('rcConfirmFilename').textContent = fn;
   });
@@ -10444,9 +10448,33 @@ async function rcConfirmGenerate() {
       applicator_type: input.applicatorType, applicator_serial: input.applicatorSerial,
       app_sn: input.appSn || null, pdf_path: pdfPath, pdf_url: pdfUrl,
       refurb_count: input.refurbCount, status: 'complete', form_snapshot: input,
+      edited_from_id: rcEditingGenerationId || null,
     });
     if (genErr) { toast(friendlyError(genErr, 'PDF downloaded, but saving the generation record failed')); return; }
-    await logAudit('work', 'Recharge sheet generated', `${filename} · refurb #${input.refurbCount}`, '', input.applicatorSerial, APP.session.name);
+    await logAudit('work', rcEditingGenerationId ? 'Recharge sheet edited' : 'Recharge sheet generated',
+      `${filename} · refurb #${input.refurbCount}${rcEditingGenerationId ? ' · edited from generation #'+rcEditingGenerationId : ''}`,
+      '', input.applicatorSerial, APP.session.name);
+    rcEditingGenerationId = null;
+
+    // Client-requested (2026-08-19): drop this job out of Recharge Drafts
+    // once a sheet's been generated for it. No real draft record exists to
+    // delete (Drafts is just a live filter over service_requests, see
+    // renderRcDrafts) -- reuses the same per-user "hide from my list"
+    // storage dismissRcDraft() already writes to, just skipping its
+    // confirm() prompt since this is automatic, not user-initiated.
+    // Non-destructive/reversible, and doesn't block generating another
+    // sheet for the same applicator later (the regen-warning modal above
+    // still allows that) -- it just won't be surfaced in Drafts afterward.
+    if (input.appSn) {
+      const draftJob = APP.data.service.find(r =>
+        (r.app_sn||'').toUpperCase() === input.appSn && r.technician === APP.session.name &&
+        (r.work_done||'').toUpperCase().includes('REFURB') && r.status !== 'Voided');
+      if (draftJob) {
+        const ids = rcDismissedDraftIds();
+        ids.add(draftJob.request_id);
+        localStorage.setItem(rcDismissedDraftKey(), JSON.stringify([...ids]));
+      }
+    }
 
     closeModal('rcConfirmModal');
     toast(`Generated ${filename}`);
@@ -10469,10 +10497,37 @@ function renderRechargeSheet() {
     toast('Recharge Sheet generator is restricted for this user.');
     return;
   }
+  // Client-requested (2026-08-19): opening this tab should actually reset
+  // the form, not leave whatever was last typed in it -- previously only
+  // tech name/date/compliance grid were reset here despite a comment
+  // elsewhere claiming a full reset already happened. Personal saved
+  // presets (Save Preset'd electrode/elecsafety/refdrive values) are exempt
+  // -- they live in localStorage, not these fields, so blanking the fields
+  // can't touch them; re-applied immediately below, same sequence
+  // rcFillFromDraft already uses for elecsafety/refdrive.
+  ['rcSwid','rcCustomerName','rcAppSerial','rcAppSn','rcElectrodeSerial','rcShots10','rcShots16',
+   'rcCartSerial','rcForwarderOther','rcDefectNotes','rcDeviceSerial','rcMeasDevice',
+   'rcElec29','rcElec30','rcElec100','rcElec31','rcElec32','rcRef110','rcRef1116','rcElPos'
+  ].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  document.getElementById('rcAppType').value = '';
+  document.getElementById('rcForwarder').value = 'UPS';
+  document.getElementById('rcCartNA').checked = false;
+  rcToggleCartNA();
+  rcShotsMode = 0;
+  document.getElementById('rcShotsModeBtn').textContent = 'Mode: #';
+  document.getElementById('rcRefurbStrip').textContent = '';
+  // Stale edit-mode from a previous visit shouldn't silently tag an
+  // unrelated future generation as "edited from" -- rcEditGeneration()
+  // re-sets this itself right after this function returns, when it's the
+  // one navigating here.
+  rcEditingGenerationId = null;
   document.getElementById('rcTechName').value = APP.session.name;
   document.getElementById('rcDate').value = new Date().toISOString().slice(0,10);
   rcRenderComplianceGrid();
   rcApplyPreset('standard');
+  rcLoadPreset('electrode', true);
+  rcLoadPreset('elecsafety', true);
+  rcLoadPreset('refdrive', true);
   rcOnForwarderChange();
   rcOnDefectChange();
   rcCheckRefDrive();
@@ -10495,7 +10550,7 @@ function renderRechargeHistory() {
   body.innerHTML = rows.length ? rows.map(r => {
     const s = r.form_snapshot || {};
     return `<tr style="cursor:pointer" onclick="rcOpenGenerationDetail(${r.id})">
-      <td class="mono">${r.applicator_type}-${r.applicator_serial}</td>
+      <td class="mono">${r.applicator_type}-${r.applicator_serial}${r.edited_from_id?`<span title="Edited from generation #${r.edited_from_id}" style="color:var(--warn);font-size:9px;margin-left:4px">✎ Edited</span>`:''}</td>
       <td>${new Date(r.generated_at).toLocaleDateString()}</td>
       <td>${escapeHtml(s.customerName||'—')}</td>
       <td class="mono">${escapeHtml(s.electrodeSerial||'—')}</td>
@@ -10521,6 +10576,7 @@ function rcOpenGenerationDetail(id) {
   document.getElementById('rcHistoryDetailBody').innerHTML = `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;font-size:12px;margin-bottom:16px">
       ${rcDetailRow('Applicator', `${r.applicator_type}-${r.applicator_serial}`)}
+      ${r.edited_from_id ? rcDetailRow('Edited From', 'Generation #'+r.edited_from_id) : ''}
       ${rcDetailRow('Refurb Count', '#'+r.refurb_count)}
       ${rcDetailRow('Generated', new Date(r.generated_at).toLocaleString())}
       ${rcDetailRow('Technician', techIdToName(r.technician))}
@@ -10565,6 +10621,76 @@ async function rcRedownload() {
   } finally {
     btn.disabled = false; btn.textContent = '↓ Re-download PDF';
   }
+}
+
+// Client-requested (2026-08-19): let a past generation be edited instead of
+// only re-downloaded as-is. Never overwrites the original row -- Generate
+// still always inserts a new recharge_generations row (same "additional
+// sheet, not a replacement" design the regen-warning modal already
+// enforces); this just also stamps edited_from_id on that new row and
+// shows a "✎ Edited" badge on it in Recent Generations, mirroring how the
+// Billing Log already flags a corrected value without hiding the original
+// (see hasCorrections/✎ in renderBillingTable).
+let rcEditingGenerationId = null;
+async function rcEditGeneration() {
+  if (!rcDetailPending) return;
+  const g = rcDetailPending;
+  const s = g.form_snapshot || {};
+  closeModal('rcHistoryDetailModal');
+  // Same pattern as rcFillFromDraft -- await goTo's own reset before
+  // overlaying values, so the fresh-tab reset (see renderRechargeSheet)
+  // can't race this and clobber it. renderRechargeSheet() also clears
+  // rcEditingGenerationId on every open, so this has to be set AFTER goTo
+  // resolves, not before.
+  await goTo('recharge');
+  rcEditingGenerationId = g.id;
+  document.getElementById('rcAppType').value = s.applicatorType || '';
+  document.getElementById('rcAppSerial').value = s.applicatorSerial || '';
+  document.getElementById('rcAppSn').value = s.appSn || '';
+  document.getElementById('rcSwid').value = s.swid || '';
+  document.getElementById('rcCustomerName').value = s.customerName || '';
+  document.getElementById('rcElectrodeSerial').value = s.electrodeSerial === 'N/A' ? '' : (s.electrodeSerial || '');
+  document.getElementById('rcShots10').value = s.shotsLevel10 || '';
+  document.getElementById('rcShots16').value = s.shotsLevel16 || '';
+  document.getElementById('rcCartNA').checked = !!s.cartridgeNA;
+  document.getElementById('rcCartSerial').value = s.cartridgeNA ? '' : (s.cartridgeSerial || '');
+  rcToggleCartNA();
+  document.getElementById('rcDate').value = s.technicianDate || '';
+  document.getElementById('rcBillingType').value = s.billingType || 'invoice';
+  // forwarder in the snapshot is already resolved to either 'UPS' or
+  // whatever text ended up in the Forwarder name field -- can't always
+  // tell which original select option produced a non-UPS custom value, so
+  // anything that isn't one of the fixed options falls back to showing it
+  // in the free-text "Forwarder name" field instead of guessing wrong.
+  const fwdOptions = ['UPS','MTS','Distributor','Self-Collector'];
+  if (fwdOptions.includes(s.forwarder)) {
+    document.getElementById('rcForwarder').value = s.forwarder;
+    document.getElementById('rcForwarderOther').value = '';
+  } else {
+    document.getElementById('rcForwarder').value = 'Distributor';
+    document.getElementById('rcForwarderOther').value = s.forwarder || '';
+  }
+  document.getElementById('rcDefectNotes').value = s.defectDescription || '';
+  document.getElementById('rcDeviceSerial').value = s.deviceSerial || '';
+  document.getElementById('rcMeasDevice').value = s.measurementDevice || '';
+  ['rcElec29','rcElec30','rcElec100','rcElec31','rcElec32'].forEach((id, i) => {
+    document.getElementById(id).value = (s.elecTest||[])[i] || '';
+  });
+  document.getElementById('rcRef110').value = s.refDrive110 || '';
+  document.getElementById('rcRef1116').value = s.refDrive1116 || '';
+  document.getElementById('rcElPos').value = s.elPos || '';
+  Object.keys(RC_COMPLIANCE_GROUPS).forEach(cat => {
+    const el = document.getElementById('rcComp_' + cat);
+    if (el) el.checked = !!(s.compliance||{})[cat];
+  });
+  document.getElementById('rcPreset').value = 'custom';
+  rcOnAppIdentityChange();
+  rcOnForwarderChange();
+  rcOnDefectChange();
+  rcCheckRefDrive();
+  rcUpdateShippingSummary();
+  rcValidate();
+  toast(`Editing ${g.filename} — Generate will save this as a new, linked "Edited" version.`);
 }
 
 let rfPartsCount = 0;
