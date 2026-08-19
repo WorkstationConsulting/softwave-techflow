@@ -4713,8 +4713,16 @@ async function demoApi(action, p) {
       // this replacement unit may never have been seen by the system
       // before.
       if (p.replacement_sn && p.replacement_app_type) {
-        await sb.from('applicators').upsert({app_sn: p.replacement_sn, app_type: p.replacement_app_type, status:'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
-        await sb.from('applicators').update({app_type: p.replacement_app_type}).eq('app_sn', p.replacement_sn);
+        // Client-requested (2026-08-19): "attach the applicator sn being
+        // replaced with to the clinic" -- the replacement unit is going
+        // out to the SAME clinic/customer as the original, so it should
+        // carry that swid too, not just exist as an orphaned applicator
+        // record. Original job's swid read from the live cache since this
+        // runs before the patch below is applied.
+        const origSwid = D.service.find(x => x.request_id === p.request_id)?.swid;
+        const replCustomerSwid = origSwid && origSwid !== '0' ? Number(origSwid) : null;
+        await sb.from('applicators').upsert({app_sn: p.replacement_sn, app_type: p.replacement_app_type, status:'in_service', current_customer_swid: replCustomerSwid}, {onConflict:'app_sn', ignoreDuplicates:true});
+        await sb.from('applicators').update({app_type: p.replacement_app_type, current_customer_swid: replCustomerSwid}).eq('app_sn', p.replacement_sn);
       }
       // Quick Update can claim a job by typing its App SN rather than
       // clicking Grab first (see saveQuickUpdate) -- the client already
@@ -7093,7 +7101,13 @@ function renderHeldTab() {
   // above) -- dual-listed, not moved, since both are true about them at
   // once. isMtsBacklog is the shared check for "does this Backlog-status
   // row belong in the To MTS list."
-  const isMtsBacklog = r => r.status === 'Backlog' && (r.work_done||'').toUpperCase() === 'REPAIR-SENT TO MTS';
+  // Client-requested (2026-08-19): only dual-list a Backlog row here once
+  // it actually HAS a replacement SN -- before that, it's not really "at
+  // MTS awaiting return" (the "Scan it in above once it's back" messaging
+  // below would be actively wrong), it's just an ordinary Backlog row that
+  // happens to have this work type, still waiting on someone to find a
+  // replacement at all.
+  const isMtsBacklog = r => r.status === 'Backlog' && (r.work_done||'').toUpperCase() === 'REPAIR-SENT TO MTS' && !!r.replacement_sn;
   const allHeld = APP.data.service.filter(r => ['TRT Stock','Credit Hold','Out of Order','To MTS','Returned from MTS'].includes(r.status) || isMtsBacklog(r));
   const countEl = document.getElementById('heldTabCount');
   if (countEl) countEl.textContent = allHeld.length;
@@ -7439,6 +7453,14 @@ async function sendJobToBacklogWaitingReplacement(id) {
   if (!appType) { toast('App Type required'); return; }
   const w = document.getElementById('jw-'+id)?.value||'';
   if (!confirm('Send this job to Backlog until a replacement is available? It\'ll come back to Active Jobs once someone adds a Replacement SN.')) return;
+  // Client-requested (2026-08-19): a Replacement SN already typed in here
+  // (the tech has one lined up, just doesn't have the original unit in
+  // hand yet, say) was silently discarded by this escape hatch before --
+  // now carried through same as a normal save, so the row only counts as
+  // genuinely "To MTS" (see isMtsBacklog in renderHeldTab) once a real
+  // replacement actually exists, not just because the work type does.
+  const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
+  const replType = document.getElementById('jrat-'+id)?.value||'';
   const result = await api('update_status', {
     request_id: id, status: 'Backlog', app_type: appType, work_done: w,
     shock_actual: shockVal('js-'+id),
@@ -7446,6 +7468,7 @@ async function sendJobToBacklogWaitingReplacement(id) {
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
     provider_form_link: document.getElementById('jpl-'+id)?.value.trim()||'',
+    replacement_sn: replSn.toUpperCase(), replacement_app_type: replType,
     user: APP.session.name,
   });
   if (!result) return; // case already toasted the real error
