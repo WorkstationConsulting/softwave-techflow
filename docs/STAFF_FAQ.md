@@ -52,3 +52,22 @@ use **✎ Edit** to start from it, or fill in a fresh sheet by hand. The app
 has always allowed more than one sheet per applicator over its life; this
 didn't change, it's just no longer surfaced as a "draft" once you've
 generated one.
+
+## Cost fields are gone from Final QC and Billing
+
+Service Cost no longer appears anywhere — not on Leithan's Final QC screen,
+not on the Billing Log (no more Total Billing number or $ column), not on
+Client History. Everything else on those screens (tracking, corrections,
+etc.) works the same as before.
+
+## A new job showed up in my Active Jobs that I didn't create
+
+If you enter a Replacement SN on a job (Repair-Sent to MTS, Bad Chip, a
+straight Replacement, etc.), that replacement applicator now automatically
+gets its own entry in Active Jobs, claimed under your name — it's the unit
+actually going out to the clinic, so it needs its own trip through Final
+QC just like anything else you work. It also gets linked to the same
+clinic as the original job. If the Replacement SN you entered matches a
+unit already sitting in TRT Stock, it claims that existing unit instead of
+creating a second record for it — you won't end up with two entries for
+the same physical applicator.

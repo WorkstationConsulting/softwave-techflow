@@ -4719,10 +4719,37 @@ async function demoApi(action, p) {
         // carry that swid too, not just exist as an orphaned applicator
         // record. Original job's swid read from the live cache since this
         // runs before the patch below is applied.
-        const origSwid = D.service.find(x => x.request_id === p.request_id)?.swid;
+        const origJob = D.service.find(x => x.request_id === p.request_id);
+        const origSwid = origJob?.swid;
         const replCustomerSwid = origSwid && origSwid !== '0' ? Number(origSwid) : null;
         await sb.from('applicators').upsert({app_sn: p.replacement_sn, app_type: p.replacement_app_type, status:'in_service', current_customer_swid: replCustomerSwid}, {onConflict:'app_sn', ignoreDuplicates:true});
         await sb.from('applicators').update({app_type: p.replacement_app_type, current_customer_swid: replCustomerSwid}).eq('app_sn', p.replacement_sn);
+        // Client-requested (2026-08-19): "send my active jobs for us to
+        // transfer to qc" -- the replacement unit needs to be trackable
+        // through to Final QC on its own, not just noted as text on the
+        // original (broken) unit's record. Guards against the known
+        // duplicate-record risk flagged 2026-08-13: if this SN is already
+        // a real tracked unit (most likely sitting in TRT Stock), claim
+        // THAT record into Active Jobs instead of creating a second one
+        // for the same physical applicator; any other existing status is
+        // left alone (already being tracked by someone). Only a genuinely
+        // new/unseen SN gets a brand-new job.
+        const replSnUpper = p.replacement_sn.toUpperCase();
+        const existingReplJob = D.service.find(x => (x.app_sn||'').toUpperCase() === replSnUpper && x.status !== 'Shipped' && x.status !== 'Voided');
+        const claimerId = techNameToId(p.technician || p.user) || APP.session.user_id;
+        if (existingReplJob && existingReplJob.status === 'TRT Stock') {
+          await withRetry(() => sb.from('service_requests')
+            .update({technician: claimerId, status: 'in_progress', grabbed_at: new Date().toISOString()})
+            .eq('request_id', existingReplJob.request_id).eq('status', 'stocked'), {label: 'Claim replacement from stock'});
+        } else if (!existingReplJob) {
+          await withRetry(() => sb.from('service_requests').insert({
+            app_sn: p.replacement_sn, swid: replCustomerSwid ?? 1, clinic_name: origJob?.clinic || 'Unknown',
+            app_type: p.replacement_app_type, series: seriesFromSn(p.replacement_sn),
+            priority: origJob?.priority ? (PRIORITY_TO_DB[origJob.priority] || origJob.priority) : 'regular',
+            status: 'in_progress', technician: claimerId, checked_in_by: APP.session.user_id,
+            tech_notes: `Replacement for ${origJob?.app_sn || p.request_id}`,
+          }), {label: 'Create replacement job'});
+        }
       }
       // Quick Update can claim a job by typing its App SN rather than
       // clicking Grab first (see saveQuickUpdate) -- the client already
