@@ -2625,7 +2625,7 @@ canvas { max-width: 100%; }
               </div>
             </div>
             <div class="tbl-wrap" style="max-height:560px"><table><thead><tr>
-              <th>Date</th><th>SWID</th><th>Clinic</th><th>App SN</th><th>Type</th><th>Work</th><th>Tech</th><th>Service $</th><th>Tracking</th><th></th>
+              <th>Date</th><th>SWID</th><th>Clinic</th><th>App SN</th><th>Type</th><th>Work</th><th>Tech</th><th>Tracking</th><th></th>
             </tr></thead><tbody id="billingTableBody"></tbody></table></div>
           </div>
           <div>
@@ -3228,7 +3228,6 @@ canvas { max-width: 100%; }
               <label class="fl">Correction Reason</label>
               <select class="fi" id="correctionReason">
                 <option value="">Select correction type...</option>
-                <option>Refurb cost correction</option>
                 <option>Wrong tracking number</option>
                 <option>Wrong tech name</option>
                 <option>Shock count correction</option>
@@ -3558,7 +3557,7 @@ canvas { max-width: 100%; }
               <div id="corrSelectedOrder" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:10px;font-size:12px"></div>
               <div class="fg"><label class="fl">Field corrected</label>
                 <select class="fi" id="corrField" style="font-family:var(--mono)">
-                  <option>refurb_cost</option><option>tracking_number</option>
+                  <option>tracking_number</option>
                   <option>work_done</option><option>tech_notes</option><option>app_sn</option><option>clinic</option><option>other</option>
                 </select>
               </div>
@@ -4190,9 +4189,6 @@ async function refreshApplicatorsData() {
 async function refreshCustomersData() {
   const { data: rows, error } = await sb.from('customers').select('*').eq('account_type','clinic').limit(3000);
   if (error) { toast(friendlyError(error, 'Load customers failed')); return; }
-  const billTotals = {};
-  const { data: billRows } = await sb.from('billing_entries').select('swid, refurb_cost');
-  (billRows||[]).forEach(b => { billTotals[b.swid] = (billTotals[b.swid]||0) + (Number(b.refurb_cost)||0); });
   const svcCounts = {}, svcLast = {};
   APP.data.service.forEach(r => {
     const s = Number(r.swid); if (!s) return;
@@ -4205,7 +4201,7 @@ async function refreshCustomersData() {
   APP.data.customers = (rows||[]).map(c => ({
     swid: String(c.swid), clinic: escapeHtml(c.clinic_name), primary_doctor: escapeHtml(c.doctor_name),
     first_seen: (c.created_at||'').slice(0,10), last_seen: (c.updated_at||'').slice(0,10),
-    service_count: String(svcCounts[c.swid]||0), total_billed: String(billTotals[c.swid]||0),
+    service_count: String(svcCounts[c.swid]||0),
     last_arrival: svcLast[c.swid]?.date || '', last_technician: svcLast[c.swid]?.technician || '',
   }));
 }
@@ -4819,7 +4815,6 @@ async function demoApi(action, p) {
         // reporting purposes) regardless of whether Perry has physically
         // confirmed it yet.
         const billPatch = { sent_out_at: new Date().toISOString() };
-        if (p.refurb_cost !== undefined) billPatch.refurb_cost = p.refurb_cost || null;
         if (p.credit_note) billPatch.credit_note = p.credit_note;
         if (p.cartridges) billPatch.cartridges_sent = p.cartridges;
         if (p.tracking) billPatch.tracking_number = p.tracking;
@@ -8537,7 +8532,6 @@ function updateFinalQcButtonState() {
   // separate, real category radio (fqFailCategory/fail_category on
   // qc_events) -- removed from this modal entirely per client request.
   const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
-  const costEl = document.getElementById('fqCost');
   const prioEl = document.getElementById('fqPrio');
   const cartsEl = document.getElementById('fqCarts');
   const trkEl = document.getElementById('fqTracking');
@@ -8551,13 +8545,12 @@ function updateFinalQcButtonState() {
   const isPickup = prioEl?.value === 'Pickup';
   const trkVal = trkEl?.value.trim();
   const trackingOk = isPickup || (trkVal && (otherCarrier || TRACKING_STRICT_PATTERN.test(trkVal)));
-  const valid = !isLeithanOrBilling || (costEl?.value && prioEl?.value && cartsEl?.value.trim() && trackingOk);
+  const valid = !isLeithanOrBilling || (prioEl?.value && cartsEl?.value.trim() && trackingOk);
   btn.disabled = !valid;
   if (valid) {
     btn.textContent = '✓ Confirm Final QC + Create Billing';
   } else if (isLeithanOrBilling) {
     const missing = [];
-    if (!costEl?.value) missing.push('Cost');
     if (!prioEl?.value) missing.push('Priority');
     if (!cartsEl?.value.trim()) missing.push('Cartridges');
     if (!trackingOk) missing.push(trkVal ? 'valid Tracking #' : 'Tracking #');
@@ -8601,6 +8594,16 @@ function checkFqTrackingFormat() {
   updateFinalQcButtonState();
 }
 
+// Client-requested (2026-08-19): "the cost doesn't have to be on billing
+// anymore" -- Service Cost (fqCost, fed billing_entries.refurb_cost)
+// removed from this modal entirely, was Leithan's/role=billing's only
+// required field here besides Cartridges/Priority/Tracking. Removed
+// everywhere else it fed into too: Billing Log's Total Billing KPI and $
+// column, Client History's (unused, never actually displayed) lifetime
+// total_billed calc, the timeline's $ badge, and both correction pickers'
+// refurb_cost option. billing_entries.refurb_cost itself and historical
+// values are untouched -- UI/computation removal only, same treatment as
+// shipping_cost's removal on 2026-08-18.
 function openFinalQc(id) {
   if (APP.session?.name === 'Perry') { toast('Perry does not have Final QC access — ask Leithan, Taylor, or Terence.'); return; }
   const r = APP.data.service.find(s => s.request_id===id);
@@ -8611,7 +8614,7 @@ function openFinalQc(id) {
     ? '<span style="color:#dc2626;font-weight:700;margin-left:2px;">✻</span>'
     : '<span style="color:#dc2626;margin-left:2px;">*</span>';
   document.getElementById('finalQcBody').innerHTML = `
-    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Service Cost, Cartridges, Priority Override, and Tracking # (unless Pickup) must all be filled to enable the confirm button.</div>' : ''}
+    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Cartridges, Priority Override, and Tracking # (unless Pickup) must all be filled to enable the confirm button.</div>' : ''}
     <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and mark the unit Shipped immediately. Perry separately scans the shipping label to mark it Shipment Verified — the tracking # entered below is what ties his scan back to this unit.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
@@ -8622,7 +8625,6 @@ function openFinalQc(id) {
     </div>
     ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div class="fg" style="margin:0"><label class="fl">Service Cost ($)${reqMark}</label><input class="fi" id="fqCost" type="number" min="0" step="0.01" placeholder="1750" required></div>
       <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label>
         <!-- Matches the exact UPS service levels on Leithan's own shipping
              tool (client-provided screenshot, 2026-08-12) so she can pick
@@ -8661,18 +8663,18 @@ function openFinalQc(id) {
   // that inline handler (confirmed bug, see onFqPriorityChange's history --
   // selecting Pickup after the modal first opened never actually hid/
   // un-required the tracking field until this was excluded).
-  ['fqCost','fqCarts','fqNotes'].forEach(id => {
+  ['fqCarts','fqNotes'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     el.oninput = updateFinalQcButtonState;
     el.onchange = updateFinalQcButtonState;
   });
   onFqPriorityChange();
-  // Reinforce for Leithan: auto-focus the Cost field to draw attention, then
+  // Reinforce for Leithan: auto-focus Cartridges to draw attention, then
   // disable the submit button explicitly. Triple guard: (1) this explicit
   // focus + call, (2) updateFinalQcButtonState every keystroke/select,
   // (3) confirmFinalQc guard catches devtools tampering.
-  if (isLeithanOrBilling) { setTimeout(() => document.getElementById('fqCost')?.focus(), 80); }
+  if (isLeithanOrBilling) { setTimeout(() => document.getElementById('fqCarts')?.focus(), 80); }
   updateFinalQcButtonState();
   document.getElementById('finalQcModal').classList.add('show');
 }
@@ -8682,17 +8684,16 @@ async function confirmFinalQc() {
   if (!pendingFinalQc || finalQcBusy) return;
   const r = pendingFinalQc;
   const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
-  const cost = document.getElementById('fqCost')?.value.trim();
   const priority = document.getElementById('fqPrio')?.value;
   const carts = document.getElementById('fqCarts')?.value.trim();
   const tracking = document.getElementById('fqTracking')?.value.trim();
   const otherCarrier = document.getElementById('fqOtherCarrier')?.checked;
   const isPickup = priority === 'Pickup';
   const trackingValid = isPickup || (tracking && (otherCarrier || TRACKING_STRICT_PATTERN.test(tracking)));
-  if (isLeithanOrBilling && (!cost || !priority || !carts || !trackingValid)) {
+  if (isLeithanOrBilling && (!priority || !carts || !trackingValid)) {
     toast(tracking && !otherCarrier && !isPickup && !TRACKING_STRICT_PATTERN.test(tracking)
       ? 'Tracking # doesn\'t look like a valid UPS number — check it, or check Other if it\'s a different carrier.'
-      : 'Service Cost, Cartridges, Priority, and Tracking # (unless Pickup) are required before confirming.');
+      : 'Cartridges, Priority, and Tracking # (unless Pickup) are required before confirming.');
     return;
   }
   finalQcBusy = true;
@@ -8706,7 +8707,6 @@ async function confirmFinalQc() {
     // actually see/scan without opening it, unlike the applicator's GS1
     // barcode buried inside.
     const result = await api('final_qc', {request_id:r.request_id, result:'pass',
-      refurb_cost:document.getElementById('fqCost').value,
       cartridges:document.getElementById('fqCarts').value,
       tracking:document.getElementById('fqTracking').value.trim(),
       priority:document.getElementById('fqPrio').value||r.priority,
@@ -9104,7 +9104,6 @@ function renderTimelineEvent(e) {
       <div class="tl-badges">
         ${workBadge(label)}
         ${e.priority?priorityBadge(e.priority):''}
-        ${!isCheckin && e.refurb_cost&&canViewBilling()?`<span style="font-family:var(--mono);font-size:10px;color:var(--success);font-weight:500">$${e.refurb_cost}</span>`:''}
         ${!isCheckin?trackHtml:''}
       </div>
     </div></div>`;
@@ -9132,11 +9131,9 @@ async function renderBilling() {
   });
   const data = await api('list_billing');
   const rows = data.rows||[];
-  const totalBilling = rows.reduce((s,r) => s+(parseFloat(r.refurb_cost)||0), 0);
   const pending = rows.filter(r => !r.tracking).length;
   document.getElementById('billingKpis').innerHTML = `
     <div class="kpi"><div class="kpi-lbl">Total Records</div><div class="kpi-val">${rows.length}</div><div class="kpi-d">all time</div></div>
-    <div class="kpi"><div class="kpi-lbl">Total Billing</div><div class="kpi-val">$${totalBilling.toLocaleString('en',{maximumFractionDigits:0})}</div><div class="kpi-d">service</div></div>
     <div class="kpi"><div class="kpi-lbl">Pending Tracking</div><div class="kpi-val" style="color:${pending>0?'var(--warning)':'var(--text)'}">${pending}</div><div class="kpi-d">need UPS #</div></div>`;
   renderBillingTable(); renderPendingTrack(); renderSwidCoverage();
 }
@@ -9161,7 +9158,6 @@ function renderBillingTable() {
       <td style="font-size:11px;white-space:nowrap">${r.app_type||'—'}</td>
       <td>${workBadge(r.work_done)}${r.replacement_sn?`<br><span style="font-family:var(--mono);font-size:9px;color:var(--navy)">→ ${r.replacement_sn}</span>`:''}</td>
       <td style="font-size:12px">${r.technician||'—'}</td>
-      <td style="font-family:var(--mono);font-weight:500;color:${r.refurb_cost?'var(--success)':'var(--faint)'}">${r.refurb_cost?'$'+r.refurb_cost:'—'}${hasCorrections?'<span title="Has corrections" style="color:var(--warn);font-size:9px;margin-left:3px">✎</span>':''}</td>
       <td>${isVoided?'<span style="color:var(--danger);font-size:10px">Voided</span>':trk}</td>
       <td>${canVoid&&!isVoided?`<button class="icon-btn" title="Void or correct this entry" onclick="openVoidModal('${r.request_id}','service','${(r.clinic||'').replace(/'/g,'')} · ${r.app_sn||''}')">⊘</button>`:''}
           ${hasCorrections?`<span title="${r.corrections.length} correction(s) on file" style="font-size:9px;color:var(--warn);cursor:help">✎${r.corrections.length}</span>`:''}</td>
@@ -11876,7 +11872,7 @@ function toggleVoidType() {
   const reasonSel = document.getElementById('voidReason');
   if (isCorrection) {
     reasonSel.innerHTML = '<option value="">Select reason...</option>' +
-      ['Refurb cost correction','Wrong tracking number',
+      ['Wrong tracking number',
        'Wrong tech name','Shock count correction','Wrong electrode SN',
        'Wrong cartridge SN','Parts list correction','Other — see notes']
       .map(r=>`<option>${r}</option>`).join('');
@@ -11919,9 +11915,8 @@ async function confirmVoid() {
       field_name: corrReason, original_value: corrOld, corrected_value: corrNew, reason: notes,
     });
     if (error) { toast(friendlyError(error, 'Correction failed')); return; }
-    // Cost/tracking corrections live on billing_entries, not service_requests
+    // Tracking corrections live on billing_entries, not service_requests
     const billPatch = {};
-    if (corrReason.includes('cost') && corrNew) billPatch.refurb_cost = corrNew;
     if (corrReason.includes('tracking') && corrNew) billPatch.tracking_number = corrNew;
     if (Object.keys(billPatch).length) await sb.from('billing_entries').update(billPatch).eq('request_id', pendingVoidId);
     await logAudit('void', 'Correction added', `${pendingVoidId} · ${corrReason} · ${corrOld} → ${corrNew}`, pendingVoidId, sr.app_sn, APP.session.name);
@@ -12296,7 +12291,6 @@ async function resolveComplaint(id) {
 // actually wired to the reachable UI.
 
 const CORRECTION_FIELD_TABLE = {
-  refurb_cost: {table:'billing_entries', column:'refurb_cost'},
   tracking_number: {table:'billing_entries', column:'tracking_number'},
   work_done: {table:'service_requests', column:'work_done'},
   tech_notes: {table:'service_requests', column:'tech_notes'},
