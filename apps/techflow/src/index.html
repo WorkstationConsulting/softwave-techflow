@@ -6376,13 +6376,19 @@ async function renderLiveRoom() {
   // this narrows the count on purpose, not just filters noise out).
   const taylorId = techNameToId('Taylor');
   const receivedToday = APP.data.service.filter(r => (r.checked_in_at||'').slice(0,10) === todayStr && r.checked_in_by === taylorId).length;
-  // Client correction (2026-08-16, after seeing the wider version live):
-  // "only count what is in TRT stock, to MTS, credit hold, and ready
-  // queue as backlog total" -- narrower than the original call's "all
-  // those categories plus Ready Queue," dropping Out of Order/general
-  // Backlog/Returned from MTS/In Progress/Pending Final QC/etc.
-  const BACKLOG_STATUSES = ['Checked In','TRT Stock','To MTS','Credit Hold'];
-  const currentBacklog = APP.data.service.filter(r => BACKLOG_STATUSES.includes(r.status) && (r.work_done||'').toUpperCase() !== 'SCRAP').length;
+  // Client-requested (2026-08-24, replacing the 2026-08-16 definition
+  // above): "the 38 [everything Taylor's checked in, unshipped] -- but
+  // only count backlog, ooo, in progress, and what she's checked in that
+  // needs sorting." A full redefinition, not additive -- TRT Stock/To
+  // MTS/Credit Hold/plain Ready Queue are OUT now (none of the four
+  // mentioned), Out of Order/In Progress/general Backlog are IN
+  // unconditionally, and Needs Sorting counts only when Taylor's the one
+  // who checked it in (the same checked_in_by scoping Received Today
+  // already uses, reused here rather than reintroduced).
+  const currentBacklog = APP.data.service.filter(r =>
+    r.status === 'Backlog' || r.status === 'Out of Order' || r.status === 'In Progress' ||
+    (r.status === 'Needs Sorting' && r.checked_in_by === taylorId)
+  ).length;
   // Shop-wide First Pass Yield -- same formula as My Work's per-tech FTQ
   // stat, just without the technician filter.
   const shippedAll = APP.data.service.filter(r => r.status === 'Shipped');
@@ -13196,11 +13202,14 @@ async function renderKpiDashboard() {
   (window._kpiCharts||[]).forEach(c=>{try{c.destroy()}catch(e){}});
   window._kpiCharts = [];
 
-  // Client correction (2026-08-16): narrowed to exactly Ready Queue/TRT
-  // Stock/To MTS/Credit Hold -- was every non-shipped status, matching
-  // renderLiveRoom's BACKLOG_STATUSES (kept in sync, same formula).
-  const ACTIVE = ['Checked In','TRT Stock','To MTS','Credit Hold'];
-  document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r => ACTIVE.includes(r.status) && (r.work_done||'').toUpperCase() !== 'SCRAP').length;
+  // Client-requested (2026-08-24): same redefinition as renderLiveRoom's
+  // currentBacklog (kept in sync, same formula) -- Backlog/OOO/In Progress
+  // unconditionally, Needs Sorting only when checked in by Taylor.
+  const kpiTaylorId = techNameToId('Taylor');
+  document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r =>
+    r.status === 'Backlog' || r.status === 'Out of Order' || r.status === 'In Progress' ||
+    (r.status === 'Needs Sorting' && r.checked_in_by === kpiTaylorId)
+  ).length;
 
   // Avg Turnaround: dock-in (checked_in_at, mapped to .date) -> ship
   // (billing_entries.sent_out_at, mapped to .shipped_date) -- both already
