@@ -2125,7 +2125,7 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
-              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic" placeholder="Auto-fills once found"></div>
+              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic" placeholder="Auto-fills once found" oninput="toggleWorkFields()"></div>
               <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ahPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>Pickup</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Shock Reported %</label><input class="fi" id="ahShock"></div>
               <div class="fg" style="margin:0"><label class="fl">Arrival Condition</label><select class="fi" id="ahCond"><option>Good</option><option>Damaged Packaging</option><option>Physically Damaged</option><option>Unknown</option></select></div>
@@ -2148,6 +2148,22 @@ canvas { max-width: 100%; }
                 <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
                 <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
                 <div style="font-size:10px;color:var(--muted);margin-bottom:8px" id="quReplacementHint">The SN of the unit being sent to replace the customer's unit</div>
+              </div>
+              <!-- Client-requested (2026-08-24): using a TRT Stock unit to
+                   fulfill a Replacement/Replacement For App Not Here --
+                   record what was actually done to the stock unit itself,
+                   and which real clinic it's going out to (this job's own
+                   Clinic field just says "TRT Stock"). -->
+              <div class="fg" id="quTrtReplGroup" style="display:none;grid-column:1/-1">
+                <label class="fl">What was done to this unit? *</label>
+                <select class="fi" id="quTrtReplWork">
+                  <option value="">Select</option>
+                  <option value="REFURB">Refurb</option>
+                  <option value="REPAIR-REFURB">Repair + Refurb</option>
+                  <option value="REPAIR">Repair</option>
+                </select>
+                <label class="fl" style="margin-top:8px">Clinic you're using to replace *</label>
+                <input class="fi" id="quTrtReplClinic" placeholder="Real clinic/customer name this is going out to">
               </div>
               <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShock"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
               <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
@@ -7470,6 +7486,21 @@ async function renderActiveJobs() {
           <div style="font-size:10px;color:var(--muted);margin-top:4px">${replacementHint}</div>
           ${!isUpgrade ? `<button type="button" class="tb-btn" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't have it yet? Send to Backlog</button>` : ''}
         </div>
+        <!-- Client-requested (2026-08-24): using a TRT Stock unit to fulfill
+             a Replacement/Replacement For App Not Here -- same fields as
+             Ad-Hoc Entry's quTrtReplGroup, second independent copy per this
+             app's established Active-Jobs/Ad-Hoc-Entry pattern. -->
+        <div class="wip-field" id="jtrtrepl-${r.request_id}" style="margin-bottom:7px;display:${(currentWork === 'REPLACEMENT' || currentWork === 'REPLACEMENT FOR APP NOT HERE') && r.clinic === 'TRT Stock' ? 'block' : 'none'}">
+          <div class="wip-label">What was done to this unit? *</div>
+          <select class="wip-val" id="jtrtwork-${r.request_id}">
+            <option value="">Select</option>
+            <option value="REFURB">Refurb</option>
+            <option value="REPAIR-REFURB">Repair + Refurb</option>
+            <option value="REPAIR">Repair</option>
+          </select>
+          <div class="wip-label" style="margin-top:8px">Clinic you're using to replace *</div>
+          <input class="wip-val" id="jtrtclinic-${r.request_id}" placeholder="Real clinic/customer name this is going out to">
+        </div>
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">Shipment Priority</div>
@@ -7624,6 +7655,18 @@ function onInlineWorkChange(id) {
   if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : (snOptional ? 'Replacement App SN' : 'Replacement App SN *');
   if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… unit going to customer'); snEl.maxLength = 120; }
   if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
+  // Client-requested (2026-08-24): same TRT Stock replacement fields as
+  // Ad-Hoc Entry -- clinic looked up from the live record since this
+  // handler is DOM-query based, not part of the initial render.
+  const trtReplGroup = document.getElementById('jtrtrepl-'+id);
+  const jobClinic = APP.data.service.find(r => r.request_id === id)?.clinic;
+  const isTrtReplacement = (w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE') && jobClinic === 'TRT Stock';
+  if (trtReplGroup) trtReplGroup.style.display = isTrtReplacement ? 'block' : 'none';
+  if (!isTrtReplacement) {
+    const workEl = document.getElementById('jtrtwork-'+id), clinicEl = document.getElementById('jtrtclinic-'+id);
+    if (workEl) workEl.value = '';
+    if (clinicEl) clinicEl.value = '';
+  }
 }
 
 // Escape hatch for a job whose Work Done needs a replacement unit (e.g.
@@ -7698,6 +7741,14 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   if (NEEDS_SCRAP.has(wu) && !document.getElementById('jn-'+id)?.value.trim()) {
     toast('A note is required for SCRAP'); return;
   }
+  // Client-requested (2026-08-24): a TRT Stock unit being used to fulfill
+  // a Replacement/Replacement For App Not Here -- both new fields required.
+  const srForTrtReplCheck = APP.data.service.find(r=>r.request_id===id);
+  const isTrtReplacement = (wu === 'REPLACEMENT' || wu === 'REPLACEMENT FOR APP NOT HERE') && srForTrtReplCheck?.clinic === 'TRT Stock';
+  const trtReplWork = document.getElementById('jtrtwork-'+id)?.value || '';
+  const trtReplClinic = document.getElementById('jtrtclinic-'+id)?.value.trim() || '';
+  if (isTrtReplacement && !trtReplWork) { toast('Select what was done to this unit'); return; }
+  if (isTrtReplacement && !trtReplClinic) { toast('Clinic you\'re using to replace is required'); document.getElementById('jtrtclinic-'+id)?.focus(); return; }
   const providerLink = document.getElementById('jpl-'+id)?.value.trim()||'';
   if (markDone && !providerLink && !skipProviderCheck) {
     const sr = APP.data.service.find(r=>r.request_id===id);
@@ -7719,6 +7770,14 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     replacement_app_type: replType,
     user: APP.session.name,
   };
+  // Client-requested (2026-08-24): same prefixed-note pattern used
+  // elsewhere in this app (see saveQuickUpdate's SCRAP note) -- Client
+  // History's timeline only ever renders tech_notes, so this is the one
+  // way this note actually shows up there.
+  if (isTrtReplacement) {
+    const workLabel = trtReplWork === 'REPAIR-REFURB' ? 'Repair + Refurb' : trtReplWork === 'REFURB' ? 'Refurb' : 'Repair';
+    params.tech_notes = (params.tech_notes ? params.tech_notes + ' | ' : '') + `Used to replace: ${trtReplClinic} · Work done: ${workLabel}`;
+  }
   if (markDone) params.status = 'Done';
   if (NEEDS_SCRAP.has(wu)) params.status = 'Out of Order';
   // Same RTS-routing gap as saveQuickUpdate -- fixed the same way.
@@ -7862,6 +7921,21 @@ function toggleWorkFields() {
   if (!NEEDS_REPLACEMENT_SN.has(w) && snEl) {
     snEl.value = '';
   }
+  // Client-requested (2026-08-24): using a TRT Stock unit to fulfill a
+  // Replacement/Replacement For App Not Here -- clinic reads literally
+  // "TRT Stock" on this job's own record (same marker saveQuickUpdate
+  // already uses elsewhere for "is this job's applicator a TRT Stock
+  // unit"), so check the live Clinic Name field rather than re-deriving
+  // it from quMatchedRequestId.
+  const trtReplGroup = document.getElementById('quTrtReplGroup');
+  const isTrtReplacement = (w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE') &&
+    (document.getElementById('ahClinic')?.value||'').trim() === 'TRT Stock';
+  if (trtReplGroup) trtReplGroup.style.display = isTrtReplacement ? '' : 'none';
+  if (!isTrtReplacement) {
+    const workEl = document.getElementById('quTrtReplWork'), clinicEl = document.getElementById('quTrtReplClinic');
+    if (workEl) workEl.value = '';
+    if (clinicEl) clinicEl.value = '';
+  }
 }
 
 // The typed Applicator Serial Number isn't itself a unique key (a unit can
@@ -7987,6 +8061,13 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     document.getElementById('quScrapReason')?.focus();
     return;
   }
+  // Client-requested (2026-08-24): a TRT Stock unit being used to fulfill
+  // a Replacement/Replacement For App Not Here -- both new fields required.
+  const isTrtReplacement = (w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE') && sr?.clinic === 'TRT Stock';
+  const trtReplWork = document.getElementById('quTrtReplWork')?.value || '';
+  const trtReplClinic = document.getElementById('quTrtReplClinic')?.value.trim() || '';
+  if (isTrtReplacement && !trtReplWork) { toast('Select what was done to this unit'); return; }
+  if (isTrtReplacement && !trtReplClinic) { toast('Clinic you\'re using to replace is required'); document.getElementById('quTrtReplClinic')?.focus(); return; }
 
   const providerLink = document.getElementById('quProviderLink')?.value.trim()||'';
   if (markDone && !providerLink && !skipProviderCheck) {
@@ -8018,6 +8099,15 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   if (NEEDS_SCRAP.has(w)) {
     const scrapReason = document.getElementById('quScrapReason')?.value||'';
     params.tech_notes = (params.tech_notes ? params.tech_notes + ' | ' : '') + 'SCRAP: ' + scrapReason;
+  }
+  // Client-requested (2026-08-24): same prefixed-note pattern as SCRAP
+  // above -- Client History's timeline only ever renders tech_notes, no
+  // other field, so this is the one way this note actually shows up there
+  // (confirmed: audit_log/correction_records are both invisible on that
+  // screen without new display code).
+  if (isTrtReplacement) {
+    const workLabel = trtReplWork === 'REPAIR-REFURB' ? 'Repair + Refurb' : trtReplWork === 'REFURB' ? 'Refurb' : 'Repair';
+    params.tech_notes = (params.tech_notes ? params.tech_notes + ' | ' : '') + `Used to replace: ${trtReplClinic} · Work done: ${workLabel}`;
   }
 
   if (markDone) params.status = 'Done';
