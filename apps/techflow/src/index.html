@@ -1374,12 +1374,14 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 /* ── CHARTS ───────────────────────────────────────────────────── */
 .chart-container { position: relative; width: 100%; height: 160px; }
 canvas { max-width: 100%; }
-/* 2x3 grid: two charts + Operational Notices/Failed QC fill the left two
-   columns across two rows, Priority Alerts spans both rows in the narrow
-   right column (grid-template-areas below). Previously all three alert
-   panels sat stacked in that right column alone, leaving the space under
-   the charts empty -- see the dated comment further down for why. */
-.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; grid-template-areas: "chart1 chart2 alerts" "notices failedqc alerts"; gap: 16px; margin-bottom: 20px; align-items: start; }
+/* 2x3 grid: two charts fill row 1's left two columns, Failed QC spans the
+   full width of row 2 (2026-08-24: was split with Operational Notices,
+   now removed -- see the dated comment further down), Priority Alerts
+   spans both rows in the narrow right column (grid-template-areas below).
+   Originally all three alert panels sat stacked in that right column
+   alone, leaving the space under the charts empty -- see the dated
+   comment further down for why. */
+.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; grid-template-areas: "chart1 chart2 alerts" "failedqc failedqc alerts"; gap: 16px; margin-bottom: 20px; align-items: start; }
 .mini-chart-panel { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
 .mini-chart-title { font-size: 12px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 14px; }
 
@@ -1423,7 +1425,7 @@ canvas { max-width: 100%; }
   .pg-hd { flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
 
   .kpi-row { grid-template-columns: repeat(2,1fr); gap: 10px; margin-bottom: 20px; }
-  .live-charts-row { grid-template-columns: 1fr; grid-template-areas: "chart1" "chart2" "alerts" "notices" "failedqc"; gap: 10px; margin-bottom: 20px; }
+  .live-charts-row { grid-template-columns: 1fr; grid-template-areas: "chart1" "chart2" "alerts" "failedqc"; gap: 10px; margin-bottom: 20px; }
   .two-col { grid-template-columns: 1fr; }
   .audit-kpi-row { grid-template-columns: repeat(2,1fr); }
   .two-col-billing { grid-template-columns: 1fr; }
@@ -1996,7 +1998,17 @@ canvas { max-width: 100%; }
                gap (grid-area notices/failedqc, row 2 under the charts);
                Priority Alerts spans both rows on the right (grid-area
                alerts, align-self:stretch) so it reads as one tall column
-               instead of a short panel floating above whitespace. -->
+               instead of a short panel floating above whitespace.
+               Client-requested (2026-08-24): "replace operational notices
+               with the priority alert tab" -- Operational Notices removed
+               entirely from Live Room (it had no other home in the app;
+               posting/viewing shop announcements is now unreachable from
+               the UI, not just this panel -- the announcements table and
+               renderAnnouncements()/openAnnounceModal() are left defined,
+               unreachable, same as other retired features in this file, so
+               it's a quick add-back if that turns out to be wanted).
+               Failed QC widens to take the whole freed row instead of
+               leaving an empty gap where Notices used to sit. -->
           <div class="mini-chart-panel" style="grid-area:chart1">
             <div class="mini-chart-title">Work Type Distribution · This Week</div>
             <div class="chart-container" style="height:105px"><canvas id="chartWorkTypes"></canvas></div>
@@ -2010,13 +2022,6 @@ canvas { max-width: 100%; }
           <div class="panel panel-flat" style="grid-area:alerts;align-self:stretch">
             <div class="p-hd"><span class="p-title">Priority Alerts</span><span class="p-meta alert" id="priorityCount">— open</span></div>
             <div id="priorityFeed"></div>
-          </div>
-          <div class="panel panel-flat" id="announcementsPanel" style="grid-area:notices">
-            <div class="p-hd">
-              <span class="p-title">Operational Notices</span>
-              <button class="tb-btn" id="postAnnounceBtn" onclick="openAnnounceModal()" style="display:none;padding:3px 9px;font-size:10px">+ Post</button>
-            </div>
-            <div id="announceFeed"></div>
           </div>
           <div class="panel panel-flat" style="grid-area:failedqc">
             <div class="p-hd"><span class="p-title">Failed QC · Rework Required</span><span class="p-meta alert" id="failedCount">—</span></div>
@@ -2175,6 +2180,7 @@ canvas { max-width: 100%; }
           <div class="panel">
             <div class="p-hd">
               <span class="p-title">My History</span>
+              <input type="text" id="myHistorySearch" placeholder="Search serial…" oninput="renderMyHistory()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px;margin-left:10px">
               <div class="history-filters" style="margin-left:auto">
                 <button class="hf-btn on" id="myHistFilterRecent" onclick="setMyHistoryFilter('recent')">Recent</button>
                 <button class="hf-btn" id="myHistFilterAllQc" onclick="setMyHistoryFilter('all_final_qc')">Everything Sent to Final QC</button>
@@ -2194,7 +2200,13 @@ canvas { max-width: 100%; }
             <!-- Client-requested (2026-08-17): renamed from "General
                  Backlog" -- Clinic column (and everything else about this
                  table) unchanged, just the title. -->
-            <div class="p-hd"><span class="p-title">Waiting for Replacement</span><span class="p-meta">grabbed, then deferred · not assigned to anyone</span></div>
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="p-title">Waiting for Replacement</span>
+                <span class="p-meta">grabbed, then deferred · not assigned to anyone</span>
+              </div>
+              <input type="text" id="backlogSearch" placeholder="Search serial…" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+            </div>
             <div class="tbl-wrap">
               <table>
                 <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Work</th><th>Days In</th><th></th></tr></thead>
@@ -2203,7 +2215,14 @@ canvas { max-width: 100%; }
             </div>
           </div>
           <div class="panel">
-            <div class="p-hd"><span class="p-title">TRT Stock / To MTS / Credit Hold / OOO</span><span class="p-meta">held units · not in the Ready Queue</span><span class="p-meta mono" style="font-size:9px" id="heldTabCount">—</span></div>
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="p-title">TRT Stock / To MTS / Credit Hold / OOO</span>
+                <span class="p-meta">held units · not in the Ready Queue</span>
+                <span class="p-meta mono" style="font-size:9px" id="heldTabCount">—</span>
+              </div>
+              <input type="text" id="heldSearch" placeholder="Search serial…" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+            </div>
             <div style="padding:10px 16px 0">
               <div class="ptabs">
                 <button class="ptab on" onclick="setHeldFilter(this,'TRT Stock')">TRT Stock</button>
@@ -2292,8 +2311,11 @@ canvas { max-width: 100%; }
         <div class="subview" id="sub-rcdrafts">
           <div class="panel">
             <div class="p-hd">
-              <span class="p-title">Recharge Sheet Drafts</span>
-              <span class="p-meta">your completed REFURB jobs · not yet generated</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="p-title">Recharge Sheet Drafts</span>
+                <span class="p-meta">your completed REFURB jobs · not yet generated</span>
+              </div>
+              <input type="text" id="rcDraftsSearch" placeholder="Search serial…" oninput="renderRcDrafts()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
             </div>
             <div id="rcDraftsList"></div>
           </div>
@@ -2305,7 +2327,11 @@ canvas { max-width: 100%; }
                row still opens the same detail modal (re-download/Edit
                both work unchanged). -->
           <div class="panel">
-            <div class="p-hd"><span class="p-title">Your Recharge Sheet History</span><span class="p-meta" id="myRcHistoryCount">—</span></div>
+            <div class="p-hd">
+              <span class="p-title">Your Recharge Sheet History</span>
+              <span class="p-meta" id="myRcHistoryCount">—</span>
+              <input type="text" id="myRcHistorySearch" placeholder="Search serial…" oninput="renderMyRechargeHistory()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px;margin-left:auto">
+            </div>
             <div class="tbl-wrap">
               <table>
                 <thead><tr>
@@ -2319,7 +2345,13 @@ canvas { max-width: 100%; }
 
         <div class="subview" id="sub-trtstock">
           <div class="panel">
-            <div class="p-hd"><span class="p-title">TRT Stock</span><span class="p-meta">internal units · not tied to a customer</span></div>
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="p-title">TRT Stock</span>
+                <span class="p-meta">internal units · not tied to a customer</span>
+              </div>
+              <input type="text" id="trtStockSearch" placeholder="Search serial…" oninput="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+            </div>
             <div id="trtStockList"></div>
           </div>
         </div>
@@ -2836,7 +2868,11 @@ canvas { max-width: 100%; }
 
         <!-- Recent Generations -->
         <div class="panel">
-          <div class="p-hd"><span class="p-title">Recent Generations</span><span class="p-meta" id="rcHistoryCount">—</span></div>
+          <div class="p-hd">
+            <span class="p-title">Recent Generations</span>
+            <span class="p-meta" id="rcHistoryCount">—</span>
+            <input type="text" id="rcHistorySearch" placeholder="Search serial…" oninput="renderRechargeHistory()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px;margin-left:auto">
+          </div>
           <div class="tbl-wrap">
             <table>
               <thead><tr>
@@ -4058,7 +4094,9 @@ function wireAppSnScanExtraction(inputId) {
 function wireAllStaticAppSnFields() {
   ['ciSn','mwCiSn','ahSn','quReplacementSn','rcAppSn','prSn','historySearch','vlookupValue',
    'csAppSn','rfAppSn','tkAppSn','mtsReturnSn',
-   'orderFeedSearch','readyQueueSearch','mwImpSpreadSearch','finalQcSearch','billingSearch','auditSearch','impSpreadSearch','ticketSearch'].forEach(wireAppSnScanExtraction);
+   'orderFeedSearch','readyQueueSearch','mwImpSpreadSearch','finalQcSearch','billingSearch','auditSearch','impSpreadSearch','ticketSearch',
+   // Client-requested (2026-08-24): serial search on every list screen.
+   'myHistorySearch','backlogSearch','heldSearch','trtStockSearch','rcDraftsSearch','rcHistorySearch','myRcHistorySearch'].forEach(wireAppSnScanExtraction);
 }
 
 // Client-requested (2026-08-16): populates every <span class="si"
@@ -4101,6 +4139,10 @@ function mapServiceRow(r, qc) {
     // "First Worked On" for the Wait Time / Repair Time turnaround split
     // (client-requested 2026-08-15).
     grabbed_at: r.grabbed_at||'',
+    // Client-requested (2026-08-24): "Received Today" scoped to Taylor's
+    // own check-ins -- checked_in_by is already selected (select('*')) but
+    // was never carried through this mapping before.
+    checked_in_by: r.checked_in_by||'',
     el_pos: escapeHtml(r.el_pos),
     work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'', shipped_by:'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
@@ -6266,7 +6308,14 @@ async function renderLiveRoom() {
   const readyRows = APP.data.service.filter(r => r.status === 'Checked In' && r.checked_in_at);
   const oldestWaitingDays = readyRows.length ? Math.max(...readyRows.map(r => Math.floor((now - new Date(r.checked_in_at))/86400000))) : null;
   const oldestWaitingLabel = oldestWaitingDays == null ? '—' : oldestWaitingDays+'d';
-  const receivedToday = APP.data.service.filter(r => (r.checked_in_at||'').slice(0,10) === todayStr).length;
+  // Client-requested (2026-08-24): "Received today should be a total of
+  // all apps checked in by Taylor that day" -- was every check-in today
+  // regardless of who did it; now scoped to Taylor specifically, matching
+  // whoever's actually stamped as checked_in_by (Ad-Hoc/other check-in
+  // paths stamp the tech who did that check-in, not always Taylor, so
+  // this narrows the count on purpose, not just filters noise out).
+  const taylorId = techNameToId('Taylor');
+  const receivedToday = APP.data.service.filter(r => (r.checked_in_at||'').slice(0,10) === todayStr && r.checked_in_by === taylorId).length;
   // Client correction (2026-08-16, after seeing the wider version live):
   // "only count what is in TRT stock, to MTS, credit hold, and ready
   // queue as backlog total" -- narrower than the original call's "all
@@ -6335,7 +6384,9 @@ async function renderLiveRoom() {
   if (window._charts) window._charts.forEach(c=>{try{c.destroy()}catch(e){}});
   window._charts = [];
   setTimeout(renderLiveCharts, 80);
-  await renderAnnouncements();
+  // Client-requested (2026-08-24): Operational Notices panel removed from
+  // Live Room -- renderAnnouncements() targeted DOM that no longer exists
+  // here, so the call is gone too. Function itself left defined/unreachable.
 }
 
 async function pickUpPriorityAlert(alertId) {
@@ -6900,12 +6951,19 @@ function dismissRcDraft(requestId, appSn) {
 function renderRcDrafts() {
   const me = APP.session.name;
   const dismissed = rcDismissedDraftIds();
-  const drafts = APP.data.service
+  const allDrafts = APP.data.service
     .filter(r => r.technician === me && (r.work_done||'').toUpperCase().includes('REFURB') && r.status !== 'Voided' && !dismissed.has(r.request_id))
-    .sort((a,b) => (b.date||'').localeCompare(a.date||''))
-    .slice(0, 30);
+    .sort((a,b) => (b.date||'').localeCompare(a.date||''));
+  // rcDraftsCount doubles as this tab's nav badge (see stabRcDrafts) --
+  // keeps this screen's existing pre-search behavior (capped at 30, same
+  // as what's actually shown below), never the filtered search count.
   const countEl = document.getElementById('rcDraftsCount');
-  if (countEl) countEl.textContent = drafts.length;
+  if (countEl) countEl.textContent = Math.min(allDrafts.length, 30);
+  // Client-requested (2026-08-24): serial search on every list screen.
+  // Filtered before the 30-cap (not after) so a match past the first 30
+  // most-recent drafts is still reachable.
+  const rcDraftsQ = (document.getElementById('rcDraftsSearch')?.value||'').trim().toLowerCase();
+  const drafts = (rcDraftsQ ? allDrafts.filter(r => (r.app_sn||'').toLowerCase().includes(rcDraftsQ)) : allDrafts).slice(0, 30);
   const listEl = document.getElementById('rcDraftsList');
   if (!listEl) return;
   listEl.innerHTML = drafts.length ? drafts.map(r => `
@@ -6927,6 +6985,27 @@ function renderRcDrafts() {
 // the MTS serial. Pre-fills an editable field either way, so a wrong guess
 // costs the tech a correction, not a bad PDF.
 const RC_APP_SN_PREFIXES = ['OP155S','OE035S','OE050S','OP155','OE035','OE050'];
+// Client-requested (2026-08-24): a real applicator serial must start with
+// one of the actual applicator type prefixes (same list the Recharge
+// Sheet's own App Type dropdown offers) and have a real 6-digit serial
+// after it -- matches the format APP_SN_SCAN_PATTERN already assumes for
+// a scanned label. General-purpose, not Recharge-Sheet-specific, despite
+// living next to RC_APP_SN_PREFIXES (the one authoritative source for
+// this list -- not the incomplete seriesFromSn() or the dead
+// snMaxLenForType()). Used at save time on real entry fields only --
+// search/filter boxes stay permissive substring matches, untouched.
+function isValidAppSn(sn) {
+  const s = (sn||'').trim().toUpperCase();
+  return RC_APP_SN_PREFIXES.some(p => s.startsWith(p) && /^\d{6}$/.test(s.slice(p.length)));
+}
+// Cartridges (100 CART / S CART) don't carry an OP155/OE035/OE050-style
+// applicator serial at all -- they're already treated as SN-optional
+// elsewhere in this app (see Flag Priority's isCartType) -- so the prefix
+// check only applies to real applicator types.
+function appSnLooksValid(sn, appType) {
+  if (appType === '100 CART' || appType === 'S CART') return true;
+  return isValidAppSn(sn);
+}
 function rcParseAppSn(appSn) {
   const sn = (appSn||'').toUpperCase();
   const prefix = RC_APP_SN_PREFIXES.find(p => sn.startsWith(p));
@@ -7022,9 +7101,15 @@ async function saveImportantSpreadsheetDate(alertId, value) {
 // (from their own Active Jobs) to enter wherever a replacement SN is
 // asked for on the actual job it's replacing.
 function renderTrtStockTab() {
-  const rows = APP.data.service.filter(r => r.status === 'TRT Stock');
+  const allTrt = APP.data.service.filter(r => r.status === 'TRT Stock');
+  // trtStockCount doubles as this tab's nav badge (see stabTrtStock) --
+  // always the true total, never the filtered search count, same
+  // convention as confirmedShippedCount below.
   const countEl = document.getElementById('trtStockCount');
-  if (countEl) countEl.textContent = rows.length;
+  if (countEl) countEl.textContent = allTrt.length;
+  // Client-requested (2026-08-24): serial search on every list screen.
+  const trtQ = (document.getElementById('trtStockSearch')?.value||'').trim().toLowerCase();
+  const rows = trtQ ? allTrt.filter(r => (r.app_sn||'').toLowerCase().includes(trtQ)) : allTrt;
   const listEl = document.getElementById('trtStockList');
   if (!listEl) return;
   listEl.innerHTML = rows.length ? rows.map(r => `
@@ -7072,9 +7157,14 @@ async function grabFromStock(id) {
 }
 
 function renderBacklogTab() {
-  const rows = APP.data.service.filter(r => r.status === 'Backlog');
+  const allBacklog = APP.data.service.filter(r => r.status === 'Backlog');
+  // backlogTabCount doubles as this tab's nav badge (see stabBacklog) --
+  // always the true total, never the filtered search count.
   const countEl = document.getElementById('backlogTabCount');
-  if (countEl) countEl.textContent = rows.length;
+  if (countEl) countEl.textContent = allBacklog.length;
+  // Client-requested (2026-08-24): serial search on every list screen.
+  const backlogQ = (document.getElementById('backlogSearch')?.value||'').trim().toLowerCase();
+  const rows = backlogQ ? allBacklog.filter(r => (r.app_sn||'').toLowerCase().includes(backlogQ)) : allBacklog;
   const body = document.getElementById('backlogTabBody');
   if (!body) return;
   body.innerHTML = rows.length ? rows.map(r => {
@@ -7150,6 +7240,13 @@ async function resumeFromBacklogWithReplacement(id) {
   const replSn = snEl?.value.trim().toUpperCase() || '';
   if (!replType) { toast('Select the replacement type'); return; }
   if (!replSn) { toast('Enter the replacement serial number'); return; }
+  // Client-requested (2026-08-24): same real-serial-format check as every
+  // other SN entry field. UPGRADE TO's field is free-text (a description
+  // of the upgrade), not a serial at all -- excluded.
+  const isUpgradeJob = (APP.data.service.find(x => x.request_id === id)?.work_done||'').toUpperCase() === 'UPGRADE TO';
+  if (!isUpgradeJob && !appSnLooksValid(replSn, replType)) {
+    toast('That doesn\'t look like a real Replacement SN — check it starts with a real type prefix and isn\'t just a fragment.'); return;
+  }
   const result = await api('update_status', {
     request_id: id, status: 'In Progress', technician: APP.session.name,
     replacement_sn: replSn, replacement_app_type: replType, user: APP.session.name,
@@ -7193,7 +7290,10 @@ function renderHeldTab() {
   if (countEl) countEl.textContent = allHeld.length;
   const body = document.getElementById('heldTabBody');
   if (!body) return;
-  const rows = allHeld.filter(r => heldTabFilter === 'To MTS' ? (r.status === 'To MTS' || isMtsBacklog(r)) : r.status === heldTabFilter);
+  let rows = allHeld.filter(r => heldTabFilter === 'To MTS' ? (r.status === 'To MTS' || isMtsBacklog(r)) : r.status === heldTabFilter);
+  // Client-requested (2026-08-24): serial search on every list screen.
+  const heldQ = (document.getElementById('heldSearch')?.value||'').trim().toLowerCase();
+  if (heldQ) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(heldQ));
   // To MTS rows (real status or Backlog-but-really-at-MTS) are physically
   // away -- there's nothing to triage until they're scanned back in (see
   // checkInReturnedFromMts above), so no quick-sort actions for those.
@@ -7453,6 +7553,10 @@ async function saveSnClinicEdit(id) {
   const sn = document.getElementById('snEditSn-'+id)?.value.trim().toUpperCase() || '';
   const clinic = document.getElementById('snEditClinic-'+id)?.value.trim() || '';
   if (!sn) { toast('Serial Number required'); return; }
+  // Client-requested (2026-08-24): same real-serial-format check as every
+  // other SN entry field.
+  const editAppType = APP.data.service.find(x => x.request_id === id)?.app_type;
+  if (!appSnLooksValid(sn, editAppType)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
   const result = await api('edit_check_in', {request_id: id, app_sn: sn, clinic});
   if (!result) return; // case already toasted the real error
   toast('Updated · '+sn);
@@ -7577,6 +7681,13 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   const replType = document.getElementById('jrat-'+id)?.value||'';
   if (NEEDS_REPLACEMENT_SN.has(wu) && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replSn) {
     toast(wu === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + w); return;
+  }
+  // Client-requested (2026-08-24): same real-serial-format check as every
+  // other SN entry field. UPGRADE TO's second field is free-text ("Work
+  // Done"), not a serial at all -- excluded, same as the required-check
+  // above already treats it specially.
+  if (wu !== 'UPGRADE TO' && replSn && !appSnLooksValid(replSn, replType)) {
+    toast('That doesn\'t look like a real Replacement SN — check it starts with a real type prefix and isn\'t just a fragment.'); return;
   }
   if (NEEDS_REPLACEMENT_SN.has(wu) && !replType) {
     toast(wu === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + w); return;
@@ -7851,6 +7962,15 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // Validate replacement SN + type when required
   if (NEEDS_REPLACEMENT_SN.has(w) && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementSn) {
     toast(w === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + workDone);
+    document.getElementById('quReplacementSn')?.focus();
+    return;
+  }
+  // Client-requested (2026-08-24): same real-serial-format check as every
+  // other SN entry field. UPGRADE TO's second field is free-text ("Work
+  // Done"), not a serial at all -- excluded, same as the required-check
+  // above already treats it specially.
+  if (w !== 'UPGRADE TO' && replacementSn && !appSnLooksValid(replacementSn, replacementType)) {
+    toast('That doesn\'t look like a real Replacement SN — check it starts with a real type prefix and isn\'t just a fragment.');
     document.getElementById('quReplacementSn')?.focus();
     return;
   }
@@ -8418,6 +8538,7 @@ function goToReadyQueueFromModal() {
 async function submitAdHoc() {
   const sn = document.getElementById('ahSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
+  if (!appSnLooksValid(sn, document.getElementById('ahType')?.value)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
   // Client-requested (2026-08-19): tell them to grab it from the Ready
   // Queue instead of creating a duplicate or silently auto-claiming it (the
   // old behavior here -- see git history on this function).
@@ -8494,6 +8615,9 @@ function renderMyHistory() {
   } else {
     h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass')).slice(0,30);
   }
+  // Client-requested (2026-08-24): serial search on every list screen.
+  const myHistQ = (document.getElementById('myHistorySearch')?.value||'').trim().toLowerCase();
+  if (myHistQ) h = h.filter(r => (r.app_sn||'').toLowerCase().includes(myHistQ));
   document.getElementById('myHistoryBody').innerHTML = h.length === 0
     ? '<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
     : h.map(r => `<tr>
@@ -8873,6 +8997,7 @@ const CI_DEST_LABELS = { ready: 'Checked in — moved to Ready Queue', ooo: 'Che
 async function submitCheckIn(dest) {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
+  if (!appSnLooksValid(sn, document.getElementById('ciType')?.value)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
   // App Type isn't mandatory for Taylor's check-in -- she's often working
   // through a batch faster than she can look each one up, and whoever
   // actually works the unit later can fill it in. Ad-Hoc Entry (the
@@ -8982,6 +9107,7 @@ async function submitCheckInMyWork(dest) {
   if (!sn) { toast('Applicator SN required'); return; }
   // App Type isn't mandatory for Taylor's check-in -- see submitCheckIn.
   const appType = document.getElementById('mwCiType').value;
+  if (!appSnLooksValid(sn, appType)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
   const doctor = document.getElementById('mwCiDoctor').value.trim();
   if (!doctor) { toast('Doctor name required'); return; }
   const email = document.getElementById('mwCiEmail').value.trim();
@@ -10719,7 +10845,12 @@ async function refreshRechargeGenerations() {
 }
 
 function renderRechargeHistory() {
-  const rows = APP.data.rechargeGenerations;
+  const all = APP.data.rechargeGenerations;
+  // Client-requested (2026-08-24): serial search on every list screen.
+  // Matches either the real linked app_sn (often null -- it's optional on
+  // the Recharge Sheet form) or the type-serial pair actually shown here.
+  const rcHistQ = (document.getElementById('rcHistorySearch')?.value||'').trim().toLowerCase();
+  const rows = rcHistQ ? all.filter(r => (r.app_sn||'').toLowerCase().includes(rcHistQ) || `${r.applicator_type}-${r.applicator_serial}`.toLowerCase().includes(rcHistQ)) : all;
   const countEl = document.getElementById('rcHistoryCount');
   if (countEl) countEl.textContent = `${rows.length} record${rows.length===1?'':'s'}`;
   const body = document.getElementById('rcHistoryBody');
@@ -10748,7 +10879,10 @@ function renderRechargeHistory() {
 // APP.data.service-based pattern used elsewhere in My Work, e.g.
 // renderMyHistory/renderRcDrafts, would silently match nothing here).
 function renderMyRechargeHistory() {
-  const rows = (APP.data.rechargeGenerations||[]).filter(r => r.technician === APP.session.user_id);
+  const mine = (APP.data.rechargeGenerations||[]).filter(r => r.technician === APP.session.user_id);
+  // Client-requested (2026-08-24): serial search on every list screen.
+  const myRcHistQ = (document.getElementById('myRcHistorySearch')?.value||'').trim().toLowerCase();
+  const rows = myRcHistQ ? mine.filter(r => (r.app_sn||'').toLowerCase().includes(myRcHistQ) || `${r.applicator_type}-${r.applicator_serial}`.toLowerCase().includes(myRcHistQ)) : mine;
   const countEl = document.getElementById('myRcHistoryCount');
   if (countEl) countEl.textContent = `${rows.length} record${rows.length===1?'':'s'}`;
   const body = document.getElementById('myRcHistoryBody');
