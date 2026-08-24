@@ -7060,16 +7060,35 @@ const RC_APP_SN_PREFIXES = ['OP155S','OE035S','OE050S','OP155','OE035','OE050'];
 // this list -- not the incomplete seriesFromSn() or the dead
 // snMaxLenForType()). Used at save time on real entry fields only --
 // search/filter boxes stay permissive substring matches, untouched.
+// Client-requested (2026-08-24) then URGENTLY relaxed same day: the first
+// version required exactly 6 digits after the prefix (matching
+// APP_SN_SCAN_PATTERN, a scan-cleanup pattern, not a real inventory
+// constraint) and broke live saves on real, already-on-file applicators --
+// checked the actual database: 351 have a 6-digit suffix, but 22 have 5,
+// plus one each at 2/4/9 digits (leading zeros dropped at some point,
+// among other reasons). Any digit count after a real prefix is accepted
+// now -- still blocks a bare fragment with no prefix at all (the actual
+// "just the last 4 digits" case this was asked to stop), just no longer
+// rejects real serials that don't happen to be exactly 6 digits long.
 function isValidAppSn(sn) {
   const s = (sn||'').trim().toUpperCase();
-  return RC_APP_SN_PREFIXES.some(p => s.startsWith(p) && /^\d{6}$/.test(s.slice(p.length)));
+  return RC_APP_SN_PREFIXES.some(p => s.startsWith(p) && /^\d+$/.test(s.slice(p.length)));
 }
 // Cartridges (100 CART / S CART) don't carry an OP155/OE035/OE050-style
 // applicator serial at all -- they're already treated as SN-optional
 // elsewhere in this app (see Flag Priority's isCartType) -- so the prefix
 // check only applies to real applicator types.
-function appSnLooksValid(sn, appType) {
+//
+// existingSn: if the value being saved is UNCHANGED from what's already
+// on file for this exact record, the check is skipped entirely -- roughly
+// 15 real applicators predate any of this naming convention (plain
+// numbers, "N/A", one-off typos) and would otherwise be permanently
+// impossible to save an update to ever again, for a field the tech isn't
+// even touching. Only a genuinely new/changed value gets held to the
+// real-prefix standard.
+function appSnLooksValid(sn, appType, existingSn) {
   if (appType === '100 CART' || appType === 'S CART') return true;
+  if (existingSn && (sn||'').trim().toUpperCase() === (existingSn||'').trim().toUpperCase()) return true;
   return isValidAppSn(sn);
 }
 function rcParseAppSn(appSn) {
@@ -7636,8 +7655,13 @@ async function saveSnClinicEdit(id) {
   if (!sn) { toast('Serial Number required'); return; }
   // Client-requested (2026-08-24): same real-serial-format check as every
   // other SN entry field.
-  const editAppType = APP.data.service.find(x => x.request_id === id)?.app_type;
-  if (!appSnLooksValid(sn, editAppType)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
+  const editRecord = APP.data.service.find(x => x.request_id === id);
+  const editAppType = editRecord?.app_type;
+  // existingSn: this panel edits a serial that's already on file (often the
+  // tech is only fixing the clinic, not retyping the SN) -- don't re-reject
+  // an unchanged legacy-format value that was already saved before this
+  // check existed.
+  if (!appSnLooksValid(sn, editAppType, editRecord?.app_sn)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
   const result = await api('edit_check_in', {request_id: id, app_sn: sn, clinic});
   if (!result) return; // case already toasted the real error
   toast('Updated · '+sn);
@@ -7778,8 +7802,10 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // Client-requested (2026-08-24): same real-serial-format check as every
   // other SN entry field. UPGRADE TO's second field is free-text ("Work
   // Done"), not a serial at all -- excluded, same as the required-check
-  // above already treats it specially.
-  if (wu !== 'UPGRADE TO' && replSn && !appSnLooksValid(replSn, replType)) {
+  // above already treats it specially. existingReplSn: don't re-reject a
+  // replacement SN already on file for this job -- see appSnLooksValid.
+  const existingReplSn = APP.data.service.find(r => r.request_id === id)?.replacement_sn;
+  if (wu !== 'UPGRADE TO' && replSn && !appSnLooksValid(replSn, replType, existingReplSn)) {
     toast('That doesn\'t look like a real Replacement SN — check it starts with a real type prefix and isn\'t just a fragment.'); return;
   }
   if (NEEDS_REPLACEMENT_SN.has(wu) && !replType) {
@@ -8093,7 +8119,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // other SN entry field. UPGRADE TO's second field is free-text ("Work
   // Done"), not a serial at all -- excluded, same as the required-check
   // above already treats it specially.
-  if (w !== 'UPGRADE TO' && replacementSn && !appSnLooksValid(replacementSn, replacementType)) {
+  if (w !== 'UPGRADE TO' && replacementSn && !appSnLooksValid(replacementSn, replacementType, sr?.replacement_sn)) {
     toast('That doesn\'t look like a real Replacement SN — check it starts with a real type prefix and isn\'t just a fragment.');
     document.getElementById('quReplacementSn')?.focus();
     return;
@@ -8678,7 +8704,10 @@ function goToReadyQueueFromModal() {
 async function submitAdHoc() {
   const sn = document.getElementById('ahSn').value.trim().toUpperCase();
   if (!sn) { toast('Applicator SN required'); return; }
-  if (!appSnLooksValid(sn, document.getElementById('ahType')?.value)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
+  // existingAhSn: if this matched an already-open job (doAhLookup), don't
+  // re-reject its own already-on-file serial -- see appSnLooksValid.
+  const existingAhSn = quMatchedRequestId ? APP.data.service.find(r => r.request_id === quMatchedRequestId)?.app_sn : null;
+  if (!appSnLooksValid(sn, document.getElementById('ahType')?.value, existingAhSn)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
   // Client-requested (2026-08-19): tell them to grab it from the Ready
   // Queue instead of creating a duplicate or silently auto-claiming it (the
   // old behavior here -- see git history on this function).
