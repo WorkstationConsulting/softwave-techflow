@@ -1374,14 +1374,14 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 /* ── CHARTS ───────────────────────────────────────────────────── */
 .chart-container { position: relative; width: 100%; height: 160px; }
 canvas { max-width: 100%; }
-/* 2x3 grid: two charts fill row 1's left two columns, Failed QC spans the
-   full width of row 2 (2026-08-24: was split with Operational Notices,
-   now removed -- see the dated comment further down), Priority Alerts
-   spans both rows in the narrow right column (grid-template-areas below).
-   Originally all three alert panels sat stacked in that right column
-   alone, leaving the space under the charts empty -- see the dated
-   comment further down for why. */
-.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; grid-template-areas: "chart1 chart2 alerts" "failedqc failedqc alerts"; gap: 16px; margin-bottom: 20px; align-items: start; }
+/* 2x3 grid: two charts fill row 1's left two columns, Priority Alerts +
+   Failed QC sit side by side in row 2, Operational Notices spans both
+   rows in the narrow right column (grid-template-areas below) -- a
+   2026-08-24 swap of where Notices and Priority Alerts each sit, see the
+   dated comment further down. Originally all three alert panels sat
+   stacked in that right column alone, leaving the space under the charts
+   empty -- see the dated comment further down for why. */
+.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; grid-template-areas: "chart1 chart2 notices" "priority failedqc notices"; gap: 16px; margin-bottom: 20px; align-items: start; }
 .mini-chart-panel { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
 .mini-chart-title { font-size: 12px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 14px; }
 
@@ -1425,7 +1425,7 @@ canvas { max-width: 100%; }
   .pg-hd { flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
 
   .kpi-row { grid-template-columns: repeat(2,1fr); gap: 10px; margin-bottom: 20px; }
-  .live-charts-row { grid-template-columns: 1fr; grid-template-areas: "chart1" "chart2" "alerts" "failedqc"; gap: 10px; margin-bottom: 20px; }
+  .live-charts-row { grid-template-columns: 1fr; grid-template-areas: "chart1" "chart2" "priority" "failedqc" "notices"; gap: 10px; margin-bottom: 20px; }
   .two-col { grid-template-columns: 1fr; }
   .audit-kpi-row { grid-template-columns: repeat(2,1fr); }
   .two-col-billing { grid-template-columns: 1fr; }
@@ -2000,15 +2000,14 @@ canvas { max-width: 100%; }
                alerts, align-self:stretch) so it reads as one tall column
                instead of a short panel floating above whitespace.
                Client-requested (2026-08-24): "replace operational notices
-               with the priority alert tab" -- Operational Notices removed
-               entirely from Live Room (it had no other home in the app;
-               posting/viewing shop announcements is now unreachable from
-               the UI, not just this panel -- the announcements table and
-               renderAnnouncements()/openAnnounceModal() are left defined,
-               unreachable, same as other retired features in this file, so
-               it's a quick add-back if that turns out to be wanted).
-               Failed QC widens to take the whole freed row instead of
-               leaving an empty gap where Notices used to sit. -->
+               with the priority alert tab" was clarified same-day to mean
+               a straight position SWAP, not a removal -- "put operation
+               notices where priority alerts was and vice versa." Operational
+               Notices now takes the tall right column (grid-area notices,
+               align-self:stretch); Priority Alerts drops to the row-2 slot
+               alongside Failed QC (grid-area priority) -- exactly the
+               reverse of the 2026-08-18 layout above. Failed QC's own
+               position/width is unchanged either way. -->
           <div class="mini-chart-panel" style="grid-area:chart1">
             <div class="mini-chart-title">Work Type Distribution · This Week</div>
             <div class="chart-container" style="height:105px"><canvas id="chartWorkTypes"></canvas></div>
@@ -2017,15 +2016,27 @@ canvas { max-width: 100%; }
             <div class="mini-chart-title">Units Shipped · Last 7 Days</div>
             <div class="chart-container" style="height:105px"><canvas id="chartShippedTrend"></canvas></div>
           </div>
-          <!-- Client-requested (2026-08-15 call): Priority Alerts moved
-               above Operational Notices -- order swapped, no other change. -->
-          <div class="panel panel-flat" style="grid-area:alerts;align-self:stretch">
+          <!-- Client-requested (2026-08-24): swapped with Operational
+               Notices' old spot -- Priority Alerts is now the row-2 short
+               panel, not the tall column. -->
+          <div class="panel panel-flat" style="grid-area:priority">
             <div class="p-hd"><span class="p-title">Priority Alerts</span><span class="p-meta alert" id="priorityCount">— open</span></div>
             <div id="priorityFeed"></div>
           </div>
           <div class="panel panel-flat" style="grid-area:failedqc">
             <div class="p-hd"><span class="p-title">Failed QC · Rework Required</span><span class="p-meta alert" id="failedCount">—</span></div>
             <div id="failedFeed"></div>
+          </div>
+          <!-- Client-requested (2026-08-24): brought back -- 2026-08-24's
+               earlier "replace" was clarified same-day to mean a swap, not
+               a removal. Now the tall right column (was Priority Alerts'
+               spot). -->
+          <div class="panel panel-flat" id="announcementsPanel" style="grid-area:notices;align-self:stretch">
+            <div class="p-hd">
+              <span class="p-title">Operational Notices</span>
+              <button class="tb-btn" id="postAnnounceBtn" onclick="openAnnounceModal()" style="display:none;padding:3px 9px;font-size:10px">+ Post</button>
+            </div>
+            <div id="announceFeed"></div>
           </div>
         </div>
         <!-- Order feed — logistics table. Full width now that the alert
@@ -6433,9 +6444,9 @@ async function renderLiveRoom() {
   if (window._charts) window._charts.forEach(c=>{try{c.destroy()}catch(e){}});
   window._charts = [];
   setTimeout(renderLiveCharts, 80);
-  // Client-requested (2026-08-24): Operational Notices panel removed from
-  // Live Room -- renderAnnouncements() targeted DOM that no longer exists
-  // here, so the call is gone too. Function itself left defined/unreachable.
+  // Client-requested (2026-08-24): Operational Notices swapped position
+  // with Priority Alerts, not removed -- panel's back, so this is too.
+  await renderAnnouncements();
 }
 
 async function pickUpPriorityAlert(alertId) {
