@@ -2500,6 +2500,37 @@ canvas { max-width: 100%; }
       </div>
 
       <!-- KPI DASHBOARD -->
+      <!-- Client-requested (2026-08-24): "add another tab with all stored
+           weekly history/KPI ... sortable my week and month and quarter of
+           all essential KPIs ... cascadable". Week/Month/Quarter toggle,
+           one row per period, click a row to drill into its sub-periods
+           (a Quarter row expands into its Months, a Month row into its
+           Weeks) -- same kpi_period_summary RPC each time, just a
+           narrower bucket. See docs/LIVE_ROOM_KPI_FORMULAS.md for what
+           each column actually means; these are the same formulas,
+           bucketed by period instead of today/this-week. -->
+      <div class="view" id="view-kpihistory">
+        <div class="pg-hd" style="margin-bottom:14px">
+          <div><div class="pg-title">KPI History</div><div class="pg-sub">Real aggregation from the same timestamps Live Room uses — click a row to drill into its sub-periods.</div></div>
+          <div class="ptabs" id="kpiHistoryBucketTabs">
+            <button class="ptab" onclick="setKpiHistoryBucket(this,'quarter')">Quarter</button>
+            <button class="ptab on" onclick="setKpiHistoryBucket(this,'month')">Month</button>
+            <button class="ptab" onclick="setKpiHistoryBucket(this,'week')">Week</button>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="p-hd"><span class="p-title">Period Summary</span><span class="p-meta" id="kpiHistoryCount">—</span></div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr>
+                <th></th><th>Period</th><th>Received</th><th>Completed</th><th>Avg Wait</th><th>Avg Repair</th><th>First Pass Yield</th><th>Avg Turnaround</th><th>Avg Backlog</th>
+              </tr></thead>
+              <tbody id="kpiHistoryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <div class="view" id="view-kpidash">
         <div class="pg-hd" style="margin-bottom:14px">
           <div><div class="pg-title">KPI Dashboard</div><div class="pg-sub">Real Supabase aggregation — no simulated data. Sparse charts reflect real, low current volume, not a bug.</div></div>
@@ -5879,6 +5910,7 @@ const NAV_SECTIONS = {
   admin: [
     { section: 'OPERATIONS', items: [
       {id:'kpidash',icon:'kpidash',label:'KPI Dashboard'},
+      {id:'kpihistory',icon:'kpidash',label:'KPI History'},
       {id:'live',   icon:'live',label:'Live Room'},
       {id:'mywork', icon:'mywork',label:'My Work'},
       {id:'cs',      icon:'spreadsheet',label:'Important Spreadsheet'},
@@ -5946,7 +5978,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',scanship:'Scan to Ship',seriallookup:'Serial Lookup'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',scanship:'Scan to Ship',seriallookup:'Serial Lookup'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
@@ -6096,6 +6128,7 @@ function goTo(id, el) {
     if (id==='cs') renderImportantSpreadsheetTable();
     if (id==='voids') renderVoids();
     if (id==='kpidash') renderKpiDashboard();
+    if (id==='kpihistory') renderKpiHistory();
     if (id==='scanship') renderScanToShip();
     if (id==='seriallookup') renderSerialLookup();
   }).finally(() => {
@@ -13065,6 +13098,84 @@ function setKpiFpyBucket(el, bucket) {
   el.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
   el.classList.add('on');
   renderKpiDashboard();
+}
+
+// ── KPI History (2026-08-24): Week/Month/Quarter toggle + drill-down.
+// "Cascadable" read as: a Quarter row expands into its Months, a Month
+// row expands into its Weeks -- same kpi_period_summary RPC each time
+// (migration 47), just a different p_bucket. Scalability: this pulls
+// straight from real timestamps on demand (no daily-snapshot capture job
+// needed for anything except Avg Backlog, which is genuinely point-in-time
+// and already backed by backlog_snapshots).
+let kpiHistoryBucket = 'month';
+let kpiHistoryExpanded = {};
+const KPI_HISTORY_CHILD_BUCKET = { quarter: 'month', month: 'week' };
+
+function setKpiHistoryBucket(el, bucket) {
+  kpiHistoryBucket = bucket;
+  el.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
+  el.classList.add('on');
+  kpiHistoryExpanded = {};
+  renderKpiHistory();
+}
+
+function kpiHistoryFormatPeriod(bucket, dateStr) {
+  const d = new Date(dateStr + 'T00:00:00');
+  if (bucket === 'quarter') return `Q${Math.floor(d.getMonth()/3)+1} ${d.getFullYear()}`;
+  if (bucket === 'month') return d.toLocaleDateString('en-US', {month:'long', year:'numeric'});
+  return `Week of ${d.toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'})}`;
+}
+
+function kpiHistoryRow(bucket, r, depth) {
+  const childBucket = KPI_HISTORY_CHILD_BUCKET[bucket];
+  const rowKey = `${bucket}:${r.period_start}`;
+  const isOpen = !!kpiHistoryExpanded[rowKey];
+  const fmt = (v, suffix='') => (v == null ? '—' : `${v}${suffix}`);
+  let html = `<tr style="${depth?'background:var(--panel)':''}${childBucket?'cursor:pointer':''}" ${childBucket?`onclick="toggleKpiHistoryRow('${rowKey}','${bucket}','${r.period_start}')"`:''}>
+    <td style="width:20px;color:var(--muted)">${childBucket ? (isOpen?'▾':'▸') : ''}</td>
+    <td style="padding-left:${12+depth*16}px">${kpiHistoryFormatPeriod(bucket, r.period_start)}</td>
+    <td>${fmt(r.received)}</td>
+    <td>${fmt(r.completed)}</td>
+    <td>${fmt(r.avg_wait_days,'d')}</td>
+    <td>${fmt(r.avg_repair_days,'d')}</td>
+    <td>${fmt(r.fpy_pct,'%')}</td>
+    <td>${fmt(r.avg_turnaround_days,'d')}</td>
+    <td>${fmt(r.avg_backlog)}</td>
+  </tr>`;
+  if (isOpen && kpiHistoryExpanded[rowKey].rows) {
+    html += kpiHistoryExpanded[rowKey].rows.map(cr => kpiHistoryRow(childBucket, cr, depth+1)).join('');
+  }
+  return html;
+}
+
+async function toggleKpiHistoryRow(rowKey, bucket, periodStart) {
+  const childBucket = KPI_HISTORY_CHILD_BUCKET[bucket];
+  if (!childBucket) return;
+  if (kpiHistoryExpanded[rowKey]) { delete kpiHistoryExpanded[rowKey]; renderKpiHistory(); return; }
+  // Fetch enough sub-periods to fully cover the parent, then keep only
+  // whichever actually fall inside it.
+  const fetchPeriods = childBucket === 'month' ? 4 : 7;
+  const { data, error } = await sb.rpc('kpi_period_summary', { p_bucket: childBucket, p_periods: fetchPeriods });
+  if (error) { toast(friendlyError(error, 'Load KPI history failed')); return; }
+  const parentStart = new Date(periodStart+'T00:00:00');
+  const parentEnd = new Date(parentStart);
+  if (bucket === 'quarter') parentEnd.setMonth(parentEnd.getMonth()+3); else parentEnd.setDate(parentEnd.getDate()+7);
+  const rows = (data||[]).filter(r => { const d = new Date(r.period_start+'T00:00:00'); return d >= parentStart && d < parentEnd; });
+  kpiHistoryExpanded[rowKey] = { rows };
+  renderKpiHistory();
+}
+
+async function renderKpiHistory() {
+  const body = document.getElementById('kpiHistoryBody');
+  if (!body) return;
+  body.innerHTML = '<tr><td colspan="9" class="empty-state compact">Loading…</td></tr>';
+  const periods = kpiHistoryBucket === 'quarter' ? 8 : kpiHistoryBucket === 'month' ? 12 : 16;
+  const { data, error } = await sb.rpc('kpi_period_summary', { p_bucket: kpiHistoryBucket, p_periods: periods });
+  if (error) { body.innerHTML = `<tr><td colspan="9" class="empty-state compact">${escapeHtml(friendlyError(error,'Load failed'))}</td></tr>`; return; }
+  const rows = (data||[]).slice().sort((a,b) => b.period_start.localeCompare(a.period_start));
+  const countEl = document.getElementById('kpiHistoryCount');
+  if (countEl) countEl.textContent = `${rows.length} period${rows.length===1?'':'s'}`;
+  body.innerHTML = rows.length ? rows.map(r => kpiHistoryRow(kpiHistoryBucket, r, 0)).join('') : '<tr><td colspan="9" class="empty-state compact">No data yet</td></tr>';
 }
 
 async function renderKpiDashboard() {
