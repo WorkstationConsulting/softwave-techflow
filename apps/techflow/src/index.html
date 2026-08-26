@@ -4273,6 +4273,125 @@ async function refreshServiceData() {
   });
 }
 
+// ── Realtime (2026-08-27): replaces Live Room/Recharge Drafts' old
+// 8-second full-refetch polling. Instead of every open tab independently
+// re-asking "anything new?" on a timer -- N people = N redundant full
+// active-dataset queries every 8s, the exact thing making the app feel
+// slower as more people use it at once -- one persistent connection per
+// device now has the database push just the row that actually changed,
+// the moment it changes. Same pattern every real-time collaborative tool
+// (Slack, Discord, Trello, Figma) uses; Supabase's Postgres Changes is
+// their managed version of the same websocket-push idea, so no new
+// infrastructure was needed, just turning it on (migration 49) and wiring
+// it up here.
+//
+// Scoped to service_requests only for this first phase -- qc_events/
+// billing_entries (joined into a row's qc_room/qc_final/refurb_cost/
+// tracking/etc. fields) aren't realtime-subscribed yet, so those specific
+// fields are preserved from the last full fetch rather than refreshed
+// live. The periodic reconciliation fetch below (REALTIME_RECONCILE_MS)
+// catches up on those, on tab-focus regain, and after any reconnect.
+let realtimeChannel = null;
+let realtimeRerenderTimer = null;
+const REALTIME_RECONCILE_MS = 90000; // safety-net full refresh, not the primary mechanism anymore
+let realtimeReconcileInterval = null;
+
+function subscribeServiceRealtime() {
+  if (realtimeChannel) return; // one channel per session is enough
+  realtimeChannel = sb.channel('service_requests_live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'service_requests' }, payload => {
+      applyServiceRealtimeChange(payload.eventType, payload.new, payload.old);
+    })
+    .subscribe(status => {
+      // Fires on the initial connect AND on every reconnect after a drop
+      // (network blip, laptop sleep/wake, a backgrounded tab's socket
+      // getting suspended by the browser) -- postgres_changes has no way
+      // to replay what happened while disconnected, so a full fetch is
+      // the only way to catch up in either case.
+      if (status === 'SUBSCRIBED') refreshServiceData().then(scheduleRealtimeRerender);
+    });
+  if (!realtimeReconcileInterval) {
+    realtimeReconcileInterval = setInterval(() => {
+      if (document.hidden) return; // nothing watching -- matches the old polling loops' same guard
+      refreshServiceData().then(scheduleRealtimeRerender);
+    }, REALTIME_RECONCILE_MS);
+  }
+  // A backgrounded tab's browser can suspend timers/sockets outright --
+  // catching the moment it becomes visible again is more reliable than
+  // waiting for the next interval tick, which may have been skipped
+  // entirely while hidden.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && realtimeChannel) refreshServiceData().then(scheduleRealtimeRerender);
+  });
+}
+
+// eventType/newRow/oldRow match supabase-js's postgres_changes payload
+// shape (payload.eventType, payload.new, payload.old) one level unwrapped,
+// so this function itself stays testable/callable independent of the
+// subscription wiring above.
+function applyServiceRealtimeChange(eventType, newRow, oldRow) {
+  if (eventType === 'DELETE') {
+    // service_requests rows are never hard-deleted by this app (append-
+    // only per FDA 21 CFR 820 -- Voided is a status, not a row removal) --
+    // this branch is defensive only, not expected to fire in real use.
+    const id = oldRow?.request_id;
+    if (id) APP.data.service = APP.data.service.filter(r => r.request_id !== id);
+    scheduleRealtimeRerender();
+    return;
+  }
+  const existing = APP.data.service.find(r => r.request_id === newRow.request_id);
+  // Reconstruct the qc object mapServiceRow expects from whatever's
+  // already cached, and re-apply the existing billing-derived fields
+  // afterward -- this channel only carries service_requests columns, not
+  // qc_events/billing_entries, so those fields would otherwise get wiped
+  // back to blank on every single change to an unrelated column. A
+  // genuinely new row (no `existing`) correctly gets blank qc/billing
+  // fields, same as a freshly checked-in job always has.
+  const qc = existing ? { room: existing.qc_room||'', final: existing.qc_final||'', final_ever_failed: existing.qc_final_ever_failed } : {};
+  const mapped = mapServiceRow(newRow, qc);
+  if (existing) {
+    mapped.refurb_cost = existing.refurb_cost; mapped.shipping_cost = existing.shipping_cost;
+    mapped.tracking = existing.tracking; mapped.credit_note = existing.credit_note;
+    mapped.shipped_date = existing.shipped_date; mapped.cartridges_sent = existing.cartridges_sent;
+    mapped.shipped_by = existing.shipped_by; mapped.confirmed_shipped_at = existing.confirmed_shipped_at;
+    mapped.confirmed_shipped_by = existing.confirmed_shipped_by;
+    Object.assign(existing, mapped); // update in place -- keeps array identity/order stable
+  } else {
+    APP.data.service.push(mapped); // e.g. a check-in from another device
+  }
+  scheduleRealtimeRerender();
+}
+
+function scheduleRealtimeRerender() {
+  // Debounces a burst of events (a multi-field save fires one UPDATE, but
+  // several changes landing within the same moment from different techs
+  // shouldn't each trigger their own full re-render pass) into one.
+  if (realtimeRerenderTimer) return;
+  realtimeRerenderTimer = setTimeout(() => {
+    realtimeRerenderTimer = null;
+    rerenderCurrentDataView();
+  }, 250);
+}
+
+// Re-paints whichever screen is currently open from the now-current
+// APP.data.service -- no navigation, no data refetch, mirrors goTo()'s
+// per-screen render dispatch but for a screen that's already showing.
+// Screens not listed here (History, Recharge, Tickets, CS, Users, KPI
+// History, Serial Lookup) don't depend on live service_requests changes
+// moment-to-moment; they pick up fresh data next time they're navigated
+// to, same as before this change.
+function rerenderCurrentDataView() {
+  if (!APP.deviceAuthed || !APP.session) return;
+  const id = currentView;
+  if (id==='live') renderLiveRoom();
+  if (id==='mywork') renderMyWork();
+  if (id==='admin') renderAdmin();
+  if (id==='billing') renderBilling();
+  if (id==='kpidash') renderKpiDashboard();
+  if (id==='voids') renderVoids();
+  if (id==='scanship') renderScanToShip();
+}
+
 async function refreshApplicatorsData() {
   const { data: rows, error } = await sb.from('applicators').select('*').limit(3000);
   if (error) { toast(friendlyError(error, 'Load applicators failed')); return; }
@@ -5810,6 +5929,7 @@ function startSession(u, colorIdx=0) {
   // Room). Wrapping in an async IIFE with try/catch avoids that.
   (async () => { try { await sb.rpc('kpi_capture_backlog_snapshot'); } catch(e) {} })();
   refreshWorkTypesAndParts();
+  subscribeServiceRealtime();
   buildNav(); goTo('live');
 }
 
@@ -6048,19 +6168,22 @@ function buildNav() {
 }
 
 let currentView = 'live';
-// Live Room auto-refresh -- client asked for it to constantly show what's
-// "literally live" rather than only updating on manual nav/refresh. 8s
-// feels live on a shop floor without hammering Supabase every fraction of
-// a second; skips the fetch entirely while the tab is backgrounded/hidden
-// (nobody's watching it, no reason to keep polling) and picks back up the
-// moment it's visible again.
+// Live Room auto-refresh (2026-08-27, rewritten): data freshness is now
+// realtime's job (subscribeServiceRealtime above) -- this interval no
+// longer fetches anything at all. It exists purely to re-paint the
+// day/hour-based numbers that can drift from time passing alone with zero
+// underlying data change (Oldest Waiting Applicator, Avg Wait/Repair
+// Time) -- realtime only fires when a row actually changes, which
+// wouldn't catch "it's now technically one more day old." A plain
+// re-render costs nothing (no network call), so this can run often
+// without it being the redundant-polling problem the old version was.
 let liveRoomInterval = null;
-const LIVE_ROOM_REFRESH_MS = 8000;
+const LIVE_ROOM_REFRESH_MS = 30000;
 function startLiveRoomAutoRefresh() {
   stopLiveRoomAutoRefresh();
   liveRoomInterval = setInterval(() => {
     if (currentView !== 'live' || document.hidden) return;
-    refreshOperationalData('live').then(renderLiveRoom);
+    renderLiveRoom();
   }, LIVE_ROOM_REFRESH_MS);
 }
 function stopLiveRoomAutoRefresh() {
@@ -6085,14 +6208,19 @@ function stopAuditAutoRefresh() {
 // the Recharge Drafts sub-tab (not a blind renderMyWork() every 8s) --
 // My Work also holds Active Jobs/Quick Update/Check-In forms a tech could
 // be mid-typing in, and a full re-render would risk wiping those.
+//
+// 2026-08-27: no longer fetches -- realtime (subscribeServiceRealtime)
+// already calls renderRcDrafts via rerenderCurrentDataView the moment a
+// draft actually changes. This interval is now just a cheap belt-and-
+// suspenders re-render from whatever's already cached, not a data source.
 let myWorkInterval = null;
-const MYWORK_REFRESH_MS = 8000;
+const MYWORK_REFRESH_MS = 30000;
 function startMyWorkAutoRefresh() {
   stopMyWorkAutoRefresh();
   myWorkInterval = setInterval(() => {
     if (currentView !== 'mywork' || document.hidden) return;
     if (!document.getElementById('sub-rcdrafts')?.classList.contains('on')) return;
-    refreshServiceData().then(renderRcDrafts);
+    renderRcDrafts();
   }, MYWORK_REFRESH_MS);
 }
 function stopMyWorkAutoRefresh() {
