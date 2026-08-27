@@ -2293,9 +2293,12 @@ canvas { max-width: 100%; }
                    700px / when nothing needs a replacement). -->
               <div class="replacement-cols single-col" id="quReplacementCols" style="grid-column:1/-1">
                 <div class="wip-col">
-                  <div class="wip-col-label">This Unit</div>
-                  <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShock"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
-                  <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
+                  <div class="wip-col-label" style="display:flex;justify-content:space-between;align-items:center">
+                    <span>This Unit</span>
+                    <div class="unit-toggle" data-for-group="quShock,quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#','quShock,quShockOut')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%','quShock,quShockOut')">%</button></div>
+                  </div>
+                  <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"></div></div>
+                  <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000"></div></div>
                   <div class="fg" style="margin:0"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
                 </div>
                 <div class="wip-col" id="quCol-outgoing" style="display:none">
@@ -8115,14 +8118,17 @@ async function renderActiveJobs() {
              where they're grouped now. -->
         <div class="replacement-cols${needsReplSn?'':' single-col'}" id="jcols-${r.request_id}">
           <div class="wip-col">
-            <div class="wip-col-label">This Unit</div>
+            <div class="wip-col-label" style="display:flex;justify-content:space-between;align-items:center">
+              <span>This Unit</span>
+              ${shockUnitToggleHtml('js-'+r.request_id+',jso-'+r.request_id)}
+            </div>
             <div class="wip-field">
               <div class="wip-label">Actual Shock Count</div>
-              <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}">${shockUnitToggleHtml('js-'+r.request_id)}</div>
+              <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}"></div>
             </div>
             <div class="wip-field">
               <div class="wip-label">Outgoing Shock Count</div>
-              <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}">${shockUnitToggleHtml('jso-'+r.request_id)}</div>
+              <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}"></div>
             </div>
             <div class="wip-field" id="jelpos-wrap-${r.request_id}" style="display:${needsElPos?'block':'none'}">
               <div class="wip-label">El_Pos <span style="color:var(--faint);font-weight:400">(Recharge Sheet §12)</span></div>
@@ -8201,7 +8207,7 @@ async function renderActiveJobs() {
     </div>`;
   }).join('');
   combined.forEach(r => {
-    initShockUnit('js-'+r.request_id); initShockUnit('jso-'+r.request_id);
+    initShockUnit('js-'+r.request_id+',jso-'+r.request_id);
     // Fresh DOM elements every render -- can't wire these once at boot
     // like the static fields (see wireAllStaticAppSnFields).
     wireAppSnScanExtraction('snEditSn-'+r.request_id);
@@ -8277,10 +8283,20 @@ function autoFillOutgoingShockPct(workDoneVal, appTypeVal, shockOutId) {
   const input = document.getElementById(shockOutId);
   if (!input || !isRefurb || isSSeries || input.value.trim()) return;
   input.value = '100';
-  input.dataset.unit = '%';
   input.placeholder = 'e.g. 42%';
-  const wrap = document.querySelector(`.unit-toggle[data-for="${shockOutId}"]`);
-  if (wrap) wrap.querySelectorAll('button').forEach((b,i) => b.classList.toggle('on', i===1));
+  // The shock unit toggle is shared across Actual+Outgoing as one group
+  // (2026-08-27) -- find that group's toggle by substring match (its
+  // data-for-group is a comma-separated id list, not just this one field)
+  // and flip the WHOLE group to %, same as a real click on the toggle
+  // would, so both fields stay in the one unit this data model now
+  // assumes rather than only this field silently ending up in %.
+  const wrap = document.querySelector(`.unit-toggle[data-for-group*="${shockOutId}"]`);
+  if (wrap) {
+    const pctBtn = wrap.querySelectorAll('button')[1];
+    if (pctBtn) setShockUnit(pctBtn, '%');
+  } else {
+    input.dataset.unit = '%';
+  }
 }
 
 function onInlineWorkChange(id) {
@@ -8779,10 +8795,9 @@ function fillAdHocFromMatch(sr) {
   }
   const shockEl = document.getElementById('quShock');
   if (shockEl && sr.shock_actual && !shockEl.value) shockEl.value = sr.shock_actual;
-  initShockUnit('quShock');
   const shockOutEl = document.getElementById('quShockOut');
   if (shockOutEl && sr.shock_outgoing && !shockOutEl.value) shockOutEl.value = sr.shock_outgoing;
-  initShockUnit('quShockOut');
+  initShockUnit('quShock,quShockOut');
   if (sr.parts_replaced) setRepairTags('quPartsTags', sr.parts_replaced);
   const replEl = document.getElementById('quReplacementSn');
   if (replEl && sr.replacement_sn && !replEl.value) replEl.value = sr.replacement_sn;
@@ -8977,7 +8992,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
   document.getElementById('ahType').value='';
   document.getElementById('ahLookupNotice').innerHTML = '';
-  initShockUnit('quShock'); initShockUnit('quShockOut');
+  initShockUnit('quShock,quShockOut');
   quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
   document.getElementById('quWorkDone').value='';
@@ -10915,27 +10930,46 @@ function setPt(btn) {
 // the stored value at read time, no schema change needed. Unit choice lives
 // on the input's own dataset so per-row Active Jobs cards (many instances
 // of the same field template on screen at once) don't collide.
-function shockUnitToggleHtml(inputId) {
-  return `<div class="unit-toggle" data-for="${inputId}">
-    <button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button>
-    <button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button>
+// Client-requested (2026-08-27): Actual and Outgoing Shock measure the
+// same quantity on the same unit -- recording them in different units
+// makes the before/after delta and any fleet-level shock KPIs
+// unreliable, so this is now ONE shared toggle controlling both fields
+// together, not two independent ones. Deliberate data-model change
+// (Isaac's own words: "yes, this changes data going forward,
+// deliberately") -- a tech who reads one field as a percent and the
+// other as a raw count converts at entry now, rather than the row ever
+// storing mixed units.
+function shockUnitToggleHtml(idsCsv) {
+  return `<div class="unit-toggle" data-for-group="${idsCsv}">
+    <button type="button" class="ut-btn on" onclick="setShockUnit(this,'#','${idsCsv}')">#</button>
+    <button type="button" class="ut-btn" onclick="setShockUnit(this,'%','${idsCsv}')">%</button>
   </div>`;
 }
-function setShockUnit(btn, unit) {
+function setShockUnit(btn, unit, idsCsv) {
   const wrap = btn.closest('.unit-toggle');
   wrap.querySelectorAll('button').forEach(b => b.classList.remove('on'));
   btn.classList.add('on');
-  const input = document.getElementById(wrap.dataset.for);
-  if (!input) return;
-  input.dataset.unit = unit;
-  input.placeholder = unit === '%' ? 'e.g. 42%' : 'e.g. 340,000';
+  (idsCsv || wrap.dataset.forGroup || '').split(',').filter(Boolean).forEach(id => {
+    const input = document.getElementById(id);
+    if (!input) return;
+    input.dataset.unit = unit;
+    input.placeholder = unit === '%' ? 'e.g. 42%' : 'e.g. 340,000';
+  });
 }
-function initShockUnit(inputId) {
-  const input = document.getElementById(inputId);
-  const wrap = document.querySelector(`.unit-toggle[data-for="${inputId}"]`);
-  if (!input || !wrap) return;
-  const isPct = (input.value || '').trim().endsWith('%');
-  input.dataset.unit = isPct ? '%' : '#';
+// idsCsv: the same comma-separated group shockUnitToggleHtml was given.
+// If EITHER field in the group already holds a value that looks like a
+// percent (legacy rows saved before this was a shared toggle, or a
+// record where the two fields genuinely ended up in different units
+// pre-this-change), the shared toggle defaults to % and both fields
+// adopt that unit for further editing -- matches the "convert at entry"
+// behavior this change is built around, rather than silently picking one
+// field's unit and ignoring the other's.
+function initShockUnit(idsCsv) {
+  const ids = idsCsv.split(',').filter(Boolean);
+  const wrap = document.querySelector(`.unit-toggle[data-for-group="${idsCsv}"]`);
+  if (!wrap || !ids.length) return;
+  const isPct = ids.some(id => (document.getElementById(id)?.value || '').trim().endsWith('%'));
+  ids.forEach(id => { const input = document.getElementById(id); if (input) input.dataset.unit = isPct ? '%' : '#'; });
   wrap.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', isPct ? i === 1 : i === 0));
 }
 function shockVal(inputId) {
