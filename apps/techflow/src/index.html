@@ -4426,8 +4426,23 @@ function scheduleRealtimeRerender() {
 // History, Serial Lookup) don't depend on live service_requests changes
 // moment-to-moment; they pick up fresh data next time they're navigated
 // to, same as before this change.
+//
+// Guards against the exact risk startMyWorkAutoRefresh's old comment
+// flagged for the polling loop it replaced: My Work/Admin's render
+// functions rebuild Active Jobs/Quick Update/Check-In cards via innerHTML,
+// including whichever input a tech might currently be typing into --
+// realtime firing mid-keystroke (someone else's unrelated job update)
+// would silently wipe that input the old polling loop never ran into
+// since it was scoped away from renderMyWork entirely. Deferring instead
+// of skipping outright -- re-checks on the same debounce cadence until
+// focus clears, so the update still lands, just not mid-edit.
 function rerenderCurrentDataView() {
   if (!APP.deviceAuthed || !APP.session) return;
+  const active = document.activeElement;
+  if (active && ['INPUT','TEXTAREA','SELECT'].includes(active.tagName) && document.body.contains(active)) {
+    scheduleRealtimeRerender();
+    return;
+  }
   const id = currentView;
   if (id==='live') renderLiveRoom();
   if (id==='mywork') renderMyWork();
@@ -6295,15 +6310,21 @@ function goTo(id, el) {
   if (id === 'live') startLiveRoomAutoRefresh(); else stopLiveRoomAutoRefresh();
   if (id === 'audit') startAuditAutoRefresh(); else stopAuditAutoRefresh();
   if (id === 'mywork') startMyWorkAutoRefresh(); else stopMyWorkAutoRefresh();
-  // Refresh the live Supabase-backed cache before rendering whichever screen is
-  // being shown — keeps My Work/Billing/History in sync with changes made
-  // elsewhere (another device, or your own last mutation).
-  // Returns this promise chain (previously fire-and-forget) so a caller that
-  // needs to overlay values AFTER the destination screen's own render --
-  // e.g. rcFillFromDraft prefilling Recharge Sheet fields -- can await it
-  // instead of racing a second, separately-timed refresh+render of its own.
-  document.getElementById('loadingBar')?.classList.add('active');
-  return refreshOperationalData(id).then(() => {
+  // 2026-08-27 (phase 3): paint the destination screen INSTANTLY from
+  // whatever's already cached in APP.data, before the network round-trip
+  // even starts, then quietly refresh and re-paint again once real data
+  // comes back. Previously this screen stayed blank/frozen for however
+  // long the fetch took, every single navigation -- the actual thing
+  // making clicking a nav tab feel slow, separate from the polling
+  // problem realtime (phases 1/2) already fixed. Now that Live Room's
+  // service_requests/qc_events/billing_entries stay realtime-fresh in the
+  // background regardless of which screen is open, the cache backing this
+  // instant paint is usually already correct, not just a stale
+  // placeholder -- the fetch-then-repaint below is a reconciliation pass
+  // (catches a screen's first-ever visit this session, or data outside
+  // realtime's scope like applicators/customers/tickets), not the only
+  // thing putting real content on screen.
+  const renderDestination = () => {
     if (id==='live') renderLiveRoom();
     if (id==='mywork') renderMyWork();
     if (id==='admin') renderAdmin();
@@ -6320,6 +6341,20 @@ function goTo(id, el) {
     if (id==='kpihistory') renderKpiHistory();
     if (id==='scanship') renderScanToShip();
     if (id==='seriallookup') renderSerialLookup();
+  };
+  renderDestination();
+  // Refresh the live Supabase-backed cache, then repaint for real --
+  // keeps My Work/Billing/History in sync with changes made elsewhere
+  // (another device, or your own last mutation, or data realtime doesn't
+  // cover yet). Returns this promise chain (previously fire-and-forget)
+  // so a caller that needs to overlay values AFTER the destination
+  // screen's own render -- e.g. rcFillFromDraft prefilling Recharge Sheet
+  // fields -- can await it instead of racing a second, separately-timed
+  // refresh+render of its own; that contract is preserved even though the
+  // FIRST paint above already happened synchronously.
+  document.getElementById('loadingBar')?.classList.add('active');
+  return refreshOperationalData(id).then(() => {
+    renderDestination();
   }).finally(() => {
     document.getElementById('loadingBar')?.classList.remove('active');
   });
