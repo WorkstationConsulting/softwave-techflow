@@ -1062,9 +1062,18 @@ textarea.fi { min-height: 70px; resize: vertical; }
 }
 .inline-done:hover { background: #14532D; }
 .inline-done-label { font-size: 9px; color: var(--muted); font-family: var(--mono); text-align: center; }
-/* "Delete this job" as a bare underlined red link right next to Return to
-   Ready Queue (client-flagged 2026-08-27: a misclick risk on a permanent
-   destructive action) -- moved into a ⋯ overflow menu, see
+/* Client-reported (2026-08-27, screenshot): this rule went missing
+   entirely when "Delete this job" moved into the overflow menu below --
+   wrongly assumed .inline-delete-job was only ever used by that one
+   button, but Return to Ready Queue (a real, still-present action, never
+   flagged as risky) shares the same class and was left with zero
+   styling, falling back to a raw unstyled browser <button> ever since.
+   Restored. */
+.inline-delete-job { display: block; margin: 8px auto 0; background: none; border: none; color: var(--danger); font-size: 11px; cursor: pointer; text-decoration: underline; font-family: var(--font); padding: 4px; }
+.inline-delete-job:hover { color: #7F1D1D; }
+/* "Delete this job" used to sit as a bare underlined red link right next
+   to Return to Ready Queue (client-flagged 2026-08-27: a misclick risk on
+   a permanent destructive action) -- moved into a ⋯ overflow menu, see
    .inline-overflow* below and toggleInlineOverflow()/confirmDeleteActiveJob(). */
 .inline-overflow-wrap { position: relative; display: flex; justify-content: center; margin-top: 8px; }
 .inline-overflow-btn {
