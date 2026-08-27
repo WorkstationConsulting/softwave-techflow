@@ -2706,9 +2706,20 @@ canvas { max-width: 100%; }
                 <div style="font-size:10px;color:var(--muted);margin-top:2px">Leithan · Pre-ship + billing trigger</div>
               </div>
               <input type="text" id="finalQcSearch" placeholder="Search serial or clinic…" oninput="renderFinalQcList()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px">
+              <button type="button" class="tb-btn" id="leithanRcHistoryBtn" style="display:none" onclick="toggleLeithanRcHistory()">Recharge History</button>
               <span class="p-meta info" id="finalQcCount">0 ready</span>
             </div>
             <div id="finalQcList"></div>
+            <!-- Client-requested (2026-08-27): "also add a recharge history
+                 tab for him" -- Leithan lives in this screen, not the
+                 separate Recharge Sheet nav item, so his own sign-off
+                 history is surfaced right here instead of somewhere he'd
+                 rarely visit. Toggle instead of an always-open list since
+                 most of the time this screen is about what's still pending. -->
+            <div id="leithanRcHistoryWrap" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+              <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">Your Recharge History</div>
+              <div id="leithanRcHistoryList" style="font-size:12px"></div>
+            </div>
           </div>
           <!-- Awaiting Shipping — Perry only. Passed Final QC, not yet boxed
                up / tracking entered. -->
@@ -6709,7 +6720,181 @@ let finalQcCanFinalHere = false;
 function sortFinalQcByDateSentToQc(rows) {
   return rows.sort((a, b) => (a.work_completed_at||'').localeCompare(b.work_completed_at||''));
 }
+
+// ── Leithan's inline Electrical Safety (§10) + sign-off ─────────────────
+// (client-requested 2026-08-27, screenshot: "clickable expandable drop
+// down view that opens the electrical safety fields for leithan / make it
+// required to ship anything refurbished"). Deliberately its own separate,
+// per-row-scoped implementation, not a reuse of the shared global Recharge
+// Sheet screen's rc* form -- that form has singleton ids (one #rcAppType
+// etc.), which can't safely exist more than once on a page, and more than
+// one Final QC row could be expanded here. Still reuses the real, proven
+// PDF-generation primitives underneath (ensurePDFLib, increment_
+// refurb_count, rcTemplateBytes, rcFillPdf, rcFilenameFor, storage upload,
+// recharge_generations insert) -- only gathering the input is separate,
+// not the generation mechanism itself.
+let leithanElecOpenId = null;
+const leithanElecSigned = {}; // request_id -> {at, by, byName}
+const leithanElecComplete = new Set(); // request_ids that generated successfully -- gates Final + Bill
+
+function toggleLeithanElecRow(id) {
+  const el = document.getElementById('leithanElec-'+id);
+  if (!el) return;
+  const opening = el.style.display === 'none' || !el.style.display;
+  if (leithanElecOpenId && leithanElecOpenId !== id) {
+    const other = document.getElementById('leithanElec-'+leithanElecOpenId);
+    if (other) other.style.display = 'none';
+  }
+  el.style.display = opening ? 'block' : 'none';
+  leithanElecOpenId = opening ? id : null;
+}
+
+function leithanElecFieldsHtml(r) {
+  const id = r.request_id;
+  const signed = leithanElecSigned[id];
+  return `<div class="panel" id="leithanElec-${id}" style="display:none;margin:8px 0 0;background:var(--panel)">
+    <div class="pp">
+      <div class="p-title" style="font-size:12px;margin-bottom:8px">7 · Electrical Safety (§10) — ${r.app_sn||''}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
+        <div class="fg" style="margin:0"><label class="fl">Device Serial</label><input class="fi" id="led-${id}" oninput="leithanElecValidate('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">Measurement Device</label><input class="fi" id="lem-${id}" oninput="leithanElecValidate('${id}')"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px">
+        <div class="fg" style="margin:0"><label class="fl">PE-R (mΩ)</label><input class="fi" id="le29-${id}" oninput="leithanElecValidate('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">NC (µA)</label><input class="fi" id="le30-${id}" oninput="leithanElecValidate('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">SFC Standby (µA)</label><input class="fi" id="le100-${id}" oninput="leithanElecValidate('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">SFC Operation (µA)</label><input class="fi" id="le31-${id}" oninput="leithanElecValidate('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">SFC Open N (µA)</label><input class="fi" id="le32-${id}" oninput="leithanElecValidate('${id}')"></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <button type="button" class="tb-btn" onclick="leithanElecSignOff('${id}')">Click to Sign</button>
+        <span id="lesign-${id}" style="font-size:12px">${signed ? `<span style="color:var(--success);font-weight:700">✓ Signed by ${signed.byName} · ${new Date(signed.at).toLocaleString()}</span>` : ''}</span>
+      </div>
+      <button type="button" class="tb-btn" id="legen-${id}" disabled style="font-weight:700" onclick="leithanElecGenerate('${id}')">Generate Recharge Sheet →</button>
+    </div>
+  </div>`;
+}
+
+function leithanElecSignOff(id) {
+  leithanElecSigned[id] = { at: new Date().toISOString(), by: APP.session.user_id, byName: APP.session.name };
+  const box = document.getElementById('lesign-'+id);
+  if (box) box.innerHTML = `<span style="color:var(--success);font-weight:700">✓ Signed by ${APP.session.name} · ${new Date(leithanElecSigned[id].at).toLocaleString()}</span>`;
+  leithanElecValidate(id);
+}
+
+function leithanElecValidate(id) {
+  const ok = ['led','lem','le29','le30','le100','le31','le32'].every(p => document.getElementById(p+'-'+id)?.value.trim()) && leithanElecSigned[id];
+  const btn = document.getElementById('legen-'+id);
+  if (btn) btn.disabled = !ok;
+}
+
+let leithanElecGenerating = false;
+async function leithanElecGenerate(id) {
+  if (leithanElecGenerating) return;
+  const r = finalQcCache.find(x => x.request_id === id);
+  if (!r) return;
+  const signed = leithanElecSigned[id];
+  if (!signed) { toast('Sign off before generating.'); return; }
+  leithanElecGenerating = true;
+  const btn = document.getElementById('legen-'+id);
+  if (btn) { btn.disabled = true; btn.textContent = 'Generating…'; }
+  try {
+    await ensurePDFLib();
+    const { type, serial } = rcParseAppSn(r.app_sn);
+    if (!type || !serial) { toast('Could not read applicator type/serial from '+r.app_sn); return; }
+    const input = {
+      applicatorType: type, applicatorSerial: serial,
+      appSn: r.app_sn || '', swid: r.swid && String(r.swid) !== '0' ? String(r.swid) : '', customerName: r.clinic || '',
+      electrodeSerial: 'N/A', shotsLevel10: '', shotsLevel16: '',
+      cartridgeSerial: '', cartridgeNA: false,
+      technicianDate: new Date().toISOString().slice(0,10), technicianInitials: APP.session.initials || '',
+      billingType: 'invoice', forwarder: 'UPS', defectDescription: '',
+      deviceSerial: document.getElementById('led-'+id)?.value.trim() || '',
+      measurementDevice: document.getElementById('lem-'+id)?.value.trim() || '',
+      elecTest: ['le29','le30','le100','le31','le32'].map(p => document.getElementById(p+'-'+id)?.value.trim() || ''),
+      refDrive110: '', refDrive1116: '', elPos: r.el_pos || '',
+      compliance: {},
+    };
+    const { data: countData, error: incErr } = await withRetry(
+      () => sb.rpc('increment_refurb_count', { p_applicator_type: input.applicatorType, p_applicator_serial: input.applicatorSerial }),
+      {label:'Recharge counter'}
+    );
+    if (incErr) { toast('Could not update recharge counter: ' + incErr.message); return; }
+    input.refurbCount = countData.count;
+    input.refurbSinceDate = rcFormatDate(countData.since);
+    const templateBytes = await rcTemplateBytes();
+    const pdfDoc = await rcFillPdf(templateBytes, input);
+    const outBytes = await pdfDoc.save();
+    const baseFilename = await rcFilenameFor(input.applicatorType, input.applicatorSerial);
+    const { data: existing } = await sb.from('recharge_generations').select('filename').ilike('filename', baseFilename.replace('.pdf','') + '%');
+    let filename = baseFilename;
+    if (existing && existing.some(e => e.filename === filename)) {
+      let n = 2;
+      while (existing.some(e => e.filename === filename)) { filename = await rcFilenameFor(input.applicatorType, input.applicatorSerial, n); n++; }
+    }
+    const blob = new Blob([outBytes], {type:'application/pdf'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    let pdfPath = null, pdfUrl = null;
+    const { data: uploadData, error: uploadErr } = await sb.storage.from(RECHARGE_BUCKET).upload(filename, outBytes, {contentType:'application/pdf'});
+    if (!uploadErr) {
+      pdfPath = uploadData.path;
+      const { data: signedUrlData } = await sb.storage.from(RECHARGE_BUCKET).createSignedUrl(pdfPath, 315360000);
+      pdfUrl = signedUrlData?.signedUrl || null;
+    }
+    const { error: genErr } = await sb.from('recharge_generations').insert({
+      filename, technician: APP.session.user_id,
+      applicator_type: input.applicatorType, applicator_serial: input.applicatorSerial,
+      app_sn: input.appSn || null, pdf_path: pdfPath, pdf_url: pdfUrl,
+      refurb_count: input.refurbCount, status: 'complete', form_snapshot: input,
+      signed_by: signed.by, signed_by_name: signed.byName, signed_at: signed.at,
+    });
+    if (genErr) { toast(friendlyError(genErr, 'PDF downloaded, but saving the generation record failed')); return; }
+    await logAudit('work', 'Recharge sheet generated',
+      `${filename} · refurb #${input.refurbCount} · Leithan electrical safety sign-off`, '', input.applicatorSerial, APP.session.name);
+    leithanElecComplete.add(id);
+    toast(`✓ Recharge sheet generated & signed for ${r.app_sn}`);
+    renderFinalQcList(); // rebuilds this row -- Final + Bill unlocks now
+  } catch (e) {
+    toast('Generate failed: ' + (e?.message || e));
+  } finally {
+    leithanElecGenerating = false;
+  }
+}
+
+// Client-requested (2026-08-27): Leithan's own recent sign-offs, right in
+// his Final QC screen. Queries signed_by (migration 52) rather than
+// technician -- this is specifically "recharge sheets Leithan signed
+// off," not every generation that happens to reference him some other way.
+let leithanRcHistoryOpen = false;
+function toggleLeithanRcHistory() {
+  leithanRcHistoryOpen = !leithanRcHistoryOpen;
+  const wrap = document.getElementById('leithanRcHistoryWrap');
+  if (wrap) wrap.style.display = leithanRcHistoryOpen ? 'block' : 'none';
+  if (leithanRcHistoryOpen) loadLeithanRcHistory();
+}
+async function loadLeithanRcHistory() {
+  const listEl = document.getElementById('leithanRcHistoryList');
+  if (!listEl) return;
+  listEl.innerHTML = 'Loading…';
+  const { data, error } = await sb.from('recharge_generations')
+    .select('filename,generated_at,applicator_type,applicator_serial,app_sn,pdf_url,signed_at')
+    .eq('signed_by', APP.session.user_id).order('generated_at', {ascending:false}).limit(25);
+  if (error) { listEl.innerHTML = escapeHtml(friendlyError(error, 'Could not load history')); return; }
+  listEl.innerHTML = (data||[]).length
+    ? data.map(g => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">
+        <span class="mono">${g.applicator_type}-${g.applicator_serial}${g.app_sn?` · ${g.app_sn}`:''}</span>
+        <span style="color:var(--muted)">${new Date(g.signed_at||g.generated_at).toLocaleString()}</span>
+        ${g.pdf_url ? `<a href="${g.pdf_url}" target="_blank" rel="noopener noreferrer" class="tracking-link">PDF</a>` : ''}
+      </div>`).join('')
+    : '<div class="empty-state compact">No signed recharge sheets yet</div>';
+}
+
 function renderFinalQcList() {
+  const historyBtnEl = document.getElementById('leithanRcHistoryBtn');
+  if (historyBtnEl) historyBtnEl.style.display = APP.session?.name === 'Leithan' ? '' : 'none';
   const finalQcCountEl = document.getElementById('finalQcCount');
   const finalQcListEl = document.getElementById('finalQcList');
   if (finalQcCountEl) finalQcCountEl.textContent = finalQcCanFinalHere ? (finalQcCache.length+' ready') : '—';
@@ -6721,15 +6906,31 @@ function renderFinalQcList() {
   }
   const q = (document.getElementById('finalQcSearch')?.value||'').trim().toLowerCase();
   const filtered = q ? finalQcCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q)) : finalQcCache;
+  // Client-requested (2026-08-27, screenshot): for Leithan specifically,
+  // a REFURB/REPAIR-REFURB row must have its Electrical Safety (§10)
+  // fields completed + signed off before it can ship -- Final + Bill is
+  // disabled until leithanElecComplete has this request_id. Everyone
+  // else's Final QC list (Taylor, Terence, billing role) is unaffected.
   finalQcListEl.innerHTML = filtered.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'No pending Final QC'}</div>`
-    : filtered.map(r => `<div class="qc-row">
-        <div class="qi"><div class="qi-id">${r.app_sn}</div>
-        <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div></div>
-        <button class="qc-btn qc-final-pass" onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
-        <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
-        <button class="qc-btn" onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')">→ TRT Stock</button>
-      </div>`).join('');
+    : filtered.map(r => {
+        const isLeithan = APP.session?.name === 'Leithan';
+        const needsElecSafety = isLeithan && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase());
+        const elecDone = leithanElecComplete.has(r.request_id);
+        const finalBtnLocked = needsElecSafety && !elecDone;
+        return `<div class="qc-row" style="flex-direction:column;align-items:stretch">
+        <div style="display:flex;align-items:center;gap:8px;width:100%">
+          <div class="qi" style="${needsElecSafety?'cursor:pointer':''}" ${needsElecSafety?`onclick="toggleLeithanElecRow('${r.request_id}')"`:''}>
+            <div class="qi-id">${r.app_sn} ${needsElecSafety?`<span style="color:var(--muted);font-size:10px">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
+            <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
+          </div>
+          <button class="qc-btn qc-final-pass" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
+          <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
+          <button class="qc-btn" onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')">→ TRT Stock</button>
+        </div>
+        ${needsElecSafety ? leithanElecFieldsHtml(r) : ''}
+      </div>`;
+      }).join('');
 }
 // Client-requested (2026-08-17): Leithan needs a way to route a unit
 // straight to TRT Stock from Final QC instead of shipping it to a
@@ -10064,6 +10265,14 @@ let finalQcBusy = false;
 async function confirmFinalQc() {
   if (!pendingFinalQc || finalQcBusy) return;
   const r = pendingFinalQc;
+  // Server-call-side re-check of the same gate the disabled Final + Bill
+  // button already enforces (renderFinalQcList) -- belt and suspenders,
+  // same reasoning as rcConfirmGenerate's own sign-off re-check, in case
+  // this ever gets called some way other than that specific button.
+  if (APP.session?.name === 'Leithan' && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase()) && !leithanElecComplete.has(r.request_id)) {
+    toast('Complete Electrical Safety (§10) and sign off before shipping this refurbished unit.');
+    return;
+  }
   const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
   const priority = document.getElementById('fqPrio')?.value;
   const carts = document.getElementById('fqCarts')?.value.trim();
