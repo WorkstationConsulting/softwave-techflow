@@ -4273,24 +4273,25 @@ async function refreshServiceData() {
   });
 }
 
-// ── Realtime (2026-08-27): replaces Live Room/Recharge Drafts' old
-// 8-second full-refetch polling. Instead of every open tab independently
-// re-asking "anything new?" on a timer -- N people = N redundant full
-// active-dataset queries every 8s, the exact thing making the app feel
-// slower as more people use it at once -- one persistent connection per
-// device now has the database push just the row that actually changed,
-// the moment it changes. Same pattern every real-time collaborative tool
-// (Slack, Discord, Trello, Figma) uses; Supabase's Postgres Changes is
-// their managed version of the same websocket-push idea, so no new
-// infrastructure was needed, just turning it on (migration 49) and wiring
-// it up here.
+// ── Realtime (2026-08-27, phase 2 added qc_events/billing_entries):
+// replaces Live Room/Recharge Drafts' old 8-second full-refetch polling.
+// Instead of every open tab independently re-asking "anything new?" on a
+// timer -- N people = N redundant full active-dataset queries every 8s,
+// the exact thing making the app feel slower as more people use it at
+// once -- one persistent connection per device now has the database push
+// just the row that actually changed, the moment it changes. Same pattern
+// every real-time collaborative tool (Slack, Discord, Trello, Figma)
+// uses; Supabase's Postgres Changes is their managed version of the same
+// websocket-push idea, so no new infrastructure was needed, just turning
+// it on (migrations 49/50) and wiring it up here.
 //
-// Scoped to service_requests only for this first phase -- qc_events/
-// billing_entries (joined into a row's qc_room/qc_final/refurb_cost/
-// tracking/etc. fields) aren't realtime-subscribed yet, so those specific
-// fields are preserved from the last full fetch rather than refreshed
-// live. The periodic reconciliation fetch below (REALTIME_RECONCILE_MS)
-// catches up on those, on tab-focus regain, and after any reconnect.
+// All three tables that feed a service row (service_requests, qc_events,
+// billing_entries) are realtime-subscribed as of phase 2 -- QC
+// pass/fail and tracking/ship-confirmation fields now push live too, not
+// just status/work-done changes. The periodic reconciliation fetch below
+// (REALTIME_RECONCILE_MS) stays on as a genuine safety net now (missed
+// events, a dropped connection) rather than the thing actually keeping
+// those fields current.
 let realtimeChannel = null;
 let realtimeRerenderTimer = null;
 const REALTIME_RECONCILE_MS = 90000; // safety-net full refresh, not the primary mechanism anymore
@@ -4301,6 +4302,12 @@ function subscribeServiceRealtime() {
   realtimeChannel = sb.channel('service_requests_live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'service_requests' }, payload => {
       applyServiceRealtimeChange(payload.eventType, payload.new, payload.old);
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'qc_events' }, payload => {
+      applyQcEventRealtimeChange(payload.new);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'billing_entries' }, payload => {
+      applyBillingRealtimeChange(payload.new);
     })
     .subscribe(status => {
       // Fires on the initial connect AND on every reconnect after a drop
@@ -4359,6 +4366,45 @@ function applyServiceRealtimeChange(eventType, newRow, oldRow) {
   } else {
     APP.data.service.push(mapped); // e.g. a check-in from another device
   }
+  scheduleRealtimeRerender();
+}
+
+// qc_events is insert-only (every QC attempt writes a new row, never
+// updates one -- confirmed via the Final QC Pass/Fail case handlers,
+// which always .insert()) -- so a single incoming row is genuinely enough
+// to update the derived fields correctly, matching refreshServiceData's
+// own aggregation exactly: the latest event for a stage becomes that
+// stage's current result, and final_ever_failed is monotonic (set once,
+// never cleared by a later pass) since First Pass Yield needs to know it
+// EVER failed, not just its latest outcome.
+function applyQcEventRealtimeChange(newRow) {
+  const existing = APP.data.service.find(r => r.request_id === newRow.request_id);
+  if (!existing) return; // its service_requests row hasn't arrived/synced yet -- the periodic reconciliation fetch will catch it
+  if (newRow.qc_stage === 'room') existing.qc_room = newRow.result || '';
+  if (newRow.qc_stage === 'final') {
+    existing.qc_final = newRow.result || '';
+    if (newRow.result === 'fail') existing.qc_final_ever_failed = true;
+  }
+  scheduleRealtimeRerender();
+}
+
+// billing_entries is one row per request_id, always .update()d in place
+// (cost/tracking/ship-confirmation added over time to the same row, never
+// re-inserted) -- so unlike qc_events, the incoming row already IS the
+// full current state for every one of these fields, safe to copy over
+// directly, same field mapping refreshServiceData uses for its own join.
+function applyBillingRealtimeChange(newRow) {
+  const existing = APP.data.service.find(r => r.request_id === newRow.request_id);
+  if (!existing) return;
+  existing.refurb_cost = newRow.refurb_cost ?? '';
+  existing.shipping_cost = newRow.shipping_cost ?? '';
+  existing.tracking = newRow.tracking_number || '';
+  existing.credit_note = newRow.credit_note || '';
+  existing.shipped_date = newRow.sent_out_at ? newRow.sent_out_at.slice(0,10) : '';
+  existing.cartridges_sent = newRow.cartridges_sent || '';
+  existing.shipped_by = newRow.shipped_by ? techIdToName(newRow.shipped_by) : '';
+  existing.confirmed_shipped_at = newRow.confirmed_shipped_at || '';
+  existing.confirmed_shipped_by = newRow.confirmed_shipped_by ? techIdToName(newRow.confirmed_shipped_by) : '';
   scheduleRealtimeRerender();
 }
 
