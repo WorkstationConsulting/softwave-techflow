@@ -952,6 +952,11 @@ tbody tr:hover { background: var(--panel); }
 .fi::placeholder { color: var(--ph); }
 select.fi { cursor: pointer; }
 textarea.fi { min-height: 70px; resize: vertical; }
+/* Client-requested (2026-08-27): fields that auto-fill from a recognized
+   serial (App Type, Shock Reported) should read as locked/already-on-file
+   once filled, not look like an editable required field that just happens
+   to have a value in it. */
+.fi:disabled { cursor: not-allowed; color: var(--muted); background: var(--border); opacity: .75; }
 
 /* ── SUBTABS ─────────────────────────────────────────────────────── */
 .subtabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
@@ -2202,14 +2207,19 @@ canvas { max-width: 100%; }
             <div class="p-title" style="margin-bottom:4px">Ad-Hoc Entry</div>
             <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Log an applicator, new or already in progress. Type or scan its serial — an open job you already have gets filled in and updated; anything else creates a new entry.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
-              <div class="fg" style="margin:0"><label class="fl">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
+              <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic" placeholder="Auto-fills once found" oninput="toggleWorkFields()"></div>
               <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ahPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>Pickup</option></select></div>
-              <div class="fg" style="margin:0"><label class="fl">Shock Reported %</label><input class="fi" id="ahShock"></div>
-              <div class="fg" style="margin:0"><label class="fl">Arrival Condition</label><select class="fi" id="ahCond"><option>Good</option><option>Damaged Packaging</option><option>Physically Damaged</option><option>Unknown</option></select></div>
+              <div class="fg" style="margin:0"><label class="fl" id="ahShockLabel">Shock Reported %</label><input class="fi" id="ahShock"></div>
+              <!-- Client-requested (2026-08-27): Shock Reported/Arrival Condition
+                   are intake data that belongs to Check-In -- only meaningful
+                   the first time a serial is ever logged. Hidden/locked here
+                   once onAhSnLookupResolved() finds this serial already has a
+                   record (see that function for exactly which case counts). -->
+              <div class="fg" style="margin:0" id="ahCondWrap"><label class="fl">Arrival Condition</label><select class="fi" id="ahCond"><option>Good</option><option>Damaged Packaging</option><option>Physically Damaged</option><option>Unknown</option></select></div>
               <div class="fg" style="margin:0;grid-column:1/-1">
                 <label class="fl">Work Done</label>
                 <!-- Options come from the admin-manageable work_types table
@@ -9251,13 +9261,38 @@ function onAhSnInput() {
   clearTimeout(ahLookupTimer);
   ahLookupTimer = setTimeout(doAhLookup, 300);
 }
+// Client-requested (2026-08-27): App Type/Shock Reported/Arrival Condition
+// are intake data -- meaningful the first time a serial is ever logged,
+// redundant (and previously always re-asked) every time after. Locks a
+// field only when there's an actual known value to lock it TO (a serial
+// on file with a blank app_type, for instance, must stay editable --
+// App Type is required to save, and a permanently-blank locked field
+// would make that job impossible to save at all). Checks ANY record for
+// this serial, not just an open job -- a shipped/voided prior visit still
+// means "not genuinely new," same as an open one.
+function updateAhIntakeFieldsForSn(sn) {
+  const priorRow = sn ? APP.data.service.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).find(r => (r.app_sn||'').toUpperCase() === sn) : null;
+  const typeEl = document.getElementById('ahType');
+  const shockEl = document.getElementById('ahShock');
+  const condWrap = document.getElementById('ahCondWrap');
+  const typeLabel = document.getElementById('ahTypeLabel');
+  const shockLabel = document.getElementById('ahShockLabel');
+  const knownType = priorRow?.app_type;
+  const knownShock = priorRow?.shock_reported;
+  if (typeEl) { typeEl.disabled = !!knownType; if (knownType) typeEl.value = knownType; }
+  if (typeLabel) typeLabel.textContent = knownType ? 'App Type (on file)' : 'App Type *';
+  if (shockEl) { shockEl.disabled = !!knownShock; if (knownShock) shockEl.value = knownShock; }
+  if (shockLabel) shockLabel.textContent = knownShock ? 'Shock Reported % (on file)' : 'Shock Reported %';
+  if (condWrap) condWrap.style.display = priorRow ? 'none' : '';
+}
 function doAhLookup() {
   const sn = document.getElementById('ahSn')?.value.trim().toUpperCase();
   const notice = document.getElementById('ahLookupNotice');
   quMatchedRequestId = null;
   updateAhSubmitBtnLabel();
   if (!notice) return;
-  if (!sn || sn.length < 5) { notice.innerHTML = ''; return; }
+  if (!sn || sn.length < 5) { notice.innerHTML = ''; updateAhIntakeFieldsForSn(''); return; }
+  updateAhIntakeFieldsForSn(sn);
 
   const readyMatch = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Checked In');
   if (readyMatch) {
@@ -9364,6 +9399,7 @@ async function submitAdHocTrtStock(sn) {
     document.getElementById('ahType').value = '';
     document.getElementById('ahLookupNotice').innerHTML = '';
     if (document.getElementById('ahTrtStock')) document.getElementById('ahTrtStock').checked = false;
+    updateAhIntakeFieldsForSn(''); // back to the "new walk-in" state for the next entry
     quMatchedRequestId = null;
     toast('Added to TRT Stock');
     renderReadyQueue();
