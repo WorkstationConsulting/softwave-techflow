@@ -1,6 +1,20 @@
 # Work Done → work_performed / outcome / shipment_context — Migration Plan
 
-Written 2026-08-27, updated same day once Isaac answered every open question. All 6 decisions below are final as of this writing — this doc is ready to hand to Moid. Still nothing built; this is planning only.
+Written 2026-08-27, updated same day once Isaac answered every open question. All 6 decisions below are final. **Phase 1 (migration 51) is live as of 2026-08-27** — the schema below is real, not proposed. Phases 2-4 (dual-write, new UI, cutover) are NOT built yet.
+
+## Phase 1 status: DONE
+
+`service_requests` has the four new columns (plus `work_performed_needs_review`) and CHECK constraints described in §2, live on the production database. `stock_records` and `current_stock_state` (§6) exist, empty (no app code writes to them yet). Every existing row backfilled per §3's mapping, verified row-by-row-group against live data:
+
+- 187 rows backfilled cleanly (REFURB/REPAIR/REPAIR-REFURB/CHECKED-CLEANED/REPAIR-SENT TO MTS/SCRAP/REPAIR-REPLACEMENT/REPLACEMENT/REPLACEMENT FOR APP NOT HERE) — no ambiguity, no review flag.
+- **7 rows flagged `work_performed_needs_review = true`**: the 4 real RETURN TO STOCK rows, the 1 real BAD CHIP row, and both real NEW APP rows — all `work_performed = 'unknown_legacy'`, nothing fabricated.
+- **NEW APP's backfill deviated from this doc's original §3 entry** after actually reading the 2 live rows (SW-1879, SW-1905): both have `clinic_name = 'TRT Stock'`, not a real customer — these are stock-intake events, not customer exchanges. Backfilled as `outcome = 'to_stock'`, `shipment_context = NULL`, flagged for review — the "exchange with replacement_source=new" reading this doc originally proposed didn't match what the actual historical data showed once checked.
+- `replacement_source` (new vs. stock) used a real, reliable signal instead of guessing: the exact `"Used to replace: <clinic> · Work done: <label>"` tech_notes prefix the 2026-08-24 TRT Stock replacement flow writes, present only when the outgoing unit genuinely came from stock. Found 1 real row with that marker among the REPLACEMENT-family rows; it's `stock`, everything else defaulted `new`.
+- CHECK constraints verified to actually reject invalid values (tested live, not just assumed from the SQL).
+
+28 rows with no `work_done` at all got no backfill — `work_performed` stays NULL there (nothing decided yet), not `'none'` (a real decision that no bench work happened).
+
+This migration is purely additive — no app code (index.html) reads or writes these columns yet, so nothing about how the live app behaves changed. The database has the new schema; the UI/save logic doesn't know about it yet. That's phase 2+.
 
 ## 1. The problem, restated precisely
 
