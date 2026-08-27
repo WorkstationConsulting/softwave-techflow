@@ -8077,8 +8077,15 @@ async function renderActiveJobs() {
             </select>
           </div>
         </div>
+        <!-- Client-reported (2026-08-27, screenshot): fields looked
+             misaligned -- this 3-item row in a 2-column grid left an empty
+             gap next to whichever field landed alone on the second grid
+             row. Priority spans the full width on its own row now, so
+             Tech Notes/Provider Form Link form a clean, complete pair on
+             the row below instead of one of the three floating with a
+             blank cell beside it. -->
         <div class="inline-grid">
-          <div class="wip-field">
+          <div class="wip-field" style="grid-column:1/-1">
             <div class="wip-label">Shipment Priority</div>
             <select class="wip-val" id="jprio-${r.request_id}">
               ${['Regular','2-Day','Overnight','Early AM Overnight','Pickup','N/A'].map(o=>`<option value="${o}" ${r.priority===o?'selected':''}>${o}</option>`).join('')}
@@ -13982,9 +13989,19 @@ async function toggleKpiHistoryRow(rowKey, bucket, periodStart) {
   const fetchPeriods = childBucket === 'month' ? 4 : 7;
   const { data, error } = await sb.rpc('kpi_period_summary', { p_bucket: childBucket, p_periods: fetchPeriods });
   if (error) { toast(friendlyError(error, 'Load KPI history failed')); return; }
+  // Client-reported (2026-08-27): clicking a month row "doesn't open the
+  // history" -- real bug, not a click-handling issue. This only ever
+  // special-cased 'quarter' (+3 months); every other bucket, including
+  // 'month', fell into the else branch and added just +7 DAYS to find the
+  // end of the parent period -- a month is not 7 days, so the filter
+  // below usually kept 0 or 1 of a month's real ~4-5 weeks, which then
+  // rendered as an empty/near-empty expansion that looked like nothing
+  // happened when the row was clicked.
   const parentStart = new Date(periodStart+'T00:00:00');
   const parentEnd = new Date(parentStart);
-  if (bucket === 'quarter') parentEnd.setMonth(parentEnd.getMonth()+3); else parentEnd.setDate(parentEnd.getDate()+7);
+  if (bucket === 'quarter') parentEnd.setMonth(parentEnd.getMonth()+3);
+  else if (bucket === 'month') parentEnd.setMonth(parentEnd.getMonth()+1);
+  else parentEnd.setDate(parentEnd.getDate()+7);
   const rows = (data||[]).filter(r => { const d = new Date(r.period_start+'T00:00:00'); return d >= parentStart && d < parentEnd; });
   kpiHistoryExpanded[rowKey] = { rows };
   renderKpiHistory();
