@@ -1014,12 +1014,19 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .job-inline-update.open { display: block; }
 .inline-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 8px; }
 .inline-grid.single { grid-template-columns: 1fr; }
-.inline-actions { display: flex; gap: 8px; margin-top: 10px; align-items: flex-start; }
+.inline-actions { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
+/* Client-requested (2026-08-27): button weight was inverted -- Save
+   Update (a routine, repeatable action) was the huge full-width dark bar,
+   Transfer to Final QC (the action that actually completes the job) was
+   a small button off to the side. Now equal-width, with Transfer holding
+   the primary (filled, bolder) treatment and Save Update secondary
+   (outlined) -- matches how btn-p/btn-g already distinguish primary vs
+   secondary actions elsewhere in this app. */
 .inline-save {
-  flex: 1; padding: 7px; border-radius: var(--r-sm); background: var(--navy);
-  color: #fff; font-size: 12px; font-weight: 600; border: none; cursor: pointer; transition: background .11s;
+  flex: 1; padding: 7px; border-radius: var(--r-sm); background: var(--surface);
+  color: var(--navy); font-size: 12px; font-weight: 600; border: 1.5px solid var(--border); cursor: pointer; transition: background .11s;
 }
-.inline-save:hover { background: var(--navy-h); }
+.inline-save:hover { background: var(--panel); }
 /* Was targeting ".inline-done" as a wrapper div containing a plain
    <button>, and a ".inline-done-hint" label -- but the actual markup (see
    the job card template) has "inline-done" ON the button itself, wrapped
@@ -1027,17 +1034,38 @@ textarea.fi { min-height: 70px; resize: vertical; }
    class names never matched, so this button and its caption fell back to
    completely unstyled browser defaults. Retargeted to the real structure. */
 .inline-done-wrap {
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1;
 }
 .inline-done {
-  padding: 7px 16px; border-radius: var(--r-sm); background: var(--success);
+  width: 100%; padding: 7px; border-radius: var(--r-sm); background: var(--success);
   color: #fff; font-size: 12px; font-weight: 700; border: none; cursor: pointer;
   letter-spacing: .02em; transition: background .11s; white-space: nowrap;
 }
 .inline-done:hover { background: #14532D; }
 .inline-done-label { font-size: 9px; color: var(--muted); font-family: var(--mono); text-align: center; }
-.inline-delete-job { display: block; margin: 8px auto 0; background: none; border: none; color: var(--danger); font-size: 11px; cursor: pointer; text-decoration: underline; font-family: var(--font); padding: 4px; }
-.inline-delete-job:hover { color: #7F1D1D; }
+/* "Delete this job" as a bare underlined red link right next to Return to
+   Ready Queue (client-flagged 2026-08-27: a misclick risk on a permanent
+   destructive action) -- moved into a ⋯ overflow menu, see
+   .inline-overflow* below and toggleInlineOverflow()/confirmDeleteActiveJob(). */
+.inline-overflow-wrap { position: relative; display: flex; justify-content: center; margin-top: 8px; }
+.inline-overflow-btn {
+  background: none; border: 1px solid var(--border); border-radius: var(--r-sm);
+  color: var(--muted); font-size: 16px; line-height: 1; padding: 4px 10px; cursor: pointer;
+}
+.inline-overflow-btn:hover { background: var(--panel); color: var(--text); }
+.inline-overflow-menu {
+  display: none; position: absolute; top: 100%; margin-top: 4px; right: 50%; transform: translateX(50%);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
+  box-shadow: 0 4px 16px rgba(0,0,0,.12); z-index: 20; min-width: 220px; padding: 6px;
+}
+.inline-overflow-menu.open { display: block; }
+.inline-overflow-item {
+  display: block; width: 100%; text-align: left; background: none; border: none;
+  padding: 8px 10px; font-size: 12px; color: var(--text); cursor: pointer; border-radius: var(--r-sm); font-family: var(--font);
+}
+.inline-overflow-item:hover { background: var(--panel); }
+.inline-overflow-item.danger { color: var(--danger); }
+.inline-overflow-item.danger:hover { background: var(--danger-s); }
 
 /* ── HISTORY ───────────────────────────────────────────────────────── */
 .history-search-bar { display: flex; gap: 9px; margin-bottom: 16px; align-items: center; }
@@ -1794,6 +1822,27 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<!-- Delete Active Job -- typed confirmation (client-requested 2026-08-27:
+     a bare "Delete this job" link next to Return to Ready Queue was a
+     misclick risk on a permanent, unrecoverable action). Replaces the old
+     plain confirm() dialog. -->
+<div class="modal-bg" id="deleteJobConfirmModal">
+  <div class="modal-card" style="width:420px">
+    <div class="modal-hd"><div class="modal-title">Delete This Job</div><button class="close-btn" onclick="closeModal('deleteJobConfirmModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="alert-strip">This can't be undone -- use this for a mistaken/duplicate entry, not a real job you've already started work on.</div>
+      <div class="fg" style="margin-top:12px">
+        <label class="fl">Type <span class="mono" id="deleteJobConfirmTarget"></span> to confirm</label>
+        <input class="fi" id="deleteJobConfirmInput" oninput="checkDeleteConfirmText()" autocomplete="off">
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-g" style="margin:0" onclick="closeModal('deleteJobConfirmModal')">Cancel</button>
+      <button class="btn-p" style="margin:0;flex:1;background:var(--danger)" id="deleteJobConfirmBtn" disabled onclick="executeDeleteActiveJob()">Delete Permanently</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="priorityModal">
   <div class="modal-card" style="width:480px">
     <div class="modal-hd"><div class="modal-title">Flag Priority — Customer Call</div><button class="close-btn" onclick="closeModal('priorityModal')">✕</button></div>
@@ -2199,7 +2248,8 @@ canvas { max-width: 100%; }
                   <option value="REPAIR">Repair</option>
                 </select>
                 <label class="fl" style="margin-top:8px">Clinic you're using to replace *</label>
-                <input class="fi" id="quTrtReplClinic" placeholder="Real clinic/customer name this is going out to">
+                <input class="fi" id="quTrtReplClinic" placeholder="Real clinic/customer name this is going out to" oninput="debouncedSuggestQuTrtReplClinic()">
+                <div id="quTrtReplClinicResults"></div>
               </div>
               <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShock"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
               <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
@@ -5450,7 +5500,7 @@ function init() {
   // and toggleSidebar() for how .collapsed drives both behaviors.
   if (window.innerWidth <= 900) document.querySelector('.sidebar')?.classList.add('collapsed');
   const quPartsTagsEl = document.getElementById('quPartsTags');
-  if (quPartsTagsEl) quPartsTagsEl.innerHTML = repairTagChipsHtml('');
+  if (quPartsTagsEl) quPartsTagsEl.innerHTML = repairTagChipsHtml('', 'quPartsTags');
   wireAllStaticAppSnFields();
   wireStaticIcons();
   wireTopbarScrollFade();
@@ -6046,7 +6096,7 @@ function renderWorkDoneSelects() {
   // loaded, preserving whatever's currently selected (defends against a
   // tech who was mid-Quick-Update when this happened to refire).
   const partsEl = document.getElementById('quPartsTags');
-  if (partsEl) { const current = getRepairTags('quPartsTags'); partsEl.innerHTML = repairTagChipsHtml(current); }
+  if (partsEl) { const current = getRepairTags('quPartsTags'); partsEl.innerHTML = repairTagChipsHtml(current, 'quPartsTags'); }
 }
 
 function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && u.name!=='Perry' && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
@@ -7873,8 +7923,15 @@ async function renderActiveJobs() {
     return;
   }
 
+  // Client-requested (2026-08-27): Ready Queue already highlights a row
+  // also open in Important Spreadsheet/Flag Priority, but that signal
+  // disappeared the moment a tech grabbed it -- the exact moment it stops
+  // being visible in the queue. Same cross-reference, surfaced here too.
+  const activeFlaggedSns = new Set((APP.data.priorityAlerts||[]).map(a => (a.app_sn||'').toUpperCase()).filter(Boolean));
   container.innerHTML = combined.map(r => {
     const canUpdate = r.status === 'In Progress';
+    const isFlagged = r.app_sn && activeFlaggedSns.has(r.app_sn.toUpperCase());
+    const flagReason = isFlagged ? (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === r.app_sn.toUpperCase())?.reason : '';
     const workOptions = APP.data.workTypes || [];
     const currentWork = (r.work_done||'').toUpperCase();
     const needsReplSn = NEEDS_REPLACEMENT_SN.has(currentWork);
@@ -7899,6 +7956,7 @@ async function renderActiveJobs() {
 
     return `<div class="job-card" id="jcard-${r.request_id}">
       ${qcFailMatch ? `<div class="alert-strip">${ICONS.alertTriangle} QC FAILED — ${escapeHtml(qcFailMatch[1])}</div>` : ''}
+      ${isFlagged ? `<div class="alert-strip">${ICONS.alertTriangle} Also flagged in Important Spreadsheet${flagReason ? ' — '+flagReason : ''}</div>` : ''}
       <div class="job-card-hd" onclick="toggleJobCard('${r.request_id}')">
         <span class="dot ${r.status==='In Progress'?'dy':'dg'}"></span>
         <div class="jb">
@@ -7967,7 +8025,8 @@ async function renderActiveJobs() {
             <option value="REPAIR">Repair</option>
           </select>
           <div class="wip-label" style="margin-top:8px">Clinic you're using to replace *</div>
-          <input class="wip-val" id="jtrtclinic-${r.request_id}" placeholder="Real clinic/customer name this is going out to">
+          <input class="wip-val" id="jtrtclinic-${r.request_id}" placeholder="Real clinic/customer name this is going out to" oninput="suggestClinicNames('jtrtclinic-${r.request_id}','jtrtclinicResults-${r.request_id}')">
+          <div id="jtrtclinicResults-${r.request_id}"></div>
         </div>
         <div class="inline-grid">
           <div class="wip-field">
@@ -7993,7 +8052,7 @@ async function renderActiveJobs() {
           </div>
           <div class="wip-field inline-grid single">
             <div class="wip-label">Parts Replaced / Reason</div>
-            <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced)}</div>
+            <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
           </div>
           <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
@@ -8015,9 +8074,14 @@ async function renderActiveJobs() {
             <div class="inline-done-label">Sends to Leithan · Final QC</div>
           </div>
         </div>
-        <div style="display:flex;justify-content:center;gap:14px">
+        <div style="display:flex;justify-content:center">
           <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
-          <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="deleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job</button>
+        </div>
+        <div class="inline-overflow-wrap">
+          <button type="button" class="inline-overflow-btn" onclick="toggleInlineOverflow('${r.request_id}')" title="More actions">⋯</button>
+          <div class="inline-overflow-menu" id="overflow-${r.request_id}">
+            <button type="button" class="inline-overflow-item danger" onclick="toggleInlineOverflow('${r.request_id}');confirmDeleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job…</button>
+          </div>
         </div>
       </div>` : ''}
     </div>`;
@@ -8081,7 +8145,16 @@ function autoSelectElectrodeIfRefurb(workDoneVal, containerId) {
   const w = (workDoneVal||'').toUpperCase();
   if (w !== 'REFURB' && w !== 'REPAIR-REFURB') return;
   const chip = document.querySelector(`#${containerId} .hf-btn[data-tag="electode-replaced"]`);
-  if (chip) chip.classList.add('on');
+  if (!chip) return;
+  chip.classList.add('on');
+  // Client-answered (2026-08-27, his own open question): yes -- this
+  // auto-select should also clear "no problem found" if it was already
+  // on, same rule as toggleRepairTagChip enforces for a manual click.
+  // Otherwise this exact auto-fill path could recreate the contradictory
+  // "fixed something, but also nothing was wrong" record that fix exists
+  // to prevent.
+  const npf = document.querySelector(`#${containerId} .hf-btn[data-tag="no-problem-found"]`);
+  if (npf) npf.classList.remove('on');
 }
 function autoFillOutgoingShockPct(workDoneVal, appTypeVal, shockOutId) {
   const w = (workDoneVal||'').toUpperCase();
@@ -8317,11 +8390,55 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   renderMyHistory();
 }
 
-async function deleteActiveJob(id, appSn) {
-  if (!confirm(`Delete ${appSn||id} from your Active Jobs?\n\nThis can't be undone -- use this for a mistaken/duplicate entry, not a real job you've already started work on.`)) return;
-  const result = await api('delete_active_job', {request_id: id});
+// ── Active Jobs card overflow menu + typed delete confirmation ──────────
+// (client-requested 2026-08-27, see .inline-overflow* CSS for the "why")
+let inlineOverflowOpenId = null;
+function toggleInlineOverflow(id) {
+  const el = document.getElementById('overflow-'+id);
+  if (!el) return;
+  const opening = !el.classList.contains('open');
+  // Only one open at a time -- closes whichever other card's menu was open.
+  if (inlineOverflowOpenId && inlineOverflowOpenId !== id) {
+    document.getElementById('overflow-'+inlineOverflowOpenId)?.classList.remove('open');
+  }
+  el.classList.toggle('open', opening);
+  inlineOverflowOpenId = opening ? id : null;
+}
+document.addEventListener('click', e => {
+  if (!inlineOverflowOpenId) return;
+  if (!e.target.closest('.inline-overflow-wrap')) {
+    document.getElementById('overflow-'+inlineOverflowOpenId)?.classList.remove('open');
+    inlineOverflowOpenId = null;
+  }
+});
+
+let deleteJobConfirmTarget = null; // {id, appSn}
+function confirmDeleteActiveJob(id, appSn) {
+  deleteJobConfirmTarget = { id, appSn };
+  // Typing the serial is the real confirmation for a job that has one;
+  // falls back to the request ID for the rare case it doesn't (e.g. a
+  // duplicate entry made before a serial was captured).
+  const target = appSn || id;
+  document.getElementById('deleteJobConfirmTarget').textContent = target;
+  const inputEl = document.getElementById('deleteJobConfirmInput');
+  if (inputEl) inputEl.value = '';
+  const btn = document.getElementById('deleteJobConfirmBtn');
+  if (btn) btn.disabled = true;
+  document.getElementById('deleteJobConfirmModal').classList.add('show');
+}
+function checkDeleteConfirmText() {
+  const typed = (document.getElementById('deleteJobConfirmInput')?.value || '').trim();
+  const target = deleteJobConfirmTarget?.appSn || deleteJobConfirmTarget?.id || '';
+  const btn = document.getElementById('deleteJobConfirmBtn');
+  if (btn) btn.disabled = typed !== target;
+}
+async function executeDeleteActiveJob() {
+  const target = deleteJobConfirmTarget;
+  if (!target) return;
+  closeModal('deleteJobConfirmModal');
+  const result = await api('delete_active_job', {request_id: target.id});
   if (!result) return; // case already toasted the real error
-  toast('Deleted · '+(appSn||id));
+  toast('Deleted · '+(target.appSn||target.id));
   renderActiveJobs();
 }
 
@@ -8382,11 +8499,33 @@ function applyReplacementTypeOptions(selectEl, workDone) {
 // replacing free text. Stored as a comma-joined string in parts_replaced
 // so every existing display/read site (Final QC modal, billing, etc.)
 // keeps working unchanged.
-function repairTagChipsHtml(selectedCsv) {
+function repairTagChipsHtml(selectedCsv, containerId) {
   const selected = new Set((selectedCsv||'').split(',').map(s=>s.trim()).filter(Boolean));
   return (APP.data.repairParts||[]).map(tag =>
-    `<button type="button" class="hf-btn ${selected.has(tag)?'on':''}" data-tag="${tag}" onclick="this.classList.toggle('on')" style="margin:0 4px 4px 0">${tag}</button>`
+    `<button type="button" class="hf-btn ${selected.has(tag)?'on':''}" data-tag="${tag}" onclick="toggleRepairTagChip(this,'${containerId}')" style="margin:0 4px 4px 0">${tag}</button>`
   ).join('');
+}
+// Client-requested (2026-08-27): a real screenshot showed "electrode-
+// replaced" AND "no-problem-found" both selected on the same job -- a
+// contradictory record (something was fixed, but also nothing was wrong)
+// that pollutes parts-driver KPIs. Selecting "no problem found" now clears
+// every other chip; selecting any real part clears "no problem found" if
+// it was on. Plain toggle otherwise (turning a chip off doesn't touch
+// its siblings).
+function toggleRepairTagChip(el, containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) { el.classList.toggle('on'); return; }
+  const turningOn = !el.classList.contains('on');
+  if (turningOn) {
+    const isNoProblem = el.dataset.tag === 'no-problem-found';
+    if (isNoProblem) {
+      container.querySelectorAll('.hf-btn.on').forEach(b => b.classList.remove('on'));
+    } else {
+      const npf = [...container.querySelectorAll('.hf-btn')].find(b => b.dataset.tag === 'no-problem-found');
+      if (npf) npf.classList.remove('on');
+    }
+  }
+  el.classList.toggle('on');
 }
 function getRepairTags(containerId) {
   return [...document.querySelectorAll('#'+containerId+' .hf-btn.on')].map(el => el.dataset.tag).join(', ');
@@ -9719,6 +9858,14 @@ function fillClinicSuggestion(inputId, resultsId, clinic) {
 }
 const debouncedSuggestCiClinic = debounce(() => suggestClinicNames('ciClinic', 'ciClinicResults'), 250);
 const debouncedSuggestMwCiClinic = debounce(() => suggestClinicNames('mwCiClinic', 'mwCiClinicResults'), 250);
+// Client-requested (2026-08-27): "Clinic you're using to replace" was free
+// text, which would produce spelling variants that break Client History/
+// exchange linkage -- same autocomplete Check-In already has. The
+// Active Jobs inline copy (jtrtclinic-*) calls suggestClinicNames directly
+// instead of through a debounced wrapper -- one per open job card would
+// mean N debounce timers alive at once for no real benefit; the lookup
+// itself is a cheap in-memory filter, not a network call.
+const debouncedSuggestQuTrtReplClinic = debounce(() => suggestClinicNames('quTrtReplClinic', 'quTrtReplClinicResults'), 250);
 
 async function submitCheckInMyWork(dest) {
   const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
