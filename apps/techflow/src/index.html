@@ -8499,11 +8499,38 @@ function applyReplacementTypeOptions(selectEl, workDone) {
 // replacing free text. Stored as a comma-joined string in parts_replaced
 // so every existing display/read site (Final QC modal, billing, etc.)
 // keeps working unchanged.
+// Client-requested (2026-08-27): the chip wall scans faster grouped by
+// subsystem with light group labels, instead of one flat alphabetical
+// wall. Keyword-matched (first match wins, Other is the catch-all) rather
+// than an exact tag->group lookup table, since repair_parts is an admin-
+// manageable list (migration 37) -- a hardcoded per-tag map would
+// silently drop any tag an admin adds later into no group at all.
+const REPAIR_TAG_GROUPS = [
+  { label: 'Motor', match: /motor/i },
+  { label: 'Push-Button', match: /push-?button/i },
+  { label: 'Pressure Sensor', match: /pressure-?sensor/i },
+  { label: 'Housing / Structural', match: /housing|reflector|strain-relief|water-hose|hyplug/i },
+  { label: 'Electrode / Other', match: /.*/ }, // catch-all -- must stay last
+];
 function repairTagChipsHtml(selectedCsv, containerId) {
   const selected = new Set((selectedCsv||'').split(',').map(s=>s.trim()).filter(Boolean));
-  return (APP.data.repairParts||[]).map(tag =>
-    `<button type="button" class="hf-btn ${selected.has(tag)?'on':''}" data-tag="${tag}" onclick="toggleRepairTagChip(this,'${containerId}')" style="margin:0 4px 4px 0">${tag}</button>`
+  const chip = tag => `<button type="button" class="hf-btn ${selected.has(tag)?'on':''}" data-tag="${tag}" onclick="toggleRepairTagChip(this,'${containerId}')" style="margin:0 4px 4px 0">${tag}</button>`;
+  const allTags = APP.data.repairParts||[];
+  // "no problem found" is conceptually different from every real part tag
+  // (it's the "nothing was wrong" flag this app already treats as
+  // mutually exclusive with the rest) -- kept out of the subsystem
+  // groups entirely, shown once up front instead of buried in Other.
+  const npfTag = allTags.find(t => t === 'no-problem-found');
+  const groupable = allTags.filter(t => t !== 'no-problem-found');
+  const groups = REPAIR_TAG_GROUPS.map(g => ({ label: g.label, tags: [] }));
+  groupable.forEach(tag => {
+    const group = groups.find((g, i) => REPAIR_TAG_GROUPS[i].match.test(tag));
+    (group || groups[groups.length-1]).tags.push(tag);
+  });
+  const groupsHtml = groups.filter(g => g.tags.length).map(g =>
+    `<div style="margin-bottom:4px"><div style="font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin:6px 0 3px">${g.label}</div>${g.tags.map(chip).join('')}</div>`
   ).join('');
+  return (npfTag ? chip(npfTag) : '') + groupsHtml;
 }
 // Client-requested (2026-08-27): a real screenshot showed "electrode-
 // replaced" AND "no-problem-found" both selected on the same job -- a
