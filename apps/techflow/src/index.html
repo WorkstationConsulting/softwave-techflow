@@ -7090,13 +7090,34 @@ async function grabOrder(id) {
     renderReadyQueue(); renderBacklogTab();
     return;
   }
+  // Optimistic (2026-08-27): claim it locally the instant you click --
+  // Ready Queue/Active Jobs reflect the result immediately, not after a
+  // round trip. grab_order's own DB-level claim lock is still the real
+  // source of truth; this is a prediction, rolled back if it turns out
+  // wrong. Snapshotting the exact prior fields (not just "put it back in
+  // Ready Queue") so a rollback restores the true previous state even if
+  // it wasn't a plain unclaimed row (e.g. grabbing from Backlog).
+  const target = APP.data.service.find(r => r.request_id === id);
+  const snapshot = target ? { status: target.status, technician: target.technician, grabbed_at: target.grabbed_at } : null;
+  if (target) {
+    target.status = 'In Progress'; target.technician = APP.session.name; target.grabbed_at = new Date().toISOString();
+    renderReadyQueue(); renderActiveJobs();
+  }
   const result = await api('grab_order', {request_id:id, technician:APP.session.name});
   // grab_order already has a DB-level claim lock -- on a lost race it
   // returns the job (now claimed by whoever won), not null, so a bare
   // `if (!result) return` wouldn't catch it. Only the actual winner's name
   // matching means this device's claim went through; the case handler
   // already showed its own "Too late" or error toast for every other case.
-  if (!result || result.technician !== APP.session.name) return;
+  if (!result || result.technician !== APP.session.name) {
+    // Roll back the prediction. Not reconstructing "who actually won" here
+    // on purpose -- if someone else's grab really did go through, that's
+    // its own real service_requests write, which the realtime subscription
+    // (phases 1/2) will deliver to this device within moments anyway, same
+    // as any other tech's change would.
+    if (target && snapshot) { Object.assign(target, snapshot); renderReadyQueue(); renderActiveJobs(); }
+    return;
+  }
   toast(id+' added to your active jobs');
   renderReadyQueue(); renderActiveJobs();
 }
@@ -7850,9 +7871,9 @@ async function renderActiveJobs() {
           <input class="wip-val" id="jmr-${r.request_id}" placeholder="Short in motor wires..." value="${r.mts_reason||''}">
         </div>
         <div class="inline-actions">
-          <button class="inline-save" onclick="saveInlineUpdate('${r.request_id}',false)">Save Update</button>
+          <button class="inline-save" id="jsave-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',false)">Save Update</button>
           <div class="inline-done-wrap">
-            <button class="inline-done" onclick="saveInlineUpdate('${r.request_id}',true)">Transfer to Final QC →</button>
+            <button class="inline-done" id="jdone-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',true)">Transfer to Final QC →</button>
             <div class="inline-done-label">Sends to Leithan · Final QC</div>
           </div>
         </div>
@@ -8126,8 +8147,20 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     const srForTrt = APP.data.service.find(r=>r.request_id===id);
     if (markDone && clinicIsTrtStock(srForTrt?.clinic) && !replSn && !replSnUnknown) params.status = 'Backlog';
   }
+  // Immediate feedback (2026-08-27): this card's Save Update/Transfer
+  // button previously gave no visible sign anything was happening until
+  // the whole card re-rendered after the round trip -- click, then
+  // nothing, for however long that took. Same "this is happening now"
+  // treatment saveQuickUpdate's button already had, applied here too.
+  const inlineSaveBtn = document.getElementById(markDone ? 'jdone-'+id : 'jsave-'+id);
+  if (inlineSaveBtn) { inlineSaveBtn.disabled = true; inlineSaveBtn.dataset.origText = inlineSaveBtn.textContent; inlineSaveBtn.textContent = markDone ? 'Sending…' : 'Saving…'; }
   const result = await api('update_status', params);
-  if (!result) return; // demoApi's case already toasted the real error -- don't also claim success
+  if (!result) {
+    // No re-render on this path (nothing changed), so the disabled state
+    // set above would otherwise stick -- restore it by hand.
+    if (inlineSaveBtn) { inlineSaveBtn.disabled = false; inlineSaveBtn.textContent = inlineSaveBtn.dataset.origText || inlineSaveBtn.textContent; }
+    return; // demoApi's case already toasted the real error -- don't also claim success
+  }
   if (wu === 'RETURN TO STOCK') {
     const sr = APP.data.service.find(r=>r.request_id===id);
     if (sr?.app_sn) await sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', sr.app_sn);
@@ -8138,6 +8171,10 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     logAudit('mts','Sent to MTS Germany',`App: ${sr?.app_sn||''} · ${document.getElementById('jmr-'+id)?.value||''}`,id,sr?.app_sn||'',APP.session.name);
   }
   toast(NEEDS_MTS.has(wu) ? id+' → To MTS' : markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
+  // renderActiveJobs() below rebuilds this card's markup from scratch
+  // (fresh <button>, no disabled attribute), so no manual re-enable is
+  // needed on this success path -- the stale reference above simply stops
+  // existing in the DOM.
   renderActiveJobs();
   renderMyHistory();
 }
