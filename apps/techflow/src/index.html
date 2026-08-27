@@ -6736,6 +6736,26 @@ function sortFinalQcByDateSentToQc(rows) {
 let leithanElecOpenId = null;
 const leithanElecSigned = {}; // request_id -> {at, by, byName}
 const leithanElecComplete = new Set(); // request_ids that generated successfully -- gates Final + Bill
+// Client-reported (2026-08-27) "doesn't generate the sheet" -- real cause,
+// not the PDF pipeline: renderFinalQcList() fully rebuilds every row's
+// HTML from scratch (search box input, the realtime-driven refresh built
+// earlier this session, anything that re-renders this screen while
+// Leithan's mid-fill), which silently reset this panel back to
+// display:none and wiped every typed value with no visible error -- his
+// "Generate" click was landing on a re-created, still-disabled button
+// with nothing in it. Fixed by making this draft object -- not the DOM --
+// the source of truth: every keystroke saves here, and the HTML below
+// always reads from it, so a re-render can never lose anything, and
+// reopens already-open rows in the same expanded state.
+const leithanElecDraft = {}; // request_id -> {deviceSerial, measurementDevice, elec:[5]}
+function leithanElecSaveDraft(id) {
+  leithanElecDraft[id] = {
+    deviceSerial: document.getElementById('led-'+id)?.value || '',
+    measurementDevice: document.getElementById('lem-'+id)?.value || '',
+    elec: ['le29','le30','le100','le31','le32'].map(p => document.getElementById(p+'-'+id)?.value || ''),
+  };
+  leithanElecValidate(id);
+}
 
 function toggleLeithanElecRow(id) {
   const el = document.getElementById('leithanElec-'+id);
@@ -6752,19 +6772,22 @@ function toggleLeithanElecRow(id) {
 function leithanElecFieldsHtml(r) {
   const id = r.request_id;
   const signed = leithanElecSigned[id];
-  return `<div class="panel" id="leithanElec-${id}" style="display:none;margin:8px 0 0;background:var(--panel)">
+  const d = leithanElecDraft[id] || { deviceSerial:'', measurementDevice:'', elec:['','','','',''] };
+  const isOpen = leithanElecOpenId === id;
+  const esc = v => escapeHtml(v||'');
+  return `<div class="panel" id="leithanElec-${id}" style="display:${isOpen?'block':'none'};margin:8px 0 0;background:var(--panel)">
     <div class="pp">
       <div class="p-title" style="font-size:12px;margin-bottom:8px">7 · Electrical Safety (§10) — ${r.app_sn||''}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-        <div class="fg" style="margin:0"><label class="fl">Device Serial</label><input class="fi" id="led-${id}" oninput="leithanElecValidate('${id}')"></div>
-        <div class="fg" style="margin:0"><label class="fl">Measurement Device</label><input class="fi" id="lem-${id}" oninput="leithanElecValidate('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">Device Serial</label><input class="fi" id="led-${id}" value="${esc(d.deviceSerial)}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">Measurement Device</label><input class="fi" id="lem-${id}" value="${esc(d.measurementDevice)}" oninput="leithanElecSaveDraft('${id}')"></div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px">
-        <div class="fg" style="margin:0"><label class="fl">PE-R (mΩ)</label><input class="fi" id="le29-${id}" oninput="leithanElecValidate('${id}')"></div>
-        <div class="fg" style="margin:0"><label class="fl">NC (µA)</label><input class="fi" id="le30-${id}" oninput="leithanElecValidate('${id}')"></div>
-        <div class="fg" style="margin:0"><label class="fl">SFC Standby (µA)</label><input class="fi" id="le100-${id}" oninput="leithanElecValidate('${id}')"></div>
-        <div class="fg" style="margin:0"><label class="fl">SFC Operation (µA)</label><input class="fi" id="le31-${id}" oninput="leithanElecValidate('${id}')"></div>
-        <div class="fg" style="margin:0"><label class="fl">SFC Open N (µA)</label><input class="fi" id="le32-${id}" oninput="leithanElecValidate('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">PE-R (mΩ)</label><input class="fi" id="le29-${id}" value="${esc(d.elec[0])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">NC (µA)</label><input class="fi" id="le30-${id}" value="${esc(d.elec[1])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">SFC Standby (µA)</label><input class="fi" id="le100-${id}" value="${esc(d.elec[2])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">SFC Operation (µA)</label><input class="fi" id="le31-${id}" value="${esc(d.elec[3])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div class="fg" style="margin:0"><label class="fl">SFC Open N (µA)</label><input class="fi" id="le32-${id}" value="${esc(d.elec[4])}" oninput="leithanElecSaveDraft('${id}')"></div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
         <button type="button" class="tb-btn" onclick="leithanElecSignOff('${id}')">Click to Sign</button>
@@ -6807,7 +6830,16 @@ async function leithanElecGenerate(id) {
       appSn: r.app_sn || '', swid: r.swid && String(r.swid) !== '0' ? String(r.swid) : '', customerName: r.clinic || '',
       electrodeSerial: 'N/A', shotsLevel10: '', shotsLevel16: '',
       cartridgeSerial: '', cartridgeNA: false,
-      technicianDate: new Date().toISOString().slice(0,10), technicianInitials: APP.session.initials || '',
+      // Client-reported (2026-08-27): the signature line was showing the
+      // wrong person. technicianInitials feeds the "[date] - [initials]"
+      // stamp drawn across all 23 signature/date blanks on the PDF
+      // (rcFillPdf) -- was reading APP.session.initials, which depends on
+      // Leithan's user row having a real initials value set. Using the
+      // sign-off's own recorded name instead (signed.byName, captured the
+      // moment he clicked Click to Sign) is the actually-correct source of
+      // truth for "who signed this," and can never come back blank or
+      // wrong the way an unset initials field could.
+      technicianDate: new Date().toISOString().slice(0,10), technicianInitials: signed.byName || APP.session.name || '',
       billingType: 'invoice', forwarder: 'UPS', defectDescription: '',
       deviceSerial: document.getElementById('led-'+id)?.value.trim() || '',
       measurementDevice: document.getElementById('lem-'+id)?.value.trim() || '',
