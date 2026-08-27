@@ -975,15 +975,6 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .stab.on { color: var(--navy); border-bottom-color: var(--navy); font-weight: 600; }
 .stab-badge { background: var(--panel); color: var(--muted); font-size: 9px; font-weight: 700; font-family: var(--mono); padding: 1px 5px; border-radius: var(--r-pill); border: 1px solid var(--border); }
 .stab.on .stab-badge { background: var(--navy); color: #fff; border-color: var(--navy); }
-/* Client-requested (2026-08-27): light group labels breaking up My Work's
-   tab strip (Queue/Entry/Records/Paperwork/Reference) -- not clickable,
-   not a .stab, just a small always-visible divider so scanning nine tabs
-   at once isn't one undifferentiated row. */
-.stab-group-label {
-  display: flex; align-items: center; padding: 0 8px 0 14px; font-size: 9px; font-weight: 700;
-  letter-spacing: .06em; text-transform: uppercase; color: var(--faint); white-space: nowrap; flex-shrink: 0;
-}
-.stab-group-label:first-child { padding-left: 0; }
 .subview { display: none; }
 /* Systemic fix (found 2026-08-17, reported as cards touching/overlapping):
    .panel carries no margin of its own -- every subview here is uniformly
@@ -1017,8 +1008,11 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .grab-btn:hover { background: var(--navy-h); }
 
 /* ── ACTIVE JOB CARD — inline update ─────────────────────────────── */
-.job-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); margin-bottom: 7px; overflow: hidden; }
-.job-card:hover { border-color: var(--border2); }
+/* Client-requested (2026-08-27): closer to a reference design's softer,
+   more elevated card feel -- a subtle shadow instead of relying on the
+   border alone, more breathing room between cards. */
+.job-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); margin-bottom: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(15,23,42,.04); }
+.job-card:hover { border-color: var(--border2); box-shadow: 0 2px 8px rgba(15,23,42,.07); }
 .job-card-hd { display: flex; align-items: center; gap: 9px; padding: 10px 12px; cursor: pointer; user-select: none; }
 .jb { flex: 1; min-width: 0; }
 .j-id { font-family: var(--mono); font-size: 10px; color: var(--navy); font-weight: 600; margin-bottom: 1px; }
@@ -1030,9 +1024,14 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .sn-edit-btn:hover { color: var(--navy); }
 .sn-edit-row { display: flex; gap: 6px; padding: 0 12px 10px; align-items: center; border-top: 1px solid var(--border); padding-top: 10px; }
 .sn-edit-row input { flex: 1; min-width: 0; }
-.job-inline-update { display: none; border-top: 1px solid var(--border); padding: 12px; background: var(--panel); }
+/* Client-requested (2026-08-27): open job card should feel airier/more
+   spaced out, closer to a reference design shared for the general look
+   (not its literal text/copy) -- more generous padding and gaps
+   throughout this panel, same colors/tokens as before, nothing
+   structural moved. */
+.job-inline-update { display: none; border-top: 1px solid var(--border); padding: 20px; background: var(--panel); }
 .job-inline-update.open { display: block; }
-.inline-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 8px; }
+.inline-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
 .inline-grid.single { grid-template-columns: 1fr; }
 .inline-actions { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
 /* Client-requested (2026-08-27): button weight was inverted -- Save
@@ -1387,7 +1386,7 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .wip-check-item.checked { color: var(--muted); text-decoration: line-through; }
 .wip-input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 7px; }
 .wip-input-row.single { grid-template-columns: 1fr; }
-.wip-field { display: flex; flex-direction: column; gap: 2px; }
+.wip-field { display: flex; flex-direction: column; gap: 4px; }
 .wip-label { font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text2); }
 /* Client-requested (2026-08-27): the exchange scenario -- "a two-unit
    transaction" -- gets a real two-column layout: left = the unit in hand,
@@ -1400,7 +1399,7 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
    phone/small-tablet view never has to deal with a squeezed 2-up layout. */
 .replacement-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 8px; }
 .replacement-cols.single-col { grid-template-columns: 1fr; }
-.wip-col { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.wip-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .wip-col-label {
   font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
   color: var(--navy); border-bottom: 1px solid var(--border); padding-bottom: 5px; margin-bottom: 2px;
@@ -1408,7 +1407,11 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 @media (max-width: 700px) {
   .replacement-cols { grid-template-columns: 1fr; }
 }
-.wip-val { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 6px 8px; font-family: var(--mono); font-size: 12px; color: var(--text); outline: none; width: 100%; transition: all .11s; }
+/* Client-requested (2026-08-27): inputs were the same fill color as the
+   panel they sit in (var(--panel) on both), so fields didn't visually
+   separate from their container -- surface (white/dark-surface) now
+   gives real contrast, closer to the airier reference look. */
+.wip-val { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 7px 9px; font-family: var(--mono); font-size: 12px; color: var(--text); outline: none; width: 100%; transition: all .11s; }
 .wip-val:focus { border-color: var(--navy); background: var(--surface); box-shadow: 0 0 0 2px var(--navy-s); }
 .wip-val::placeholder { color: var(--ph); }
 .unit-input { display: flex; gap: 4px; align-items: stretch; }
@@ -2189,33 +2192,26 @@ canvas { max-width: 100%; }
             <div class="sc-n" id="myFtqValue">—</div>
           </div>
         </div>
-        <!-- Client-requested (2026-08-27): "nine tabs is past the point
-             scanning works" -- grouped with light labels instead of one
-             flat row. Ad-Hoc Entry/Check-In deliberately left ungrouped:
-             Isaac's four named groups (Queue/Records/Paperwork/Reference)
-             are all browse-a-list destinations; these two are data-entry
-             actions, a different kind of thing, not a fifth group of one
-             each. Grouping is visual/CSS only (.stab-group-label) -- the
-             underlying setSub()/subview mechanism doesn't know or care
-             about groups, so this carries zero logic risk. -->
+        <!-- Client-requested (2026-08-27): the group-label dividers
+             (Queue/Entry/Records/Paperwork/Reference) added earlier the
+             same day read as broken/dead buttons since they look tab-like
+             but aren't clickable -- removed. Tabs themselves keep the same
+             grouped ORDER (still Ready/Active/Backlog together, etc.),
+             just without the non-interactive header text breaking up the
+             row. -->
         <div class="subtabs">
-          <div class="stab-group-label">Queue</div>
           <div class="stab on" id="stabReady" onclick="setSub(this,'sub-ready')">Ready Queue <span class="stab-badge" id="readyCount">0</span></div>
           <div class="stab" id="stabActive" onclick="setSub(this,'sub-active')">My Active Jobs <span class="stab-badge" id="activeCount">0</span></div>
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Backlog <span class="stab-badge" id="backlogTabCount">0</span></div>
-          <div class="stab-group-label">Entry</div>
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
-          <div class="stab-group-label">Records</div>
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
           <!-- Client-requested (2026-08-17): "add the confirmed shipped
-               tab to the bottom for everyone to see" -- kept last within
-               its group (Records), no visibility restriction (unlike
-               Backlog/Check-In above, this one's open to every role). -->
+               tab to the bottom for everyone to see" -- no visibility
+               restriction (unlike Backlog/Check-In above, this one's open
+               to every role). -->
           <div class="stab" id="stabConfirmedShipped" onclick="setSub(this,'sub-confirmedshipped')">Confirmed Shipped <span class="stab-badge" id="confirmedShippedCount">0</span></div>
-          <div class="stab-group-label">Paperwork</div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
-          <div class="stab-group-label">Reference</div>
           <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
         </div>
