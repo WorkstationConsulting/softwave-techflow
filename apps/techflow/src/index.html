@@ -2193,7 +2193,15 @@ canvas { max-width: 100%; }
                alongside Failed QC (grid-area priority) -- exactly the
                reverse of the 2026-08-18 layout above. Failed QC's own
                position/width is unchanged either way. -->
-          <div class="mini-chart-panel" style="grid-area:chart1">
+          <!-- Client-reported (2026-08-27, call): "the NT is hiding" --
+               diagnosed correctly himself: the donut+legend combo needed
+               more usable width than this panel's normal 20px side padding
+               left it, so a legend label longer than plain "Replacement"
+               (see WT_SHORT above) got clipped at the canvas edge, reading
+               as a duplicate. Right padding trimmed specifically on this
+               panel (donut sits left, legend needs the room on the right)
+               -- other mini-chart-panels are untouched. -->
+          <div class="mini-chart-panel" style="grid-area:chart1;padding-right:8px">
             <div class="mini-chart-title">Work Type Distribution · This Week</div>
             <div class="chart-container" style="height:105px"><canvas id="chartWorkTypes"></canvas></div>
           </div>
@@ -2268,10 +2276,13 @@ canvas { max-width: 100%; }
              grouped ORDER (still Ready/Active/Backlog together, etc.),
              just without the non-interactive header text breaking up the
              row. -->
+        <!-- Client-requested (2026-08-27, call): Backlog was sitting right
+             after My Active Jobs, ahead of Ad-Hoc Entry -- moved to the
+             very end of the tab strip (after Important Spreadsheet), since
+             it's the least-frequently-needed of these for daily use. -->
         <div class="subtabs">
           <div class="stab on" id="stabReady" onclick="setSub(this,'sub-ready')">Ready Queue <span class="stab-badge" id="readyCount">0</span></div>
           <div class="stab" id="stabActive" onclick="setSub(this,'sub-active')">My Active Jobs <span class="stab-badge" id="activeCount">0</span></div>
-          <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Backlog <span class="stab-badge" id="backlogTabCount">0</span></div>
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
@@ -2283,6 +2294,7 @@ canvas { max-width: 100%; }
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
           <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
+          <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Backlog <span class="stab-badge" id="backlogTabCount">0</span></div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -2706,7 +2718,15 @@ canvas { max-width: 100%; }
                 <div style="font-size:10px;color:var(--muted);margin-top:2px">Leithan · Pre-ship + billing trigger</div>
               </div>
               <input type="text" id="finalQcSearch" placeholder="Search serial or clinic…" oninput="renderFinalQcList()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px">
-              <button type="button" class="tb-btn" id="leithanRcHistoryBtn" style="display:none" onclick="toggleLeithanRcHistory()">Recharge History</button>
+              <!-- Client-requested (2026-08-27, call): "link this to the
+                   existing recharge history... instead of a whole new
+                   interface" -- was a separate custom-built inline list
+                   (toggleLeithanRcHistory/loadLeithanRcHistory below,
+                   left in place but unused now, not deleted under time
+                   pressure); now just opens the real Recharge Sheet
+                   screen's own Recent Generations table, already proven
+                   and already accessible to Leithan. -->
+              <button type="button" class="tb-btn" id="leithanRcHistoryBtn" style="display:none" onclick="goTo('recharge')">Recharge History</button>
               <span class="p-meta info" id="finalQcCount">0 ready</span>
             </div>
             <div id="finalQcList"></div>
@@ -6769,33 +6789,40 @@ function toggleLeithanElecRow(id) {
   leithanElecOpenId = opening ? id : null;
 }
 
+// Client-reported (2026-08-27, call): "electrical safety should be very
+// small... way smaller than that... at least a serial number should be
+// bigger than that" -- was using the app's normal .fi input size (13px,
+// 7px/10px padding), visually louder than the row's own serial number
+// (.qi-id, 10px). Everything here is now deliberately smaller than that
+// 10px baseline -- compact inline styles rather than a new global class,
+// scoped to just this panel.
 function leithanElecFieldsHtml(r) {
   const id = r.request_id;
   const signed = leithanElecSigned[id];
   const d = leithanElecDraft[id] || { deviceSerial:'', measurementDevice:'', elec:['','','','',''] };
   const isOpen = leithanElecOpenId === id;
   const esc = v => escapeHtml(v||'');
-  return `<div class="panel" id="leithanElec-${id}" style="display:${isOpen?'block':'none'};margin:8px 0 0;background:var(--panel)">
-    <div class="pp">
-      <div class="p-title" style="font-size:12px;margin-bottom:8px">7 · Electrical Safety (§10) — ${r.app_sn||''}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">
-        <div class="fg" style="margin:0"><label class="fl">Device Serial</label><input class="fi" id="led-${id}" value="${esc(d.deviceSerial)}" oninput="leithanElecSaveDraft('${id}')"></div>
-        <div class="fg" style="margin:0"><label class="fl">Measurement Device</label><input class="fi" id="lem-${id}" value="${esc(d.measurementDevice)}" oninput="leithanElecSaveDraft('${id}')"></div>
+  const inp = 'width:100%;font-size:9px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);box-sizing:border-box';
+  const lbl = 'display:block;font-size:8px;color:var(--muted);margin-bottom:2px;text-transform:uppercase;letter-spacing:.02em';
+  return `<div id="leithanElec-${id}" style="display:${isOpen?'block':'none'};margin:6px 0 0;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--panel)">
+      <div style="font-size:9px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-bottom:6px">Electrical Safety (§10) — ${r.app_sn||''}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+        <div><label style="${lbl}">Device Serial</label><input style="${inp}" id="led-${id}" value="${esc(d.deviceSerial)}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div><label style="${lbl}">Measurement Device</label><input style="${inp}" id="lem-${id}" value="${esc(d.measurementDevice)}" oninput="leithanElecSaveDraft('${id}')"></div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px">
-        <div class="fg" style="margin:0"><label class="fl">PE-R (mΩ)</label><input class="fi" id="le29-${id}" value="${esc(d.elec[0])}" oninput="leithanElecSaveDraft('${id}')"></div>
-        <div class="fg" style="margin:0"><label class="fl">NC (µA)</label><input class="fi" id="le30-${id}" value="${esc(d.elec[1])}" oninput="leithanElecSaveDraft('${id}')"></div>
-        <div class="fg" style="margin:0"><label class="fl">SFC Standby (µA)</label><input class="fi" id="le100-${id}" value="${esc(d.elec[2])}" oninput="leithanElecSaveDraft('${id}')"></div>
-        <div class="fg" style="margin:0"><label class="fl">SFC Operation (µA)</label><input class="fi" id="le31-${id}" value="${esc(d.elec[3])}" oninput="leithanElecSaveDraft('${id}')"></div>
-        <div class="fg" style="margin:0"><label class="fl">SFC Open N (µA)</label><input class="fi" id="le32-${id}" value="${esc(d.elec[4])}" oninput="leithanElecSaveDraft('${id}')"></div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:6px">
+        <div><label style="${lbl}">PE-R (mΩ)</label><input style="${inp}" id="le29-${id}" value="${esc(d.elec[0])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div><label style="${lbl}">NC (µA)</label><input style="${inp}" id="le30-${id}" value="${esc(d.elec[1])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div><label style="${lbl}">SFC Standby</label><input style="${inp}" id="le100-${id}" value="${esc(d.elec[2])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div><label style="${lbl}">SFC Operation</label><input style="${inp}" id="le31-${id}" value="${esc(d.elec[3])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div><label style="${lbl}">SFC Open N</label><input style="${inp}" id="le32-${id}" value="${esc(d.elec[4])}" oninput="leithanElecSaveDraft('${id}')"></div>
       </div>
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
-        <button type="button" class="tb-btn" onclick="leithanElecSignOff('${id}')">Click to Sign</button>
-        <span id="lesign-${id}" style="font-size:12px">${signed ? `<span style="color:var(--success);font-weight:700">✓ Signed by ${signed.byName} · ${new Date(signed.at).toLocaleString()}</span>` : ''}</span>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <button type="button" style="font-size:9px;padding:3px 7px;border-radius:4px;border:1px solid var(--border);background:var(--surface);cursor:pointer" onclick="leithanElecSignOff('${id}')">Click to Sign</button>
+        <span id="lesign-${id}" style="font-size:9px">${signed ? `<span style="color:var(--success);font-weight:700">✓ ${signed.byName} · ${new Date(signed.at).toLocaleString()}</span>` : ''}</span>
       </div>
-      <button type="button" class="tb-btn" id="legen-${id}" disabled style="font-weight:700" onclick="leithanElecGenerate('${id}')">Generate Recharge Sheet →</button>
-    </div>
-  </div>`;
+      <button type="button" id="legen-${id}" disabled style="font-size:9px;font-weight:700;padding:4px 8px;border-radius:4px;border:none;background:var(--navy);color:#fff;cursor:pointer" onclick="leithanElecGenerate('${id}')">Generate Recharge Sheet →</button>
+    </div>`;
 }
 
 function leithanElecSignOff(id) {
@@ -6825,28 +6852,51 @@ async function leithanElecGenerate(id) {
     await ensurePDFLib();
     const { type, serial } = rcParseAppSn(r.app_sn);
     if (!type || !serial) { toast('Could not read applicator type/serial from '+r.app_sn); return; }
-    const input = {
+
+    // Client-requested (2026-08-27, call): "it's almost like a handoff to
+    // Leithan... he gets a copy of the document, and he only has to fill
+    // out this section." Look for the technician's pending handoff
+    // (rcSaveForLeithan) for this exact serial first -- if found, its
+    // form_snapshot IS the tech's real filled-in sheet (electrode,
+    // cartridge, shipping, function check, reference drive, El_Pos), and
+    // that same row gets UPDATED to 'complete' rather than a fresh one
+    // inserted, so this is one continuous record, not two disconnected
+    // ones. Falls back to a job-record-only sheet (previous behavior) if
+    // no handoff exists -- e.g. the tech used TRT Stock's direct-generate
+    // path, or an older job from before this flow existed -- so this
+    // never hard-blocks Leithan even when the handoff step didn't happen.
+    const { data: pendingRows } = await sb.from('recharge_generations')
+      .select('*').eq('app_sn', r.app_sn).eq('status', 'pending_electrical_safety')
+      .order('generated_at', {ascending:false}).limit(1);
+    const pending = pendingRows && pendingRows[0];
+    const input = pending ? { ...pending.form_snapshot } : {
       applicatorType: type, applicatorSerial: serial,
       appSn: r.app_sn || '', swid: r.swid && String(r.swid) !== '0' ? String(r.swid) : '', customerName: r.clinic || '',
       electrodeSerial: 'N/A', shotsLevel10: '', shotsLevel16: '',
       cartridgeSerial: '', cartridgeNA: false,
-      // Client-reported (2026-08-27): the signature line was showing the
-      // wrong person. technicianInitials feeds the "[date] - [initials]"
-      // stamp drawn across all 23 signature/date blanks on the PDF
-      // (rcFillPdf) -- was reading APP.session.initials, which depends on
-      // Leithan's user row having a real initials value set. Using the
-      // sign-off's own recorded name instead (signed.byName, captured the
-      // moment he clicked Click to Sign) is the actually-correct source of
-      // truth for "who signed this," and can never come back blank or
-      // wrong the way an unset initials field could.
-      technicianDate: new Date().toISOString().slice(0,10), technicianInitials: signed.byName || APP.session.name || '',
       billingType: 'invoice', forwarder: 'UPS', defectDescription: '',
-      deviceSerial: document.getElementById('led-'+id)?.value.trim() || '',
-      measurementDevice: document.getElementById('lem-'+id)?.value.trim() || '',
-      elecTest: ['le29','le30','le100','le31','le32'].map(p => document.getElementById(p+'-'+id)?.value.trim() || ''),
       refDrive110: '', refDrive1116: '', elPos: r.el_pos || '',
       compliance: {},
     };
+    // Client-reported (2026-08-27): the signature line was showing the
+    // wrong person. technicianInitials feeds the "[date] - [initials]"
+    // stamp drawn across all 23 signature/date blanks on the PDF
+    // (rcFillPdf) -- was reading APP.session.initials, which depends on
+    // Leithan's user row having a real initials value set. Using the
+    // sign-off's own recorded name instead (signed.byName, captured the
+    // moment he clicked Click to Sign) is the actually-correct source of
+    // truth for "who signed this," and can never come back blank or
+    // wrong the way an unset initials field could. Always Leithan's own
+    // stamp regardless of whether this came from a handoff or not -- he's
+    // the one actually generating and signing off, same as the call
+    // discussion ("when they generate the sheet, for that section only,
+    // his signature is going to be there").
+    input.technicianDate = new Date().toISOString().slice(0,10);
+    input.technicianInitials = signed.byName || APP.session.name || '';
+    input.deviceSerial = document.getElementById('led-'+id)?.value.trim() || '';
+    input.measurementDevice = document.getElementById('lem-'+id)?.value.trim() || '';
+    input.elecTest = ['le29','le30','le100','le31','le32'].map(p => document.getElementById(p+'-'+id)?.value.trim() || '');
+
     const { data: countData, error: incErr } = await withRetry(
       () => sb.rpc('increment_refurb_count', { p_applicator_type: input.applicatorType, p_applicator_serial: input.applicatorSerial }),
       {label:'Recharge counter'}
@@ -6876,16 +6926,18 @@ async function leithanElecGenerate(id) {
       const { data: signedUrlData } = await sb.storage.from(RECHARGE_BUCKET).createSignedUrl(pdfPath, 315360000);
       pdfUrl = signedUrlData?.signedUrl || null;
     }
-    const { error: genErr } = await sb.from('recharge_generations').insert({
-      filename, technician: APP.session.user_id,
-      applicator_type: input.applicatorType, applicator_serial: input.applicatorSerial,
+    const genPayload = {
+      filename, applicator_type: input.applicatorType, applicator_serial: input.applicatorSerial,
       app_sn: input.appSn || null, pdf_path: pdfPath, pdf_url: pdfUrl,
       refurb_count: input.refurbCount, status: 'complete', form_snapshot: input,
       signed_by: signed.by, signed_by_name: signed.byName, signed_at: signed.at,
-    });
+    };
+    const { error: genErr } = pending
+      ? await sb.from('recharge_generations').update(genPayload).eq('id', pending.id)
+      : await sb.from('recharge_generations').insert({ ...genPayload, technician: APP.session.user_id });
     if (genErr) { toast(friendlyError(genErr, 'PDF downloaded, but saving the generation record failed')); return; }
     await logAudit('work', 'Recharge sheet generated',
-      `${filename} · refurb #${input.refurbCount} · Leithan electrical safety sign-off`, '', input.applicatorSerial, APP.session.name);
+      `${filename} · refurb #${input.refurbCount} · Leithan electrical safety sign-off${pending?' · from tech handoff':''}`, '', input.applicatorSerial, APP.session.name);
     leithanElecComplete.add(id);
     toast(`✓ Recharge sheet generated & signed for ${r.app_sn}`);
     renderFinalQcList(); // rebuilds this row -- Final + Bill unlocks now
@@ -8519,19 +8571,18 @@ async function renderActiveJobs() {
         <div style="display:flex;justify-content:center">
           <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
         </div>
-        <!-- Client-reported (2026-08-27): "whats the 3 dots for" -- a
-             hover-only title="More actions" tooltip wasn't a real enough
-             affordance (Isaac himself didn't recognize it live). Added a
-             persistent caption, same pattern as Transfer's "Sends to
-             Leithan" label below it, so no hover/click is needed to know
-             what it does. -->
-        <div class="inline-overflow-wrap">
-          <button type="button" class="inline-overflow-btn" onclick="toggleInlineOverflow('${r.request_id}')" title="More actions">⋯</button>
-          <div class="inline-overflow-menu" id="overflow-${r.request_id}">
-            <button type="button" class="inline-overflow-item danger" onclick="toggleInlineOverflow('${r.request_id}');confirmDeleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job…</button>
-          </div>
+        <!-- Client-requested (2026-08-27, call): back out of the ⋯ overflow
+             menu (built earlier the same day) -- Isaac's own call, "add the
+             delete job button right below return to ready queue instead of
+             in the ellipsis... I kind of like how it's hidden though so
+             people don't accidentally click it... [but] even if they click
+             it, it's going to pop up this modal" -- the confirmation modal
+             (confirmDeleteActiveJob) is the actual safety net either way,
+             so a plain visible line matching Return to Ready Queue's own
+             treatment is fine. -->
+        <div style="display:flex;justify-content:center">
+          <button type="button" class="inline-delete-job" style="margin:4px 0 0" onclick="confirmDeleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job</button>
         </div>
-        <div class="inline-done-label">More actions</div>
       </div>` : ''}
     </div>`;
   }).join('');
@@ -12139,10 +12190,57 @@ function rcOpenConfirm() {
   rcFilenameFor(input.applicatorType, input.applicatorSerial).then(fn => {
     document.getElementById('rcConfirmFilename').textContent = fn;
   });
+  // Client-requested (2026-08-27, call): techs no longer generate directly
+  // except for TRT Stock -- everything else hands off to Leithan instead
+  // (rcSaveForLeithan). Button label reflects which one this click will
+  // actually do, decided before the click, not just at generate-time.
+  const isTrtStock = clinicIsTrtStock(input.customerName);
+  const confirmBtnEl = document.getElementById('rcConfirmBtn');
+  if (confirmBtnEl) confirmBtnEl.textContent = isTrtStock ? 'Confirm + Generate PDF' : 'Send to Leithan for Sign-Off →';
   document.getElementById('rcConfirmModal').classList.add('show');
 }
 
 let rcGenerating = false;
+// Client-requested (2026-08-27, call): "you can remove the generate
+// feature from the technician side and add it only for Leithan... the
+// feature for the technician side is only done inputting the details,
+// and Leithan is responsible for the generation... they can only
+// generate it for TRT stock." A tech finishing a non-TRT-Stock sheet no
+// longer produces a PDF directly -- it's saved as a pending handoff
+// (recharge_generations, status='pending_electrical_safety', no PDF yet)
+// that Leithan's Electrical Safety panel picks up and finishes. TRT Stock
+// jobs are the explicit exception -- techs keep generating those
+// directly, same as before, since there's no separate QC handoff for
+// internal stock units the way there is for a customer's refurb.
+async function rcSaveForLeithan() {
+  if (rcGenerating) return;
+  rcGenerating = true;
+  const btn = document.getElementById('rcConfirmBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  try {
+    const input = rcReadInput();
+    if (!input.applicatorType || !input.applicatorSerial) { toast('Applicator Type/Serial required'); return; }
+    const filename = await rcFilenameFor(input.applicatorType, input.applicatorSerial);
+    const { error: genErr } = await sb.from('recharge_generations').insert({
+      filename, technician: APP.session.user_id,
+      applicator_type: input.applicatorType, applicator_serial: input.applicatorSerial,
+      app_sn: input.appSn || null, refurb_count: 0, status: 'pending_electrical_safety',
+      form_snapshot: input, edited_from_id: rcEditingGenerationId || null,
+    });
+    if (genErr) { toast(friendlyError(genErr, 'Could not save for Leithan')); return; }
+    await logAudit('work', 'Recharge sheet submitted to Leithan', `${filename} · awaiting Electrical Safety`, '', input.applicatorSerial, APP.session.name);
+    closeModal('rcConfirmModal');
+    toast(`✓ Sent to Leithan for Electrical Safety + sign-off — ${input.appSn||input.applicatorSerial}`);
+    rcEditingGenerationId = null;
+    refreshRechargeGenerations().then(renderRechargeHistory);
+  } catch (e) {
+    toast('Save failed: ' + (e?.message || e));
+  } finally {
+    rcGenerating = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Confirm + Generate PDF'; }
+  }
+}
+
 async function rcConfirmGenerate() {
   if (rcGenerating) return;
   if (APP.session?.name === 'Perry') { toast('Recharge Sheet generator is restricted for this user.'); return; }
@@ -12151,6 +12249,11 @@ async function rcConfirmGenerate() {
   // a stale enabled button (e.g. a race with rcSignedAt getting reset
   // elsewhere) can't slip a generation through unsigned.
   if (APP.session?.name === 'Leithan' && !rcSignedAt) { toast('Sign off on the Electrical Safety results before generating.'); return; }
+  // Non-Leithan, non-TRT-Stock: hand off instead of generating directly
+  // (see rcSaveForLeithan above).
+  if (APP.session?.name !== 'Leithan' && !clinicIsTrtStock(document.getElementById('rcCustomerName')?.value)) {
+    return rcSaveForLeithan();
+  }
   rcGenerating = true;
   const btn = document.getElementById('rcConfirmBtn');
   btn.disabled = true; btn.textContent = 'Generating…';
@@ -14395,7 +14498,7 @@ function renderLiveCharts() {
         options: {
           responsive: true, maintainAspectRatio: false, cutout: '65%',
           plugins: {
-            legend: { position: 'right', labels: { color: textColor, boxWidth: 10, font: { size: 10 } } },
+            legend: { position: 'right', labels: { color: textColor, boxWidth: 8, padding: 6, font: { size: 9 } } },
             tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}` } }
           }
         }
