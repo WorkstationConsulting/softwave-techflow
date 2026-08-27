@@ -959,11 +959,17 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .fi:disabled { cursor: not-allowed; color: var(--muted); background: var(--border); opacity: .75; }
 
 /* ── SUBTABS ─────────────────────────────────────────────────────── */
-.subtabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+/* Fixed 2026-08-27 (client screenshot): with 9 tabs + 5 group labels in
+   one row, the old bare flex row let items shrink to fit whatever width
+   was available -- squeezing every tab down until text wrapped mid-word
+   ("+" landing on its own line above "Ad-Hoc Entry"). flex-shrink:0 on
+   each item plus overflow-x on the row means the strip now scrolls
+   horizontally instead of crushing itself illegibly when it doesn't fit. */
+.subtabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .stab {
   padding: 8px 14px; font-size: 12px; font-weight: 500; color: var(--muted);
   border-bottom: 2px solid transparent; cursor: pointer; display: flex; align-items: center; gap: 5px;
-  transition: all .10s;
+  transition: all .10s; white-space: nowrap; flex-shrink: 0;
 }
 .stab:hover { color: var(--text); }
 .stab.on { color: var(--navy); border-bottom-color: var(--navy); font-weight: 600; }
@@ -975,7 +981,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
    at once isn't one undifferentiated row. */
 .stab-group-label {
   display: flex; align-items: center; padding: 0 8px 0 14px; font-size: 9px; font-weight: 700;
-  letter-spacing: .06em; text-transform: uppercase; color: var(--faint); white-space: nowrap;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--faint); white-space: nowrap; flex-shrink: 0;
 }
 .stab-group-label:first-child { padding-left: 0; }
 .subview { display: none; }
@@ -1345,8 +1351,12 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .sc-l { font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .sc-s { font-size: 10px; margin-top: 2px; font-family: var(--mono); color: var(--muted); }
 
-.ptabs { display: flex; gap: 2px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 2px; }
-.ptab { padding: 4px 10px; border-radius: var(--r-xs); font-size: 11px; font-weight: 500; cursor: pointer; border: none; background: transparent; color: var(--muted); transition: all .09s; }
+/* Same overflow fix as .subtabs above, applied preemptively -- same
+   unconstrained-flex-row shape ("Returned from MTS" is long enough to be
+   at real risk of the identical mid-word-wrap failure on a narrower
+   screen), not waiting for a second screenshot to catch this one too. */
+.ptabs { display: flex; gap: 2px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 2px; overflow-x: auto; scrollbar-width: thin; }
+.ptab { padding: 4px 10px; border-radius: var(--r-xs); font-size: 11px; font-weight: 500; cursor: pointer; border: none; background: transparent; color: var(--muted); transition: all .09s; white-space: nowrap; flex-shrink: 0; }
 .ptab.on { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
 
 .two-col { display: grid; grid-template-columns: 1fr 300px; gap: 16px; }
@@ -13749,9 +13759,13 @@ function renderLiveCharts() {
     // -- shortened for display rather than clipped (a label that won't
     // fit doesn't get clipped, per the dataviz spec); the underlying
     // value everywhere else in the app is untouched, this is display-only.
+    // Client-reported (2026-08-27, screenshot): REPLACEMENT and REPLACEMENT
+    // FOR APP NOT HERE both shortened to plain "Replacement" -- identical
+    // legend text for two different underlying values, reading as a
+    // duplicate entry whenever both show up in the same week's data.
     const WT_SHORT = {
       'REPAIR-SENT TO MTS': 'Sent to MTS', 'REPAIR-REFURB': 'Refurb + Repair',
-      'REPLACEMENT FOR APP NOT HERE': 'Replacement', 'REPAIR-REPLACEMENT': 'Repair + Replace',
+      'REPLACEMENT FOR APP NOT HERE': 'Replacement (Not Here)', 'REPAIR-REPLACEMENT': 'Repair + Replace',
       'RETURN TO STOCK': 'Return to Stock', 'BAD CHIP': 'Bad Chip', 'UPGRADE TO': 'Upgrade',
       'CHECKED/CLEANED': 'Checked/Cleaned', 'SCRAP': 'Scrap',
     };
