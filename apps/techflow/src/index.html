@@ -969,6 +969,15 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .stab.on { color: var(--navy); border-bottom-color: var(--navy); font-weight: 600; }
 .stab-badge { background: var(--panel); color: var(--muted); font-size: 9px; font-weight: 700; font-family: var(--mono); padding: 1px 5px; border-radius: var(--r-pill); border: 1px solid var(--border); }
 .stab.on .stab-badge { background: var(--navy); color: #fff; border-color: var(--navy); }
+/* Client-requested (2026-08-27): light group labels breaking up My Work's
+   tab strip (Queue/Entry/Records/Paperwork/Reference) -- not clickable,
+   not a .stab, just a small always-visible divider so scanning nine tabs
+   at once isn't one undifferentiated row. */
+.stab-group-label {
+  display: flex; align-items: center; padding: 0 8px 0 14px; font-size: 9px; font-weight: 700;
+  letter-spacing: .06em; text-transform: uppercase; color: var(--faint); white-space: nowrap;
+}
+.stab-group-label:first-child { padding-left: 0; }
 .subview { display: none; }
 /* Systemic fix (found 2026-08-17, reported as cards touching/overlapping):
    .panel carries no margin of its own -- every subview here is uniformly
@@ -2151,21 +2160,35 @@ canvas { max-width: 100%; }
             <div class="sc-n" id="myFtqValue">—</div>
           </div>
         </div>
+        <!-- Client-requested (2026-08-27): "nine tabs is past the point
+             scanning works" -- grouped with light labels instead of one
+             flat row. Ad-Hoc Entry/Check-In deliberately left ungrouped:
+             Isaac's four named groups (Queue/Records/Paperwork/Reference)
+             are all browse-a-list destinations; these two are data-entry
+             actions, a different kind of thing, not a fifth group of one
+             each. Grouping is visual/CSS only (.stab-group-label) -- the
+             underlying setSub()/subview mechanism doesn't know or care
+             about groups, so this carries zero logic risk. -->
         <div class="subtabs">
+          <div class="stab-group-label">Queue</div>
           <div class="stab on" id="stabReady" onclick="setSub(this,'sub-ready')">Ready Queue <span class="stab-badge" id="readyCount">0</span></div>
           <div class="stab" id="stabActive" onclick="setSub(this,'sub-active')">My Active Jobs <span class="stab-badge" id="activeCount">0</span></div>
-          <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
-          <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Backlog <span class="stab-badge" id="backlogTabCount">0</span></div>
+          <div class="stab-group-label">Entry</div>
+          <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
-          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
-          <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
-          <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
+          <div class="stab-group-label">Records</div>
+          <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
           <!-- Client-requested (2026-08-17): "add the confirmed shipped
-               tab to the bottom for everyone to see" -- last in the row,
-               no visibility restriction (unlike Backlog/Check-In above,
-               this one's open to every role). -->
+               tab to the bottom for everyone to see" -- kept last within
+               its group (Records), no visibility restriction (unlike
+               Backlog/Check-In above, this one's open to every role). -->
           <div class="stab" id="stabConfirmedShipped" onclick="setSub(this,'sub-confirmedshipped')">Confirmed Shipped <span class="stab-badge" id="confirmedShippedCount">0</span></div>
+          <div class="stab-group-label">Paperwork</div>
+          <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
+          <div class="stab-group-label">Reference</div>
+          <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
+          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -6190,7 +6213,14 @@ const NAV_SECTIONS = {
       {id:'kpihistory',icon:'kpidash',label:'KPI History'},
       {id:'live',   icon:'live',label:'Live Room'},
       {id:'mywork', icon:'mywork',label:'My Work'},
-      {id:'cs',      icon:'spreadsheet',label:'Important Spreadsheet'},
+      // Client-requested (2026-08-27): Important Spreadsheet was reachable
+      // two ways for admin specifically (this sidebar item, and the
+      // identical embedded tab under My Work) -- dropped here, not from
+      // My Work's tab or from the billing/cs roles' own sidebar entries
+      // below, since those are each role's ONLY path to this screen
+      // (billing/cs have no My Work nav item at all; tech has My Work's
+      // tab but no sidebar item). Removing it from either of THOSE would
+      // have cut off real access, not just trimmed a duplicate.
       {id:'tickets',icon:'tickets',label:'Tickets'},
     ]},
     { section: 'WORKFLOW', items: [
