@@ -132,13 +132,24 @@ Written 2026-08-27. No production code changed by this doc — findings only, pe
 
 ---
 
+## 11. Replacement App Type/SN fields show for 3 types with no clear reason (new finding, found writing the technician guide)
+
+**Current behavior:** `NEEDS_REPLACEMENT_SN` includes RETURN TO STOCK, REPAIR-SENT TO MTS, and BAD CHIP alongside the genuine exchange types (REPLACEMENT, REPAIR-REPLACEMENT, REPLACEMENT FOR APP NOT HERE, UPGRADE TO). For the exchange types this makes obvious sense. For these 3, nothing in the code, comments, or field labels explains why a "Replacement App Type/SN" would apply — RETURN TO STOCK and REPAIR-SENT TO MTS don't involve an outgoing unit in any workflow anyone described this session, and BAD CHIP shouldn't be a Work Done value at all (item 2).
+
+**Why it could cause a problem:** A tech filling out one of these 3 types sees required-looking fields with no real operational meaning, and may enter something into them (a guess, or the unit's own serial) that gets stored as if it were a real replacement relationship — polluting whatever eventually reads `replacement_sn` for reporting.
+
+**Recommended behavior:** Confirm with Isaac/floor staff whether these 3 belong in `NEEDS_REPLACEMENT_SN` at all, or whether this is simply legacy inclusion nobody has revisited. If there's no real reason, remove them from the set as part of the schema-split work (they'd naturally drop out anyway once BAD CHIP and RETURN TO STOCK's overlap with TRT Stock get resolved per items 2 and 3).
+
+**Schema/code change required:** Small (a one-line Set change) once confirmed — not schema-level on its own
+**Priority:** Medium
+
 ## Summary, by priority
 
 | Priority | Items |
 |---|---|
 | Critical | 4 (unevaluated stock as replacement), 8 (Recharge Sheet not enforced) |
 | High | 1 (three-axis conflation), 3 (RETURN TO STOCK/TRT Stock overlap), 5 (Check-In duplicate guard), 6 (Client History chain) |
-| Medium | 2 (BAD CHIP), 7 (NEW APP mismatch), 9 (replacement_source inference) |
+| Medium | 2 (BAD CHIP), 7 (NEW APP mismatch), 9 (replacement_source inference), 11 (unclear Replacement fields on 3 types) |
 | Low | 10 (folds into item 1) |
 
 Item 5 is the only one here that's a small, standalone, low-risk fix on its own (a missing check, not a schema change) — worth doing independently of the larger schema work if useful. Everything else genuinely depends on the work/outcome split and the `stock_records` linkage landing first.
