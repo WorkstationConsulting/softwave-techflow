@@ -1145,6 +1145,16 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .cs-option:hover { background: var(--panel); }
 .cs-option.selected { background: var(--navy-s2); color: var(--navy); font-weight: 600; }
 
+/* Client-requested (2026-08-27, same-day for a manufacturer demo):
+   Leithan's reduced Recharge Sheet -- Electrical Safety (§10) + sign-off
+   only, not the full technician form. body.leithan-recharge-mode is
+   toggled in renderRechargeSheet(); .rc-tech-only sections hide, the
+   sign-off section (hidden by default via its own inline display:none)
+   shows. Everyone else's Recharge Sheet is completely unaffected -- these
+   rules only ever apply under that one body class. */
+body.leithan-recharge-mode .rc-tech-only { display: none !important; }
+body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
+
 /* ── HISTORY ───────────────────────────────────────────────────────── */
 .history-search-bar { display: flex; gap: 9px; margin-bottom: 16px; align-items: center; }
 .search-input-wrap { position: relative; flex: 1; }
@@ -2993,7 +3003,7 @@ canvas { max-width: 100%; }
         </details>
 
         <!-- 2. Electrode -->
-        <details class="panel" open style="margin-bottom:11px;overflow:visible">
+        <details class="panel rc-tech-only" open style="margin-bottom:11px;overflow:visible">
           <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">2 · Electrode</span></summary>
           <div class="pp">
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end">
@@ -3013,7 +3023,7 @@ canvas { max-width: 100%; }
         </details>
 
         <!-- 3. Cartridge -->
-        <details class="panel" open style="margin-bottom:11px;overflow:visible">
+        <details class="panel rc-tech-only" open style="margin-bottom:11px;overflow:visible">
           <summary class="p-hd" style="cursor:pointer;list-style:none">
             <span class="p-title">3 · Cartridge</span>
             <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer" onclick="event.stopPropagation()">
@@ -3037,7 +3047,7 @@ canvas { max-width: 100%; }
         </details>
 
         <!-- 5. Shipping -->
-        <details class="panel" style="margin-bottom:11px;overflow:visible">
+        <details class="panel rc-tech-only" style="margin-bottom:11px;overflow:visible">
           <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">5 · Shipping</span><span class="p-meta" id="rcShippingSummary">Invoice · UPS</span></summary>
           <div class="pp" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
             <div class="fg" style="margin:0"><label class="fl">Billing</label>
@@ -3060,7 +3070,7 @@ canvas { max-width: 100%; }
         </details>
 
         <!-- 6. Function Check -->
-        <details class="panel" style="margin-bottom:11px;overflow:visible">
+        <details class="panel rc-tech-only" style="margin-bottom:11px;overflow:visible">
           <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">6 · Function Check</span><span class="p-meta">Defect / repair notes</span></summary>
           <div class="pp">
             <div class="fg" style="margin:0"><label class="fl">Defect / Repair Notes</label><input class="fi" id="rcDefectNotes" placeholder="Leave blank if none" oninput="rcOnDefectChange()"></div>
@@ -3088,8 +3098,21 @@ canvas { max-width: 100%; }
           </div>
         </details>
 
+        <!-- Leithan-only: click-to-sign (client-requested 2026-08-27, "similar
+             to how DocuSign click to sign is for Leithan"). Hidden entirely
+             outside leithan-recharge-mode via the CSS rule next to
+             .rc-tech-only. -->
+        <details class="panel rc-leithan-only" open style="margin-bottom:11px;overflow:visible;display:none">
+          <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">Electronic Sign-Off</span></summary>
+          <div class="pp">
+            <div style="font-size:12px;color:var(--muted);margin-bottom:10px">By clicking below, you certify the Electrical Safety (§10) results entered above are accurate and complete.</div>
+            <button type="button" class="tb-btn" style="font-weight:700" onclick="rcSignOff()">Click to Sign</button>
+            <div id="rcSignOffBox" style="margin-top:8px;font-size:12px"></div>
+          </div>
+        </details>
+
         <!-- 8. Full Reference Drive §12 -->
-        <details class="panel" open style="margin-bottom:11px;overflow:visible">
+        <details class="panel rc-tech-only" open style="margin-bottom:11px;overflow:visible">
           <summary class="p-hd" style="cursor:pointer;list-style:none"><span class="p-title">8 · Full Reference Drive (§12)</span><span class="badge b-fail" id="rcRefDriveBadge">REQUIRED</span></summary>
           <div class="pp">
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px">
@@ -7750,7 +7773,9 @@ async function rcFillFromDraft(requestId) {
     if (r.el_pos) document.getElementById('rcElPos').value = r.el_pos;
     rcCheckRefDrive();
     rcValidate();
-    toast(`Recharge Sheet prefilled from ${r.app_sn||requestId} — finish Function Check + Full Reference Drive`);
+    toast(APP.session?.name === 'Leithan'
+      ? `Recharge Sheet prefilled from ${r.app_sn||requestId} — fill Electrical Safety (§10) and sign off`
+      : `Recharge Sheet prefilled from ${r.app_sn||requestId} — finish Function Check + Full Reference Drive`);
   } finally {
     rcFillingDraft = false;
   }
@@ -9977,6 +10002,9 @@ function openFinalQc(id) {
       <div><div class="fl">Tech</div><div style="font-size:13px">${r.technician}</div></div>
     </div>
     ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
+    ${APP.session?.name === 'Leithan' && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase())
+      ? `<button type="button" class="tb-btn" style="width:100%;margin-bottom:14px;font-weight:600" onclick="closeModal('finalQcModal'); rcFillFromDraft('${r.request_id}')">Fill Electrical Safety &amp; Generate Recharge Sheet →</button>`
+      : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div class="fg" style="margin:0"><label class="fl">Priority Override${reqMark}</label>
         <!-- Matches the exact UPS service levels on Leithan's own shipping
@@ -11797,18 +11825,51 @@ function rcApplyPreset(name) {
   rcUpdateShippingSummary();
 }
 
+// Client-requested (2026-08-27, same-day for a manufacturer demo): Leithan
+// gets a reduced Recharge Sheet -- fills in Electrical Safety (§10) and
+// signs off, instead of the full form's §12 Reference Drive requirement
+// (that's the technician's own section, not his). Branches here rather
+// than a separate screen so the real, already-working generate/PDF/
+// storage pipeline (rcConfirmGenerate) is reused exactly as-is -- only
+// which fields are required, and the extra sign-off gate, differ.
 function rcValidate() {
-  const ok = document.getElementById('rcAppSerial').value.trim() &&
+  const isLeithan = APP.session?.name === 'Leithan';
+  const identityOk = document.getElementById('rcAppSerial').value.trim() &&
              document.getElementById('rcAppType').value &&
-             document.getElementById('rcDate').value &&
-             document.getElementById('rcRef110').value.trim() &&
-             document.getElementById('rcRef1116').value.trim() &&
-             document.getElementById('rcElPos').value.trim();
+             document.getElementById('rcDate').value;
+  const ok = isLeithan
+    ? identityOk &&
+      document.getElementById('rcDeviceSerial').value.trim() &&
+      document.getElementById('rcMeasDevice').value.trim() &&
+      ['rcElec29','rcElec30','rcElec100','rcElec31','rcElec32'].every(id => document.getElementById(id).value.trim()) &&
+      rcSignedAt // must click-to-sign before Generate unlocks, see rcSignOff()
+    : identityOk &&
+      document.getElementById('rcRef110').value.trim() &&
+      document.getElementById('rcRef1116').value.trim() &&
+      document.getElementById('rcElPos').value.trim();
   const btn = document.getElementById('rcGenerateBtn');
   btn.disabled = !ok;
   document.getElementById('rcValidationMsg').textContent = ok
     ? 'Ready to generate.'
-    : 'Fill in Applicator Serial/Type, Recharge Date, and all of §12 to enable Generate.';
+    : isLeithan
+      ? 'Fill in Applicator Serial/Type, Recharge Date, all of Electrical Safety (§10), then sign off to enable Generate.'
+      : 'Fill in Applicator Serial/Type, Recharge Date, and all of §12 to enable Generate.';
+}
+
+// Click-to-sign (Isaac: "similar to how DocuSign click to sign is for
+// Leithan"). No signature drawing -- a deliberate, attributable click
+// (name + real timestamp, both stored on the generation record) is the
+// same underlying guarantee a typed/clicked e-signature gives, without
+// building a signature-pad component same-day. Re-arms (rcSignedAt reset)
+// every time the form is reset/reopened -- a stale sign-off from a
+// PREVIOUS generation must never silently carry over and unlock a NEW one.
+let rcSignedAt = null;
+function rcSignOff() {
+  if (APP.session?.name !== 'Leithan') return;
+  rcSignedAt = new Date().toISOString();
+  const box = document.getElementById('rcSignOffBox');
+  if (box) box.innerHTML = `<span style="color:var(--success);font-weight:700">✓ Signed by ${APP.session.name} · ${new Date(rcSignedAt).toLocaleString()}</span>`;
+  rcValidate();
 }
 
 async function rcFilenameFor(type, serial, dedupSuffix) {
@@ -11843,7 +11904,12 @@ function rcOpenConfirm() {
 let rcGenerating = false;
 async function rcConfirmGenerate() {
   if (rcGenerating) return;
-  if (['Perry','Leithan'].includes(APP.session?.name)) { toast('Recharge Sheet generator is restricted for this user.'); return; }
+  if (APP.session?.name === 'Perry') { toast('Recharge Sheet generator is restricted for this user.'); return; }
+  // Leithan's own gate -- rcValidate() already disables the Generate
+  // button without a sign-off, this is the same check server-call-side so
+  // a stale enabled button (e.g. a race with rcSignedAt getting reset
+  // elsewhere) can't slip a generation through unsigned.
+  if (APP.session?.name === 'Leithan' && !rcSignedAt) { toast('Sign off on the Electrical Safety results before generating.'); return; }
   rcGenerating = true;
   const btn = document.getElementById('rcConfirmBtn');
   btn.disabled = true; btn.textContent = 'Generating…';
@@ -11906,6 +11972,11 @@ async function rcConfirmGenerate() {
       app_sn: input.appSn || null, pdf_path: pdfPath, pdf_url: pdfUrl,
       refurb_count: input.refurbCount, status: 'complete', form_snapshot: input,
       edited_from_id: rcEditingGenerationId || null,
+      // NULL for every non-Leithan generation, same as before this change --
+      // only the click-to-sign flow ever populates these.
+      signed_by: rcSignedAt ? APP.session.user_id : null,
+      signed_by_name: rcSignedAt ? APP.session.name : null,
+      signed_at: rcSignedAt,
     });
     if (genErr) { toast(friendlyError(genErr, 'PDF downloaded, but saving the generation record failed')); return; }
     await logAudit('work', rcEditingGenerationId ? 'Recharge sheet edited' : 'Recharge sheet generated',
@@ -11945,7 +12016,10 @@ async function rcConfirmGenerate() {
 }
 
 function renderRechargeSheet() {
-  const restricted = ['Perry','Leithan'].includes(APP.session?.name);
+  // Client-requested (2026-08-27): Leithan is no longer blocked here --
+  // he gets the reduced Electrical Safety + sign-off flow instead (see
+  // rcValidate/.rc-tech-only). Perry stays fully restricted, unchanged.
+  const restricted = APP.session?.name === 'Perry';
   if (restricted) {
     const genBtn = document.getElementById('rcGenerateBtn');
     if (genBtn) { genBtn.disabled = true; genBtn.textContent = 'Recharge Sheet is not available for this user'; }
@@ -11954,6 +12028,13 @@ function renderRechargeSheet() {
     toast('Recharge Sheet generator is restricted for this user.');
     return;
   }
+  const isLeithan = APP.session?.name === 'Leithan';
+  document.body.classList.toggle('leithan-recharge-mode', isLeithan);
+  // A stale sign-off from a previous visit/generation must never carry
+  // over and silently unlock a new one -- always re-armed on open.
+  rcSignedAt = null;
+  const signBox = document.getElementById('rcSignOffBox');
+  if (signBox) signBox.innerHTML = '';
   // Client-requested (2026-08-19): opening this tab should actually reset
   // the form, not leave whatever was last typed in it -- previously only
   // tech name/date/compliance grid were reset here despite a comment
