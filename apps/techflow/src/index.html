@@ -1041,8 +1041,16 @@ textarea.fi { min-height: 70px; resize: vertical; }
    the primary (filled, bolder) treatment and Save Update secondary
    (outlined) -- matches how btn-p/btn-g already distinguish primary vs
    secondary actions elsewhere in this app. */
+/* Client-reported (2026-08-27): "align the save update button" -- .inline-save
+   was a bare button while .inline-done sits in a wrapper with a caption
+   below it; align-items:stretch on the shared row then stretched the bare
+   button to match its taller sibling's total height, leaving Save Update
+   visibly taller/off-center next to Transfer. Given the same wrapper +
+   matching (invisible) caption spacer as .inline-done-wrap below so both
+   buttons end up the same real height instead of fighting stretch. */
+.inline-save-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; }
 .inline-save {
-  flex: 1; padding: 7px; border-radius: var(--r-sm); background: var(--surface);
+  width: 100%; padding: 7px; border-radius: var(--r-sm); background: var(--surface);
   color: var(--navy); font-size: 12px; font-weight: 600; border: 1.5px solid var(--border); cursor: pointer; transition: background .11s;
 }
 .inline-save:hover { background: var(--panel); }
@@ -1081,10 +1089,20 @@ textarea.fi { min-height: 70px; resize: vertical; }
   color: var(--muted); font-size: 16px; line-height: 1; padding: 4px 10px; cursor: pointer;
 }
 .inline-overflow-btn:hover { background: var(--panel); color: var(--text); }
+/* Client-reported (2026-08-27, screenshot): "Delete this job" was showing
+   cut off. Root cause -- .job-card has overflow:hidden (for its rounded
+   corners), and this menu was position:absolute inside it, so once opened
+   it extended past the card's own bottom edge and got clipped by that
+   ancestor, same as any dropdown/tooltip trying to escape a rounded-corner
+   overflow:hidden container. position:fixed escapes that entirely (it's
+   positioned against the viewport, not any overflow ancestor) --
+   top/left now set in JS at open-time from the button's real screen
+   position (toggleInlineOverflow), since fixed positioning can't use the
+   CSS top:100%/right:50% trick that relied on the relative wrapper. */
 .inline-overflow-menu {
-  display: none; position: absolute; top: 100%; margin-top: 4px; right: 50%; transform: translateX(50%);
+  display: none; position: fixed;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
-  box-shadow: 0 4px 16px rgba(0,0,0,.12); z-index: 20; min-width: 220px; padding: 6px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.12); z-index: 200; min-width: 220px; padding: 6px;
 }
 .inline-overflow-menu.open { display: block; }
 .inline-overflow-item {
@@ -1094,6 +1112,38 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .inline-overflow-item:hover { background: var(--panel); }
 .inline-overflow-item.danger { color: var(--danger); }
 .inline-overflow-item.danger:hover { background: var(--danger-s); }
+
+/* Client-reported (2026-08-27): the native <select> OPEN list is drawn by
+   the OS/browser, not by our CSS -- there's no styling hook for it in
+   most browsers, which is why it "has no css, looks basic" next to the
+   rest of the app. Custom-styled replacement for Work Done specifically
+   (the one actually shown/reported), built as a real component via
+   initCustomSelect(). The underlying real <select> stays in the DOM,
+   fully functional (.value, onchange still work exactly as before) --
+   just visually hidden -- so every existing piece of Work-Done-
+   conditional logic elsewhere in this app keeps working completely
+   unchanged; this only replaces how it's PRESENTED, not how it's read. */
+.cs-select-wrap { position: relative; }
+.cs-select-wrap .fi.cs-native-select { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.cs-trigger {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface);
+  color: var(--text); font-size: 13px; font-family: var(--font); cursor: pointer; text-align: left;
+}
+.cs-trigger:hover { background: var(--panel); }
+.cs-trigger .cs-chevron { color: var(--muted); font-size: 10px; flex-shrink: 0; }
+.cs-dropdown {
+  display: none; position: fixed; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-sm); box-shadow: 0 4px 16px rgba(0,0,0,.12); z-index: 200; padding: 4px;
+  max-height: 320px; overflow-y: auto;
+}
+.cs-dropdown.open { display: block; }
+.cs-option {
+  display: block; width: 100%; text-align: left; background: none; border: none;
+  padding: 8px 10px; font-size: 13px; color: var(--text); cursor: pointer; border-radius: var(--r-xs); font-family: var(--font);
+}
+.cs-option:hover { background: var(--panel); }
+.cs-option.selected { background: var(--navy-s2); color: var(--navy); font-weight: 600; }
 
 /* ── HISTORY ───────────────────────────────────────────────────────── */
 .history-search-bar { display: flex; gap: 9px; margin-bottom: 16px; align-items: center; }
@@ -4315,6 +4365,12 @@ function wireAllStaticAppSnFields() {
    'orderFeedSearch','readyQueueSearch','mwImpSpreadSearch','finalQcSearch','billingSearch','auditSearch','impSpreadSearch','ticketSearch',
    // Client-requested (2026-08-24): serial search on every list screen.
    'myHistorySearch','backlogSearch','heldSearch','trtStockSearch','rcDraftsSearch','rcHistorySearch','myRcHistorySearch'].forEach(wireAppSnScanExtraction);
+  // Ad-Hoc's Work Done select is static markup (unlike Active Jobs' per-
+  // row jw-${id} ones, wired separately at render time) -- initCustomSelect
+  // is idempotent, so wiring it here at boot guarantees it's styled the
+  // first time someone opens the panel, without depending on
+  // toggleWorkFields() having already run once first.
+  initCustomSelect('quWorkDone');
 }
 
 // Client-requested (2026-08-16): populates every <span class="si"
@@ -8193,7 +8249,10 @@ async function renderActiveJobs() {
           <input class="wip-val" id="jmr-${r.request_id}" placeholder="Short in motor wires..." value="${r.mts_reason||''}">
         </div>
         <div class="inline-actions">
-          <button class="inline-save" id="jsave-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',false)">Save Update</button>
+          <div class="inline-save-wrap">
+            <button class="inline-save" id="jsave-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',false)">Save Update</button>
+            <div class="inline-done-label" style="visibility:hidden" aria-hidden="true">·</div>
+          </div>
           <div class="inline-done-wrap">
             <button class="inline-done" id="jdone-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',true)">Transfer to Final QC →</button>
             <div class="inline-done-label">Sends to Leithan · Final QC</div>
@@ -8202,17 +8261,25 @@ async function renderActiveJobs() {
         <div style="display:flex;justify-content:center">
           <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
         </div>
+        <!-- Client-reported (2026-08-27): "whats the 3 dots for" -- a
+             hover-only title="More actions" tooltip wasn't a real enough
+             affordance (Isaac himself didn't recognize it live). Added a
+             persistent caption, same pattern as Transfer's "Sends to
+             Leithan" label below it, so no hover/click is needed to know
+             what it does. -->
         <div class="inline-overflow-wrap">
           <button type="button" class="inline-overflow-btn" onclick="toggleInlineOverflow('${r.request_id}')" title="More actions">⋯</button>
           <div class="inline-overflow-menu" id="overflow-${r.request_id}">
             <button type="button" class="inline-overflow-item danger" onclick="toggleInlineOverflow('${r.request_id}');confirmDeleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job…</button>
           </div>
         </div>
+        <div class="inline-done-label">More actions</div>
       </div>` : ''}
     </div>`;
   }).join('');
   combined.forEach(r => {
     initShockUnit('js-'+r.request_id+',jso-'+r.request_id);
+    initCustomSelect('jw-'+r.request_id);
     // Fresh DOM elements every render -- can't wire these once at boot
     // like the static fields (see wireAllStaticAppSnFields).
     wireAppSnScanExtraction('snEditSn-'+r.request_id);
@@ -8363,6 +8430,7 @@ function onInlineWorkChange(id) {
     if (workEl) workEl.value = '';
     if (clinicEl) clinicEl.value = '';
   }
+  refreshCustomSelectLabel('jw-'+id);
 }
 
 // Escape hatch for a job whose Work Done needs a replacement unit (e.g.
@@ -8546,6 +8614,22 @@ function toggleInlineOverflow(id) {
   if (inlineOverflowOpenId && inlineOverflowOpenId !== id) {
     document.getElementById('overflow-'+inlineOverflowOpenId)?.classList.remove('open');
   }
+  if (opening) {
+    // position:fixed (see .inline-overflow-menu CSS for why) needs real
+    // viewport coordinates -- anchor to the ⋯ button's own position
+    // instead of the CSS top:100%/right:50% trick that only worked under
+    // position:absolute. Centered under the button, flipped upward if
+    // there isn't room below (near the bottom of the screen).
+    const btn = el.previousElementSibling;
+    if (btn) {
+      const r = btn.getBoundingClientRect();
+      const menuHeight = 44; // one item, ~44px -- close enough before it's measurable (display:none has no layout box yet)
+      const openUp = r.bottom + menuHeight + 8 > window.innerHeight;
+      el.style.left = Math.max(8, r.left + r.width/2 - 110) + 'px'; // 110 = half of min-width 220px, clamped so it never goes off-screen left
+      el.style.top = openUp ? '' : (r.bottom + 4) + 'px';
+      el.style.bottom = openUp ? (window.innerHeight - r.top + 4) + 'px' : '';
+    }
+  }
   el.classList.toggle('open', opening);
   inlineOverflowOpenId = opening ? id : null;
 }
@@ -8556,6 +8640,84 @@ document.addEventListener('click', e => {
     inlineOverflowOpenId = null;
   }
 });
+
+// ── Custom-styled Work Done dropdown ────────────────────────────────────
+// (client-requested 2026-08-27, see .cs-* CSS for the "why" -- native
+// <select> open-list styling isn't reachable via CSS in most browsers)
+//
+// The real <select> stays in the DOM and fully functional -- this only
+// builds a styled trigger+list NEXT TO it that mirrors clicks back onto
+// the real element (.value + a dispatched 'change' event), so every
+// existing onchange="toggleWorkFields()"/"onInlineWorkChange(id)" handler
+// keeps firing exactly as before. Idempotent (checks for an existing
+// wrapper) so calling it again on a re-render doesn't double-wrap.
+function initCustomSelect(selectId) {
+  const sel = document.getElementById(selectId);
+  if (!sel || sel.dataset.csInit) return;
+  sel.dataset.csInit = '1';
+  sel.classList.add('cs-native-select');
+  const wrap = document.createElement('div');
+  wrap.className = 'cs-select-wrap';
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  trigger.className = 'cs-trigger';
+  trigger.innerHTML = `<span class="cs-trigger-label"></span><span class="cs-chevron">▾</span>`;
+  const dropdown = document.createElement('div');
+  dropdown.className = 'cs-dropdown';
+  wrap.appendChild(trigger);
+  wrap.appendChild(dropdown);
+
+  function rebuildOptions() {
+    dropdown.innerHTML = [...sel.options].map(o =>
+      `<button type="button" class="cs-option${o.value===sel.value?' selected':''}" data-val="${o.value.replace(/"/g,'&quot;')}">${o.textContent}</button>`
+    ).join('');
+  }
+  refreshCustomSelectLabel(selectId); // sets initial trigger text
+  rebuildOptions();
+
+  trigger.onclick = () => {
+    const opening = !dropdown.classList.contains('open');
+    document.querySelectorAll('.cs-dropdown.open').forEach(d => { if (d !== dropdown) d.classList.remove('open'); });
+    if (opening) {
+      rebuildOptions(); // options can change between opens (e.g. Ad-Hoc's Upgrade-To-only list)
+      const r = trigger.getBoundingClientRect();
+      dropdown.style.left = r.left + 'px';
+      dropdown.style.width = r.width + 'px';
+      const openUp = r.bottom + 240 > window.innerHeight;
+      dropdown.style.top = openUp ? '' : (r.bottom + 4) + 'px';
+      dropdown.style.bottom = openUp ? (window.innerHeight - r.top + 4) + 'px' : '';
+    }
+    dropdown.classList.toggle('open', opening);
+  };
+  dropdown.addEventListener('click', e => {
+    const item = e.target.closest('.cs-option');
+    if (!item) return;
+    sel.value = item.dataset.val;
+    sel.dispatchEvent(new Event('change', {bubbles:true})); // fires the real onchange= handler, same as a native pick
+    dropdown.classList.remove('open');
+    refreshCustomSelectLabel(selectId);
+  });
+  document.addEventListener('click', e => {
+    if (!wrap.contains(e.target)) dropdown.classList.remove('open');
+  });
+}
+// Called after anything sets the real select's .value directly (autofill,
+// reset, etc.) -- piggybacks on toggleWorkFields()/onInlineWorkChange(id),
+// which every such call site already invokes right after setting the
+// value (confirmed: that's the established pattern this app already uses
+// for Work-Done-conditional field visibility), so the trigger label can
+// never actually drift from the real select's value.
+function refreshCustomSelectLabel(selectId) {
+  const sel = document.getElementById(selectId);
+  const wrap = sel?.closest('.cs-select-wrap');
+  const label = wrap?.querySelector('.cs-trigger-label');
+  if (!label) return;
+  label.textContent = sel.options[sel.selectedIndex]?.textContent || 'Select';
+  wrap.querySelectorAll('.cs-option').forEach(o => o.classList.toggle('selected', o.dataset.val === sel.value));
+}
 
 let deleteJobConfirmTarget = null; // {id, appSn}
 function confirmDeleteActiveJob(id, appSn) {
@@ -8769,6 +8931,8 @@ function toggleWorkFields() {
     if (workEl) workEl.value = '';
     if (clinicEl) clinicEl.value = '';
   }
+  initCustomSelect('quWorkDone'); // idempotent -- real init only happens once
+  refreshCustomSelectLabel('quWorkDone');
 }
 
 // The typed Applicator Serial Number isn't itself a unique key (a unit can
