@@ -978,6 +978,11 @@ textarea.fi { min-height: 70px; resize: vertical; }
 
 /* ── READY QUEUE ─────────────────────────────────────────────────── */
 .ready-row { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--divider); transition: background .07s; }
+/* Ready Queue rows only (client-requested 2026-08-27, clickable row ->
+   Job Intake Details) -- .ready-row is shared with Recharge Drafts/TRT
+   Stock, which aren't clickable, so this is scoped narrower rather than
+   giving every list that reuses the class a misleading pointer cursor. */
+#readyList .ready-row { cursor: pointer; }
 .ready-row:hover { background: rgba(11,31,58,.03); }
 .ready-row:last-child { border-bottom: none; }
 .rr-body { flex: 1; min-width: 0; }
@@ -1769,6 +1774,22 @@ canvas { max-width: 100%; }
     <div class="modal-foot">
       <button class="btn-g" style="margin:0" onclick="closeModal('alreadyReadyModal')">Close</button>
       <button class="btn-p" style="margin:0;flex:1" onclick="goToReadyQueueFromModal()">Go to Ready Queue →</button>
+    </div>
+  </div>
+</div>
+
+<!-- Job Intake Details (client-requested 2026-08-27): read-only view of
+     what Taylor captured at check-in, opened by clicking a Ready Queue row
+     (anywhere except the Grab button itself -- see renderReadyQueueBody).
+     Lets a tech understand why a unit is here before claiming it, without
+     asking Taylor or hunting the paper provider sheet. -->
+<div class="modal-bg" id="jobIntakeModal">
+  <div class="modal-card" style="width:520px;max-height:85vh;display:flex;flex-direction:column">
+    <div class="modal-hd"><div class="modal-title" id="jobIntakeTitle">Job Intake Details</div><button class="close-btn" onclick="closeModal('jobIntakeModal')">✕</button></div>
+    <div class="modal-body" id="jobIntakeBody" style="overflow-y:auto"></div>
+    <div class="modal-foot">
+      <button class="btn-g" style="margin:0" onclick="closeModal('jobIntakeModal')">Close</button>
+      <button class="btn-p" style="margin:0;flex:1" id="jobIntakeGrabBtn" onclick="grabFromIntakeModal()">Grab →</button>
     </div>
   </div>
 </div>
@@ -7069,15 +7090,132 @@ function renderReadyQueueBody() {
         const isFlagged = r.app_sn && flaggedSns.has(r.app_sn.toUpperCase());
         const daysIn = r.date ? Math.max(0, Math.round((new Date(todayStr) - new Date(r.date)) / 86400000)) : null;
         const daysInBadge = daysIn == null ? '' : `<span style="margin-left:6px;font-weight:700;${daysIn>=3?'color:var(--danger)':'color:var(--muted)'}">${daysIn}d in</span>`;
-        return `<div class="ready-row" style="${isFlagged?'background:var(--flag-s);border-left:3px solid var(--danger);':''}" title="${isFlagged?'Also in Important Spreadsheet':''}">
+        return `<div class="ready-row" style="${isFlagged?'background:var(--flag-s);border-left:3px solid var(--danger);':''}" title="${isFlagged?'Also in Important Spreadsheet':''}" onclick="showJobIntakeDetails('${r.request_id}')">
           <span class="dot ${dc}"></span>
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
             <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}</div>
           </div>
-          <button class="grab-btn" onclick="grabOrder('${r.request_id}')">Grab →</button>
+          <button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>
         </div>`;
       }).join('');
+}
+
+// ── Job Intake Details (client-requested 2026-08-27) ────────────────────
+// Read-only view of what Taylor captured at check-in, opened by clicking a
+// Ready Queue row. Every field is sourced from data already sitting in
+// APP.data -- no extra fetch, since realtime (phases 1-3) already keeps it
+// current -- except the "serviced before" history line, which is a plain
+// filter over the same already-loaded APP.data.service, not a new table.
+let jobIntakeModalRequestId = null;
+
+function showJobIntakeDetails(id) {
+  const r = APP.data.service.find(x => x.request_id === id);
+  if (!r) return;
+  jobIntakeModalRequestId = id;
+  document.getElementById('jobIntakeTitle').textContent = r.clinic || 'Job Intake Details';
+  document.getElementById('jobIntakeBody').innerHTML = buildJobIntakeHtml(r);
+  // Grab only makes sense while the job's still sitting unclaimed -- if
+  // someone else grabbed it a moment before this device's click landed
+  // (a real race, however rare), the button would otherwise let a tech
+  // "claim" a job that's already gone.
+  const grabBtn = document.getElementById('jobIntakeGrabBtn');
+  if (grabBtn) grabBtn.style.display = r.status === 'Checked In' ? '' : 'none';
+  document.getElementById('jobIntakeModal').classList.add('show');
+}
+
+function grabFromIntakeModal() {
+  const id = jobIntakeModalRequestId;
+  closeModal('jobIntakeModal');
+  if (id) grabOrder(id);
+}
+
+// value-or-omit: exactly implements "do not show empty sections
+// unnecessarily" at the individual-field level -- a section built entirely
+// from these collapses to '' if every field in it was blank, so jiSection
+// below can drop the whole section rather than showing an empty header.
+function jiField(label, value) {
+  if (value === null || value === undefined || value === '') return '';
+  return `<div style="margin-bottom:8px"><div class="wip-label">${label}</div><div style="font-size:13px;color:var(--text);margin-top:2px;line-height:1.5">${value}</div></div>`;
+}
+function jiSection(title, rowsHtml) {
+  if (!rowsHtml) return '';
+  return `<div style="margin-bottom:18px">
+    <div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:10px">${title}</div>
+    ${rowsHtml}
+  </div>`;
+}
+
+function buildJobIntakeHtml(r) {
+  // Note on escaping: mapServiceRow already runs escapeHtml on clinic/
+  // doctor/shock_reported/tech_notes/shipping_address/priorityAlerts'
+  // reason -- re-escaping those here would double-encode (e.g. "Smith &
+  // Jones" -> "Smith &amp;amp; Jones"). app_sn/app_type/work_done/
+  // replacement_sn/request_id/swid are NOT pre-escaped in that mapping, so
+  // those genuinely need escapeHtml() here, right before they go into
+  // innerHTML.
+  const customerRows = [
+    jiField('Clinic', r.clinic),
+    // swid defaults to '0' for internal/TRT Stock units with no real
+    // clinic account -- not a meaningful ID to show in that case.
+    jiField('SWID', r.swid && r.swid !== '0' ? escapeHtml(r.swid) : ''),
+    jiField('Contact / Doctor', r.doctor),
+  ].join('');
+
+  // "Prior replacement/history warning" -- there's no dedicated flag for
+  // this in the schema, so it's derived from real usage: has this exact
+  // serial been through TechFlow before? A filter over the same
+  // already-loaded APP.data.service, not a new fetch or a new table.
+  const priorVisits = r.app_sn ? APP.data.service.filter(x => x.app_sn === r.app_sn && x.request_id !== r.request_id) : [];
+  let historyNote = '';
+  if (priorVisits.length) {
+    const mostRecent = priorVisits.slice().sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
+    historyNote = `Serviced ${priorVisits.length} time${priorVisits.length===1?'':'s'} before`
+      + (mostRecent?.date ? ` · last on ${mostRecent.date}` : '')
+      + (mostRecent?.work_done ? ` (${escapeHtml(mostRecent.work_done)})` : '');
+  }
+  const applicatorRows = [
+    jiField('Applicator Serial', r.app_sn ? `<span class="mono">${escapeHtml(r.app_sn)}</span>` : ''),
+    jiField('Applicator Type', escapeHtml(r.app_type)),
+    jiField('Customer-Reported Shock Count', r.shock_reported),
+    jiField('History', historyNote),
+  ].join('');
+
+  // "Any disposition or special handling status" -- the two real signals
+  // this app already tracks for an unclaimed job: whether it's also an
+  // open Important Spreadsheet/Flag Priority entry (same cross-reference
+  // renderReadyQueueBody already highlights the row for), and Credit Hold.
+  const alert = r.app_sn ? (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === r.app_sn.toUpperCase()) : null;
+  const disposition = [];
+  if (alert) disposition.push('Flagged in Important Spreadsheet' + (alert.reason ? ` — ${alert.reason}` : ''));
+  if (r.status === 'Credit Hold') disposition.push('Credit Hold');
+  // work_done is normally still blank at this pre-claim stage (it's set
+  // once a tech actually works the job) -- shown here only for the real
+  // cases it's already populated this early, e.g. a TRT Stock unit
+  // re-entering the queue with RETURN TO STOCK already on it.
+  const serviceRows = [
+    jiField('Work / Service Type', r.work_done ? workBadge(r.work_done) : ''),
+    jiField('Priority', priorityBadge(r.priority)),
+    jiField('Checked In', r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : ''),
+    jiField('Work Order ID', `<span class="mono">${escapeHtml(r.request_id)}</span>`),
+    jiField('Special Handling', disposition.join(' · ')),
+  ].join('');
+
+  // Intake Notes -- this app has exactly one free-text field captured at
+  // check-in (tech_notes). "Customer-reported issue," "special
+  // instructions," and "replacement information" from the spec don't have
+  // separate columns to pull from -- Taylor writes all of that into this
+  // one note, so it's shown once under a clear label rather than repeated
+  // under three headings that would just show the same text three times.
+  const notesRows = [
+    jiField('Check-In Notes (Taylor)', r.tech_notes ? r.tech_notes.replace(/\n/g,'<br>') : ''),
+    jiField('Replacement SN on File', r.replacement_sn ? `<span class="mono">${escapeHtml(r.replacement_sn)}</span>` : ''),
+    jiField('Shipping Address', r.shipping_address ? r.shipping_address.replace(/\n/g,'<br>') : ''),
+  ].join('');
+
+  const html = jiSection('Customer', customerRows) + jiSection('Applicator', applicatorRows) +
+    jiSection('Service Request', serviceRows) + jiSection('Intake Notes', notesRows);
+  return html || '<div class="empty-state">No intake details on file for this job.</div>';
 }
 
 async function grabOrder(id) {
