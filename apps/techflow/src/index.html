@@ -1389,6 +1389,25 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .wip-input-row.single { grid-template-columns: 1fr; }
 .wip-field { display: flex; flex-direction: column; gap: 2px; }
 .wip-label { font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text2); }
+/* Client-requested (2026-08-27): the exchange scenario -- "a two-unit
+   transaction" -- gets a real two-column layout: left = the unit in hand,
+   right = the outgoing unit. Only the right column is ever conditionally
+   hidden (jr-/jtrtrepl-'s own display rules already handle which of
+   THEIR fields show; this just decides whether the column exists at
+   all) -- when it's not shown, the left column simply takes the full
+   width via grid-template-columns:1fr, not an empty half-width gap.
+   Collapses to a single stacked column under 700px regardless, so a
+   phone/small-tablet view never has to deal with a squeezed 2-up layout. */
+.replacement-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 8px; }
+.replacement-cols.single-col { grid-template-columns: 1fr; }
+.wip-col { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.wip-col-label {
+  font-size: 10px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--navy); border-bottom: 1px solid var(--border); padding-bottom: 5px; margin-bottom: 2px;
+}
+@media (max-width: 700px) {
+  .replacement-cols { grid-template-columns: 1fr; }
+}
 .wip-val { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 6px 8px; font-family: var(--mono); font-size: 12px; color: var(--text); outline: none; width: 100%; transition: all .11s; }
 .wip-val:focus { border-color: var(--navy); background: var(--surface); box-shadow: 0 0 0 2px var(--navy-s); }
 .wip-val::placeholder { color: var(--ph); }
@@ -2265,38 +2284,53 @@ canvas { max-width: 100%; }
                   <option value="">Select work type...</option>
                 </select>
               </div>
-              <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK + REPAIR-SENT TO MTS. -->
-              <div class="fg" id="quReplacementGroup" style="display:none;grid-column:1/-1">
-                <label class="fl" id="quReplacementTypeLabel">Replacement App Type *</label>
-                <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
-                <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
-                <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
-                <div id="quReplacementSnUnknownRow" style="display:flex;align-items:center;gap:6px;margin-top:5px">
-                  <input type="checkbox" id="quReplacementSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('quReplacementSn','quReplacementSnUnknown')">
-                  <label for="quReplacementSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
+              <!-- Client-requested (2026-08-27): same two-column "this
+                   unit / outgoing unit" treatment as Active Jobs' inline
+                   editor -- see that template's identical comment for the
+                   full reasoning. grid-column:1/-1 breaks this out of the
+                   surrounding form's own 2-up field grid so it can run its
+                   own internal 2-column split (or collapse to 1 under
+                   700px / when nothing needs a replacement). -->
+              <div class="replacement-cols single-col" id="quReplacementCols" style="grid-column:1/-1">
+                <div class="wip-col">
+                  <div class="wip-col-label">This Unit</div>
+                  <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShock"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
+                  <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
+                  <div class="fg" style="margin:0"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
                 </div>
-                <div style="font-size:10px;color:var(--muted);margin-bottom:8px" id="quReplacementHint">The SN of the unit being sent to replace the customer's unit</div>
+                <div class="wip-col" id="quCol-outgoing" style="display:none">
+                  <div class="wip-col-label">Outgoing Unit</div>
+                  <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK + REPAIR-SENT TO MTS. -->
+                  <div class="fg" id="quReplacementGroup" style="display:none">
+                    <label class="fl" id="quReplacementTypeLabel">Replacement App Type *</label>
+                    <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                    <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
+                    <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
+                    <div id="quReplacementSnUnknownRow" style="display:flex;align-items:center;gap:6px;margin-top:5px">
+                      <input type="checkbox" id="quReplacementSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('quReplacementSn','quReplacementSnUnknown')">
+                      <label for="quReplacementSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
+                    </div>
+                    <div style="font-size:10px;color:var(--muted);margin-bottom:8px" id="quReplacementHint">The SN of the unit being sent to replace the customer's unit</div>
+                  </div>
+                  <!-- Client-requested (2026-08-24): using a TRT Stock unit to
+                       fulfill a Replacement/Replacement For App Not Here --
+                       record what was actually done to the stock unit itself,
+                       and which real clinic it's going out to (this job's own
+                       Clinic field just says "TRT Stock"). -->
+                  <div class="fg" id="quTrtReplGroup" style="display:none">
+                    <label class="fl">What was done to this unit? *</label>
+                    <select class="fi" id="quTrtReplWork">
+                      <option value="">Select</option>
+                      <option value="REFURB">Refurb</option>
+                      <option value="REPAIR-REFURB">Repair + Refurb</option>
+                      <option value="REPAIR">Repair</option>
+                    </select>
+                    <label class="fl" style="margin-top:8px">Clinic you're using to replace *</label>
+                    <input class="fi" id="quTrtReplClinic" placeholder="Real clinic/customer name this is going out to" oninput="debouncedSuggestQuTrtReplClinic()">
+                    <div id="quTrtReplClinicResults"></div>
+                  </div>
+                </div>
               </div>
-              <!-- Client-requested (2026-08-24): using a TRT Stock unit to
-                   fulfill a Replacement/Replacement For App Not Here --
-                   record what was actually done to the stock unit itself,
-                   and which real clinic it's going out to (this job's own
-                   Clinic field just says "TRT Stock"). -->
-              <div class="fg" id="quTrtReplGroup" style="display:none;grid-column:1/-1">
-                <label class="fl">What was done to this unit? *</label>
-                <select class="fi" id="quTrtReplWork">
-                  <option value="">Select</option>
-                  <option value="REFURB">Refurb</option>
-                  <option value="REPAIR-REFURB">Repair + Refurb</option>
-                  <option value="REPAIR">Repair</option>
-                </select>
-                <label class="fl" style="margin-top:8px">Clinic you're using to replace *</label>
-                <input class="fi" id="quTrtReplClinic" placeholder="Real clinic/customer name this is going out to" oninput="debouncedSuggestQuTrtReplClinic()">
-                <div id="quTrtReplClinicResults"></div>
-              </div>
-              <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShock"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
-              <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000"><div class="unit-toggle" data-for="quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%')">%</button></div></div></div>
-              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
 
               <!-- MTS fields — shows for REPAIR-SENT TO MTS -->
               <div id="quMtsGroup" style="display:none;grid-column:1/-1">
@@ -8043,41 +8077,6 @@ async function renderActiveJobs() {
             </select>
           </div>
         </div>
-        <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK + REPAIR-SENT TO MTS.
-             Moved up to right after Work Done -- the client asked for this to be the first thing a tech fills in
-             on a replacement job, since it's the unit they actually have in hand (the original stays the job's
-             record identity; this is a display-order change only, not a data-model one). -->
-        <div class="wip-field" id="jr-${r.request_id}" style="margin-bottom:7px;display:${needsReplSn?'block':'none'}">
-          <div class="wip-label">${replacementLabel}</div>
-          <select class="wip-val" id="jrat-${r.request_id}" onchange="applySnCap('jrsn-${r.request_id}',this.value)">
-            <option value="">Select</option>
-            ${replacementTypeOptions.map(o=>`<option value="${o}">${o}</option>`).join('')}
-          </select>
-          <div class="wip-label" style="margin-top:8px">${replacementSnLabel}</div>
-          <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… unit going to customer')}" value="${r.replacement_sn||''}" maxlength="120">
-          ${!isUpgrade ? `<div style="display:flex;align-items:center;gap:6px;margin-top:5px">
-            <input type="checkbox" id="jrsnUnknown-${r.request_id}" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('jrsn-${r.request_id}','jrsnUnknown-${r.request_id}')">
-            <label for="jrsnUnknown-${r.request_id}" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
-          </div>` : ''}
-          <div style="font-size:10px;color:var(--muted);margin-top:4px">${replacementHint}</div>
-          ${!isUpgrade ? `<button type="button" class="tb-btn" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't have it yet? Send to Backlog</button>` : ''}
-        </div>
-        <!-- Client-requested (2026-08-24): using a TRT Stock unit to fulfill
-             a Replacement/Replacement For App Not Here -- same fields as
-             Ad-Hoc Entry's quTrtReplGroup, second independent copy per this
-             app's established Active-Jobs/Ad-Hoc-Entry pattern. -->
-        <div class="wip-field" id="jtrtrepl-${r.request_id}" style="margin-bottom:7px;display:${(currentWork === 'REPLACEMENT' || currentWork === 'REPLACEMENT FOR APP NOT HERE') && clinicIsTrtStock(r.clinic) ? 'block' : 'none'}">
-          <div class="wip-label">What was done to this unit? *</div>
-          <select class="wip-val" id="jtrtwork-${r.request_id}">
-            <option value="">Select</option>
-            <option value="REFURB">Refurb</option>
-            <option value="REPAIR-REFURB">Repair + Refurb</option>
-            <option value="REPAIR">Repair</option>
-          </select>
-          <div class="wip-label" style="margin-top:8px">Clinic you're using to replace *</div>
-          <input class="wip-val" id="jtrtclinic-${r.request_id}" placeholder="Real clinic/customer name this is going out to" oninput="suggestClinicNames('jtrtclinic-${r.request_id}','jtrtclinicResults-${r.request_id}')">
-          <div id="jtrtclinicResults-${r.request_id}"></div>
-        </div>
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">Shipment Priority</div>
@@ -8086,31 +8085,89 @@ async function renderActiveJobs() {
             </select>
           </div>
           <div class="wip-field">
-            <div class="wip-label">Actual Shock Count</div>
-            <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}">${shockUnitToggleHtml('js-'+r.request_id)}</div>
-          </div>
-          <div class="wip-field">
-            <div class="wip-label">Outgoing Shock Count</div>
-            <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}">${shockUnitToggleHtml('jso-'+r.request_id)}</div>
-          </div>
-          <div class="wip-field" id="jelpos-wrap-${r.request_id}" style="display:${needsElPos?'block':'none'}">
-            <div class="wip-label">El_Pos <span style="color:var(--faint);font-weight:400">(Recharge Sheet §12)</span></div>
-            <div style="display:flex;align-items:center;gap:6px">
-              <span style="font-family:var(--mono);font-size:11px;color:var(--muted)">−</span>
-              <input class="wip-val" id="jelpos-${r.request_id}" placeholder="21000" inputmode="numeric" value="${r.el_pos||''}" oninput="this.value=this.value.replace(/\D/g,'')">
-            </div>
-          </div>
-          <div class="wip-field inline-grid single">
-            <div class="wip-label">Parts Replaced / Reason</div>
-            <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
-          </div>
-          <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
             <input class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." value="${r.tech_notes||''}">
           </div>
           <div class="wip-field">
             <div class="wip-label">Provider Form Link</div>
             <input class="wip-val" id="jpl-${r.request_id}" placeholder="Paste the provider form URL..." value="${r.provider_form_link||''}">
+          </div>
+        </div>
+        <!-- Client-requested (2026-08-27): two-column treatment for the
+             exchange scenario -- "the exchange scenario is fundamentally a
+             two-unit transaction." Left = the unit actually in hand (work
+             performed, parts, shock counts); right = the outgoing unit
+             (replacement type/SN, TRT Stock secondary fields, backlog
+             escape hatch). Collapses to one column under 700px (see
+             .replacement-cols CSS) -- the responsiveness half of the same
+             request. Right column's own visibility (both the wrapper here
+             AND its updateReplacementColsLayout() JS twin, since Work Done
+             can change after this initial render) uses the exact same
+             needsReplSn/TRT-stock conditions jr-/jtrtrepl- already used
+             individually -- not a new rule, just the same one applied to
+             where they're grouped now. -->
+        <div class="replacement-cols${needsReplSn?'':' single-col'}" id="jcols-${r.request_id}">
+          <div class="wip-col">
+            <div class="wip-col-label">This Unit</div>
+            <div class="wip-field">
+              <div class="wip-label">Actual Shock Count</div>
+              <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}">${shockUnitToggleHtml('js-'+r.request_id)}</div>
+            </div>
+            <div class="wip-field">
+              <div class="wip-label">Outgoing Shock Count</div>
+              <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}">${shockUnitToggleHtml('jso-'+r.request_id)}</div>
+            </div>
+            <div class="wip-field" id="jelpos-wrap-${r.request_id}" style="display:${needsElPos?'block':'none'}">
+              <div class="wip-label">El_Pos <span style="color:var(--faint);font-weight:400">(Recharge Sheet §12)</span></div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-family:var(--mono);font-size:11px;color:var(--muted)">−</span>
+                <input class="wip-val" id="jelpos-${r.request_id}" placeholder="21000" inputmode="numeric" value="${r.el_pos||''}" oninput="this.value=this.value.replace(/\D/g,'')">
+              </div>
+            </div>
+            <div class="wip-field inline-grid single">
+              <div class="wip-label">Parts Replaced / Reason</div>
+              <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
+            </div>
+          </div>
+          <div class="wip-col" id="jcol-outgoing-${r.request_id}" style="display:${needsReplSn?'block':'none'}">
+            <div class="wip-col-label">Outgoing Unit</div>
+            <!-- Moved up to the top of this column originally per client
+                 request -- this is the first thing a tech fills in on a
+                 replacement job, since it's the unit they actually have in
+                 hand (the original stays the job's record identity; this
+                 is a display-order/grouping change only, not a data-model
+                 one, same note as before this column split). -->
+            <div class="wip-field" id="jr-${r.request_id}" style="margin-bottom:7px">
+              <div class="wip-label">${replacementLabel}</div>
+              <select class="wip-val" id="jrat-${r.request_id}" onchange="applySnCap('jrsn-${r.request_id}',this.value)">
+                <option value="">Select</option>
+                ${replacementTypeOptions.map(o=>`<option value="${o}">${o}</option>`).join('')}
+              </select>
+              <div class="wip-label" style="margin-top:8px">${replacementSnLabel}</div>
+              <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… unit going to customer')}" value="${r.replacement_sn||''}" maxlength="120">
+              ${!isUpgrade ? `<div style="display:flex;align-items:center;gap:6px;margin-top:5px">
+                <input type="checkbox" id="jrsnUnknown-${r.request_id}" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('jrsn-${r.request_id}','jrsnUnknown-${r.request_id}')">
+                <label for="jrsnUnknown-${r.request_id}" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
+              </div>` : ''}
+              <div style="font-size:10px;color:var(--muted);margin-top:4px">${replacementHint}</div>
+              ${!isUpgrade ? `<button type="button" class="tb-btn" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't have it yet? Send to Backlog</button>` : ''}
+            </div>
+            <!-- Client-requested (2026-08-24): using a TRT Stock unit to fulfill
+                 a Replacement/Replacement For App Not Here -- same fields as
+                 Ad-Hoc Entry's quTrtReplGroup, second independent copy per this
+                 app's established Active-Jobs/Ad-Hoc-Entry pattern. -->
+            <div class="wip-field" id="jtrtrepl-${r.request_id}" style="margin-bottom:7px;display:${(currentWork === 'REPLACEMENT' || currentWork === 'REPLACEMENT FOR APP NOT HERE') && clinicIsTrtStock(r.clinic) ? 'block' : 'none'}">
+              <div class="wip-label">What was done to this unit? *</div>
+              <select class="wip-val" id="jtrtwork-${r.request_id}">
+                <option value="">Select</option>
+                <option value="REFURB">Refurb</option>
+                <option value="REPAIR-REFURB">Repair + Refurb</option>
+                <option value="REPAIR">Repair</option>
+              </select>
+              <div class="wip-label" style="margin-top:8px">Clinic you're using to replace *</div>
+              <input class="wip-val" id="jtrtclinic-${r.request_id}" placeholder="Real clinic/customer name this is going out to" oninput="suggestClinicNames('jtrtclinic-${r.request_id}','jtrtclinicResults-${r.request_id}')">
+              <div id="jtrtclinicResults-${r.request_id}"></div>
+            </div>
           </div>
         </div>
         <div class="wip-field" id="jm-${r.request_id}" style="margin-bottom:7px;display:${needsMts?'block':'none'}">
@@ -8232,6 +8289,16 @@ function onInlineWorkChange(id) {
   const hintEl = document.querySelector(`#jr-${id} div[style*="font-size:10px"]`);
   if (replGroup) replGroup.style.display = NEEDS_REPLACEMENT_SN.has(w) ? 'block' : 'none';
   if (mtsGroup) mtsGroup.style.display = NEEDS_MTS.has(w) ? 'block' : 'none';
+  // Client-requested (2026-08-27): the Outgoing Unit column only exists
+  // while this job actually needs one -- when it doesn't, the left
+  // column (This Unit) takes the full row instead of leaving an empty
+  // half-width gap. Same NEEDS_REPLACEMENT_SN condition replGroup itself
+  // already uses, not a new rule.
+  const outgoingCol = document.getElementById('jcol-outgoing-'+id);
+  const colsWrap = document.getElementById('jcols-'+id);
+  const showOutgoingCol = NEEDS_REPLACEMENT_SN.has(w);
+  if (outgoingCol) outgoingCol.style.display = showOutgoingCol ? 'block' : 'none';
+  if (colsWrap) colsWrap.classList.toggle('single-col', !showOutgoingCol);
   // Client-requested (2026-08-25): reset the "SN unknown" checkbox on every
   // Work Done switch so a stale checked state from a previous selection
   // can't silently suppress the SN requirement on an unrelated one.
@@ -8628,6 +8695,14 @@ function toggleWorkFields() {
   if (rg) rg.style.display = NEEDS_REPLACEMENT_SN.has(w) ? '' : 'none';
   if (mg) mg.style.display = NEEDS_MTS.has(w) ? '' : 'none';
   if (sg) sg.style.display = NEEDS_SCRAP.has(w) ? '' : 'none';
+  // Client-requested (2026-08-27): same Outgoing Unit column toggle as
+  // Active Jobs' onInlineWorkChange twin -- see that function's identical
+  // comment.
+  const outgoingCol = document.getElementById('quCol-outgoing');
+  const colsWrap = document.getElementById('quReplacementCols');
+  const showOutgoingCol = NEEDS_REPLACEMENT_SN.has(w);
+  if (outgoingCol) outgoingCol.style.display = showOutgoingCol ? 'block' : 'none';
+  if (colsWrap) colsWrap.classList.toggle('single-col', !showOutgoingCol);
   if (typeEl) applyReplacementTypeOptions(typeEl, w);
   if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
   // Client-requested (2026-08-18): SN not mandatory for "not here" -- drop
