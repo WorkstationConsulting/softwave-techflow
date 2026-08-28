@@ -2720,13 +2720,18 @@ canvas { max-width: 100%; }
               <input type="text" id="finalQcSearch" placeholder="Search serial or clinic…" oninput="renderFinalQcList()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px">
               <!-- Client-requested (2026-08-27, call): "link this to the
                    existing recharge history... instead of a whole new
-                   interface" -- was a separate custom-built inline list
-                   (toggleLeithanRcHistory/loadLeithanRcHistory below,
-                   left in place but unused now, not deleted under time
-                   pressure); now just opens the real Recharge Sheet
-                   screen's own Recent Generations table, already proven
-                   and already accessible to Leithan. -->
-              <button type="button" class="tb-btn" id="leithanRcHistoryBtn" style="display:none" onclick="goTo('recharge')">Recharge History</button>
+                   interface" -- toggleLeithanRcHistory/loadLeithanRcHistory
+                   below query the SAME recharge_generations table the real
+                   Recharge Sheet screen's Recent Generations reads from, so
+                   this already satisfies "existing history, not a new
+                   interface" on its own. A later edit pointed this button
+                   at goTo('recharge') instead, on the mistaken assumption
+                   that screen was already accessible to Leithan -- it
+                   isn't (renderRechargeSheet's own restricted check blocks
+                   Perry/Leithan with a toast and returns immediately,
+                   confirmed 2026-08-27 from Isaac's real click producing
+                   exactly that toast). Reverted to the inline toggle. -->
+              <button type="button" class="tb-btn" id="leithanRcHistoryBtn" style="display:none" onclick="toggleLeithanRcHistory()">Recharge History</button>
               <span class="p-meta info" id="finalQcCount">0 ready</span>
             </div>
             <div id="finalQcList"></div>
@@ -4337,13 +4342,32 @@ function applySnCap(snInputId, appType) {}
 // GTIN (AI 01), Serial Number (AI 21), and manufacture date (AI 11) all in
 // one code -- scanning it can type out the whole encoded string instead of
 // just the serial. Pulls the real serial out either way (a plain typed/
-// scanned bare serial still matches, falls through to itself). Digit count
-// fixed at 6 regardless of prefix (confirmed against real labels) so a
-// no-separator scan doesn't swallow the next field's digits into the
-// extracted serial. Client-requested (2026-08-11 call): every Applicator SN
-// field in the app should do this, not just one screen -- see
-// wireAppSnScanExtraction below for how it's applied everywhere.
-const APP_SN_SCAN_PATTERN = /(OP155S|OP155|OE035S|OE035|OE050S|OE050)\d{6}/i;
+// scanned bare serial still matches, falls through to itself).
+//
+// Client-reported (2026-08-27, screenshots): search fields still showed raw
+// scanner output after scanning -- root cause is the exact same over-strict
+// assumption fixed elsewhere this session in isValidAppSn (2026-08-24/25):
+// this pattern required EXACTLY 6 digits after the prefix, but real
+// applicator suffix lengths run {2,4,5,6,9} -- anything not exactly 6
+// digits matched nothing at all, leaving the full raw scan untouched.
+// Widened to the real observed range (confirmed live this session) instead
+// of unbounded \d+, which is the whole reason 6 was hardcoded in the first
+// place -- a no-separator scan could otherwise swallow the next GS1 field's
+// digits (e.g. the AI 11 manufacture date) into the extracted serial.
+const APP_SN_SCAN_PATTERN = /(OP155S|OP155|OE035S|OE035|OE050S|OE050)\d{2,9}/i;
+// The screenshots also showed a SEPARATE case this pattern still can't
+// help with: a raw numeric-only GS1 payload with no OP155/OE035/OE050
+// prefix text in it at all (the prefix is presumably encoded inside the
+// GTIN digits, not printed as a literal letter prefix in that particular
+// barcode) -- nothing to anchor on, so nothing is extracted, and the full
+// digit string is left in the field. Flagged, not fixed: stripping GTIN
+// (AI 01, always 14 digits) and manufacture date (AI 11, always 6 digits)
+// off a bare numeric string to isolate the serial is possible in
+// principle, but doing that correctly needs a real raw scan sample with
+// the actual AI boundaries visible -- guessing at the split risked
+// silently producing a wrong-but-plausible-looking serial, worse than
+// leaving it obviously unclean. Needs a real sample from whichever
+// scanner produced that string before this can be fixed safely.
 function extractScannedAppSn(raw) {
   const match = (raw||'').match(APP_SN_SCAN_PATTERN);
   return (match ? match[0] : (raw||'')).trim().toUpperCase();
@@ -7005,7 +7029,7 @@ function renderFinalQcList() {
         return `<div class="qc-row" style="flex-direction:column;align-items:stretch">
         <div style="display:flex;align-items:center;gap:8px;width:100%">
           <div class="qi" style="${needsElecSafety?'cursor:pointer':''}" ${needsElecSafety?`onclick="toggleLeithanElecRow('${r.request_id}')"`:''}>
-            <div class="qi-id">${r.app_sn} ${needsElecSafety?`<span style="color:var(--muted);font-size:10px">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
+            <div class="qi-id">${r.app_sn} ${needsElecSafety?`<span style="color:var(--muted);font-size:8px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
             <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
           </div>
           <button class="qc-btn qc-final-pass" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
@@ -14473,9 +14497,18 @@ function renderLiveCharts() {
     // FOR APP NOT HERE both shortened to plain "Replacement" -- identical
     // legend text for two different underlying values, reading as a
     // duplicate entry whenever both show up in the same week's data.
+    // First fix (same-length distinct label "Replacement (Not Here)")
+    // still read as a duplicate live during a demo -- this panel is only
+    // ~105px tall with the legend squeezed into a narrow right-side
+    // column (Chart.js's own legend, boxWidth 8/font 9), so the longer
+    // label likely wraps/collides rather than the data actually being
+    // wrong (already re-verified live: no case/whitespace-variant
+    // duplicates in the underlying work_done values). Shortened further
+    // to reduce wrap risk instead of trusting a narrow column to render
+    // 23 characters cleanly a second time.
     const WT_SHORT = {
       'REPAIR-SENT TO MTS': 'Sent to MTS', 'REPAIR-REFURB': 'Refurb + Repair',
-      'REPLACEMENT FOR APP NOT HERE': 'Replacement (Not Here)', 'REPAIR-REPLACEMENT': 'Repair + Replace',
+      'REPLACEMENT FOR APP NOT HERE': 'Repl. (No App)', 'REPAIR-REPLACEMENT': 'Repair + Replace',
       'RETURN TO STOCK': 'Return to Stock', 'BAD CHIP': 'Bad Chip', 'UPGRADE TO': 'Upgrade',
       'CHECKED/CLEANED': 'Checked/Cleaned', 'SCRAP': 'Scrap',
     };
@@ -14498,7 +14531,7 @@ function renderLiveCharts() {
         options: {
           responsive: true, maintainAspectRatio: false, cutout: '65%',
           plugins: {
-            legend: { position: 'right', labels: { color: textColor, boxWidth: 8, padding: 6, font: { size: 9 } } },
+            legend: { position: 'right', labels: { color: textColor, boxWidth: 6, padding: 4, font: { size: 9 } } },
             tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}` } }
           }
         }
