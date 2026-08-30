@@ -2307,17 +2307,19 @@ canvas { max-width: 100%; }
           </div>
         </div>
 
+        <!-- Client-requested (2026-08-30 call): Stats sat in a narrow
+             280px sidebar next to Active Jobs -- once its short content
+             ended, scrolling past it left a tall empty gap in that column
+             while Active Jobs kept going in the wider one. Moved above,
+             full-width, same responsive tile-row pattern Live Room's KPI
+             strip already uses (repeat(auto-fit,minmax(...))), so it's one
+             compact row instead of a stacked 2x2 block eating vertical
+             space Active Jobs could use. -->
         <div class="subview" id="sub-active">
-          <div class="tech-layout">
-            <div>
-              <div class="sh" style="margin-top:0">Stats · Today</div>
-              <div class="smg" style="margin-bottom:14px" id="myStats"></div>
-            </div>
-            <div>
-              <div class="sh" style="margin-top:0">Active Jobs</div>
-              <div id="activeJobs"></div>
-            </div>
-          </div>
+          <div class="sh" style="margin-top:0">Stats · Today</div>
+          <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:18px" id="myStats"></div>
+          <div class="sh">Active Jobs</div>
+          <div id="activeJobs"></div>
         </div>
 
         <!-- Client-requested (2026-08-19): "merge ad hoc and quick update,
@@ -6917,6 +6919,10 @@ async function leithanElecGenerate(id) {
     // his signature is going to be there").
     input.technicianDate = new Date().toISOString().slice(0,10);
     input.technicianInitials = signed.byName || APP.session.name || '';
+    // Tells rcFillPdf to stamp only the Electrical Safety (§10) sign-off
+    // blank, not all 23 -- see the comment at technicianStampWidgets in
+    // rcFillPdf for why and how that one widget was identified.
+    input.leithanOnly = true;
     input.deviceSerial = document.getElementById('led-'+id)?.value.trim() || '';
     input.measurementDevice = document.getElementById('lem-'+id)?.value.trim() || '';
     input.elecTest = ['le29','le30','le100','le31','le32'].map(p => document.getElementById(p+'-'+id)?.value.trim() || '');
@@ -11863,6 +11869,28 @@ async function rcFillPdf(templateBytes, input) {
   let technicianStampWidgets = [];
   if (input.technicianDate) {
     technicianStampWidgets = rcWidgetPageRects(pdfDoc, form, 'Date15_af_date');
+    // Client-reported (2026-08-30 call): when Leithan generates from his
+    // handoff flow, stamping all 23 blanks makes the PDF look like HE
+    // personally signed off on every one of the 17 sections, when he only
+    // actually did Electrical Safety (§10) -- misattributes work the tech
+    // did to Leithan on what is a DHR compliance record. input.leithanOnly
+    // (set only by leithanElecGenerate) restricts the stamp to that one
+    // widget. Which widget is "the §10 one" was found empirically, not
+    // guessed: extracted the template's real text layer -- "10." and
+    // "Protective conductor resistance... Electrical safety" both start at
+    // page-index 1, y=374, and the very next "Date/Signature" label after
+    // all of section 10's content (the calibration table + footnotes) sits
+    // at page-index 1, y=198, right before "11." begins at y=181. Cross-
+    // referenced against this same field's 23 widget rects (in Kids-array
+    // order, same order rcWidgetPageRects returns): index 6 is the only
+    // one on page-index 1 near y=189 -- a few points off from the y=198
+    // label, consistent with every other widget-vs-label offset on this
+    // template. If the template PDF is ever replaced, re-derive this by
+    // re-running that same text-extraction + position-matching, not by
+    // guessing a new index.
+    if (input.leithanOnly) {
+      technicianStampWidgets = technicianStampWidgets.filter((w, i) => i === 6 && w.pageIdx === 1);
+    }
   }
 
   // "Date incoming good" (section 1) -- a genuine standalone single-widget
