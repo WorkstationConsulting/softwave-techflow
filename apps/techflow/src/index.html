@@ -4101,6 +4101,41 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const RECHARGE_BUCKET = 'recharge-sheets';
 
+// Client-requested (2026-08-31): "ensure the timezone is correct for each
+// user." Real bug, not a preference setting -- every "today"/date-default
+// calculation in this app used new Date().toISOString().slice(0,10),
+// which gives the UTC calendar date, not the viewer's own local one. Someone in
+// US Eastern checking in a unit after ~7-8pm local is already into
+// tomorrow in UTC, so "Received Today"/"Shipped Today" would silently
+// miss it (counted on the wrong day), and every date-default field
+// (Recharge Date, Repair Log date, Ad-Hoc arrival date) would pre-fill
+// tomorrow's date in the evening. This is inherently correct "per user"
+// without needing to store anyone's timezone anywhere: a browser's own
+// Date object already knows its device's local timezone via
+// getFullYear()/getMonth()/getDate() -- toISOString() is the one method
+// that force-converts to UTC. This just uses the local components
+// instead, so each person's own device's own local calendar day is what
+// "today" means for them, automatically.
+function localDateStr(d) {
+  d = d || new Date();
+  const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), day = String(d.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+// Same fix, other direction: stored timestamptz columns (checked_in_at,
+// sent_out_at, work_completed_at, created_at, updated_at...) come back
+// from Supabase as UTC ISO strings, and this app was slicing the first 10
+// characters straight off that string to get "the date" -- same bug as
+// localDateStr() above, just on data already in the database instead of
+// on new Date(). A checked_in_at of "2026-08-31T23:45:00.000Z" is really
+// 7:45pm on the 31st in US Eastern, but .slice(0,10) reads it as
+// September 1st. new Date(isoString) correctly parses the real instant;
+// this just reads that instant's calendar date in the viewer's own local
+// timezone instead of UTC, same principle as localDateStr().
+function localDateFromTs(iso) {
+  if (!iso) return '';
+  return localDateStr(new Date(iso));
+}
+
 // Without this, any uncaught error (a null DOM reference, a bad date parse,
 // anything outside the Supabase {data,error} pattern) fails completely
 // silently — the user clicks a button, nothing happens, no message, nothing
@@ -4449,7 +4484,7 @@ function wireTopbarScrollFade() {
 
 function mapServiceRow(r, qc) {
   return {
-    request_id: r.request_id, date: (r.checked_in_at||'').slice(0,10), checked_in_at: r.checked_in_at||'',
+    request_id: r.request_id, date: localDateFromTs(r.checked_in_at), checked_in_at: r.checked_in_at||'',
     swid: String(r.swid ?? ''), clinic: escapeHtml(r.clinic_name), doctor: escapeHtml(r.doctor_name),
     app_type: r.app_type, app_sn: r.app_sn || '',
     shock_reported: escapeHtml(r.customer_reported_shock), shock_actual: escapeHtml(r.actual_shock_count),
@@ -4517,7 +4552,7 @@ async function refreshServiceData() {
     const b = billByReq[r.request_id];
     if (b) {
       row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
-      row.shipped_date = b.sent_out_at ? b.sent_out_at.slice(0,10) : ''; row.cartridges_sent = b.cartridges_sent||'';
+      row.shipped_date = localDateFromTs(b.sent_out_at); row.cartridges_sent = b.cartridges_sent||'';
       // shipped_by predates Scan to Ship being split into Shipped (QC pass,
       // automatic) vs Confirmed Shipped (Perry's separate physical
       // confirmation, see migration 38) -- confirmed_shipped_by/at are the
@@ -4658,7 +4693,7 @@ function applyBillingRealtimeChange(newRow) {
   existing.shipping_cost = newRow.shipping_cost ?? '';
   existing.tracking = newRow.tracking_number || '';
   existing.credit_note = newRow.credit_note || '';
-  existing.shipped_date = newRow.sent_out_at ? newRow.sent_out_at.slice(0,10) : '';
+  existing.shipped_date = localDateFromTs(newRow.sent_out_at);
   existing.cartridges_sent = newRow.cartridges_sent || '';
   existing.shipped_by = newRow.shipped_by ? techIdToName(newRow.shipped_by) : '';
   existing.confirmed_shipped_at = newRow.confirmed_shipped_at || '';
@@ -4737,7 +4772,7 @@ async function refreshApplicatorsData() {
       app_sn: a.app_sn, app_type: a.app_type,
       current_owner_swid: String(a.current_customer_swid ?? ''),
       current_owner_clinic: clinicName ? escapeHtml(clinicName) : '',
-      first_seen: (a.created_at||'').slice(0,10), last_serviced: st.last,
+      first_seen: localDateFromTs(a.created_at), last_serviced: st.last,
       last_shock_actual: st.lastShock, service_count: String(st.count),
       refurb_count: String(st.refurb), repair_count: String(st.repair),
       last_status: a.status==='in_service' ? 'Shipped' : a.status, at_mts: a.status==='at_mts' ? 'True':'False',
@@ -4760,7 +4795,7 @@ async function refreshCustomersData() {
   });
   APP.data.customers = (rows||[]).map(c => ({
     swid: String(c.swid), clinic: escapeHtml(c.clinic_name), primary_doctor: escapeHtml(c.doctor_name),
-    first_seen: (c.created_at||'').slice(0,10), last_seen: (c.updated_at||'').slice(0,10),
+    first_seen: localDateFromTs(c.created_at), last_seen: localDateFromTs(c.updated_at),
     service_count: String(svcCounts[c.swid]||0),
     last_arrival: svcLast[c.swid]?.date || '', last_technician: svcLast[c.swid]?.technician || '',
   }));
@@ -4868,7 +4903,7 @@ async function refreshAuditLog(append=false) {
   if (auditFilter !== 'all') query = query.eq('category', auditFilter);
   if (monthVal) {
     const [y,m] = monthVal.split('-').map(Number);
-    query = query.gte('created_at', monthVal+'-01').lt('created_at', new Date(y, m, 1).toISOString().slice(0,10));
+    query = query.gte('created_at', monthVal+'-01').lt('created_at', localDateStr(new Date(y, m, 1)));
   }
   if (q) query = query.or(`action.ilike.%${q}%,detail.ilike.%${q}%,app_sn.ilike.%${q}%,request_id.ilike.%${q}%`);
 
@@ -4956,7 +4991,7 @@ async function demoApi(action, p) {
       // (counted every shipment ever, all-time), which is not what the
       // label says and not what "Shipped Today" needs to mean for a
       // shop-floor dashboard someone glances at once a shift.
-      const todayStr = new Date().toISOString().slice(0,10);
+      const todayStr = localDateStr();
       // Client-requested (2026-08-15 call): split "Shipped Today" into
       // units with a tracking number entered but not yet physically
       // confirmed gone (To Be Shipped) vs. ones Perry's confirmed shipped
@@ -6895,7 +6930,7 @@ async function leithanElecGenerate(id) {
     // the one actually generating and signing off, same as the call
     // discussion ("when they generate the sheet, for that section only,
     // his signature is going to be there").
-    input.technicianDate = new Date().toISOString().slice(0,10);
+    input.technicianDate = localDateStr();
     input.technicianInitials = signed.byName || APP.session.name || '';
     // Tells rcFillPdf to stamp only the Electrical Safety (§10) sign-off
     // blank, not all 23 -- see the comment at technicianStampWidgets in
@@ -7100,12 +7135,12 @@ async function renderLiveRoom() {
   // Repair Time (First Worked On -> Completed) shows whether delay is
   // queueing or repair-process-caused. Plus his other requested KPIs:
   // Oldest Waiting Applicator, Received Today, Completed Today.
-  const todayStr = new Date().toISOString().slice(0,10);
+  const todayStr = localDateStr();
   const now = new Date();
   const startOfWeek = new Date(now); startOfWeek.setDate(now.getDate() - now.getDay()); startOfWeek.setHours(0,0,0,0);
   const turnaroundOf = r => (new Date(r.work_completed_at) - new Date(r.checked_in_at)) / 86400000;
   const completedRows = APP.data.service.filter(r => r.work_completed_at && r.checked_in_at);
-  const completedToday = completedRows.filter(r => (r.work_completed_at||'').slice(0,10) === todayStr);
+  const completedToday = completedRows.filter(r => localDateFromTs(r.work_completed_at) === todayStr);
   const completedThisWeek = completedRows.filter(r => new Date(r.work_completed_at) >= startOfWeek);
   const avgOf = rows => rows.length ? (rows.reduce((a,r)=>a+turnaroundOf(r),0)/rows.length).toFixed(1)+' days' : '—';
   const avgTurnaroundToday = avgOf(completedToday);
@@ -7123,7 +7158,7 @@ async function renderLiveRoom() {
   // paths stamp the tech who did that check-in, not always Taylor, so
   // this narrows the count on purpose, not just filters noise out).
   const taylorId = techNameToId('Taylor');
-  const receivedToday = APP.data.service.filter(r => (r.checked_in_at||'').slice(0,10) === todayStr && r.checked_in_by === taylorId).length;
+  const receivedToday = APP.data.service.filter(r => localDateFromTs(r.checked_in_at) === todayStr && r.checked_in_by === taylorId).length;
   // Client-requested (2026-08-24, replacing the 2026-08-16 definition
   // above): "the 38 [everything Taylor's checked in, unshipped] -- but
   // only count backlog, ooo, in progress, and what she's checked in that
@@ -7565,7 +7600,7 @@ function renderMyWork() {
   // here since submitCheckInMyWork() clears the form after every submit.
   if (APP.session.name === 'Taylor') {
     const mwDateArrivalEl = document.getElementById('mwCiDateArrival');
-    if (mwDateArrivalEl && !mwDateArrivalEl.value) mwDateArrivalEl.value = new Date().toISOString().slice(0,10);
+    if (mwDateArrivalEl && !mwDateArrivalEl.value) mwDateArrivalEl.value = localDateStr();
   }
   // Ad-Hoc Entry's merged-in Work Done fields: its static HTML starts with
   // all 8 replacement type options (including 100 APP). Apply the
@@ -7596,7 +7631,7 @@ function renderReadyQueueBody() {
   // Compared as calendar dates (not exact-instant math) -- same fix as the
   // Backlog tab's version, otherwise something checked in exactly N days
   // ago can flip a day depending what time it currently is.
-  const todayStr = new Date().toISOString().slice(0,10);
+  const todayStr = localDateStr();
   document.getElementById('readyList').innerHTML = ready.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial number' : 'Nothing in the queue'}</div>`
     : ready.map(r => {
@@ -8183,7 +8218,7 @@ function renderBacklogTab() {
     // the precise current instant drifted the result by a day depending on
     // what time it happened to be (caught in testing: something checked in
     // exactly 7 calendar days ago showed as "8d" in the afternoon).
-    const todayStr = new Date().toISOString().slice(0,10);
+    const todayStr = localDateStr();
     const daysIn = r.date ? Math.max(0, Math.round((new Date(todayStr) - new Date(r.date)) / 86400000)) : null;
     const daysInColor = daysIn == null ? 'var(--faint)' : daysIn >= 14 ? 'var(--danger)' : daysIn >= 7 ? 'var(--warn)' : 'var(--muted)';
     return `<tr>
@@ -10035,7 +10070,7 @@ async function renderAdmin() {
   // has to touch this to backdate an entry. Re-applied here (not just once
   // on load) since submitCheckIn() clears the form after every submit.
   const dateArrivalEl = document.getElementById('ciDateArrival');
-  if (dateArrivalEl && !dateArrivalEl.value) dateArrivalEl.value = new Date().toISOString().slice(0,10);
+  if (dateArrivalEl && !dateArrivalEl.value) dateArrivalEl.value = localDateStr();
 
   finalQcCache = canFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
   finalQcCanFinalHere = canFinalHere;
@@ -10680,7 +10715,7 @@ async function showAppHistory(sn) {
     tech_notes: r.work_completed_at ? '' : r.tech_notes,
   }));
   const workEvents = (data.history||[]).filter(r => r.work_completed_at).map(r => ({
-    ...r, _kind: 'work', date: (r.work_completed_at||'').slice(0,10),
+    ...r, _kind: 'work', date: localDateFromTs(r.work_completed_at),
   }));
   const events = checkinEvents.concat(workEvents)
     .concat((data.mts||[]).map(m => ({date:m.date, work_done:m.event, source:'mts'})));
@@ -10927,7 +10962,7 @@ async function exportMasterSheetFormat() {
 
   const requestIds = rows.map(r=>r.request_id);
   const { data: billing } = await sb.from('billing_entries').select('request_id,sent_out_at').in('request_id', requestIds);
-  const shipByReq = {}; (billing||[]).forEach(b => { if (b.sent_out_at) shipByReq[b.request_id] = b.sent_out_at.slice(0,10); });
+  const shipByReq = {}; (billing||[]).forEach(b => { if (b.sent_out_at) shipByReq[b.request_id] = localDateFromTs(b.sent_out_at); });
 
   const appSns = [...new Set(rows.map(r=>r.app_sn).filter(Boolean))];
   const { data: apps } = await sb.from('applicators').select('app_sn,manufacturing_date').in('app_sn', appSns);
@@ -10939,7 +10974,7 @@ async function exportMasterSheetFormat() {
     const firstName = nameParts[0] || '';
     const lastName = nameParts.slice(1).join(' ');
     return [
-      r.checked_in_at ? r.checked_in_at.slice(0,10) : '',
+      localDateFromTs(r.checked_in_at),
       r.customer_reported_shock || '',
       r.app_sn || '',
       appBySn[r.app_sn]?.manufacturing_date || '',
@@ -10972,7 +11007,7 @@ function downloadMasterSheetCsv(dataRows) {
   const blob = new Blob([csv], {type:'text/csv'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = `techflow-export-${new Date().toISOString().slice(0,10)}.csv`;
+  a.href = url; a.download = `techflow-export-${localDateStr()}.csv`;
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(url);
   toast(`Downloaded ${dataRows.length} rows as CSV — clipboard copy wasn't available here`);
@@ -11450,7 +11485,7 @@ async function renderAuditLog(append=false) {
   // KPIs — todayCount/qcCount/shipCount/voidCount are approximate when the
   // default (unfiltered, paginated) view hasn't loaded everything yet; the
   // Total Entries count is always accurate (separate count query).
-  const todayStr = new Date().toISOString().slice(0,10);
+  const todayStr = localDateStr();
   const todayCount = D.auditEntries.filter(e => e.timestamp.startsWith(todayStr)).length;
   const qcCount = D.auditEntries.filter(e => e.category==='qc').length;
   const shipCount = D.auditEntries.filter(e => e.category==='ship').length;
@@ -11502,7 +11537,7 @@ async function fetchAuditEntriesForMonth(monthVal) {
   if (!monthVal) return APP.data.auditEntries; // no month picked — export whatever's currently loaded
   const [y,m] = monthVal.split('-').map(Number);
   const { data, error } = await sb.from('audit_log').select('*')
-    .gte('created_at', monthVal+'-01').lt('created_at', new Date(y, m, 1).toISOString().slice(0,10))
+    .gte('created_at', monthVal+'-01').lt('created_at', localDateStr(new Date(y, m, 1)))
     .order('created_at', {ascending:true}).limit(20000);
   if (error) { toast(friendlyError(error, 'Export fetch failed')); return null; }
   return (data||[]).map(e => ({
@@ -12352,7 +12387,7 @@ function renderRechargeSheet() {
   // one navigating here.
   rcEditingGenerationId = null;
   document.getElementById('rcTechName').value = APP.session.name;
-  document.getElementById('rcDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('rcDate').value = localDateStr();
   rcRenderComplianceGrid();
   rcApplyPreset('standard');
   rcLoadPreset('electrode', true);
@@ -12600,7 +12635,7 @@ function openNewRepairForm() {
   document.getElementById('rfNewBtn').style.display='none';
   document.getElementById('rfPdfBtn').style.display='';
   document.getElementById('rfTech').value = APP.session.name;
-  document.getElementById('rfDate').value = new Date().toISOString().slice(0,10);
+  document.getElementById('rfDate').value = localDateStr();
   document.getElementById('rfPartsRows').innerHTML='';
   addPartsRow();
 }
@@ -12739,7 +12774,7 @@ function generateRepairPdf() {
   const sn=document.getElementById('rfAppSn')?.value||'—';
   const fault=document.getElementById('rfFault')?.value||'—';
   const tech=document.getElementById('rfTech')?.value||APP.session.name;
-  const date=document.getElementById('rfDate')?.value||new Date().toISOString().slice(0,10);
+  const date=document.getElementById('rfDate')?.value||localDateStr();
   const customer=document.getElementById('rfCustomer')?.value||'—';
   const errorCode=document.getElementById('rfErrorCode')?.value||'—';
   const sentMts=document.getElementById('rfSentMts')?.value;
@@ -13889,7 +13924,7 @@ async function saveBacklogEdit() {
 // billing-log columns, which differ.
 function accountingRowFields(r) {
   return {
-    date: (r.work_completed_at||'').slice(0,10) || r.date,
+    date: localDateFromTs(r.work_completed_at) || r.date,
     technician: r.technician,
     clinic: r.clinic,
     doctor: r.doctor,
@@ -13932,7 +13967,7 @@ function exportAccountingSheet() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const rangeSuffix = from||to ? `_${from||'start'}_to_${to||'today'}` : '';
-  a.href=url; a.download=`SoftWave_Accounting_${new Date().toISOString().slice(0,10)}${rangeSuffix}.csv`; a.click();
+  a.href=url; a.download=`SoftWave_Accounting_${localDateStr()}${rangeSuffix}.csv`; a.click();
   URL.revokeObjectURL(url);
   toast('Accounting export downloaded');
 }
@@ -13958,7 +13993,7 @@ async function saveBillingSyncConfig() {
     await loadBillingSyncConfig();
     // One test row so a bad URL/secret/tab-name is caught right here, not
     // discovered the next time someone passes Final QC.
-    const testRow = ACCOUNTING_HEADERS.map(h => h === 'Date' ? new Date().toISOString().slice(0,10) : h === 'Technician' ? 'TEST-PING' : '(connection test)');
+    const testRow = ACCOUNTING_HEADERS.map(h => h === 'Date' ? localDateStr() : h === 'Technician' ? 'TEST-PING' : '(connection test)');
     const result = await pushRowToAccountingSheet(testRow);
     if (result.ok) {
       document.getElementById('billingSyncStatus').textContent = 'Connected · test row sent successfully';
@@ -14470,7 +14505,7 @@ function renderLiveCharts() {
     const data = [];
     for (let i = 6; i >= 0; i--) {
       const d = new Date(Date.now() - i * 86400000);
-      const ds = d.toISOString().slice(0,10);
+      const ds = localDateStr(d);
       labels.push(d.toLocaleDateString('en-US',{weekday:'short'}));
       // Real count only -- a day with zero shipments is zero, not a random
       // fake number (this used to fall back to Math.random() whenever the
@@ -14628,7 +14663,7 @@ async function renderKpiDashboard() {
   // else on this page already uses, no new RPC/migration needed. The client
   // asked specifically "how long it takes to send out apps after it comes
   // in our dock" -- this is exactly that, in days.
-  const turnaroundCutoff = new Date(Date.now() - 90*24*60*60*1000).toISOString().slice(0,10);
+  const turnaroundCutoff = localDateStr(new Date(Date.now() - 90*24*60*60*1000));
   const turnaroundDays = APP.data.service
     .filter(r => r.status === 'Shipped' && r.date && r.shipped_date && r.date >= turnaroundCutoff)
     .map(r => (new Date(r.shipped_date) - new Date(r.date)) / 86400000)
@@ -14799,7 +14834,7 @@ async function renderKpiDashboard() {
   const now = new Date();
   const dow = now.getDay(); // 0=Sun
   const monday = new Date(now); monday.setDate(now.getDate() + (dow === 0 ? -6 : 1 - dow));
-  const weekStartStr = monday.toISOString().slice(0,10);
+  const weekStartStr = localDateStr(monday);
   const { data: calRows } = await sb.rpc('kpi_daily_calendar', { p_week_start: weekStartStr });
   document.getElementById('kpiCalendarWeekLabel').textContent = `Week of ${wk(weekStartStr)}`;
   document.getElementById('kpiCalendarGrid').innerHTML = (calRows||[]).map(r => `<div class="calendar-tile">
