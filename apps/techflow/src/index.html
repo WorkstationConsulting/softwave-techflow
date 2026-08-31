@@ -3124,12 +3124,16 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Device Serial</label><input class="fi" id="rcDeviceSerial"></div>
               <div class="fg" style="margin:0"><label class="fl">Measurement Device</label><input class="fi" id="rcMeasDevice"></div>
             </div>
-            <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:10px">
-              <div class="fg" style="margin:0"><label class="fl">PE-R (mΩ)</label><input class="fi" id="rcElec29"></div>
-              <div class="fg" style="margin:0"><label class="fl">NC (µA)</label><input class="fi" id="rcElec30"></div>
-              <div class="fg" style="margin:0"><label class="fl">SFC Standby (µA)</label><input class="fi" id="rcElec100"></div>
-              <div class="fg" style="margin:0"><label class="fl">SFC Operation (µA)</label><input class="fi" id="rcElec31"></div>
-              <div class="fg" style="margin:0"><label class="fl">SFC Open N (µA)</label><input class="fi" id="rcElec32"></div>
+            <!-- Client-requested (2026-08-31 call): full test names instead
+                 of the bare PE-R/NC/SFC shorthand -- same fix and same
+                 reasoning as the Leithan-only panel below (see that one's
+                 comment for where the full names came from). -->
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
+              <div class="fg" style="margin:0"><label class="fl">PE-Resistance, 0.2A (PE-R · mΩ)</label><input class="fi" id="rcElec29"></div>
+              <div class="fg" style="margin:0"><label class="fl">AC Patient Leakage — NC Operation (µA)</label><input class="fi" id="rcElec30"></div>
+              <div class="fg" style="margin:0"><label class="fl">AC Patient Leakage — SFC Open, Standby (µA)</label><input class="fi" id="rcElec100"></div>
+              <div class="fg" style="margin:0"><label class="fl">AC Patient Leakage — SFC Open, Operation (µA)</label><input class="fi" id="rcElec31"></div>
+              <div class="fg" style="margin:0;grid-column:1/-1;max-width:calc(50% - 4px)"><label class="fl">AC Patient Leakage — SFC Open N (µA)</label><input class="fi" id="rcElec32"></div>
             </div>
             <button class="tb-btn" onclick="rcSavePreset('elecsafety')">Save preset</button>
             <button class="tb-btn" onclick="rcLoadPreset('elecsafety')">Load preset</button>
@@ -6836,12 +6840,24 @@ function leithanElecFieldsHtml(r) {
         <div><label style="${lbl}">Device Serial</label><input style="${inp}" id="led-${id}" value="${esc(d.deviceSerial)}" oninput="leithanElecSaveDraft('${id}')"></div>
         <div><label style="${lbl}">Measurement Device</label><input style="${inp}" id="lem-${id}" value="${esc(d.measurementDevice)}" oninput="leithanElecSaveDraft('${id}')"></div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:6px">
-        <div><label style="${lbl}">PE-R (mΩ)</label><input style="${inp}" id="le29-${id}" value="${esc(d.elec[0])}" oninput="leithanElecSaveDraft('${id}')"></div>
-        <div><label style="${lbl}">NC (µA)</label><input style="${inp}" id="le30-${id}" value="${esc(d.elec[1])}" oninput="leithanElecSaveDraft('${id}')"></div>
-        <div><label style="${lbl}">SFC Standby</label><input style="${inp}" id="le100-${id}" value="${esc(d.elec[2])}" oninput="leithanElecSaveDraft('${id}')"></div>
-        <div><label style="${lbl}">SFC Operation</label><input style="${inp}" id="le31-${id}" value="${esc(d.elec[3])}" oninput="leithanElecSaveDraft('${id}')"></div>
-        <div><label style="${lbl}">SFC Open N</label><input style="${inp}" id="le32-${id}" value="${esc(d.elec[4])}" oninput="leithanElecSaveDraft('${id}')"></div>
+      <!-- Client-requested (2026-08-31 call): the short PE-R/NC/SFC labels
+           read as cryptic abbreviations on screen even though they're
+           exactly what the printed PDF calls them in full -- Leithan
+           shouldn't have to already know the MTS form's shorthand to know
+           what he's typing. Full names now, sourced from the real PDF text
+           layer (same extraction used for the signature-scoping fix), with
+           the original short codes kept in parens since Leithan may still
+           recognize the sheet by those. 5-across only had room for the old
+           short labels -- switched to 2-per-row (matching the Device
+           Serial/Measurement Device row above) so the longer text has
+           room to sit on one line instead of wrapping awkwardly in a
+           fifth-width column. -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+        <div><label style="${lbl}">PE-Resistance, 0.2A (PE-R · mΩ)</label><input style="${inp}" id="le29-${id}" value="${esc(d.elec[0])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div><label style="${lbl}">AC Patient Leakage — NC Operation (µA)</label><input style="${inp}" id="le30-${id}" value="${esc(d.elec[1])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div><label style="${lbl}">AC Patient Leakage — SFC Open, Standby (µA)</label><input style="${inp}" id="le100-${id}" value="${esc(d.elec[2])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div><label style="${lbl}">AC Patient Leakage — SFC Open, Operation (µA)</label><input style="${inp}" id="le31-${id}" value="${esc(d.elec[3])}" oninput="leithanElecSaveDraft('${id}')"></div>
+        <div style="grid-column:1/-1;max-width:calc(50% - 3px)"><label style="${lbl}">AC Patient Leakage — SFC Open N (µA)</label><input style="${inp}" id="le32-${id}" value="${esc(d.elec[4])}" oninput="leithanElecSaveDraft('${id}')"></div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
         <button type="button" style="font-size:9px;padding:3px 7px;border-radius:4px;border:1px solid var(--border);background:var(--surface);cursor:pointer" onclick="leithanElecSignOff('${id}')">Click to Sign</button>
