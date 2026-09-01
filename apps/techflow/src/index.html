@@ -902,7 +902,7 @@ input, select, textarea { font-family: var(--font); }
 .panel.panel-flat { background: var(--panel); box-shadow: none; }
 .panel.panel-flat .p-hd { background: var(--panel); }
 .p-hd {
-  display: flex; align-items: center; justify-content: space-between;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 14px 18px; border-bottom: 1px solid var(--divider);
   background: var(--surface);
 }
@@ -6492,7 +6492,12 @@ function buildNav() {
   const nav = document.getElementById('sidebarNav');
   const role = APP.session.role;
   let sections = NAV_SECTIONS[role] || NAV_SECTIONS.tech;
-  const hiddenRechargeUser = ['Perry','Leithan'].includes(APP.session?.name);
+  // Client-requested (2026-09-01, urgent): Leithan should see "Recharge
+  // Sheet" in his own sidebar too, not just Perry excluded -- he can't use
+  // the full generator screen (still restricted there), but the nav item
+  // now takes him straight to his own Final QC / Electrical Safety flow
+  // instead of being invisible. See the matching goTo() change below.
+  const hiddenRechargeUser = ['Perry'].includes(APP.session?.name);
   sections = sections.map(sec => ({ ...sec, items: sec.items.filter(item => !(hiddenRechargeUser && (item.id === 'recharge' || (item.href && item.href.includes('swrecharge'))))) }));
   // Perry's old "Awaiting Shipping · Box & Ship" manual form is retired --
   // replaced by Scan to Ship (see view-scanship / case 'scan_ship'), a
@@ -6600,11 +6605,15 @@ function stopMyWorkAutoRefresh() {
   if (myWorkInterval) { clearInterval(myWorkInterval); myWorkInterval = null; }
 }
 function goTo(id, el) {
-  const hiddenRechargeUser = ['Perry','Leithan'].includes(APP.session?.name);
+  const hiddenRechargeUser = ['Perry'].includes(APP.session?.name);
   if (id === 'recharge' && hiddenRechargeUser) {
     toast('Recharge Sheet is not available for this user.');
     id = 'live';
   }
+  // Leithan clicking Recharge Sheet from the sidebar goes to his own
+  // Final QC / Electrical Safety flow (My Work) instead of the full
+  // generator screen he's still restricted from.
+  if (id === 'recharge' && APP.session?.name === 'Leithan') id = 'mywork';
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('on'));
   const v=document.getElementById('view-'+id); if (v) v.classList.add('on');
