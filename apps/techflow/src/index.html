@@ -12342,11 +12342,16 @@ async function rcSaveForLeithan() {
 async function rcConfirmGenerate() {
   if (rcGenerating) return;
   if (APP.session?.name === 'Perry') { toast('Recharge Sheet generator is restricted for this user.'); return; }
-  // Leithan's own gate -- rcValidate() already disables the Generate
-  // button without a sign-off, this is the same check server-call-side so
-  // a stale enabled button (e.g. a race with rcSignedAt getting reset
-  // elsewhere) can't slip a generation through unsigned.
-  if (APP.session?.name === 'Leithan' && !rcSignedAt) { toast('Sign off on the Electrical Safety results before generating.'); return; }
+  // Client-reported (2026-09-01, live test): Leithan reached this general
+  // screen's own Generate action and got a PDF missing the tech's stamp
+  // on every section but §10 -- this screen was built as one person
+  // filling out the whole form, it has no concept of "preserve a
+  // different person's earlier stamp," unlike leithanElecGenerate()
+  // (Final QC's own panel), which does. Rather than retrofit that
+  // two-person handoff logic into a screen that isn't shaped for it,
+  // block it here -- Leithan has exactly one correct path now (Final QC's
+  // Electrical Safety panel), no matter how he arrives at this screen.
+  if (APP.session?.name === 'Leithan') { toast('Use the Electrical Safety panel in Final QC to generate -- this screen doesn\'t carry the tech\'s info through correctly.'); return; }
   // Non-Leithan, non-TRT-Stock: hand off instead of generating directly
   // (see rcSaveForLeithan above).
   if (APP.session?.name !== 'Leithan' && !clinicIsTrtStock(document.getElementById('rcCustomerName')?.value)) {
