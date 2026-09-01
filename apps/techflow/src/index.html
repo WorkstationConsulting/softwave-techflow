@@ -1260,7 +1260,14 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .export-bar { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-top: 1px solid var(--border); background: var(--panel); }
 
 /* ── QC ROWS ────────────────────────────────────────────────────── */
-.qc-row { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--divider); font-size: 12px; transition: background .07s; }
+/* Client-reported (2026-09-01, screenshot): Final QC rows read as having
+   no padding at all -- 8px was too tight once the row started carrying
+   real content (badges, the new sent-to-QC timestamp), especially
+   noticeable as the first/only row right under the panel header with
+   nothing above it to visually separate them. Only real usage of this
+   class is Final QC's own row, confirmed before touching it. */
+.qc-row { display: flex; align-items: center; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--divider); font-size: 12px; transition: background .07s; }
+#finalQcList { margin-top: 4px; }
 .qc-row:hover { background: rgba(11,31,58,.03); }
 .qc-row:last-child { border-bottom: none; }
 .qi { flex: 1; min-width: 0; }
