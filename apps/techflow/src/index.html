@@ -4511,6 +4511,12 @@ function mapServiceRow(r, qc) {
     // was never carried through this mapping before.
     checked_in_by: r.checked_in_by||'',
     el_pos: escapeHtml(r.el_pos),
+    // Client-requested (2026-09-01 call): the rest of the Recharge Sheet's
+    // Electrode (§2) and Reference Drive (§8) sections, alongside El_Pos --
+    // feeds the auto-created Leithan handoff on Transfer to Final QC.
+    electrode_serial: escapeHtml(r.electrode_serial), shots_remaining_l10: escapeHtml(r.shots_remaining_l10),
+    shots_remaining_l16: escapeHtml(r.shots_remaining_l16), ref_drive_110: escapeHtml(r.ref_drive_110),
+    ref_drive_1116: escapeHtml(r.ref_drive_1116),
     work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'', shipped_by:'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
@@ -5305,6 +5311,11 @@ async function demoApi(action, p) {
       if (p.shock_actual !== undefined) patch.actual_shock_count = p.shock_actual;
       if (p.shock_outgoing !== undefined) patch.outgoing_shock_count = p.shock_outgoing;
       if (p.el_pos !== undefined) patch.el_pos = p.el_pos || null;
+      if (p.electrode_serial !== undefined) patch.electrode_serial = p.electrode_serial || null;
+      if (p.shots_remaining_l10 !== undefined) patch.shots_remaining_l10 = p.shots_remaining_l10 || null;
+      if (p.shots_remaining_l16 !== undefined) patch.shots_remaining_l16 = p.shots_remaining_l16 || null;
+      if (p.ref_drive_110 !== undefined) patch.ref_drive_110 = p.ref_drive_110 || null;
+      if (p.ref_drive_1116 !== undefined) patch.ref_drive_1116 = p.ref_drive_1116 || null;
       if (p.tech_notes) patch.tech_notes = p.tech_notes;
       if (p.provider_form_link !== undefined) patch.provider_form_link = p.provider_form_link;
       if (p.shipping_address !== undefined) patch.shipping_address = p.shipping_address || null;
@@ -8623,6 +8634,21 @@ async function renderActiveJobs() {
                 <input class="wip-val" id="jelpos-${r.request_id}" placeholder="21000" inputmode="numeric" value="${r.el_pos||''}" oninput="this.value=this.value.replace(/\D/g,'')">
               </div>
             </div>
+            <!-- Client-requested (2026-09-01 call): Recharge Sheet's
+                 Electrode (§2) and remaining Reference Drive (§8) fields,
+                 same required-for-REFURB/REPAIR-REFURB treatment El_Pos
+                 already has -- feeds Transfer to Final QC's auto-created
+                 Leithan handoff so a tech never has to separately visit
+                 the Recharge Sheet screen for a plain refurb. -->
+            <div class="wip-field inline-grid" id="jrecharge2-wrap-${r.request_id}" style="display:${needsElPos?'grid':'none'};grid-template-columns:1fr 1fr 1fr;gap:8px">
+              <div><div class="wip-label">Electrode Serial *</div><input class="wip-val" id="jelecsn-${r.request_id}" placeholder="Digits only" inputmode="numeric" value="${r.electrode_serial||''}"></div>
+              <div><div class="wip-label">Remaining Shots L10 *</div><input class="wip-val" id="jshots10-${r.request_id}" placeholder="e.g. 100%" value="${r.shots_remaining_l10||''}"></div>
+              <div><div class="wip-label">Remaining Shots L16 *</div><input class="wip-val" id="jshots16-${r.request_id}" placeholder="e.g. 100%" value="${r.shots_remaining_l16||''}"></div>
+            </div>
+            <div class="wip-field inline-grid" id="jrecharge8-wrap-${r.request_id}" style="display:${needsElPos?'grid':'none'};grid-template-columns:1fr 1fr;gap:8px">
+              <div><div class="wip-label">Ref Drive Levels 1-10 Actual *</div><input class="wip-val" id="jref110-${r.request_id}" placeholder="e.g. 100%" value="${r.ref_drive_110||''}"></div>
+              <div><div class="wip-label">Ref Drive Levels 11-16 Actual *</div><input class="wip-val" id="jref1116-${r.request_id}" placeholder="e.g. 100%" value="${r.ref_drive_1116||''}"></div>
+            </div>
             <div class="wip-field inline-grid single">
               <div class="wip-label">Parts Replaced / Reason</div>
               <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
@@ -8823,7 +8849,12 @@ function onInlineWorkChange(id) {
   const snUnknownEl = document.getElementById('jrsnUnknown-'+id);
   if (snUnknownEl) { snUnknownEl.checked = false; if (snEl) snEl.disabled = false; }
   const elPosWrap = document.getElementById('jelpos-wrap-'+id);
-  if (elPosWrap) elPosWrap.style.display = (w === 'REFURB' || w === 'REPAIR-REFURB') ? 'block' : 'none';
+  const needsElPosNow = (w === 'REFURB' || w === 'REPAIR-REFURB');
+  if (elPosWrap) elPosWrap.style.display = needsElPosNow ? 'block' : 'none';
+  const recharge2Wrap = document.getElementById('jrecharge2-wrap-'+id);
+  if (recharge2Wrap) recharge2Wrap.style.display = needsElPosNow ? 'grid' : 'none';
+  const recharge8Wrap = document.getElementById('jrecharge8-wrap-'+id);
+  if (recharge8Wrap) recharge8Wrap.style.display = needsElPosNow ? 'grid' : 'none';
   const isUpgrade = w === 'UPGRADE TO';
   const replacementTypeOptions = isUpgrade
     ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
@@ -8940,25 +8971,23 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   const trtReplClinic = document.getElementById('jtrtclinic-'+id)?.value.trim() || '';
   if (isTrtReplacement && !trtReplWork) { toast('Select what was done to this unit'); return; }
   if (isTrtReplacement && !trtReplClinic) { toast('Clinic you\'re using to replace is required'); document.getElementById('jtrtclinic-'+id)?.focus(); return; }
-  // Client-requested (2026-09-01, urgent): Transfer to Final QC and the
-  // Recharge Sheet handoff to Leithan were two disconnected steps -- a
-  // tech could transfer a REFURB/REPAIR-REFURB job without ever sending
-  // the recharge sheet, which is exactly why Leithan's Electrical Safety
-  // panel kept coming up empty (nothing to merge in). Not auto-creating a
-  // handoff here -- the Recharge Sheet form collects a completely
-  // different, much larger set of data (electrode/cartridge/shots/ref
-  // drive/compliance) that this Active Jobs form doesn't have, so a fake
-  // auto-generated handoff would just be another hollow one. Instead,
-  // blocks the transfer until a real recharge_generations row already
-  // exists for this serial (any status -- pending_electrical_safety from
-  // a real handoff, or complete from TRT Stock/Leithan generating
-  // directly), same enforced-gate pattern already used for Leithan's own
-  // Final + Bill button being locked on Electrical Safety.
+  // Client-requested (2026-09-01 call): superseded the earlier "block
+  // until a handoff already exists" approach -- now Transfer to Final QC
+  // auto-creates the Leithan handoff itself, using El_Pos plus the newly-
+  // required Electrode (§2) and Reference Drive (§8) fields below. Real
+  // required-field validation added for all of these, including El_Pos --
+  // it had a required-looking asterisk in its label but was never
+  // actually enforced anywhere; fixed here rather than left inconsistent
+  // with the new fields getting real enforcement.
+  const elPosVal = document.getElementById('jelpos-'+id)?.value.trim() || '';
+  const electrodeSnVal = document.getElementById('jelecsn-'+id)?.value.trim() || '';
+  const shots10Val = document.getElementById('jshots10-'+id)?.value.trim() || '';
+  const shots16Val = document.getElementById('jshots16-'+id)?.value.trim() || '';
+  const ref110Val = document.getElementById('jref110-'+id)?.value.trim() || '';
+  const ref1116Val = document.getElementById('jref1116-'+id)?.value.trim() || '';
   if (markDone && ['REFURB','REPAIR-REFURB'].includes(wu)) {
-    const rrSr = APP.data.service.find(r => r.request_id === id);
-    const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', rrSr?.app_sn || '').limit(1);
-    if (!rrExisting || !rrExisting.length) {
-      toast('Send the Recharge Sheet to Leithan before transferring to Final QC — go to Recharge Sheet first.');
+    if (!elPosVal || !electrodeSnVal || !shots10Val || !shots16Val || !ref110Val || !ref1116Val) {
+      toast('Electrode Serial, Remaining Shots (L10/L16), Reference Drive (1-10/11-16), and El_Pos are all required for REFURB/REPAIR-REFURB before Final QC.');
       return;
     }
   }
@@ -8975,7 +9004,9 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     priority: document.getElementById('jprio-'+id)?.value||'',
     shock_actual: shockVal('js-'+id),
     shock_outgoing: shockVal('jso-'+id),
-    el_pos: document.getElementById('jelpos-'+id)?.value||'',
+    el_pos: elPosVal,
+    electrode_serial: electrodeSnVal, shots_remaining_l10: shots10Val, shots_remaining_l16: shots16Val,
+    ref_drive_110: ref110Val, ref_drive_1116: ref1116Val,
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
     provider_form_link: providerLink,
@@ -9037,6 +9068,32 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     const sr = APP.data.service.find(r=>r.request_id===id);
     if (sr?.app_sn) await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
     logAudit('mts','Sent to MTS Germany',`App: ${sr?.app_sn||''} · ${document.getElementById('jmr-'+id)?.value||''}`,id,sr?.app_sn||'',APP.session.name);
+  }
+  // Client-requested (2026-09-01 call): Transfer to Final QC on a
+  // REFURB/REPAIR-REFURB auto-creates the Leithan handoff -- see the
+  // required-field validation above for where these values came from.
+  // Skips if one's already sitting there for this exact serial (avoids a
+  // duplicate if the tech saves/transfers more than once).
+  if (markDone && ['REFURB','REPAIR-REFURB'].includes(wu)) {
+    const rrSr = APP.data.service.find(r => r.request_id === id);
+    const { type: rrType, serial: rrSerial } = rcParseAppSn(rrSr?.app_sn);
+    const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', rrSr?.app_sn || '').eq('status', 'pending_electrical_safety').limit(1);
+    if (rrType && rrSerial && (!rrExisting || !rrExisting.length)) {
+      await sb.from('recharge_generations').insert({
+        filename: await rcFilenameFor(rrType, rrSerial),
+        technician: APP.session.user_id, applicator_type: rrType, applicator_serial: rrSerial,
+        app_sn: rrSr?.app_sn || null, refurb_count: 0, status: 'pending_electrical_safety',
+        form_snapshot: {
+          applicatorType: rrType, applicatorSerial: rrSerial, appSn: rrSr?.app_sn || '',
+          swid: rrSr?.swid && String(rrSr.swid) !== '0' ? String(rrSr.swid) : '', customerName: rrSr?.clinic || '',
+          technicianDate: localDateStr(), technicianInitials: APP.session.initials || APP.session.name || '',
+          electrodeSerial: electrodeSnVal, shotsLevel10: shots10Val, shotsLevel16: shots16Val,
+          refDrive110: ref110Val, refDrive1116: ref1116Val, elPos: elPosVal,
+          cartridgeSerial: '', cartridgeNA: false, billingType: 'invoice', forwarder: 'UPS',
+          defectDescription: '', compliance: {},
+        },
+      });
+    }
   }
   toast(NEEDS_MTS.has(wu) ? id+' → To MTS' : markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
   // renderActiveJobs() below rebuilds this card's markup from scratch
