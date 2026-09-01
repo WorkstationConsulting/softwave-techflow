@@ -6456,7 +6456,10 @@ const NAV_SECTIONS = {
     // redirect target is 'admin', not 'mywork' -- matches where his own
     // "Final QC Queue" item below already points, since that's the real
     // view id his Final QC/Electrical Safety panel renders inside for
-    // this role.
+    // this role. Isaac confirmed (2026-09-01): yes, this and "Final QC
+    // Queue" go to the same place right now -- keep it anyway, he wants
+    // it kept as its own entry point even though it's currently a
+    // duplicate destination.
     { section: 'WORKFLOW', items: [
       {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
     ]},
@@ -6622,10 +6625,12 @@ function goTo(id, el) {
     toast('Recharge Sheet is not available for this user.');
     id = 'live';
   }
-  // Leithan clicking Recharge Sheet from the sidebar goes to his own
-  // Final QC / Electrical Safety flow (My Work) instead of the full
-  // generator screen he's still restricted from.
-  if (id === 'recharge' && APP.session?.name === 'Leithan') id = 'admin';
+  // Client-requested (2026-09-01): removed the redirect that used to send
+  // Leithan's "Recharge Sheet" click to 'admin' instead -- Isaac wants him
+  // on the real recharge screen itself. renderRechargeSheet() already
+  // isn't restricted for him (2026-08-27, leithan-recharge-mode) and
+  // rcConfirmGenerate() now correctly merges in a tech's pending handoff
+  // for him too, same as Final QC's own panel.
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('on'));
   const v=document.getElementById('view-'+id); if (v) v.classList.add('on');
@@ -12342,16 +12347,6 @@ async function rcSaveForLeithan() {
 async function rcConfirmGenerate() {
   if (rcGenerating) return;
   if (APP.session?.name === 'Perry') { toast('Recharge Sheet generator is restricted for this user.'); return; }
-  // Client-reported (2026-09-01, live test): Leithan reached this general
-  // screen's own Generate action and got a PDF missing the tech's stamp
-  // on every section but §10 -- this screen was built as one person
-  // filling out the whole form, it has no concept of "preserve a
-  // different person's earlier stamp," unlike leithanElecGenerate()
-  // (Final QC's own panel), which does. Rather than retrofit that
-  // two-person handoff logic into a screen that isn't shaped for it,
-  // block it here -- Leithan has exactly one correct path now (Final QC's
-  // Electrical Safety panel), no matter how he arrives at this screen.
-  if (APP.session?.name === 'Leithan') { toast('Use the Electrical Safety panel in Final QC to generate -- this screen doesn\'t carry the tech\'s info through correctly.'); return; }
   // Non-Leithan, non-TRT-Stock: hand off instead of generating directly
   // (see rcSaveForLeithan above).
   if (APP.session?.name !== 'Leithan' && !clinicIsTrtStock(document.getElementById('rcCustomerName')?.value)) {
@@ -12363,6 +12358,38 @@ async function rcConfirmGenerate() {
   try {
     await ensurePDFLib();
     const input = rcReadInput();
+    // Client-reported (2026-09-01, live test): this screen's own Generate
+    // was overwriting the tech's already-saved fields with this screen's
+    // blank-on-open form state, and never preserved the tech's stamp --
+    // it had none of leithanElecGenerate()'s (Final QC's panel) merge
+    // logic. Same fix applied here instead of just blocking the screen:
+    // look up the real pending handoff for whatever serial is in the
+    // form, merge the tech's saved data underneath what Leithan typed
+    // (his own Electrical Safety fields on screen win), preserve the
+    // tech's stamp on every section but §10, and mark leithanOnly so
+    // rcFillPdf scopes Leithan's own stamp to just that one widget --
+    // identical behavior to the Final QC panel now, from either entry
+    // point.
+    if (APP.session?.name === 'Leithan') {
+      const { data: pendingRows } = await sb.from('recharge_generations')
+        .select('*').eq('app_sn', input.appSn || '').eq('status', 'pending_electrical_safety')
+        .order('generated_at', {ascending:false}).limit(1);
+      const pending = pendingRows && pendingRows[0];
+      if (pending) {
+        input.techStampDate = pending.form_snapshot?.technicianDate || '';
+        input.techStampInitials = pending.form_snapshot?.technicianInitials || '';
+        // Non-Electrical-Safety fields: tech's saved values win unless
+        // Leithan actually typed something into this screen himself
+        // (rare, but don't silently discard a real edit if he did).
+        Object.entries(pending.form_snapshot || {}).forEach(([k, v]) => {
+          const leithanOwnsThisField = ['deviceSerial','measurementDevice','elecTest'].includes(k);
+          if (!leithanOwnsThisField && !input[k]) input[k] = v;
+        });
+      }
+      input.technicianDate = localDateStr();
+      input.technicianInitials = APP.session.name || '';
+      input.leithanOnly = true;
+    }
 
     // Atomically claims the next count for this exact type+serial pair --
     // seeded from real history (recharge_generations) the first time this
