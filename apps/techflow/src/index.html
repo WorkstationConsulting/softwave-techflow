@@ -6448,6 +6448,18 @@ const NAV_SECTIONS = {
       {id:'cs',      icon:'spreadsheet',label:'Important Spreadsheet'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
+    // Client-requested (2026-09-01, urgent): "billing" (Leithan's real
+    // role) never had a WORKFLOW section or a recharge nav item at all --
+    // the earlier fix to buildNav()'s hiddenRechargeUser filter had
+    // nothing to un-hide for this role specifically, that's why it didn't
+    // show. Added directly here instead. goTo()'s Leithan-specific
+    // redirect target is 'admin', not 'mywork' -- matches where his own
+    // "Final QC Queue" item below already points, since that's the real
+    // view id his Final QC/Electrical Safety panel renders inside for
+    // this role.
+    { section: 'WORKFLOW', items: [
+      {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
+    ]},
     { section: 'RECORDS', items: [
       {id:'seriallookup', icon:'scan',label:'Serial Lookup'},
       {id:'history', icon:'history',label:'Client History'},
@@ -6613,7 +6625,7 @@ function goTo(id, el) {
   // Leithan clicking Recharge Sheet from the sidebar goes to his own
   // Final QC / Electrical Safety flow (My Work) instead of the full
   // generator screen he's still restricted from.
-  if (id === 'recharge' && APP.session?.name === 'Leithan') id = 'mywork';
+  if (id === 'recharge' && APP.session?.name === 'Leithan') id = 'admin';
   document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('on'));
   const v=document.getElementById('view-'+id); if (v) v.classList.add('on');
@@ -8923,6 +8935,28 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   const trtReplClinic = document.getElementById('jtrtclinic-'+id)?.value.trim() || '';
   if (isTrtReplacement && !trtReplWork) { toast('Select what was done to this unit'); return; }
   if (isTrtReplacement && !trtReplClinic) { toast('Clinic you\'re using to replace is required'); document.getElementById('jtrtclinic-'+id)?.focus(); return; }
+  // Client-requested (2026-09-01, urgent): Transfer to Final QC and the
+  // Recharge Sheet handoff to Leithan were two disconnected steps -- a
+  // tech could transfer a REFURB/REPAIR-REFURB job without ever sending
+  // the recharge sheet, which is exactly why Leithan's Electrical Safety
+  // panel kept coming up empty (nothing to merge in). Not auto-creating a
+  // handoff here -- the Recharge Sheet form collects a completely
+  // different, much larger set of data (electrode/cartridge/shots/ref
+  // drive/compliance) that this Active Jobs form doesn't have, so a fake
+  // auto-generated handoff would just be another hollow one. Instead,
+  // blocks the transfer until a real recharge_generations row already
+  // exists for this serial (any status -- pending_electrical_safety from
+  // a real handoff, or complete from TRT Stock/Leithan generating
+  // directly), same enforced-gate pattern already used for Leithan's own
+  // Final + Bill button being locked on Electrical Safety.
+  if (markDone && ['REFURB','REPAIR-REFURB'].includes(wu)) {
+    const rrSr = APP.data.service.find(r => r.request_id === id);
+    const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', rrSr?.app_sn || '').limit(1);
+    if (!rrExisting || !rrExisting.length) {
+      toast('Send the Recharge Sheet to Leithan before transferring to Final QC — go to Recharge Sheet first.');
+      return;
+    }
+  }
   const providerLink = document.getElementById('jpl-'+id)?.value.trim()||'';
   if (markDone && !providerLink && !skipProviderCheck) {
     const sr = APP.data.service.find(r=>r.request_id===id);
@@ -9394,6 +9428,18 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   const trtReplClinic = document.getElementById('quTrtReplClinic')?.value.trim() || '';
   if (isTrtReplacement && !trtReplWork) { toast('Select what was done to this unit'); return; }
   if (isTrtReplacement && !trtReplClinic) { toast('Clinic you\'re using to replace is required'); document.getElementById('quTrtReplClinic')?.focus(); return; }
+
+  // Client-requested (2026-09-01, urgent): same gate as saveInlineUpdate's
+  // copy -- see that one's comment for the full reasoning (not
+  // auto-creating a handoff, blocking instead, since the Recharge Sheet
+  // form collects data this one doesn't have).
+  if (markDone && ['REFURB','REPAIR-REFURB'].includes(w)) {
+    const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', sr?.app_sn || '').limit(1);
+    if (!rrExisting || !rrExisting.length) {
+      toast('Send the Recharge Sheet to Leithan before transferring to Final QC — go to Recharge Sheet first.');
+      return;
+    }
+  }
 
   const providerLink = document.getElementById('quProviderLink')?.value.trim()||'';
   if (markDone && !providerLink && !skipProviderCheck) {
