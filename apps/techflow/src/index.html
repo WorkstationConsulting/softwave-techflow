@@ -2262,7 +2262,12 @@ canvas { max-width: 100%; }
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
           <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
-          <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Backlog <span class="stab-badge" id="backlogTabCount">0</span></div>
+          <!-- Client-requested (2026-09-01 call, per the handbook's own
+               "waiting on a replacement" framing): tab display label only
+               -- 'Backlog' as a status value/id (stabBacklog, sub-backlog,
+               setSub target, DB status string) is untouched, same
+               display-only rename pattern as RTS -> TRT Stock earlier. -->
+          <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Pending Replacement <span class="stab-badge" id="backlogTabCount">0</span></div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -6930,6 +6935,24 @@ async function leithanElecGenerate(id) {
     // the one actually generating and signing off, same as the call
     // discussion ("when they generate the sheet, for that section only,
     // his signature is going to be there").
+    // Client-reported (2026-09-01 call): "keep the info the tech filled
+    // out, including their signature, on all the fields apart from 18" --
+    // the earlier fix that scoped Leithan's stamp to just widget 6 (field
+    // 18) went too far and left the tech's stamp off the other 22 blanks
+    // entirely, when rcSaveForLeithan (the tech's own handoff save) was
+    // already correctly recording the tech's date/initials in
+    // pending.form_snapshot the whole time -- this just never got read
+    // back out before being overwritten below. Preserved under different
+    // property names (techStamp*) BEFORE technicianDate/Initials gets
+    // overwritten with Leithan's own info, so rcFillPdf can draw both: the
+    // tech's stamp everywhere except widget 6, Leithan's on widget 6 only.
+    // Only meaningful when a real handoff exists -- a job with no
+    // pending row (TRT Stock's direct-generate path, or one predating
+    // this flow) has no tech stamp to preserve, same as before.
+    if (pending) {
+      input.techStampDate = pending.form_snapshot?.technicianDate || '';
+      input.techStampInitials = pending.form_snapshot?.technicianInitials || '';
+    }
     input.technicianDate = localDateStr();
     input.technicianInitials = signed.byName || APP.session.name || '';
     // Tells rcFillPdf to stamp only the Electrical Safety (§10) sign-off
@@ -7051,6 +7074,16 @@ function renderFinalQcList() {
             <div class="qi-id">${r.app_sn} ${needsElecSafety?`<span style="color:var(--muted);font-size:8px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
             <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
           </div>
+          <!-- Client-requested (2026-09-01 call): when a job was sent to
+               Final QC, to the left of the Final + Bill button.
+               work_completed_at is stamped the same moment a tech's
+               Transfer to Final QC sets status to pending_final_qc (see
+               patch.status/patch.work_completed_at written together
+               elsewhere) -- the real "sent to Final QC" timestamp, not
+               check-in or grab time. toLocaleString already renders in
+               each viewer's own local timezone, same fix as the rest of
+               the app's date/time display. -->
+          ${r.work_completed_at ? `<span style="font-size:9px;color:var(--muted);white-space:nowrap" title="Sent to Final QC">${new Date(r.work_completed_at).toLocaleString(undefined,{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>` : ''}
           <button class="qc-btn qc-final-pass" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
           <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
           <button class="qc-btn" onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')">→ TRT Stock</button>
@@ -7168,9 +7201,15 @@ async function renderLiveRoom() {
   // unconditionally, and Needs Sorting counts only when Taylor's the one
   // who checked it in (the same checked_in_by scoping Received Today
   // already uses, reused here rather than reintroduced).
+  // Client-requested (2026-09-01 call, per the handbook definition):
+  // redefined again -- Checked In + TRT Stock + Credit Hold + Returned
+  // from MTS. Replaces the 2026-08-24 version (Backlog/OOO/In Progress +
+  // Needs Sorting-by-Taylor) entirely, not additive to it. Kept in sync
+  // with renderKpiDashboard's kpiCurrentBacklog and
+  // kpi_capture_backlog_snapshot() (migration), same as every prior
+  // redefinition of this KPI.
   const currentBacklog = APP.data.service.filter(r =>
-    r.status === 'Backlog' || r.status === 'Out of Order' || r.status === 'In Progress' ||
-    (r.status === 'Needs Sorting' && r.checked_in_by === taylorId)
+    ['Checked In', 'TRT Stock', 'Credit Hold', 'Returned from MTS'].includes(r.status)
   ).length;
   // Shop-wide First Pass Yield -- same formula as My Work's per-tech FTQ
   // stat, just without the technician filter.
@@ -7773,7 +7812,7 @@ async function grabOrder(id) {
   if (APP.session.name === 'Taylor') {
     const result = await api('move_to_backlog', {request_id:id});
     if (!result || result.status !== 'Backlog') return; // case already toasted the real error
-    toast(id+' moved to Backlog');
+    toast(id+' moved to Pending Replacement');
     renderReadyQueue(); renderBacklogTab();
     return;
   }
@@ -8249,7 +8288,7 @@ function renderBacklogTab() {
         </div>
       </td>
     </tr>` : ''}`;
-  }).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing in Backlog</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing in Pending Replacement</td></tr>';
   rows.forEach(r => wireAppSnScanExtraction('backlogReplSn-'+r.request_id));
 }
 
@@ -11797,29 +11836,41 @@ async function rcFillPdf(templateBytes, input) {
   // overlays after flatten (full control over size/placement per box) --
   // same technique already used below for the recharge-count overlay --
   // rather than ever writing through the shared field again.
+  // Client-reported (2026-08-30 call, then 2026-09-01): when Leithan
+  // generates from his handoff flow, stamping all 23 blanks with HIS info
+  // makes the PDF look like he personally signed off on every one of the
+  // 17 sections, when he only actually did Electrical Safety (§10) --
+  // misattributes work the tech did to Leithan on what is a DHR compliance
+  // record. Which widget is "the §10 one" was found empirically, not
+  // guessed: extracted the template's real text layer -- "10." and
+  // "Protective conductor resistance... Electrical safety" both start at
+  // page-index 1, y=374, and the very next "Date/Signature" label after
+  // all of section 10's content (the calibration table + footnotes) sits
+  // at page-index 1, y=198, right before "11." begins at y=181. Cross-
+  // referenced against this same field's 23 widget rects (in Kids-array
+  // order, same order rcWidgetPageRects returns): index 6 is the only one
+  // on page-index 1 near y=189 -- a few points off from the y=198 label,
+  // consistent with every other widget-vs-label offset on this template.
+  // If the template PDF is ever replaced, re-derive this by re-running
+  // that same text-extraction + position-matching, not by guessing a new
+  // index.
+  //
+  // Two separate stamps when this is a Leithan-from-handoff generation
+  // (input.leithanOnly + a real techStampDate): the tech's own date/
+  // initials -- already correctly captured by rcSaveForLeithan when the
+  // tech submitted, just never read back out before this point -- go on
+  // the other 22 blanks, Leithan's go on widget 6 alone. Without a real
+  // handoff (TRT Stock's direct-generate path, or a job that predates this
+  // flow), there's no tech stamp to preserve, so it's just Leithan's
+  // stamp on widget 6, same as the previous behavior.
   let technicianStampWidgets = [];
+  let techOnlyStampWidgets = [];
   if (input.technicianDate) {
     technicianStampWidgets = rcWidgetPageRects(pdfDoc, form, 'Date15_af_date');
-    // Client-reported (2026-08-30 call): when Leithan generates from his
-    // handoff flow, stamping all 23 blanks makes the PDF look like HE
-    // personally signed off on every one of the 17 sections, when he only
-    // actually did Electrical Safety (§10) -- misattributes work the tech
-    // did to Leithan on what is a DHR compliance record. input.leithanOnly
-    // (set only by leithanElecGenerate) restricts the stamp to that one
-    // widget. Which widget is "the §10 one" was found empirically, not
-    // guessed: extracted the template's real text layer -- "10." and
-    // "Protective conductor resistance... Electrical safety" both start at
-    // page-index 1, y=374, and the very next "Date/Signature" label after
-    // all of section 10's content (the calibration table + footnotes) sits
-    // at page-index 1, y=198, right before "11." begins at y=181. Cross-
-    // referenced against this same field's 23 widget rects (in Kids-array
-    // order, same order rcWidgetPageRects returns): index 6 is the only
-    // one on page-index 1 near y=189 -- a few points off from the y=198
-    // label, consistent with every other widget-vs-label offset on this
-    // template. If the template PDF is ever replaced, re-derive this by
-    // re-running that same text-extraction + position-matching, not by
-    // guessing a new index.
     if (input.leithanOnly) {
+      if (input.techStampDate) {
+        techOnlyStampWidgets = technicianStampWidgets.filter((w, i) => !(i === 6 && w.pageIdx === 1));
+      }
       technicianStampWidgets = technicianStampWidgets.filter((w, i) => i === 6 && w.pageIdx === 1);
     }
   }
@@ -11901,19 +11952,21 @@ async function rcFillPdf(templateBytes, input) {
   // blank -- see note at step 4 above. Box widths vary across the template
   // (as narrow as ~53pt on page 1 vs ~61pt elsewhere), so the font size
   // shrinks per box just enough to keep the stamp from overflowing.
-  if (input.technicianDate && technicianStampWidgets.length) {
-    const stamp = input.technicianInitials ? `${input.technicianDate} - ${input.technicianInitials}` : input.technicianDate;
-    const stampPages = pdfDoc.getPages();
-    technicianStampWidgets.forEach(({ pageIdx, rect }) => {
+  const stampPages = pdfDoc.getPages();
+  const drawStamp = (text, widgets) => {
+    if (!text || !widgets.length) return;
+    widgets.forEach(({ pageIdx, rect }) => {
       const maxWidth = rect.width - 4;
       let size = 6;
-      while (size > 4 && regular.widthOfTextAtSize(stamp, size) > maxWidth) size -= 0.5;
-      stampPages[pageIdx].drawText(stamp, {
+      while (size > 4 && regular.widthOfTextAtSize(text, size) > maxWidth) size -= 0.5;
+      stampPages[pageIdx].drawText(text, {
         x: rect.x + 2, y: rect.y + (rect.height - size) / 2 + 1,
         size, font: regular, color: rgb(0, 0, 0),
       });
     });
-  }
+  };
+  drawStamp(input.technicianInitials ? `${input.technicianDate} - ${input.technicianInitials}` : input.technicianDate, technicianStampWidgets);
+  drawStamp(input.techStampInitials ? `${input.techStampDate} - ${input.techStampInitials}` : input.techStampDate, techOnlyStampWidgets);
 
   return pdfDoc;
 }
@@ -14647,13 +14700,11 @@ async function renderKpiDashboard() {
   (window._kpiCharts||[]).forEach(c=>{try{c.destroy()}catch(e){}});
   window._kpiCharts = [];
 
-  // Client-requested (2026-08-24): same redefinition as renderLiveRoom's
-  // currentBacklog (kept in sync, same formula) -- Backlog/OOO/In Progress
-  // unconditionally, Needs Sorting only when checked in by Taylor.
-  const kpiTaylorId = techNameToId('Taylor');
+  // Client-requested (2026-09-01): same redefinition as renderLiveRoom's
+  // currentBacklog (kept in sync, same formula) -- Checked In + TRT Stock +
+  // Credit Hold + Returned from MTS.
   document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r =>
-    r.status === 'Backlog' || r.status === 'Out of Order' || r.status === 'In Progress' ||
-    (r.status === 'Needs Sorting' && r.checked_in_by === kpiTaylorId)
+    ['Checked In', 'TRT Stock', 'Credit Hold', 'Returned from MTS'].includes(r.status)
   ).length;
 
   // Avg Turnaround: dock-in (checked_in_at, mapped to .date) -> ship
