@@ -10877,9 +10877,24 @@ async function showAppHistory(sn) {
     work_done: r.work_completed_at ? 'Checked In' : r.work_done,
     tech_notes: r.work_completed_at ? '' : r.tech_notes,
   }));
-  const workEvents = (data.history||[]).filter(r => r.work_completed_at).map(r => ({
-    ...r, _kind: 'work', date: localDateFromTs(r.work_completed_at),
-  }));
+  // Client-requested (2026-09-01): PDF download link on Client History's
+  // own timeline for each refurb a recharge sheet was actually generated
+  // for -- same signed URL + "PDF" badge Leithan's Recharge History
+  // already uses (real long-lived storage links, not a new mechanism).
+  // recharge_generations has no direct FK back to the specific job/visit,
+  // so matched by date: a completed generation on the same calendar day
+  // as a work event is that event's sheet. Good enough for the real
+  // pattern here (one refurb -> one same-day sheet); a retry generated a
+  // day later wouldn't match, a known limit of matching by date instead
+  // of a real link.
+  const { data: rcGensForSn } = await sb.from('recharge_generations')
+    .select('generated_at,pdf_url,status').eq('app_sn', sn).eq('status', 'complete').not('pdf_url', 'is', null);
+  const rcByDate = {};
+  (rcGensForSn||[]).forEach(g => { const d = (g.generated_at||'').slice(0,10); if (d) rcByDate[d] = g.pdf_url; });
+  const workEvents = (data.history||[]).filter(r => r.work_completed_at).map(r => {
+    const date = localDateFromTs(r.work_completed_at);
+    return { ...r, _kind: 'work', date, recharge_pdf_url: rcByDate[date] || null };
+  });
   const events = checkinEvents.concat(workEvents)
     .concat((data.mts||[]).map(m => ({date:m.date, work_done:m.event, source:'mts'})));
   events.sort((a,b) => (b.date||'').localeCompare(a.date||''));
@@ -10912,6 +10927,10 @@ function renderTimelineEvent(e) {
   else if (w.includes('REPAIR')) dc='var(--warning)';
   else if (w.includes('MTS')||w.includes('SENT')) dc='var(--danger)';
   const trackHtml = e.tracking ? `<a href="https://www.ups.com/track?tracknum=${e.tracking}" target="_blank" class="tracking-link">${ICONS.truck} ${e.tracking}</a>` : '';
+  // Client-requested (2026-09-01): recharge sheet PDF link on this event
+  // when one was actually generated for it -- same signed URL, same "PDF"
+  // badge Leithan's own Recharge History list already uses.
+  const rechargePdfHtml = e.recharge_pdf_url ? `<a href="${e.recharge_pdf_url}" target="_blank" rel="noopener noreferrer" class="tracking-link">PDF</a>` : '';
   // checkin/work split (see showAppHistory): the intake entry shows
   // intake-time facts (reported shock, notes at drop-off); the completed-
   // work entry shows work-time facts (measured shock, parts, cost,
@@ -10949,6 +10968,7 @@ function renderTimelineEvent(e) {
         ${workBadge(label)}
         ${e.priority?priorityBadge(e.priority):''}
         ${showWorkFacts && (e.tech_notes||'').includes('Client SN marked as unknown') ? '<span class="badge" style="background:var(--warning-s);color:var(--warning);font-weight:700">SN UNKNOWN</span>' : ''}
+        ${!isCheckin?rechargePdfHtml:''}
         ${!isCheckin?trackHtml:''}
       </div>
     </div></div>`;
