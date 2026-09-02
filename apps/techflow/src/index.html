@@ -7081,7 +7081,7 @@ async function loadLeithanRcHistory() {
     ? data.map(g => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">
         <span class="mono">${g.applicator_type}-${g.applicator_serial}${g.app_sn?` · ${g.app_sn}`:''}</span>
         <span style="color:var(--muted)">${new Date(g.signed_at||g.generated_at).toLocaleString()}</span>
-        ${g.pdf_url ? `<a href="${g.pdf_url}" target="_blank" rel="noopener noreferrer" class="tracking-link">PDF</a>` : ''}
+        ${g.pdf_url ? `<a href="${g.pdf_url}" target="_blank" rel="noopener noreferrer" class="tracking-link">Recharge Record-PDF</a>` : ''}
       </div>`).join('')
     : '<div class="empty-state compact">No signed recharge sheets yet</div>';
 }
@@ -8550,11 +8550,13 @@ async function renderActiveJobs() {
     const needsElPos = currentWork === 'REFURB' || currentWork === 'REPAIR-REFURB';
     const isUpgrade = currentWork === 'UPGRADE TO';
     const snOptional = REPLACEMENT_SN_OPTIONAL.has(currentWork);
-    const replacementLabel = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
+    const replacementLabel = isUpgrade ? 'Upgrade To *' : (snOptional ? 'Replacement App Type' : 'Replacement App Type *');
     const replacementSnLabel = isUpgrade ? 'Work Done *' : (snOptional ? 'Replacement App SN' : 'Replacement App SN *');
     const replacementHint = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
     const replacementTypeOptions = isUpgrade
       ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+      : currentWork === 'RETURN TO STOCK'
+      ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
       : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
     // Final QC fail routes the job straight back here (see 'final_qc' in
     // demoApi) and prepends "QC FAILED: <reason>" to tech_notes -- surfaced
@@ -8909,19 +8911,28 @@ function onInlineWorkChange(id) {
   const recharge8Wrap = document.getElementById('jrecharge8-wrap-'+id);
   if (recharge8Wrap) recharge8Wrap.style.display = needsElPosNow ? 'grid' : 'none';
   const isUpgrade = w === 'UPGRADE TO';
+  // Client-requested (2026-09-01 call): RETURN TO STOCK gets an N/A option
+  // -- same reasoning as applyReplacementTypeOptions (Ad-Hoc's twin
+  // version of this same logic).
+  const isReturnToStock = w === 'RETURN TO STOCK';
   const replacementTypeOptions = isUpgrade
     ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+    : isReturnToStock
+    ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
     : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
   if (typeEl) {
     const current = typeEl.value;
     typeEl.innerHTML = '<option value="">Select</option>' + replacementTypeOptions.map(o => `<option value="${o}" ${current===o?'selected':''}>${o}</option>`).join('');
     if (current && replacementTypeOptions.includes(current)) typeEl.value = current;
   }
-  if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
+  // Client-requested (2026-09-01 call): RETURN TO STOCK's Type isn't
+  // required either now (see REPLACEMENT_SN_OPTIONAL) -- same asterisk
+  // drop the SN label already gets below.
+  const snOptional = REPLACEMENT_SN_OPTIONAL.has(w);
+  if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : (snOptional ? 'Replacement App Type' : 'Replacement App Type *');
   // Client-requested (2026-08-18): SN not mandatory for "not here" -- drop
   // the asterisk and clarify in the placeholder so the field doesn't still
   // look required once it no longer blocks saving.
-  const snOptional = REPLACEMENT_SN_OPTIONAL.has(w);
   if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : (snOptional ? 'Replacement App SN' : 'Replacement App SN *');
   if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… unit going to customer'); snEl.maxLength = 120; }
   if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
@@ -9007,7 +9018,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   if (wu !== 'UPGRADE TO' && replSn && !appSnLooksValid(replSn, replType, existingReplSn)) {
     toast('That doesn\'t look like a real Replacement SN — check it starts with a real type prefix and isn\'t just a fragment.'); return;
   }
-  if (NEEDS_REPLACEMENT_SN.has(wu) && !replType) {
+  if (NEEDS_REPLACEMENT_SN.has(wu) && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replType) {
     toast(wu === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + w); return;
   }
   // Client-requested (2026-08-15 call): Scrap requires a note (no separate
@@ -9264,15 +9275,29 @@ const NEEDS_REPLACEMENT_SN = new Set([
 // not be picked/known yet either -- same "SN may not exist yet" reasoning
 // already applied to Flag Priority's override checkbox for this same
 // "not here" case.
-const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT FOR APP NOT HERE']);
+// RETURN TO STOCK added 2026-09-01 (call): a unit coming back into stock
+// isn't always a real replacement transaction -- a clinic can return a
+// unit that was already replaced earlier, no new outgoing unit involved --
+// so neither Replacement App Type nor SN should be hard-required for it,
+// same treatment as REPLACEMENT FOR APP NOT HERE already has.
+const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT FOR APP NOT HERE', 'RETURN TO STOCK']);
 const NEEDS_MTS = new Set(['REPAIR-SENT TO MTS']);
 const NEEDS_SCRAP = new Set(['SCRAP']);
 
 function applyReplacementTypeOptions(selectEl, workDone) {
   const w = (workDone || '').toUpperCase();
   const isUpgrade = w === 'UPGRADE TO';
+  // Client-requested (2026-09-01 call): RETURN TO STOCK doesn't always mean
+  // a real replacement transaction happened -- a clinic can send back a
+  // unit that was already replaced earlier (their own device, no new
+  // outgoing unit involved), so this Type field can genuinely be N/A for
+  // that work type specifically, unlike REPLACEMENT/REPLACEMENT FOR APP
+  // NOT HERE/REPAIR-REPLACEMENT where it's a real outgoing unit.
+  const isReturnToStock = w === 'RETURN TO STOCK';
   const options = isUpgrade
     ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+    : isReturnToStock
+    ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
     : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
   if (!selectEl) return;
   const current = selectEl.value;
@@ -9373,11 +9398,14 @@ function toggleWorkFields() {
   if (outgoingCol) outgoingCol.style.display = showOutgoingCol ? 'block' : 'none';
   if (colsWrap) colsWrap.classList.toggle('single-col', !showOutgoingCol);
   if (typeEl) applyReplacementTypeOptions(typeEl, w);
-  if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : 'Replacement App Type *';
+  // Client-requested (2026-09-01 call): RETURN TO STOCK's Type isn't
+  // required either now (see REPLACEMENT_SN_OPTIONAL) -- same asterisk
+  // drop the SN label already gets below.
+  const snOptional = REPLACEMENT_SN_OPTIONAL.has(w);
+  if (typeLabel) typeLabel.textContent = isUpgrade ? 'Upgrade To *' : (snOptional ? 'Replacement App Type' : 'Replacement App Type *');
   // Client-requested (2026-08-18): SN not mandatory for "not here" -- drop
   // the asterisk and clarify in the placeholder so the field doesn't still
   // look required once it no longer blocks saving.
-  const snOptional = REPLACEMENT_SN_OPTIONAL.has(w);
   if (snLabel) snLabel.textContent = isUpgrade ? 'Work Done *' : (snOptional ? 'Replacement App SN' : 'Replacement App SN *');
   if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… (unit going out to customer)'); snEl.maxLength = 120; }
   if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
@@ -9526,7 +9554,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     document.getElementById('quReplacementSn')?.focus();
     return;
   }
-  if (NEEDS_REPLACEMENT_SN.has(w) && !replacementType) {
+  if (NEEDS_REPLACEMENT_SN.has(w) && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementType) {
     toast(w === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + workDone);
     return;
   }
@@ -10984,9 +11012,11 @@ function renderTimelineEvent(e) {
   else if (w.includes('MTS')||w.includes('SENT')) dc='var(--danger)';
   const trackHtml = e.tracking ? `<a href="https://www.ups.com/track?tracknum=${e.tracking}" target="_blank" class="tracking-link">${ICONS.truck} ${e.tracking}</a>` : '';
   // Client-requested (2026-09-01): recharge sheet PDF link on this event
-  // when one was actually generated for it -- same signed URL, same "PDF"
-  // badge Leithan's own Recharge History list already uses.
-  const rechargePdfHtml = e.recharge_pdf_url ? `<a href="${e.recharge_pdf_url}" target="_blank" rel="noopener noreferrer" class="tracking-link">PDF</a>` : '';
+  // when one was actually generated for it -- same signed URL Leithan's own
+  // Recharge History list already uses. Label was plain "PDF" at first;
+  // Isaac's follow-up text asked for something clearer so it's not
+  // confused with any other PDF on the page.
+  const rechargePdfHtml = e.recharge_pdf_url ? `<a href="${e.recharge_pdf_url}" target="_blank" rel="noopener noreferrer" class="tracking-link">Recharge Record-PDF</a>` : '';
   // checkin/work split (see showAppHistory): the intake entry shows
   // intake-time facts (reported shock, notes at drop-off); the completed-
   // work entry shows work-time facts (measured shock, parts, cost,
