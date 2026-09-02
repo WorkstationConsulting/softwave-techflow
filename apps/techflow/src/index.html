@@ -8512,6 +8512,30 @@ async function renderActiveJobs() {
   // disappeared the moment a tech grabbed it -- the exact moment it stops
   // being visible in the queue. Same cross-reference, surfaced here too.
   const activeFlaggedSns = new Set((APP.data.priorityAlerts||[]).map(a => (a.app_sn||'').toUpperCase()).filter(Boolean));
+  // Client-reported (2026-09-01 call): "it automatically closes itself...
+  // when someone is filling into it and moves to another tab, those stuff
+  // are supposed to be there, not disappear." Real bug, not a UI nitpick --
+  // this whole function replaces container.innerHTML on every call
+  // (rebuilds every card from scratch from the cached data), and it's
+  // called on every realtime update AND on tab-refocus (the
+  // visibilitychange safety-net refresh from the realtime work) -- neither
+  // of those has anything to do with what a tech is mid-typing, but a full
+  // innerHTML rebuild has no way to know that, so it silently destroyed
+  // whichever card was open and whatever unsaved text was in it. Snapshot
+  // the open card's id + every field's current value before the rebuild,
+  // restore both after, so a re-render for a completely unrelated reason
+  // (someone else's job changing) never costs a tech their own in-progress
+  // edit.
+  const openPanel = container.querySelector('.job-inline-update.open');
+  let reopenId = null, fieldSnapshot = null;
+  if (openPanel) {
+    reopenId = openPanel.id.replace(/^ju-/, '');
+    fieldSnapshot = {};
+    openPanel.querySelectorAll('input,select,textarea').forEach(el => {
+      if (!el.id) return;
+      fieldSnapshot[el.id] = el.type === 'checkbox' ? { checked: el.checked } : { value: el.value };
+    });
+  }
   container.innerHTML = combined.map(r => {
     const canUpdate = r.status === 'In Progress';
     const isFlagged = r.app_sn && activeFlaggedSns.has(r.app_sn.toUpperCase());
@@ -8625,7 +8649,7 @@ async function renderActiveJobs() {
             </div>
             <div class="wip-field">
               <div class="wip-label">Outgoing Shock Count</div>
-              <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}"></div>
+              <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}" oninput="const rd=document.getElementById('jref110-${r.request_id}'); if(rd) rd.value=this.value;"></div>
             </div>
             <div class="wip-field" id="jelpos-wrap-${r.request_id}" style="display:${needsElPos?'block':'none'}">
               <div class="wip-label">El_Pos <span style="color:var(--faint);font-weight:400">(Recharge Sheet §12)</span></div>
@@ -8634,20 +8658,29 @@ async function renderActiveJobs() {
                 <input class="wip-val" id="jelpos-${r.request_id}" placeholder="21000" inputmode="numeric" value="${r.el_pos||''}" oninput="this.value=this.value.replace(/\D/g,'')">
               </div>
             </div>
-            <!-- Client-requested (2026-09-01 call): Recharge Sheet's
-                 Electrode (§2) and remaining Reference Drive (§8) fields,
-                 same required-for-REFURB/REPAIR-REFURB treatment El_Pos
-                 already has -- feeds Transfer to Final QC's auto-created
-                 Leithan handoff so a tech never has to separately visit
-                 the Recharge Sheet screen for a plain refurb. -->
-            <div class="wip-field inline-grid" id="jrecharge2-wrap-${r.request_id}" style="display:${needsElPos?'grid':'none'};grid-template-columns:1fr 1fr 1fr;gap:8px">
-              <div><div class="wip-label">Electrode Serial *</div><input class="wip-val" id="jelecsn-${r.request_id}" placeholder="Digits only" inputmode="numeric" value="${r.electrode_serial||''}"></div>
-              <div><div class="wip-label">Remaining Shots L10 *</div><input class="wip-val" id="jshots10-${r.request_id}" placeholder="e.g. 100%" value="${r.shots_remaining_l10||''}"></div>
-              <div><div class="wip-label">Remaining Shots L16 *</div><input class="wip-val" id="jshots16-${r.request_id}" placeholder="e.g. 100%" value="${r.shots_remaining_l16||''}"></div>
+            <!-- Client-requested (2026-09-01 call), then revised same call:
+                 Electrode Serial is optional now (defaults to N/A server-
+                 side if left blank -- was wrongly required at first).
+                 Remaining Shots L10/L16 dropped entirely -- redundant with
+                 Actual/Outgoing Shock Count already on this card. Reference
+                 Drive Levels 1-10 Actual is no longer typed separately --
+                 it auto-fills from Outgoing Shock Count (read-only display,
+                 wired in onInlineWorkChange/oninput below) since Isaac
+                 confirmed that's the same number. Levels 11-16 Actual
+                 stays a real required field, now with a 100% quick-preset
+                 (the common case) instead of only free typing. -->
+            <div class="wip-field inline-grid" id="jrecharge2-wrap-${r.request_id}" style="display:${needsElPos?'grid':'none'};grid-template-columns:1fr">
+              <div><div class="wip-label">Electrode Serial <span style="color:var(--faint);font-weight:400">(optional, N/A if blank)</span></div><input class="wip-val" id="jelecsn-${r.request_id}" placeholder="Digits only" inputmode="numeric" value="${r.electrode_serial||''}"></div>
             </div>
             <div class="wip-field inline-grid" id="jrecharge8-wrap-${r.request_id}" style="display:${needsElPos?'grid':'none'};grid-template-columns:1fr 1fr;gap:8px">
-              <div><div class="wip-label">Ref Drive Levels 1-10 Actual *</div><input class="wip-val" id="jref110-${r.request_id}" placeholder="e.g. 100%" value="${r.ref_drive_110||''}"></div>
-              <div><div class="wip-label">Ref Drive Levels 11-16 Actual *</div><input class="wip-val" id="jref1116-${r.request_id}" placeholder="e.g. 100%" value="${r.ref_drive_1116||''}"></div>
+              <div><div class="wip-label">Ref Drive Levels 1-10 Actual <span style="color:var(--faint);font-weight:400">(= Outgoing Shock Count)</span></div><input class="wip-val" id="jref110-${r.request_id}" value="${r.shock_outgoing||''}" readonly style="background:var(--panel);color:var(--muted)"></div>
+              <div>
+                <div class="wip-label">Ref Drive Levels 11-16 Actual *</div>
+                <div style="display:flex;gap:6px">
+                  <input class="wip-val" id="jref1116-${r.request_id}" placeholder="e.g. 100%" value="${r.ref_drive_1116||''}">
+                  <button type="button" class="tb-btn" style="flex-shrink:0;padding:0 10px" onclick="document.getElementById('jref1116-${r.request_id}').value='100%'">100%</button>
+                </div>
+              </div>
             </div>
             <div class="wip-field inline-grid single">
               <div class="wip-label">Parts Replaced / Reason</div>
@@ -8734,6 +8767,26 @@ async function renderActiveJobs() {
     wireAppSnScanExtraction('snEditSn-'+r.request_id);
     wireAppSnScanExtraction('jrsn-'+r.request_id);
   });
+  // Restore the open card + whatever was mid-typing, captured before the
+  // rebuild above -- only if that job is still actually in this list
+  // (e.g. it wasn't just transferred out from under them).
+  if (reopenId && combined.some(r => r.request_id === reopenId)) {
+    toggleJobCard(reopenId);
+    const newPanel = document.getElementById('ju-'+reopenId);
+    if (newPanel && fieldSnapshot) {
+      Object.entries(fieldSnapshot).forEach(([fid, snap]) => {
+        const el = document.getElementById(fid);
+        if (!el) return;
+        if ('checked' in snap) el.checked = snap.checked; else el.value = snap.value;
+      });
+      // Restoring a value programmatically doesn't fire onchange -- if the
+      // tech had just switched Work Done (e.g. to REFURB) before the
+      // interruption, the conditional fields (El_Pos, Replacement block,
+      // Reference Drive, etc.) need recomputing against the RESTORED value,
+      // not whatever the fresh render assumed from the last-saved work_done.
+      if (fieldSnapshot['jw-'+reopenId]) onInlineWorkChange(reopenId);
+    }
+  }
 }
 
 function toggleJobCard(id) {
@@ -8973,21 +9026,21 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   if (isTrtReplacement && !trtReplClinic) { toast('Clinic you\'re using to replace is required'); document.getElementById('jtrtclinic-'+id)?.focus(); return; }
   // Client-requested (2026-09-01 call): superseded the earlier "block
   // until a handoff already exists" approach -- now Transfer to Final QC
-  // auto-creates the Leithan handoff itself, using El_Pos plus the newly-
-  // required Electrode (§2) and Reference Drive (§8) fields below. Real
-  // required-field validation added for all of these, including El_Pos --
-  // it had a required-looking asterisk in its label but was never
-  // actually enforced anywhere; fixed here rather than left inconsistent
-  // with the new fields getting real enforcement.
+  // auto-creates the Leithan handoff itself, using El_Pos plus Reference
+  // Drive (§8) below. Revised same call: Electrode Serial (§2) is
+  // optional (defaults 'N/A' server-side, see params below) -- not
+  // validated as required. Remaining Shots L10/L16 dropped entirely,
+  // redundant with Actual/Outgoing Shock Count already on this card.
+  // Reference Drive Levels 1-10 is the read-only field auto-synced from
+  // Outgoing Shock Count -- still required in the sense that Outgoing
+  // Shock Count itself has to be filled in for it to have a value.
   const elPosVal = document.getElementById('jelpos-'+id)?.value.trim() || '';
   const electrodeSnVal = document.getElementById('jelecsn-'+id)?.value.trim() || '';
-  const shots10Val = document.getElementById('jshots10-'+id)?.value.trim() || '';
-  const shots16Val = document.getElementById('jshots16-'+id)?.value.trim() || '';
   const ref110Val = document.getElementById('jref110-'+id)?.value.trim() || '';
   const ref1116Val = document.getElementById('jref1116-'+id)?.value.trim() || '';
   if (markDone && ['REFURB','REPAIR-REFURB'].includes(wu)) {
-    if (!elPosVal || !electrodeSnVal || !shots10Val || !shots16Val || !ref110Val || !ref1116Val) {
-      toast('Electrode Serial, Remaining Shots (L10/L16), Reference Drive (1-10/11-16), and El_Pos are all required for REFURB/REPAIR-REFURB before Final QC.');
+    if (!elPosVal || !ref110Val || !ref1116Val) {
+      toast('El_Pos, Outgoing Shock Count, and Reference Drive Levels 11-16 are all required for REFURB/REPAIR-REFURB before Final QC.');
       return;
     }
   }
@@ -9005,7 +9058,10 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     shock_actual: shockVal('js-'+id),
     shock_outgoing: shockVal('jso-'+id),
     el_pos: elPosVal,
-    electrode_serial: electrodeSnVal, shots_remaining_l10: shots10Val, shots_remaining_l16: shots16Val,
+    // Electrode Serial optional now -- 'N/A' server-side if left blank
+    // rather than an empty string, matching how the real Recharge Sheet
+    // screen already treats a blank electrode field.
+    electrode_serial: electrodeSnVal || 'N/A',
     ref_drive_110: ref110Val, ref_drive_1116: ref1116Val,
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
@@ -9087,7 +9143,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
           applicatorType: rrType, applicatorSerial: rrSerial, appSn: rrSr?.app_sn || '',
           swid: rrSr?.swid && String(rrSr.swid) !== '0' ? String(rrSr.swid) : '', customerName: rrSr?.clinic || '',
           technicianDate: localDateStr(), technicianInitials: APP.session.initials || APP.session.name || '',
-          electrodeSerial: electrodeSnVal, shotsLevel10: shots10Val, shotsLevel16: shots16Val,
+          electrodeSerial: electrodeSnVal || 'N/A', shotsLevel10: '', shotsLevel16: '',
           refDrive110: ref110Val, refDrive1116: ref1116Val, elPos: elPosVal,
           cartridgeSerial: '', cartridgeNA: false, billingType: 'invoice', forwarder: 'UPS',
           defectDescription: '', compliance: {},
