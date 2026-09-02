@@ -9254,9 +9254,17 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // Billing would be trying to bill/ship a phantom customer. Routes to
   // Backlog instead, same as every other "this can't proceed normally
   // yet" override above.
+  // Gated to NEEDS_REPLACEMENT_SN work types only (2026-09-02 call): a
+  // straight REFURB/REPAIR-REFURB/REPAIR on a TRT Stock unit was falling
+  // into this same override -- those never collect a replacement_sn in
+  // the first place, so the check was unconditionally true and every one
+  // got shoved to Backlog instead of completing through Final QC and
+  // landing in the Billing spreadsheet like real work should. Only the
+  // work types that actually depend on a replacement_sn (Replacement,
+  // Upgrade To, etc.) have "nowhere real to ship to" without one.
   {
     const srForTrt = APP.data.service.find(r=>r.request_id===id);
-    if (markDone && clinicIsTrtStock(srForTrt?.clinic) && !replSn && !replSnUnknown) params.status = 'Backlog';
+    if (markDone && clinicIsTrtStock(srForTrt?.clinic) && NEEDS_REPLACEMENT_SN.has(wu) && !replSn && !replSnUnknown) params.status = 'Backlog';
   }
   // Immediate feedback (2026-08-27): this card's Save Update/Transfer
   // button previously gave no visible sign anything was happening until
@@ -9826,7 +9834,9 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // no real customer) marked Done with no replacement SN tying it to
   // another job has nowhere real to ship to -- Backlog instead, same
   // reasoning as the overrides above.
-  if (markDone && clinicIsTrtStock(sr?.clinic) && !replacementSn && !replSnUnknown) params.status = 'Backlog';
+  // Gated to NEEDS_REPLACEMENT_SN work types only (2026-09-02 call) --
+  // same fix as saveInlineUpdate's copy of this override, see its comment.
+  if (markDone && clinicIsTrtStock(sr?.clinic) && NEEDS_REPLACEMENT_SN.has(w) && !replacementSn && !replSnUnknown) params.status = 'Backlog';
 
   await api('update_status', params);
   if (w === 'RETURN TO STOCK' && sr?.app_sn) {
