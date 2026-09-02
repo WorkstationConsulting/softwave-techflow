@@ -1935,6 +1935,28 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<!-- Delete Important Spreadsheet entry -- client-requested (2026-09-02
+     screenshot): "add a delete option... a confirm delete? modal when
+     it's clicked" for entries admins add to the Important Spreadsheet.
+     A plain Yes/No confirm (not the typed-confirmation pattern above --
+     that one's for a job someone may already be mid-work on; this is a
+     tracking-sheet row, lower stakes, matching what was actually asked
+     for). Admin-gated the same as every other Important Spreadsheet
+     mutation (edit fields, Mark Handled). -->
+<div class="modal-bg" id="deleteAlertConfirmModal">
+  <div class="modal-card" style="width:400px">
+    <div class="modal-hd"><div class="modal-title">Confirm Delete</div><button class="close-btn" onclick="closeModal('deleteAlertConfirmModal')">✕</button></div>
+    <div class="modal-body">
+      <div class="alert-strip">This permanently removes the entry from the Important Spreadsheet. This can't be undone.</div>
+      <div style="background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-top:12px;font-size:13px;font-weight:500" id="deleteAlertConfirmDesc">—</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-g" style="margin:0" onclick="closeModal('deleteAlertConfirmModal')">Cancel</button>
+      <button class="btn-p" style="margin:0;flex:1;background:var(--danger)" onclick="executeDeleteImportantSpreadsheetAlert()">Delete</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="priorityModal">
   <div class="modal-card" style="width:480px">
     <div class="modal-hd"><div class="modal-title">Flag Priority — Customer Call</div><button class="close-btn" onclick="closeModal('priorityModal')">✕</button></div>
@@ -5612,6 +5634,25 @@ async function demoApi(action, p) {
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
     }
+    case 'delete_priority_alert': {
+      // Client-requested (2026-09-02, screenshot): a delete option for a
+      // mistaken/duplicate Important Spreadsheet entry -- admin-gated in
+      // the UI same as the address/clinic/date edits and Mark Handled
+      // above. Real delete (not a resolve/void) since this is an
+      // operational tracking sheet, not a DHR/service-record compliance
+      // artifact -- same reasoning as delete_active_job's real DELETE.
+      // Audit-logged before the row is gone, same fire-and-forget pattern
+      // as every other Important Spreadsheet mutation.
+      const before = D.priorityAlerts.find(a => a.alert_id === p.alert_id);
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system',
+        action:'Important Spreadsheet entry deleted', detail:`${before?.clinic||'Unknown'} · ${before?.app_sn||'No SN'}`,
+        app_sn: before?.app_sn||'', entity_type:'priority_alert'}).then(()=>{});
+      const { error } = await withRetry(() => sb.from('priority_alerts')
+        .delete().eq('alert_id', p.alert_id), {label:'Delete priority alert'});
+      if (error) { toast(friendlyError(error, 'Delete failed')); return null; }
+      await refreshPriorityAlerts();
+      return true;
+    }
     case 'resolve_priority_alert': {
       const { data: resolved, error } = await withRetry(() => sb.from('priority_alerts')
         .update({resolved:true, resolved_at:new Date().toISOString(), resolved_by:APP.session.user_id})
@@ -6989,14 +7030,17 @@ async function leithanElecGenerate(id) {
     // Client-reported (2026-08-27): the signature line was showing the
     // wrong person. technicianInitials feeds the "[date] - [initials]"
     // stamp drawn across all 23 signature/date blanks on the PDF
-    // (rcFillPdf) -- was reading APP.session.initials, which depends on
-    // Leithan's user row having a real initials value set. Using the
-    // sign-off's own recorded name instead (signed.byName, captured the
-    // moment he clicked Click to Sign) is the actually-correct source of
-    // truth for "who signed this," and can never come back blank or
-    // wrong the way an unset initials field could. Always Leithan's own
-    // stamp regardless of whether this came from a handoff or not -- he's
-    // the one actually generating and signing off, same as the call
+    // (rcFillPdf). Originally switched off APP.session.initials here
+    // because Leithan's user row didn't have a real initials value set at
+    // the time, so it fell back to signed.byName/APP.session.name (his
+    // full name, "Leithan") to guarantee it was never blank. Client
+    // corrected (2026-09-02): he wants his initials there like every
+    // other tech, not his full name -- his initials value is now set to
+    // "LL" in his user row, so APP.session.initials is the correct first
+    // choice again; signed.byName/name stay as fallbacks only in case
+    // that field is ever blank again. Always Leithan's own stamp
+    // regardless of whether this came from a handoff or not -- he's the
+    // one actually generating and signing off, same as the call
     // discussion ("when they generate the sheet, for that section only,
     // his signature is going to be there").
     // Client-reported (2026-09-01 call): "keep the info the tech filled
@@ -7018,7 +7062,7 @@ async function leithanElecGenerate(id) {
       input.techStampInitials = pending.form_snapshot?.technicianInitials || '';
     }
     input.technicianDate = localDateStr();
-    input.technicianInitials = signed.byName || APP.session.name || '';
+    input.technicianInitials = APP.session.initials || signed.byName || APP.session.name || '';
     // Tells rcFillPdf to stamp only the Electrical Safety (§10) sign-off
     // blank, not all 23 -- see the comment at technicianStampWidgets in
     // rcFillPdf for why and how that one widget was identified.
@@ -7981,6 +8025,7 @@ function renderImportantSpreadsheetBody(t) {
         ${a.picked_up_by
           ? (isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : '')
           : `<button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim →</button>`}
+        ${isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px;color:var(--danger);border-color:var(--danger)" onclick="confirmDeleteImportantSpreadsheetAlert('${a.alert_id}')">Delete</button>` : ''}
       </td>
     </tr>`;
   }).join('') : `<tr><td colspan="8" class="empty-state compact">${q?'No matching serial or clinic':'No open shipments right now'}</td></tr>`;
@@ -7990,6 +8035,27 @@ async function resolveImportantSpreadsheetAlert(alertId) {
   if (!result) return;
   toast('Marked handled');
   renderImportantSpreadsheetTable(); // also re-renders the history table
+  renderLiveRoom();
+}
+
+// Client-requested (2026-09-02, screenshot): delete option + confirm
+// modal for Important Spreadsheet entries. confirm.. opens the modal,
+// execute.. runs the actual delete once the admin confirms.
+let deleteAlertConfirmTarget = null;
+function confirmDeleteImportantSpreadsheetAlert(alertId) {
+  const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId);
+  deleteAlertConfirmTarget = alertId;
+  document.getElementById('deleteAlertConfirmDesc').textContent = a ? `${a.clinic||'Unknown'} · ${a.app_sn||'No SN'}` : alertId;
+  document.getElementById('deleteAlertConfirmModal').classList.add('show');
+}
+async function executeDeleteImportantSpreadsheetAlert() {
+  const alertId = deleteAlertConfirmTarget;
+  if (!alertId) return;
+  closeModal('deleteAlertConfirmModal');
+  const result = await api('delete_priority_alert', {alert_id: alertId});
+  if (!result) return; // case already toasted the real error
+  toast('Deleted');
+  renderImportantSpreadsheetTable();
   renderLiveRoom();
 }
 
@@ -12654,7 +12720,9 @@ async function rcConfirmGenerate() {
         });
       }
       input.technicianDate = localDateStr();
-      input.technicianInitials = APP.session.name || '';
+      // Same fix as leithanElecGenerate above (2026-09-02 client
+      // correction) -- his initials, not his full name.
+      input.technicianInitials = APP.session.initials || APP.session.name || '';
       input.leithanOnly = true;
     }
 
