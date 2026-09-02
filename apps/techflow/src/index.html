@@ -1114,13 +1114,15 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .inline-overflow-item.danger:hover { background: var(--danger-s); }
 
 /* Client-requested (2026-08-27, same-day for a manufacturer demo):
-   Leithan's reduced Recharge Sheet -- Electrical Safety (§10) + sign-off
-   only, not the full technician form. body.leithan-recharge-mode is
-   toggled in renderRechargeSheet(); .rc-tech-only sections hide, the
-   sign-off section (hidden by default via its own inline display:none)
-   shows. Everyone else's Recharge Sheet is completely unaffected -- these
-   rules only ever apply under that one body class. */
-body.leithan-recharge-mode .rc-tech-only { display: none !important; }
+   Leithan's Recharge Sheet screen shows Electrical Safety (§10) + sign-off
+   in addition to the full technician form. Revised (2026-09-02 call):
+   "it should be the exact same as the technicians (all fields)" -- the
+   .rc-tech-only hide is gone, he now sees every section a tech does; the
+   sign-off panel (hidden by default via its own inline display:none)
+   still shows too, since he still needs it to actually satisfy
+   rcConfirmGenerate's sign-off gate on this screen. Everyone else's
+   Recharge Sheet is completely unaffected -- this rule only ever applies
+   under that one body class, toggled in renderRechargeSheet(). */
 body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
 
 /* ── HISTORY ───────────────────────────────────────────────────────── */
@@ -6960,7 +6962,11 @@ async function leithanElecGenerate(id) {
     const input = pending ? { ...pending.form_snapshot } : {
       applicatorType: type, applicatorSerial: serial,
       appSn: r.app_sn || '', swid: r.swid && String(r.swid) !== '0' ? String(r.swid) : '', customerName: r.clinic || '',
-      electrodeSerial: 'N/A', shotsLevel10: '', shotsLevel16: '',
+      // Client-requested (2026-09-02 call): same Actual-Shock-Count
+      // mirroring as the auto-created handoff (saveInlineUpdate) -- here
+      // there's no live Active Jobs card to read from directly, but the
+      // job record itself already carries whatever the tech last saved.
+      electrodeSerial: 'N/A', shotsLevel10: r.shock_actual || '', shotsLevel16: r.shock_actual || '',
       cartridgeSerial: '', cartridgeNA: false,
       billingType: 'invoice', forwarder: 'UPS', defectDescription: '',
       refDrive110: '', refDrive1116: '', elPos: r.el_pos || '',
@@ -9188,7 +9194,13 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
           applicatorType: rrType, applicatorSerial: rrSerial, appSn: rrSr?.app_sn || '',
           swid: rrSr?.swid && String(rrSr.swid) !== '0' ? String(rrSr.swid) : '', customerName: rrSr?.clinic || '',
           technicianDate: localDateStr(), technicianInitials: APP.session.initials || APP.session.name || '',
-          electrodeSerial: electrodeSnVal || 'N/A', shotsLevel10: '', shotsLevel16: '',
+          // Client-requested (2026-09-02 call): "it should be what the
+          // tech puts for actual shock count in the active job fields" --
+          // Remaining Shots Level 10/16 (PDF section 4, blank since the
+          // separate input fields were dropped a day earlier) now pulls
+          // from Actual Shock Count, same value in both -- same mirroring
+          // pattern Ref Drive 1-10 already uses for Outgoing Shock Count.
+          electrodeSerial: electrodeSnVal || 'N/A', shotsLevel10: shockVal('js-'+id), shotsLevel16: shockVal('js-'+id),
           refDrive110: ref110Val, refDrive1116: ref1116Val, elPos: elPosVal,
           cartridgeSerial: '', cartridgeNA: false, billingType: 'invoice', forwarder: 'UPS',
           // Client-requested (2026-09-02 call): same reasoning as
