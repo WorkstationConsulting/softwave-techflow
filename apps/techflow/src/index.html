@@ -4519,6 +4519,11 @@ function mapServiceRow(r, qc) {
     electrode_serial: escapeHtml(r.electrode_serial), shots_remaining_l10: escapeHtml(r.shots_remaining_l10),
     shots_remaining_l16: escapeHtml(r.shots_remaining_l16), ref_drive_110: escapeHtml(r.ref_drive_110),
     ref_drive_1116: escapeHtml(r.ref_drive_1116),
+    // Client-requested (2026-09-02 call): Compliance Items, added to the
+    // bottom of Active Jobs for REFURB/REPAIR-REFURB.
+    compliance_cleaning: !!r.compliance_cleaning, compliance_function_check: !!r.compliance_function_check,
+    compliance_cartridge: !!r.compliance_cartridge, compliance_testing: !!r.compliance_testing,
+    compliance_packaging: !!r.compliance_packaging,
     work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'', shipped_by:'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
@@ -8765,6 +8770,30 @@ async function renderActiveJobs() {
           <div class="wip-label">MTS Reason</div>
           <input class="wip-val" id="jmr-${r.request_id}" placeholder="Short in motor wires..." value="${r.mts_reason||''}">
         </div>
+        <!-- Client-requested (2026-09-02 call): the Recharge Sheet's own
+             Compliance Items section, added here for REFURB/REPAIR-REFURB
+             so a tech doesn't have to separately visit that screen for
+             it. Starts unchecked on a job that's never had this touched
+             (r.compliance_* is null/falsy) -- explicit per-tech
+             confirmation, not a blanket default like the fallback the
+             auto-created handoff uses when this section was never filled
+             at all. Select All / Deselect All kept as the fast path. -->
+        <div class="wip-field inline-grid single" id="jcompliance-wrap-${r.request_id}" style="display:${needsElPos?'block':'none'}">
+          <div class="wip-label" style="display:flex;justify-content:space-between;align-items:center">
+            <span>Compliance Items</span>
+            <span style="display:flex;gap:6px">
+              <button type="button" class="tb-btn" style="padding:0 8px;font-size:10px" onclick="document.querySelectorAll('#jcompliance-wrap-${r.request_id} input[type=checkbox]').forEach(c=>c.checked=true)">Select All</button>
+              <button type="button" class="tb-btn" style="padding:0 8px;font-size:10px" onclick="document.querySelectorAll('#jcompliance-wrap-${r.request_id} input[type=checkbox]').forEach(c=>c.checked=false)">Deselect All</button>
+            </span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:4px">
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompCleaning-${r.request_id}" ${r.compliance_cleaning?'checked':''}> Cleaning</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompFunctionCheck-${r.request_id}" ${r.compliance_function_check?'checked':''}> Function Check</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompCartridge-${r.request_id}" ${r.compliance_cartridge?'checked':''}> Cartridge</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompTesting-${r.request_id}" ${r.compliance_testing?'checked':''}> Testing / Calibration</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompPackaging-${r.request_id}" ${r.compliance_packaging?'checked':''}> Packaging / Shipping</label>
+          </div>
+        </div>
         <div class="inline-actions">
           <div class="inline-save-wrap">
             <button class="inline-save" id="jsave-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',false)">Save Update</button>
@@ -8950,6 +8979,8 @@ function onInlineWorkChange(id) {
   if (recharge2Wrap) recharge2Wrap.style.display = needsElPosNow ? 'grid' : 'none';
   const recharge8Wrap = document.getElementById('jrecharge8-wrap-'+id);
   if (recharge8Wrap) recharge8Wrap.style.display = needsElPosNow ? 'grid' : 'none';
+  const complianceWrap = document.getElementById('jcompliance-wrap-'+id);
+  if (complianceWrap) complianceWrap.style.display = needsElPosNow ? 'block' : 'none';
   const isUpgrade = w === 'UPGRADE TO';
   // Client-requested (2026-09-01 call): RETURN TO STOCK gets an N/A option
   // -- same reasoning as applyReplacementTypeOptions (Ad-Hoc's twin
@@ -9114,6 +9145,14 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     // screen already treats a blank electrode field.
     electrode_serial: electrodeSnVal || 'N/A',
     ref_drive_110: ref110Val, ref_drive_1116: ref1116Val,
+    // Client-requested (2026-09-02 call): real Compliance Items checkboxes
+    // now live on this card -- reads whatever the tech actually set,
+    // rather than any blanket default.
+    compliance_cleaning: document.getElementById('jcompCleaning-'+id)?.checked || false,
+    compliance_function_check: document.getElementById('jcompFunctionCheck-'+id)?.checked || false,
+    compliance_cartridge: document.getElementById('jcompCartridge-'+id)?.checked || false,
+    compliance_testing: document.getElementById('jcompTesting-'+id)?.checked || false,
+    compliance_packaging: document.getElementById('jcompPackaging-'+id)?.checked || false,
     parts_replaced: getRepairTags('jp-'+id),
     tech_notes: document.getElementById('jn-'+id)?.value||'',
     provider_form_link: providerLink,
@@ -9203,12 +9242,26 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
           electrodeSerial: electrodeSnVal || 'N/A', shotsLevel10: shockVal('js-'+id), shotsLevel16: shockVal('js-'+id),
           refDrive110: ref110Val, refDrive1116: ref1116Val, elPos: elPosVal,
           cartridgeSerial: '', cartridgeNA: false, billingType: 'invoice', forwarder: 'UPS',
-          // Client-requested (2026-09-02 call): same reasoning as
-          // leithanElecGenerate's identical fallback default -- a
-          // completed REFURB/REPAIR-REFURB transferred through Active
-          // Jobs means this work genuinely happened, so it starts checked
-          // instead of blank.
-          defectDescription: '', compliance: { cleaning: true, functionCheck: true, cartridge: true, testing: true, packaging: true },
+          // Client-requested (2026-09-02 call): "whatever they select as
+          // parts replaced should also fill out... if they select refurb/
+          // repair check the yes box and whatever they select should be
+          // checked as well." rcFillPdf's defect logic already checks
+          // Yes + fills the description whenever defectDescription is
+          // non-empty -- just needed real parts data feeding it.
+          // "no-problem-found" specifically means the opposite of a
+          // defect, so it's excluded rather than read literally.
+          defectDescription: getRepairTags('jp-'+id).split(', ').filter(t => t && t !== 'no-problem-found').join(', '),
+          // Compliance Items: real checkboxes now live on this card (see
+          // jcompliance-wrap above) -- reads what the tech actually set,
+          // not the blanket-true fallback leithanElecGenerate still uses
+          // when this section was never touched at all.
+          compliance: {
+            cleaning: document.getElementById('jcompCleaning-'+id)?.checked || false,
+            functionCheck: document.getElementById('jcompFunctionCheck-'+id)?.checked || false,
+            cartridge: document.getElementById('jcompCartridge-'+id)?.checked || false,
+            testing: document.getElementById('jcompTesting-'+id)?.checked || false,
+            packaging: document.getElementById('jcompPackaging-'+id)?.checked || false,
+          },
         },
       });
     }
