@@ -2306,6 +2306,11 @@ canvas { max-width: 100%; }
             <div class="p-hd"><span class="p-title">Ready to Work · Sorted by Priority</span>
               <span class="p-meta">checked in · unclaimed</span>
               <input type="text" id="readyQueueSearch" placeholder="Search serial number…" oninput="renderReadyQueueBody()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
+              <!-- Client-requested (2026-09-03, Isaac): "filter by date" on
+                   every applicator-list screen -- see matchesDateFilter. -->
+              <input type="date" id="readyQueueDateFilter" oninput="renderReadyQueueBody()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+              <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="setDateFilterToday('readyQueueDateFilter','renderReadyQueueBody')">Today</button>
+              <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="clearDateFilter('readyQueueDateFilter','renderReadyQueueBody')">Clear</button>
             </div>
             <div id="readyList"></div>
           </div>
@@ -2481,6 +2486,10 @@ canvas { max-width: 100%; }
                 <span class="p-meta">grabbed, then deferred · not assigned to anyone</span>
               </div>
               <input type="text" id="backlogSearch" placeholder="Search serial…" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="backlogNeedsReplOnly" onchange="renderBacklogTab()"> Needs Replacement only</label>
+              <input type="date" id="backlogDateFilter" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+              <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="setDateFilterToday('backlogDateFilter','renderBacklogTab')">Today</button>
+              <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="clearDateFilter('backlogDateFilter','renderBacklogTab')">Clear</button>
             </div>
             <div class="tbl-wrap">
               <table>
@@ -2497,6 +2506,9 @@ canvas { max-width: 100%; }
                 <span class="p-meta mono" style="font-size:9px" id="heldTabCount">—</span>
               </div>
               <input type="text" id="heldSearch" placeholder="Search serial…" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+              <input type="date" id="heldDateFilter" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+              <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="setDateFilterToday('heldDateFilter','renderHeldTab')">Today</button>
+              <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="clearDateFilter('heldDateFilter','renderHeldTab')">Clear</button>
             </div>
             <div style="padding:10px 16px 0">
               <div class="ptabs">
@@ -2636,6 +2648,10 @@ canvas { max-width: 100%; }
                 <span class="p-meta">internal units · not tied to a customer</span>
               </div>
               <input type="text" id="trtStockSearch" placeholder="Search serial…" oninput="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="trtStockReturnOnly" onchange="renderTrtStockTab()"> Return to Stock only</label>
+              <input type="date" id="trtStockDateFilter" oninput="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+              <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="setDateFilterToday('trtStockDateFilter','renderTrtStockTab')">Today</button>
+              <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="clearDateFilter('trtStockDateFilter','renderTrtStockTab')">Clear</button>
             </div>
             <div id="trtStockList"></div>
           </div>
@@ -2720,7 +2736,6 @@ canvas { max-width: 100%; }
               <span class="p-title">Checked In · Needs Sorting</span>
               <div style="display:flex;align-items:center;gap:10px">
                 <span class="p-meta" id="needsSortingCount">—</span>
-                <button class="tb-btn" onclick="exportMasterSheetFormat()">⧉ Export for Google Sheets</button>
               </div>
             </div>
             <div id="triageBody" style="max-height:420px;overflow-y:auto"></div>
@@ -2974,6 +2989,15 @@ canvas { max-width: 100%; }
             <button class="hf-btn" onclick="setHistFilter(this,'refurb')">Refurb</button>
             <button class="hf-btn" onclick="setHistFilter(this,'repair')">Repair</button>
             <button class="hf-btn" onclick="setHistFilter(this,'mts')">MTS</button>
+            <!-- Client-requested (2026-09-03, Isaac): 3 more quick filters,
+                 same setHistFilter mechanism as the 4 above. apps (the
+                 search-result rows) are per-applicator aggregates, not raw
+                 service_requests -- these 3 check APP.data.service for a
+                 matching live row per app_sn, same source searchHistory
+                 already has loaded. -->
+            <button class="hf-btn" onclick="setHistFilter(this,'needs_replacement')">Needs Replacement</button>
+            <button class="hf-btn" onclick="setHistFilter(this,'return_to_stock')">Return to Stock</button>
+            <button class="hf-btn" onclick="setHistFilter(this,'checked_in_today')">Checked In Today</button>
             <button class="hf-btn" id="histGridToggle" onclick="toggleHistGridView()" style="margin-left:8px">⊞ Grid View</button>
           </div>
         </div>
@@ -4214,6 +4238,37 @@ function localDateStr(d) {
 function localDateFromTs(iso) {
   if (!iso) return '';
   return localDateStr(new Date(iso));
+}
+
+// Client-requested (2026-09-03, Isaac): "add a filter for all the views
+// with applicator lists to filter by date" -- one shared date filter,
+// added consistently to every applicator-list screen instead of a
+// separately hand-rolled one per screen. Compares against r.date (already
+// the viewer's own local calendar date, see localDateStr's own comment
+// above), same format an <input type="date"> already produces, so no
+// conversion needed either direction.
+function matchesDateFilter(row, dateInputId) {
+  const val = document.getElementById(dateInputId)?.value;
+  return !val || row.date === val;
+}
+function setDateFilterToday(dateInputId, renderFn) {
+  const el = document.getElementById(dateInputId);
+  if (el) el.value = localDateStr();
+  renderFn();
+}
+function clearDateFilter(dateInputId, renderFn) {
+  const el = document.getElementById(dateInputId);
+  if (el) el.value = '';
+  renderFn();
+}
+// Markup for the shared date-filter control -- an <input type="date"> plus
+// Today/Clear buttons, sized and styled to match the .search-input-wrap
+// text search boxes already sitting next to it on every one of these
+// screens.
+function dateFilterHtml(dateInputId, renderFnName) {
+  return `<input type="date" id="${dateInputId}" oninput="${renderFnName}()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+    <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="setDateFilterToday('${dateInputId}','${renderFnName}')">Today</button>
+    <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="clearDateFilter('${dateInputId}','${renderFnName}')">Clear</button>`;
 }
 
 // Without this, any uncaught error (a null DOM reference, a bad date parse,
@@ -7897,7 +7952,8 @@ async function renderReadyQueue() {
 }
 function renderReadyQueueBody() {
   const q = (document.getElementById('readyQueueSearch')?.value||'').trim().toLowerCase();
-  const ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q)) : readyQueueCache.slice();
+  let ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q)) : readyQueueCache.slice();
+  ready = ready.filter(r => matchesDateFilter(r, 'readyQueueDateFilter'));
   const order = {'Overnight':0,'Early AM Overnight':0,'Next Day Air Saver':0,'2-Day':1,'3 Day Select':1,'Saturday Delivery':1,'Pickup':2,'Regular':3,'Ground':3,'UPS Ground':3};
   ready.sort((a,b) => (order[a.priority]??3) - (order[b.priority]??3));
   // Flags a row whose serial also has an open entry in Important Spreadsheet
@@ -8458,7 +8514,11 @@ function renderTrtStockTab() {
   if (countEl) countEl.textContent = allTrt.length;
   // Client-requested (2026-08-24): serial search on every list screen.
   const trtQ = (document.getElementById('trtStockSearch')?.value||'').trim().toLowerCase();
-  const rows = trtQ ? allTrt.filter(r => (r.app_sn||'').toLowerCase().includes(trtQ)) : allTrt;
+  let rows = trtQ ? allTrt.filter(r => (r.app_sn||'').toLowerCase().includes(trtQ)) : allTrt;
+  rows = rows.filter(r => matchesDateFilter(r, 'trtStockDateFilter'));
+  if (document.getElementById('trtStockReturnOnly')?.checked) {
+    rows = rows.filter(r => (r.work_done||'').toUpperCase() === 'RETURN TO STOCK');
+  }
   const listEl = document.getElementById('trtStockList');
   if (!listEl) return;
   listEl.innerHTML = rows.length ? rows.map(r => `
@@ -8513,7 +8573,11 @@ function renderBacklogTab() {
   if (countEl) countEl.textContent = allBacklog.length;
   // Client-requested (2026-08-24): serial search on every list screen.
   const backlogQ = (document.getElementById('backlogSearch')?.value||'').trim().toLowerCase();
-  const rows = backlogQ ? allBacklog.filter(r => (r.app_sn||'').toLowerCase().includes(backlogQ)) : allBacklog;
+  let rows = backlogQ ? allBacklog.filter(r => (r.app_sn||'').toLowerCase().includes(backlogQ)) : allBacklog;
+  rows = rows.filter(r => matchesDateFilter(r, 'backlogDateFilter'));
+  if (document.getElementById('backlogNeedsReplOnly')?.checked) {
+    rows = rows.filter(r => NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn);
+  }
   const body = document.getElementById('backlogTabBody');
   if (!body) return;
   body.innerHTML = rows.length ? rows.map(r => {
@@ -8643,6 +8707,9 @@ function renderHeldTab() {
   // Client-requested (2026-08-24): serial search on every list screen.
   const heldQ = (document.getElementById('heldSearch')?.value||'').trim().toLowerCase();
   if (heldQ) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(heldQ));
+  // Client-requested (2026-09-03): date filter, same as every other
+  // applicator-list screen.
+  rows = rows.filter(r => matchesDateFilter(r, 'heldDateFilter'));
   // To MTS rows (real status or Backlog-but-really-at-MTS) are physically
   // away -- there's nothing to triage until they're scanned back in (see
   // checkInReturnedFromMts above), so no quick-sort actions for those.
@@ -10245,6 +10312,15 @@ async function runImport() {
   toast(`Imported ${inserted.length} units from spreadsheet`);
 }
 
+// Client-requested (2026-09-03, Isaac): "sort it all by date added...
+// create a heading for the date of arrival and have all the ones under
+// that date until she checks it in the right place" -- replaces the
+// previous Clinic->App SN grouping with a Date-of-Arrival->rows grouping,
+// oldest date first (matches the "oldest waiting" urgency ordering used
+// elsewhere in the app -- Allexa works the longest-waiting units first).
+// Each row now also shows its real check-in time (checked_in_at), not
+// just which date bucket it's under -- same ask, same fix as the Client
+// History timestamp addition from earlier this same batch of requests.
 function renderCheckedInTriage() {
   const rows = APP.data.service.filter(r => r.status === 'Needs Sorting');
   const countEl = document.getElementById('needsSortingCount');
@@ -10257,20 +10333,28 @@ function renderCheckedInTriage() {
     return;
   }
 
-  // Cascaded: grouped by Clinic, then App SN within each clinic -- matches
-  // the master tracking sheet's organization instead of a flat
-  // one-row-per-unit table.
   const groups = {};
-  rows.forEach(r => { const clinic = r.clinic || 'Unknown'; (groups[clinic] = groups[clinic] || []).push(r); });
+  rows.forEach(r => { const d = r.date || 'Unknown date'; (groups[d] = groups[d] || []).push(r); });
+  const sortedDates = Object.keys(groups).sort((a, b) => {
+    if (a === 'Unknown date') return 1;
+    if (b === 'Unknown date') return -1;
+    return new Date(a) - new Date(b);
+  });
+  const timeOf = r => r.checked_in_at
+    ? new Date(r.checked_in_at).toLocaleString('en-US', {hour:'numeric', minute:'2-digit'})
+    : '';
 
-  body.innerHTML = Object.entries(groups).map(([clinic, clinicRows]) => `
+  body.innerHTML = sortedDates.map(date => {
+    const dateRows = groups[date];
+    return `
     <div class="cascade-group">
-      <div class="cascade-group-hd">${clinic}<span class="cascade-count">${clinicRows.length} unit${clinicRows.length===1?'':'s'}</span></div>
-      ${clinicRows.map(r => `
+      <div class="cascade-group-hd">${date}<span class="cascade-count">${dateRows.length} unit${dateRows.length===1?'':'s'}</span></div>
+      ${dateRows.map(r => `
         <div class="cascade-row">
           <div class="cascade-sn">
             <span class="mono">${r.app_sn||'—'}</span>
             ${r.swid ? `<span class="swid-pill">SWID ${r.swid}</span>` : ''}
+            <span style="font-size:10px;color:var(--muted)">${r.clinic||'Unknown'}${timeOf(r)?' · '+timeOf(r):''}</span>
           </div>
           <!-- Client-requested (2026-08-19): purple "Upgrade To" quick-sort
                button removed from this grid. sortTriageRow('UPGRADE TO'),
@@ -10288,7 +10372,8 @@ function renderCheckedInTriage() {
         </div>
       `).join('')}
     </div>
-  `).join('');
+  `;
+  }).join('');
 }
 
 function renderOutOfOrder() {
@@ -11247,12 +11332,24 @@ async function searchHistory() {
   document.getElementById('historyListLabel').textContent = q
     ? `${apps.length} applicator${apps.length!==1?'s':''}${customers.length?` · ${customers.length} clinic${customers.length!==1?'s':''}`:''}${unknownCheckins.length?` · ${unknownCheckins.length} unknown SN`:''}`
     : `Recent · ${apps.length} applicator${apps.length!==1?'s':''}${unknownCheckins.length?` · ${unknownCheckins.length} unknown SN`:''}`;
+  const todayStr = localDateStr();
   const filtered = APP.ui.historyFilter==='all' ? apps :
     apps.filter(a => {
       const f = APP.ui.historyFilter;
       if (f==='mts') return a.at_mts==='True'||a.at_mts===true;
       if (f==='refurb') return parseInt(a.refurb_count||0) > 0;
       if (f==='repair') return parseInt(a.repair_count||0) > 0;
+      // These 3 aren't precomputed aggregate columns on `applicators` the
+      // way refurb/repair/mts are -- checked against this applicator's
+      // most recent service_requests row instead (same D.service already
+      // loaded app-wide, sorted newest first same as get_applicator does).
+      if (f==='needs_replacement' || f==='return_to_stock' || f==='checked_in_today') {
+        const latest = APP.data.service.filter(r => r.app_sn === a.app_sn).sort((x,y) => (y.date||'').localeCompare(x.date||''))[0];
+        if (!latest) return false;
+        if (f==='needs_replacement') return NEEDS_REPLACEMENT_SN.has((latest.work_done||'').toUpperCase()) && !latest.replacement_sn;
+        if (f==='return_to_stock') return (latest.work_done||'').toUpperCase() === 'RETURN TO STOCK';
+        if (f==='checked_in_today') return latest.date === todayStr;
+      }
       return true;
     });
 
