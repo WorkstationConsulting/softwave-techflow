@@ -11328,11 +11328,30 @@ function suggestClinicNames(inputId, resultsId) {
     `<div class="app-card" style="cursor:pointer;padding:6px 10px;font-size:12px" data-clinic="${escapeHtml(m.clinic)}" onclick="fillClinicSuggestion('${inputId}','${resultsId}', this.dataset.clinic)">${escapeHtml(m.clinic)}</div>`
   ).join('');
 }
-function fillClinicSuggestion(inputId, resultsId, clinic) {
+// Client-reported (2026-09-03, Taylor via Isaac): "I had several
+// applicators from the same clinic but I still needed to manually input
+// the information after the Clinic name, like doctor's name and email
+// address" -- picking a clinic suggestion only ever filled the clinic
+// name text itself. doAutoLookupSwid (triggered off the App SN field)
+// already does real SWID/doctor/email autofill, but only for a unit whose
+// applicators row already has a current_customer_swid on file -- doesn't
+// help when checking in several different units from the same clinic in a
+// row, which is exactly this case. Direct query on customers by clinic
+// name -- same table doAutoLookupSwid already reads via its applicators
+// join, so the same RLS access applies.
+async function fillClinicSuggestion(inputId, resultsId, clinic) {
   const inputEl = document.getElementById(inputId);
   if (inputEl) inputEl.value = clinic;
   const resultsEl = document.getElementById(resultsId);
   if (resultsEl) resultsEl.innerHTML = '';
+  const prefix = inputId.startsWith('mw') ? 'mwCi' : 'ci';
+  const swidEl = document.getElementById(prefix+'Swid'), doctorEl = document.getElementById(prefix+'Doctor'), emailEl = document.getElementById(prefix+'Email');
+  const { data } = await sb.from('customers').select('swid,doctor_name,email').eq('clinic_name', clinic).maybeSingle();
+  if (data) {
+    if (swidEl && !swidEl.value) swidEl.value = data.swid;
+    if (doctorEl && !doctorEl.value && data.doctor_name) doctorEl.value = data.doctor_name;
+    if (emailEl && !emailEl.value && data.email) emailEl.value = data.email;
+  }
 }
 const debouncedSuggestCiClinic = debounce(() => suggestClinicNames('ciClinic', 'ciClinicResults'), 250);
 const debouncedSuggestMwCiClinic = debounce(() => suggestClinicNames('mwCiClinic', 'mwCiClinicResults'), 250);
