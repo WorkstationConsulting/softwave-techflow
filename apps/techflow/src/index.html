@@ -2240,7 +2240,7 @@ canvas { max-width: 100%; }
               <span class="p-meta live">● Live</span>
             </div>
             <div style="display:flex;align-items:center;gap:8px">
-              <input type="text" id="orderFeedSearch" placeholder="Search serial number…" oninput="renderOrderFeedBody()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
+              <input type="text" id="orderFeedSearch" placeholder="Search serial or clinic…" oninput="renderOrderFeedBody()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
               <span class="p-meta mono" style="font-size:9px" id="orderFeedCount">—</span>
             </div>
           </div>
@@ -6898,7 +6898,12 @@ function priorityBadge(p) {
 let orderFeedCache = [];
 function renderOrderFeedBody() {
   const q = (document.getElementById('orderFeedSearch')?.value||'').trim().toLowerCase();
-  const filtered = q ? orderFeedCache.filter(r => (r.app_sn||'').toLowerCase().includes(q)) : orderFeedCache;
+  // Client-reported (2026-09-03, Allexa via email): "its search my serial
+  // number and I need to search by clinic" -- Service Order Feed is where
+  // "did an applicator come in today" actually gets checked day to day,
+  // same substring-match-on-both pattern already used everywhere else this
+  // was asked for.
+  const filtered = q ? orderFeedCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q)) : orderFeedCache;
   const feedCount = document.getElementById('orderFeedCount');
   if (feedCount) feedCount.textContent = `${filtered.length} open order${filtered.length!==1?'s':''}`;
   const bodyEl = document.getElementById('orderFeedBody');
@@ -11410,10 +11415,20 @@ function renderTimelineEvent(e) {
   // facts, so they're suppressed here again to avoid showing them twice.
   const isLiveCheckin = isCheckin && !e.work_completed_at;
   const showWorkFacts = !isCheckin || isLiveCheckin;
+  // Client-requested (2026-09-03, Isaac): "add time stamps to when Taylor
+  // checks in apps" -- e.date was date-only (localDateFromTs strips the
+  // time deliberately, see its own comment). checked_in_at is already on
+  // every checkin event (both showAppHistory and the unknown-SN detail
+  // spread the full row) -- only the checkin entry gets a time, matching
+  // what was actually asked for; other event kinds (work-completed, MTS)
+  // keep the plain date they've always shown.
+  const dateDisplay = (isCheckin && e.checked_in_at)
+    ? new Date(e.checked_in_at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})
+    : (e.date||'—');
   return `<div class="tl-item">
     <div class="tl-dot" style="background:${dc}"></div>
     <div class="tl-body">
-      <div class="tl-date">${e.date||'—'}${e.technician?' · '+e.technician:''}</div>
+      <div class="tl-date">${dateDisplay}${e.technician?' · '+e.technician:''}</div>
       ${e.clinic?`<div style="font-size:12px;font-weight:600;color:var(--navy);margin-bottom:1px">${e.clinic}</div>`:''}
       <div class="tl-title">${label}</div>
       ${isCheckin && e.shock_reported && !(isLiveCheckin && e.shock_actual)?`<div class="tl-sub">Reported Shock: ${e.shock_reported}</div>`:''}
