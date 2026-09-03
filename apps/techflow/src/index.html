@@ -4415,7 +4415,29 @@ function applySnCap(snInputId, appType) {}
 // of unbounded \d+, which is the whole reason 6 was hardcoded in the first
 // place -- a no-separator scan could otherwise swallow the next GS1 field's
 // digits (e.g. the AI 11 manufacture date) into the extracted serial.
-const APP_SN_SCAN_PATTERN = /(OP155S|OP155|OE035S|OE035|OE050S|OE050)\d{2,9}/i;
+//
+// Client-reported (2026-09-03, urgent, live): the 9-digit upper end this
+// widening added is exactly what "swallowing the next GS1 field" looks
+// like in practice -- greedy \d{2,9} was consuming every available digit
+// up to 9 instead of stopping at the real serial, e.g. a scan producing
+// "OP155S006247112" (the real 6-digit serial 006247 plus 3 extra digits
+// off whatever GS1 field follows it with no separator) instead of the
+// correct "OP155S006247". Isaac's own words: "it should pick up the last
+// 4 after the OP155S00" -- i.e. exactly 6 digits total, same number this
+// pattern used before the 08-27 widening.
+// Checked the real applicators table before touching this (485 rows):
+// 6-digit suffixes are the overwhelming standard (268/271 OP155S, 171/196
+// OP155) and ZERO real applicators have a 9-digit suffix at all -- the
+// {2,4,5,9} lengths the widening was based on are single-outlier rows,
+// almost certainly malformed/legacy data, not a real second format. Upper
+// bound brought back down to 6 (this stops the over-capture); lower bound
+// left at 2 so a genuinely shorter real serial still extracts something
+// instead of matching nothing, same protection the widening was for.
+// isValidAppSn (save-time acceptance, not scan cleanup) is deliberately
+// untouched -- it still accepts any digit count so an already-on-file
+// irregular-length serial can still be saved/edited, exactly as the
+// 08-24 fix intended.
+const APP_SN_SCAN_PATTERN = /(OP155S|OP155|OE035S|OE035|OE050S|OE050)\d{2,6}/i;
 // The screenshots also showed a SEPARATE case this pattern still can't
 // help with: a raw numeric-only GS1 payload with no OP155/OE035/OE050
 // prefix text in it at all (the prefix is presumably encoded inside the
