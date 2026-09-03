@@ -2518,7 +2518,14 @@ canvas { max-width: 100%; }
             <div class="p-title" style="margin-bottom:4px">Check-In</div>
             <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Scan or type applicator serial → auto-lookup SWID, clinic, doctor + email</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
-              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="mwCiSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwidMyWork()"></div>
+              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="mwCiSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwidMyWork()">
+                <!-- Client-requested (2026-09-03 call): same bypass as the
+                     Admin Check-In copy above -- see ciSnUnknown. -->
+                <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
+                  <input type="checkbox" id="mwCiSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('mwCiSn','mwCiSnUnknown')">
+                  <label for="mwCiSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
+                </div>
+              </div>
               <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="mwCiCreditHoldNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestMwCiClinic()"><div id="mwCiClinicResults"></div></div>
@@ -2652,7 +2659,16 @@ canvas { max-width: 100%; }
           </div>
           <div class="pp">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
-            <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ciSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwid()"></div>
+            <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ciSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwid()">
+              <!-- Client-requested (2026-09-03 call): same "Click here if
+                   App SN unknown" bypass Replacement SN already has, now on
+                   the original check-in serial too -- not mandatory when
+                   checked, see submitCheckIn. -->
+              <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
+                <input type="checkbox" id="ciSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('ciSn','ciSnUnknown')">
+                <label for="ciSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
+              </div>
+            </div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0;grid-column:1/-1" id="ciCreditHoldNotice"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestCiClinic()"><div id="ciClinicResults"></div></div>
@@ -5069,6 +5085,16 @@ async function demoApi(action, p) {
     }
     case 'search_history': {
       const q = (p.q||'').toLowerCase();
+      // Client-requested (2026-09-03 call): an unknown-SN check-in never
+      // gets an applicators row at all (see 'check_in' -- no real serial to
+      // key one on), so it was completely unreachable from Client History
+      // before this -- no card, no click-through, nothing. These are found
+      // straight off service_requests instead (D.service, not
+      // D.applicators) and searched/browsed by clinic name, the one real
+      // identity they do have. Matched on the same tech_notes marker
+      // 'check_in' writes, same convention as the Client-SN-unknown badge
+      // elsewhere in this app.
+      const unknownAll = D.service.filter(r => !r.app_sn && (r.tech_notes||'').includes('Tech Marked As Unknown'));
       if (!q) {
         // No query yet -- show the most recently active applicators (every
         // check-in writes a service_requests row, which is what feeds
@@ -5077,7 +5103,8 @@ async function demoApi(action, p) {
         const recent = D.applicators.filter(a => a.last_serviced)
           .sort((a,b) => (b.last_serviced||'').localeCompare(a.last_serviced||''))
           .slice(0,25);
-        return {applicators: recent, customers: [], isRecent: true};
+        const recentUnknown = unknownAll.slice().sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,15);
+        return {applicators: recent, customers: [], unknownCheckins: recentUnknown, isRecent: true};
       }
       return {
         applicators: D.applicators.filter(a =>
@@ -5088,6 +5115,7 @@ async function demoApi(action, p) {
           (c.clinic||'').toLowerCase().includes(q) ||
           (c.swid||'').toLowerCase().includes(q) ||
           (c.primary_doctor||'').toLowerCase().includes(q)).slice(0,20),
+        unknownCheckins: unknownAll.filter(r => (r.clinic||'').toLowerCase().includes(q)).slice(0,15),
       };
     }
     // Real VLOOKUP semantics -- exact match on ONE chosen field, returns
@@ -5179,6 +5207,13 @@ async function demoApi(action, p) {
         customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
         cartridges_received: p.cartridges || null,
       };
+      // Client-requested (2026-09-03 call): same prefixed-note pattern this
+      // app already uses for SCRAP/Client-SN-unknown (see saveQuickUpdate)
+      // -- Client History's timeline only ever renders tech_notes, so this
+      // is what actually surfaces "Tech Marked As Unknown" there.
+      if (p.sn_unknown && !p.app_sn) {
+        checkInPatch.tech_notes = (checkInPatch.tech_notes ? checkInPatch.tech_notes + ' | ' : '') + 'Tech Marked As Unknown';
+      }
       // Matches the label sortTriageRow's RTS destination already uses for
       // the same status, so a TRT Stock unit reads the same everywhere.
       if (isTrtStock) checkInPatch.work_done = 'RETURN TO STOCK';
@@ -7027,6 +7062,24 @@ async function leithanElecGenerate(id) {
       // no real handoff exists to inherit compliance from.
       compliance: { cleaning: true, functionCheck: true, cartridge: true, testing: true, packaging: true },
     };
+    // Client-requested (2026-09-03 call): "when they click the pencil in
+    // my active jobs and make an edit, let it reflect on the recharge
+    // sheet" -- confirmed against real prod data before shipping this:
+    // recharge_generations.form_snapshot freezes customerName/appSn at
+    // the moment the handoff is created (Transfer to Final QC), and nothing
+    // ever re-synced it if the clinic name/serial was corrected afterward
+    // (pencil edit, or an admin correction) while the handoff still sat
+    // waiting on Leithan -- found a real generation whose snapshot name had
+    // drifted from the job's current clinic name. r (finalQcCache, fetched
+    // fresh for this exact request_id) is always the live, current-as-of-
+    // right-now value, so it wins over whatever was frozen into the
+    // snapshot -- same "live data overrides a stale snapshot" fix already
+    // applied to Remaining Shots/Reference Drive elsewhere in this same
+    // function. Only touches this not-yet-generated pending sheet, never a
+    // PDF that's already been produced -- that stays exactly what was
+    // actually printed at the time, same as every other completed record
+    // in this app.
+    if (pending) { input.customerName = r.clinic || input.customerName; input.appSn = r.app_sn || input.appSn; }
     // Client-reported (2026-08-27): the signature line was showing the
     // wrong person. technicianInitials feeds the "[date] - [initials]"
     // stamp drawn across all 23 signature/date blanks on the PDF
@@ -10830,8 +10883,14 @@ async function doAutoLookupSwid() {
 const CI_DEST_LABELS = { ready: 'Checked in — moved to Ready Queue', ooo: 'Checked in — Out of Order', rts: 'Checked in — added to TRT Stock', needs_sorting: 'Checked in — Needs Sorting' };
 async function submitCheckIn(dest) {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
-  if (!sn) { toast('Applicator SN required'); return; }
-  if (!appSnLooksValid(sn, document.getElementById('ciType')?.value)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
+  // Client-requested (2026-09-03 call): "click here if app sn unknown...
+  // so it doesn't make it mandatory when they're checking in" -- same
+  // bypass Replacement SN already has (see syncReplSnUnknown). The
+  // backend already tolerates a blank app_sn end to end (see 'check_in')
+  // -- this only skips the two frontend checks below.
+  const snUnknown = document.getElementById('ciSnUnknown')?.checked || false;
+  if (!sn && !snUnknown) { toast('Applicator SN required'); return; }
+  if (sn && !appSnLooksValid(sn, document.getElementById('ciType')?.value)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
   // App Type isn't mandatory for Taylor's check-in -- she's often working
   // through a batch faster than she can look each one up, and whoever
   // actually works the unit later can fill it in. Ad-Hoc Entry (the
@@ -10859,9 +10918,12 @@ async function submitCheckIn(dest) {
       shock_reported:document.getElementById('ciShock').value,
       manufacturing_date: document.getElementById('ciMfgDate').value || null,
       notes:document.getElementById('ciNotes').value, created_by:APP.session.name,
+      sn_unknown: snUnknown,
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
+    const ciSnUnknownEl = document.getElementById('ciSnUnknown');
+    if (ciSnUnknownEl) { ciSnUnknownEl.checked = false; syncReplSnUnknown('ciSn','ciSnUnknown'); }
     document.getElementById('ciCreditHoldNotice').innerHTML = '';
     toast(CI_DEST_LABELS[dest] || 'Checked in');
     renderAdmin();
@@ -10946,10 +11008,13 @@ const debouncedSuggestQuTrtReplClinic = debounce(() => suggestClinicNames('quTrt
 
 async function submitCheckInMyWork(dest) {
   const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
-  if (!sn) { toast('Applicator SN required'); return; }
+  // Client-requested (2026-09-03 call): same "Click here if App SN
+  // unknown" bypass as the Admin Check-In copy -- see submitCheckIn.
+  const snUnknown = document.getElementById('mwCiSnUnknown')?.checked || false;
+  if (!sn && !snUnknown) { toast('Applicator SN required'); return; }
   // App Type isn't mandatory for Taylor's check-in -- see submitCheckIn.
   const appType = document.getElementById('mwCiType').value;
-  if (!appSnLooksValid(sn, appType)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
+  if (sn && !appSnLooksValid(sn, appType)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
   const doctor = document.getElementById('mwCiDoctor').value.trim();
   if (!doctor) { toast('Doctor name required'); return; }
   const email = document.getElementById('mwCiEmail').value.trim();
@@ -10972,9 +11037,12 @@ async function submitCheckInMyWork(dest) {
       shock_reported:document.getElementById('mwCiShock').value,
       manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
       notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name,
+      sn_unknown: snUnknown,
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
+    const mwCiSnUnknownEl = document.getElementById('mwCiSnUnknown');
+    if (mwCiSnUnknownEl) { mwCiSnUnknownEl.checked = false; syncReplSnUnknown('mwCiSn','mwCiSnUnknown'); }
     document.getElementById('mwCiCreditHoldNotice').innerHTML = '';
     toast(CI_DEST_LABELS[dest] || 'Checked in');
     renderMyWork();
@@ -11052,9 +11120,10 @@ async function searchHistory() {
   const result = await api('search_history', {q});
   const apps = result.applicators||[];
   const customers = result.customers||[];
+  const unknownCheckins = result.unknownCheckins||[];
   document.getElementById('historyListLabel').textContent = q
-    ? `${apps.length} applicator${apps.length!==1?'s':''}${customers.length?` · ${customers.length} clinic${customers.length!==1?'s':''}`:''}`
-    : `Recent · ${apps.length} applicator${apps.length!==1?'s':''}`;
+    ? `${apps.length} applicator${apps.length!==1?'s':''}${customers.length?` · ${customers.length} clinic${customers.length!==1?'s':''}`:''}${unknownCheckins.length?` · ${unknownCheckins.length} unknown SN`:''}`
+    : `Recent · ${apps.length} applicator${apps.length!==1?'s':''}${unknownCheckins.length?` · ${unknownCheckins.length} unknown SN`:''}`;
   const filtered = APP.ui.historyFilter==='all' ? apps :
     apps.filter(a => {
       const f = APP.ui.historyFilter;
@@ -11064,7 +11133,7 @@ async function searchHistory() {
       return true;
     });
 
-  if (filtered.length === 0 && customers.length === 0) {
+  if (filtered.length === 0 && customers.length === 0 && unknownCheckins.length === 0) {
     document.getElementById('historyList').innerHTML = q
       ? '<div class="empty-state">No matches</div>'
       : '<div class="empty-state">No recent activity yet</div>';
@@ -11118,7 +11187,43 @@ async function searchHistory() {
           ${c.last_arrival?`<span>Arrived ${c.last_arrival}${c.last_technician?' · '+c.last_technician:''}</span>`:''}
         </div></div>`).join('')}`;
 
-  document.getElementById('historyList').innerHTML = appsHtml + custHtml;
+  // Client-requested (2026-09-03 call): an unknown-SN check-in ("Click here
+  // if App SN unknown" on Check-In) has no applicator identity to key a
+  // card on -- shown here as its own section, found by clinic name instead
+  // of serial, with the red "Tech Marked As Unknown" note standing in for
+  // the SN a normal card would show.
+  const unknownHtml = unknownCheckins.length === 0 ? '' : `
+    <div class="history-section-label">Unknown SN Check-Ins</div>
+    ${unknownCheckins.map(r => `<div class="app-card" onclick="showUnknownCheckinDetail('${r.request_id}')">
+        <div class="app-sn" style="color:var(--danger)">Tech Marked As Unknown</div>
+        <div class="app-clinic">${highlightMatch(r.clinic||'—', q)}</div>
+        <div class="app-meta">
+          <span>Arrived ${r.date||'—'}${r.technician?' · '+r.technician:''}</span>
+        </div></div>`).join('')}`;
+
+  document.getElementById('historyList').innerHTML = appsHtml + custHtml + unknownHtml;
+}
+
+// Lightweight detail for an unknown-SN check-in (see searchHistory) -- no
+// applicator/get_applicator lookup possible (no real serial to key one on),
+// so this renders straight from the one service_requests row already
+// cached in APP.data.service instead of the multi-visit applicator-history
+// shape showAppHistory builds. Red "Tech Marked As Unknown" sits where the
+// detail header's serial number would normally go.
+function showUnknownCheckinDetail(requestId) {
+  APP.ui.selectedAppSn = null;
+  const r = APP.data.service.find(x => x.request_id === requestId);
+  if (!r) { document.getElementById('historyDetail').innerHTML = '<div class="no-selection">Not found</div>'; return; }
+  document.getElementById('historyDetail').innerHTML = `
+    <div class="detail-header">
+      <div class="detail-sn" style="color:var(--danger)">Tech Marked As Unknown</div>
+      <div class="detail-clinic">${r.clinic||'Unknown'}</div>
+      <div class="detail-meta">
+        ${r.swid?`<span class="swid-pill">SWID ${r.swid}</span>`:'<span class="swid-pill" style="opacity:.5">No SWID</span>'}
+        <span>${r.app_type||'—'}</span>
+      </div>
+    </div>
+    <div>${renderTimelineEvent({...r, _kind:'checkin', work_done: r.work_completed_at ? 'Checked In' : r.work_done})}</div>`;
 }
 
 async function showAppHistory(sn) {
