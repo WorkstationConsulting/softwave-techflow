@@ -2343,7 +2343,14 @@ canvas { max-width: 100%; }
             <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Log an applicator, new or already in progress. Type or scan its serial — an open job you already have gets filled in and updated; anything else creates a new entry.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
               <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
-              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()"></div>
+              <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()">
+                <!-- Client-requested (2026-09-03 call, "I meant Ad-Hoc
+                     Entry"): same bypass as Check-In -- see ciSnUnknown. -->
+                <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
+                  <input type="checkbox" id="ahSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('ahSn','ahSnUnknown')">
+                  <label for="ahSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
+                </div>
+              </div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic" placeholder="Auto-fills once found" oninput="toggleWorkFields()"></div>
@@ -9757,7 +9764,8 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     // form is check-in-or-update, not update-only (2026-08-19 merge of the
     // old separate Ad-Hoc Entry and Quick Update panels).
     const sn = document.getElementById('ahSn')?.value.trim().toUpperCase() || '';
-    if (!sn) { toast('Enter an Applicator Serial Number'); return; }
+    const snUnknown = document.getElementById('ahSnUnknown')?.checked || false;
+    if (!sn && !snUnknown) { toast('Enter an Applicator Serial Number'); return; }
     const created = await api('check_in', {
       app_sn: sn,
       swid: document.getElementById('ahSwid')?.value.trim() || '',
@@ -9768,6 +9776,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
       notes: document.getElementById('ahNotes')?.value || '',
       created_by: APP.session.name,
       user: APP.session.name,
+      sn_unknown: snUnknown,
     });
     if (!created) return; // check_in already toasted the real error
     id = created.request_id;
@@ -9933,6 +9942,8 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
   document.getElementById('ahType').value='';
   document.getElementById('ahLookupNotice').innerHTML = '';
+  const ahSnUnknownResetEl = document.getElementById('ahSnUnknown');
+  if (ahSnUnknownResetEl) { ahSnUnknownResetEl.checked = false; syncReplSnUnknown('ahSn','ahSnUnknown'); }
   initShockUnit('quShock,quShockOut');
   quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
@@ -10431,15 +10442,16 @@ function goToReadyQueueFromModal() {
 
 async function submitAdHoc() {
   const sn = document.getElementById('ahSn').value.trim().toUpperCase();
-  if (!sn) { toast('Applicator SN required'); return; }
+  const snUnknown = document.getElementById('ahSnUnknown')?.checked || false;
+  if (!sn && !snUnknown) { toast('Applicator SN required'); return; }
   // existingAhSn: if this matched an already-open job (doAhLookup), don't
   // re-reject its own already-on-file serial -- see appSnLooksValid.
   const existingAhSn = quMatchedRequestId ? APP.data.service.find(r => r.request_id === quMatchedRequestId)?.app_sn : null;
-  if (!appSnLooksValid(sn, document.getElementById('ahType')?.value, existingAhSn)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
+  if (sn && !appSnLooksValid(sn, document.getElementById('ahType')?.value, existingAhSn)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
   // Client-requested (2026-08-19): tell them to grab it from the Ready
   // Queue instead of creating a duplicate or silently auto-claiming it (the
   // old behavior here -- see git history on this function).
-  const readyMatch = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Checked In');
+  const readyMatch = sn && APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Checked In');
   if (readyMatch) { openAlreadyInReadyQueueModal(); return; }
   // TRT Stock intake skips the repair/Final QC workflow entirely -- kept as
   // its own dedicated path, unchanged from before the merge. Everything
@@ -10471,11 +10483,14 @@ async function submitAdHocTrtStock(sn) {
       priority:document.getElementById('ahPrio').value,
       shock_reported:document.getElementById('ahShock').value,
       notes:document.getElementById('ahNotes').value, created_by:APP.session.name,
+      sn_unknown: document.getElementById('ahSnUnknown')?.checked || false,
       trt_stock: true, ad_hoc: true});
     if (!result) return; // demoApi already toasted the specific error
     ['ahSn','ahSwid','ahClinic','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
     document.getElementById('ahType').value = '';
     document.getElementById('ahLookupNotice').innerHTML = '';
+    const ahSnUnknownEl = document.getElementById('ahSnUnknown');
+    if (ahSnUnknownEl) { ahSnUnknownEl.checked = false; syncReplSnUnknown('ahSn','ahSnUnknown'); }
     if (document.getElementById('ahTrtStock')) document.getElementById('ahTrtStock').checked = false;
     updateAhIntakeFieldsForSn(''); // back to the "new walk-in" state for the next entry
     quMatchedRequestId = null;
