@@ -2736,6 +2736,11 @@ canvas { max-width: 100%; }
               <span class="p-title">Checked In · Needs Sorting</span>
               <div style="display:flex;align-items:center;gap:10px">
                 <span class="p-meta" id="needsSortingCount">—</span>
+                <!-- Client-requested (2026-09-03, Isaac): "add a small arrow
+                     next to 32 waiting... that when clicked it inverts it
+                     from oldest to latest to latest to oldest" -- toggles
+                     triageSortAscending and re-renders. -->
+                <button class="tb-btn" id="triageSortToggle" title="Flip sort order" onclick="toggleTriageSortOrder()" style="padding:3px 7px;font-size:11px">↑ Oldest first</button>
               </div>
             </div>
             <div id="triageBody" style="max-height:420px;overflow-y:auto"></div>
@@ -5329,7 +5334,24 @@ async function demoApi(action, p) {
       // Date of Arrival -- only override the DEFAULT NOW() when Taylor
       // actually entered one; parseSaneDate rejects nonsense years the same
       // way the sheet-sync/Excel import paths already do.
-      const saneArrival = parseSaneDate(p.date_arrival); if (saneArrival) checkInPatch.checked_in_at = saneArrival;
+      // Client-reported (2026-09-03): "it says 8pm for all of them... let
+      // it be the timestamp of when she checked it in." parseSaneDate's
+      // ISO string is always midnight UTC (new Date("2026-09-03") has no
+      // time component) -- every backdated check-in was collapsing to
+      // that exact instant, which is 8pm Eastern (EDT, UTC-4) the day
+      // before, now visible everywhere checked_in_at's real time is shown
+      // (Needs Sorting panel, Client History). Keeps the arrival
+      // override's date but borrows the real current time-of-day instead
+      // of defaulting to midnight -- same UTC day either way (only the
+      // hour/min/sec/ms change), so this can't shift which calendar day
+      // it lands on.
+      const saneArrival = parseSaneDate(p.date_arrival);
+      if (saneArrival) {
+        const arrivalDate = new Date(saneArrival);
+        const now = new Date();
+        arrivalDate.setUTCHours(now.getUTCHours(), now.getUTCMinutes(), now.getUTCSeconds(), now.getUTCMilliseconds());
+        checkInPatch.checked_in_at = arrivalDate.toISOString();
+      }
       const { data, error } = await withRetry(() => sb.from('service_requests').insert(checkInPatch).select().single(), {label:'Check-in'});
       if (error) { toast(friendlyError(error, 'Check-in failed')); return null; }
       // Fire-and-forget -- an audit-log write or the background full-list
@@ -8102,6 +8124,60 @@ function buildJobIntakeHtml(r) {
   return html || '<div class="empty-state">No intake details on file for this job.</div>';
 }
 
+// Client-requested (2026-09-03, Isaac): "for everything in my history add
+// the same modal view you get when you click on an app in ready queue but
+// with the information from the my active job the tech inputted when they
+// worked on the app" -- same modal shell (jobIntakeModal/jiField/
+// jiSection) as showJobIntakeDetails above, different body builder: this
+// one shows what the TECH entered while working the job, not what Taylor
+// captured at check-in.
+function showWorkDoneDetails(id) {
+  const r = APP.data.service.find(x => x.request_id === id);
+  if (!r) return;
+  jobIntakeModalRequestId = null; // this modal never grabs a job -- no claim action applies here
+  document.getElementById('jobIntakeTitle').textContent = r.clinic || 'Work Done Details';
+  document.getElementById('jobIntakeBody').innerHTML = buildWorkDoneHtml(r);
+  const grabBtn = document.getElementById('jobIntakeGrabBtn');
+  if (grabBtn) grabBtn.style.display = 'none';
+  document.getElementById('jobIntakeModal').classList.add('show');
+}
+function buildWorkDoneHtml(r) {
+  const applicatorRows = [
+    jiField('Applicator Serial', r.app_sn ? `<span class="mono">${escapeHtml(r.app_sn)}</span>` : ''),
+    jiField('Applicator Type', escapeHtml(r.app_type)),
+    jiField('Clinic', r.clinic),
+  ].join('');
+  const workRows = [
+    jiField('Work / Service Type', r.work_done ? workBadge(r.work_done) : ''),
+    jiField('Technician', escapeHtml(r.technician)),
+    jiField('Customer-Reported Shock Count', r.shock_reported),
+    jiField('Actual Shock Count', r.shock_actual),
+    jiField('Outgoing Shock Count', r.shock_outgoing),
+    // el_pos/electrode_serial/parts_replaced are already escapeHtml()'d by
+    // mapServiceRow, same as buildJobIntakeHtml's own note above --
+    // re-escaping here would double-encode.
+    jiField('El_Pos', r.el_pos ? `<span class="mono">${r.el_pos}</span>` : ''),
+    jiField('Electrode Serial', r.electrode_serial && r.electrode_serial !== 'N/A' ? `<span class="mono">${r.electrode_serial}</span>` : ''),
+    jiField('Reference Drive 1-10', r.ref_drive_110),
+    jiField('Reference Drive 11-16', r.ref_drive_1116),
+    jiField('Parts Replaced', r.parts_replaced || ''),
+    jiField('Replacement SN', r.replacement_sn ? `<span class="mono">${escapeHtml(r.replacement_sn)}</span>` : ''),
+  ].join('');
+  const compliance = ['compliance_cleaning','compliance_function_check','compliance_cartridge','compliance_testing','compliance_packaging']
+    .filter(k => r[k])
+    .map(k => ({compliance_cleaning:'Cleaning', compliance_function_check:'Function Check', compliance_cartridge:'Cartridge', compliance_testing:'Testing/Calibration', compliance_packaging:'Packaging/Shipping'})[k]);
+  const statusRows = [
+    jiField('Status', statusBadge(r.status)),
+    jiField('Sent to Final QC', r.work_completed_at ? new Date(r.work_completed_at).toLocaleString() : ''),
+    jiField('Compliance Items Checked', compliance.length ? compliance.join(', ') : ''),
+    jiField('Work Order ID', `<span class="mono">${escapeHtml(r.request_id)}</span>`),
+  ].join('');
+  const notesRows = jiField('Tech Notes', r.tech_notes ? r.tech_notes.replace(/\n/g,'<br>') : '');
+  const html = jiSection('Applicator', applicatorRows) + jiSection('Work Performed', workRows) +
+    jiSection('Status', statusRows) + jiSection('Notes', notesRows);
+  return html || '<div class="empty-state">No work details on file for this job.</div>';
+}
+
 async function grabOrder(id) {
   // Taylor's job is check-in/triage, not hands-on repair -- her Grab click
   // diverts to Backlog instead of claiming the job under her own name.
@@ -9078,8 +9154,18 @@ async function renderActiveJobs() {
             <div class="inline-done-label" style="visibility:hidden" aria-hidden="true">·</div>
           </div>
           <div class="inline-done-wrap">
-            <button class="inline-done" id="jdone-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',true)">Transfer to Final QC →</button>
-            <div class="inline-done-label">Sends to Leithan · Final QC</div>
+            <!-- Client-requested (2026-09-03, Isaac): "make TRT Stock...
+                 open a button instead of send to Leithan for final QC, let
+                 it say send to stock + billing" -- label only, same
+                 saveInlineUpdate(id,true) action and same underlying
+                 pending_final_qc pipeline either way (Leithan still QCs it,
+                 which is what actually creates the billing_entries row --
+                 see the 2026-09-02 TRT Stock billing-routing fix). A TRT
+                 Stock unit isn't being sent back to a customer, so
+                 "Final QC" reads as the wrong description of what's
+                 actually happening even though the mechanics are the same. -->
+            <button class="inline-done" id="jdone-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',true)">${clinicIsTrtStock(r.clinic) ? 'Send to Stock + Billing →' : 'Transfer to Final QC →'}</button>
+            <div class="inline-done-label">${clinicIsTrtStock(r.clinic) ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC'}</div>
           </div>
         </div>
         <div style="display:flex;justify-content:center">
@@ -10321,6 +10407,13 @@ async function runImport() {
 // Each row now also shows its real check-in time (checked_in_at), not
 // just which date bucket it's under -- same ask, same fix as the Client
 // History timestamp addition from earlier this same batch of requests.
+let triageSortAscending = true; // oldest first by default
+function toggleTriageSortOrder() {
+  triageSortAscending = !triageSortAscending;
+  const btn = document.getElementById('triageSortToggle');
+  if (btn) btn.textContent = triageSortAscending ? '↑ Oldest first' : '↓ Latest first';
+  renderCheckedInTriage();
+}
 function renderCheckedInTriage() {
   const rows = APP.data.service.filter(r => r.status === 'Needs Sorting');
   const countEl = document.getElementById('needsSortingCount');
@@ -10338,7 +10431,7 @@ function renderCheckedInTriage() {
   const sortedDates = Object.keys(groups).sort((a, b) => {
     if (a === 'Unknown date') return 1;
     if (b === 'Unknown date') return -1;
-    return new Date(a) - new Date(b);
+    return triageSortAscending ? new Date(a) - new Date(b) : new Date(b) - new Date(a);
   });
   const timeOf = r => r.checked_in_at
     ? new Date(r.checked_in_at).toLocaleString('en-US', {hour:'numeric', minute:'2-digit'})
@@ -10687,13 +10780,19 @@ function renderMyHistory() {
   // Client-requested (2026-08-24): serial search on every list screen.
   const myHistQ = (document.getElementById('myHistorySearch')?.value||'').trim().toLowerCase();
   if (myHistQ) h = h.filter(r => (r.app_sn||'').toLowerCase().includes(myHistQ));
+  // Client-requested (2026-09-03, Isaac): "add the same modal view you get
+  // when you click on an app in ready queue but with the information from
+  // the my active job the tech inputted" -- rows are now clickable, same
+  // showJobIntakeDetails-style modal shell, showWorkDoneDetails as the
+  // body builder instead. stopPropagation on the existing action button so
+  // clicking it doesn't also pop the modal open underneath it.
   document.getElementById('myHistoryBody').innerHTML = h.length === 0
     ? '<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
-    : h.map(r => `<tr>
+    : h.map(r => `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
         <td class="sn">${r.app_sn}</td><td>${r.clinic}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusBadge(r.status)}</td>
         <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${r.date}</td>
-        <td>${r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="moveBackToActive('${r.request_id}')">→ Active Jobs</button>` : ''}</td>
+        <td>${r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="event.stopPropagation();moveBackToActive('${r.request_id}')">→ Active Jobs</button>` : ''}</td>
       </tr>`).join('');
 }
 
