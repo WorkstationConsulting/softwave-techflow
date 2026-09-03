@@ -5677,6 +5677,49 @@ async function demoApi(action, p) {
         }
         const { error: billErr } = await withRetry(() => sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id), {label:'Final QC billing update'});
         if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
+
+        // Client-requested (2026-09-03 call): a TRT Stock unit that was
+        // refurbished/repaired and then used as the replacement unit on
+        // THIS job is the same physical applicator Leithan is passing QC
+        // on right now -- his own words: "if the same sn for a TRT stock
+        // is used on another clinic name that Leithan passes in QC it
+        // should log that TRT stock in the billing." Doesn't need its own
+        // separate manual QC click if it happened the same day -- this
+        // pass already confirms the unit's good. Auto-completes that TRT
+        // Stock job's own Final QC pass right here (same qc_events insert
+        // + auto_create_billing trigger every other billing_entries row
+        // goes through, just triggered programmatically) instead of
+        // inventing a parallel billing path.
+        // "If not and it's used another day, log it in the billing as per
+        // what was done" -- a different-day match is deliberately left
+        // untouched here; that TRT Stock job already goes through its own
+        // normal Final QC pass on its own timeline (see the 2026-09-02
+        // TRT Stock billing-routing fix) and bills itself independently,
+        // exactly as before.
+        if (locked[0].replacement_sn) {
+          const trtJob = D.service.find(r =>
+            r.app_sn === locked[0].replacement_sn &&
+            clinicIsTrtStock(r.clinic_name) &&
+            ['REFURB','REPAIR','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase()) &&
+            r.status === 'pending_final_qc' && !r.voided);
+          if (trtJob && trtJob.work_completed_at && localDateFromTs(trtJob.work_completed_at) === localDateStr()) {
+            const { data: trtLocked } = await withRetry(() => sb.from('service_requests')
+              .update({ status:'shipped', qc_status:'pass', qc_by:APP.session.user_id, qc_at:new Date().toISOString() })
+              .eq('request_id', trtJob.request_id).eq('status','pending_final_qc').eq('voided', false)
+              .select(), {label:'Auto TRT Stock QC (same-day replacement)'});
+            if (trtLocked && trtLocked.length) {
+              await withRetry(() => sb.from('qc_events').insert({
+                request_id: trtJob.request_id, qc_stage:'final', result:'pass', performed_by:APP.session.user_id,
+                is_final_pass:true, notes:`Auto-passed alongside replacement job ${p.request_id} (${locked[0].app_sn}) — same TRT Stock unit, same day`,
+              }), {label:'Auto TRT Stock QC event log'});
+              await withRetry(() => sb.from('billing_entries').update({ sent_out_at:new Date().toISOString() }).eq('request_id', trtJob.request_id), {label:'Auto TRT Stock billing sent_out_at'});
+              sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'qc', // fire-and-forget, see check_in
+                action:'Final QC passed (auto — TRT Stock via same-day replacement)', detail:`Logged into billing alongside ${p.request_id}`,
+                request_id:trtJob.request_id, app_sn:trtJob.app_sn, entity_type:'service_request'}).then(()=>{});
+              pushFinalQcRowToAccountingSheet(trtJob.request_id).catch(()=>{});
+            }
+          }
+        }
       }
       // qc_events (above) feeds KPI/FTQ math but was never surfaced in the
       // Audit Log itself -- neither was a pass that ships on the spot,
