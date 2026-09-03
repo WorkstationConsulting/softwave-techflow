@@ -2347,8 +2347,11 @@ canvas { max-width: 100%; }
                 <!-- Client-requested (2026-09-03 call, "I meant Ad-Hoc
                      Entry"): same bypass as Check-In -- see ciSnUnknown. -->
                 <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
-                  <input type="checkbox" id="ahSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('ahSn','ahSnUnknown')">
+                  <input type="checkbox" id="ahSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('ahSn','ahSnUnknown');toggleSnUnknownReason('ahSnUnknownReasonRow','ahSnUnknown')">
                   <label for="ahSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
+                </div>
+                <div id="ahSnUnknownReasonRow" style="display:none;margin-top:5px">
+                  <input class="fi" id="ahSnUnknownReason" placeholder="Why is the SN unknown? *" style="font-size:11px">
                 </div>
               </div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
@@ -2529,8 +2532,11 @@ canvas { max-width: 100%; }
                 <!-- Client-requested (2026-09-03 call): same bypass as the
                      Admin Check-In copy above -- see ciSnUnknown. -->
                 <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
-                  <input type="checkbox" id="mwCiSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('mwCiSn','mwCiSnUnknown')">
+                  <input type="checkbox" id="mwCiSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('mwCiSn','mwCiSnUnknown');toggleSnUnknownReason('mwCiSnUnknownReasonRow','mwCiSnUnknown')">
                   <label for="mwCiSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
+                </div>
+                <div id="mwCiSnUnknownReasonRow" style="display:none;margin-top:5px">
+                  <input class="fi" id="mwCiSnUnknownReason" placeholder="Why is the SN unknown? *" style="font-size:11px">
                 </div>
               </div>
               <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
@@ -2672,8 +2678,11 @@ canvas { max-width: 100%; }
                    the original check-in serial too -- not mandatory when
                    checked, see submitCheckIn. -->
               <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
-                <input type="checkbox" id="ciSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('ciSn','ciSnUnknown')">
+                <input type="checkbox" id="ciSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('ciSn','ciSnUnknown');toggleSnUnknownReason('ciSnUnknownReasonRow','ciSnUnknown')">
                 <label for="ciSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
+              </div>
+              <div id="ciSnUnknownReasonRow" style="display:none;margin-top:5px">
+                <input class="fi" id="ciSnUnknownReason" placeholder="Why is the SN unknown? *" style="font-size:11px">
               </div>
             </div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
@@ -5239,9 +5248,13 @@ async function demoApi(action, p) {
       // Client-requested (2026-09-03 call): same prefixed-note pattern this
       // app already uses for SCRAP/Client-SN-unknown (see saveQuickUpdate)
       // -- Client History's timeline only ever renders tech_notes, so this
-      // is what actually surfaces "Tech Marked As Unknown" there.
+      // is what actually surfaces "Tech Marked As Unknown" there. Reason is
+      // mandatory at every save-time gate above whenever sn_unknown is
+      // checked -- appended here so it travels with the same one marker
+      // string unknownSnReasonFrom() pulls back out for display.
       if (p.sn_unknown && !p.app_sn) {
-        checkInPatch.tech_notes = (checkInPatch.tech_notes ? checkInPatch.tech_notes + ' | ' : '') + 'Tech Marked As Unknown';
+        const reasonPart = p.sn_unknown_reason ? ': ' + p.sn_unknown_reason : '';
+        checkInPatch.tech_notes = (checkInPatch.tech_notes ? checkInPatch.tech_notes + ' | ' : '') + 'Tech Marked As Unknown' + reasonPart;
       }
       // Matches the label sortTriageRow's RTS destination already uses for
       // the same status, so a TRT Stock unit reads the same everywhere.
@@ -8290,6 +8303,23 @@ function syncReplSnUnknown(snInputId, checkboxId) {
   const snEl = document.getElementById(snInputId);
   if (snEl) { snEl.disabled = checked; if (checked) snEl.value = ''; }
 }
+// Client-requested (2026-09-03 call): a mandatory "why is SN unknown"
+// note whenever the check-in/Ad-Hoc App SN checkbox above is checked
+// (separate from Replacement SN's own version, which was never asked to
+// require a reason -- only the original check-in serial). Shows/hides
+// the reason row; the actual required-ness check happens at save time in
+// each of the three submit functions, same split as syncReplSnUnknown
+// itself (DOM sugar here, real enforcement at save).
+function toggleSnUnknownReason(reasonRowId, checkboxId) {
+  const checked = document.getElementById(checkboxId)?.checked || false;
+  const rowEl = document.getElementById(reasonRowId);
+  if (rowEl) { rowEl.style.display = checked ? 'flex' : 'none'; }
+  if (!checked) {
+    const reasonInputId = reasonRowId.replace('Row','');
+    const reasonEl = document.getElementById(reasonInputId);
+    if (reasonEl) reasonEl.value = '';
+  }
+}
 function rcParseAppSn(appSn) {
   const sn = (appSn||'').toUpperCase();
   const prefix = RC_APP_SN_PREFIXES.find(p => sn.startsWith(p));
@@ -9766,6 +9796,8 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     const sn = document.getElementById('ahSn')?.value.trim().toUpperCase() || '';
     const snUnknown = document.getElementById('ahSnUnknown')?.checked || false;
     if (!sn && !snUnknown) { toast('Enter an Applicator Serial Number'); return; }
+    const snUnknownReason = document.getElementById('ahSnUnknownReason')?.value.trim() || '';
+    if (snUnknown && !snUnknownReason) { toast('Enter a reason the SN is unknown'); return; }
     const created = await api('check_in', {
       app_sn: sn,
       swid: document.getElementById('ahSwid')?.value.trim() || '',
@@ -9777,6 +9809,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
       created_by: APP.session.name,
       user: APP.session.name,
       sn_unknown: snUnknown,
+      sn_unknown_reason: snUnknownReason,
     });
     if (!created) return; // check_in already toasted the real error
     id = created.request_id;
@@ -9943,7 +9976,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   document.getElementById('ahType').value='';
   document.getElementById('ahLookupNotice').innerHTML = '';
   const ahSnUnknownResetEl = document.getElementById('ahSnUnknown');
-  if (ahSnUnknownResetEl) { ahSnUnknownResetEl.checked = false; syncReplSnUnknown('ahSn','ahSnUnknown'); }
+  if (ahSnUnknownResetEl) { ahSnUnknownResetEl.checked = false; syncReplSnUnknown('ahSn','ahSnUnknown'); toggleSnUnknownReason('ahSnUnknownReasonRow','ahSnUnknown'); }
   initShockUnit('quShock,quShockOut');
   quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
@@ -10444,6 +10477,10 @@ async function submitAdHoc() {
   const sn = document.getElementById('ahSn').value.trim().toUpperCase();
   const snUnknown = document.getElementById('ahSnUnknown')?.checked || false;
   if (!sn && !snUnknown) { toast('Applicator SN required'); return; }
+  // Client-requested (2026-09-03 call): a reason is now mandatory whenever
+  // the SN-unknown checkbox is checked -- same "real enforcement at save,
+  // DOM sugar at toggle" split as everywhere else this pattern is used.
+  if (snUnknown && !document.getElementById('ahSnUnknownReason')?.value.trim()) { toast('Enter a reason the SN is unknown'); return; }
   // existingAhSn: if this matched an already-open job (doAhLookup), don't
   // re-reject its own already-on-file serial -- see appSnLooksValid.
   const existingAhSn = quMatchedRequestId ? APP.data.service.find(r => r.request_id === quMatchedRequestId)?.app_sn : null;
@@ -10484,13 +10521,14 @@ async function submitAdHocTrtStock(sn) {
       shock_reported:document.getElementById('ahShock').value,
       notes:document.getElementById('ahNotes').value, created_by:APP.session.name,
       sn_unknown: document.getElementById('ahSnUnknown')?.checked || false,
+      sn_unknown_reason: document.getElementById('ahSnUnknownReason')?.value.trim() || '',
       trt_stock: true, ad_hoc: true});
     if (!result) return; // demoApi already toasted the specific error
     ['ahSn','ahSwid','ahClinic','ahShock','ahNotes'].forEach(i => document.getElementById(i).value='');
     document.getElementById('ahType').value = '';
     document.getElementById('ahLookupNotice').innerHTML = '';
     const ahSnUnknownEl = document.getElementById('ahSnUnknown');
-    if (ahSnUnknownEl) { ahSnUnknownEl.checked = false; syncReplSnUnknown('ahSn','ahSnUnknown'); }
+    if (ahSnUnknownEl) { ahSnUnknownEl.checked = false; syncReplSnUnknown('ahSn','ahSnUnknown'); toggleSnUnknownReason('ahSnUnknownReasonRow','ahSnUnknown'); }
     if (document.getElementById('ahTrtStock')) document.getElementById('ahTrtStock').checked = false;
     updateAhIntakeFieldsForSn(''); // back to the "new walk-in" state for the next entry
     quMatchedRequestId = null;
@@ -10928,6 +10966,10 @@ async function submitCheckIn(dest) {
   const snUnknown = document.getElementById('ciSnUnknown')?.checked || false;
   if (!sn && !snUnknown) { toast('Applicator SN required'); return; }
   if (sn && !appSnLooksValid(sn, document.getElementById('ciType')?.value)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
+  // Client-requested (2026-09-03 call): a reason is now mandatory whenever
+  // the SN-unknown checkbox is checked.
+  const snUnknownReason = document.getElementById('ciSnUnknownReason')?.value.trim() || '';
+  if (snUnknown && !snUnknownReason) { toast('Enter a reason the SN is unknown'); return; }
   // App Type isn't mandatory for Taylor's check-in -- she's often working
   // through a batch faster than she can look each one up, and whoever
   // actually works the unit later can fill it in. Ad-Hoc Entry (the
@@ -10955,12 +10997,12 @@ async function submitCheckIn(dest) {
       shock_reported:document.getElementById('ciShock').value,
       manufacturing_date: document.getElementById('ciMfgDate').value || null,
       notes:document.getElementById('ciNotes').value, created_by:APP.session.name,
-      sn_unknown: snUnknown,
+      sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
     const ciSnUnknownEl = document.getElementById('ciSnUnknown');
-    if (ciSnUnknownEl) { ciSnUnknownEl.checked = false; syncReplSnUnknown('ciSn','ciSnUnknown'); }
+    if (ciSnUnknownEl) { ciSnUnknownEl.checked = false; syncReplSnUnknown('ciSn','ciSnUnknown'); toggleSnUnknownReason('ciSnUnknownReasonRow','ciSnUnknown'); }
     document.getElementById('ciCreditHoldNotice').innerHTML = '';
     toast(CI_DEST_LABELS[dest] || 'Checked in');
     renderAdmin();
@@ -11052,6 +11094,8 @@ async function submitCheckInMyWork(dest) {
   // App Type isn't mandatory for Taylor's check-in -- see submitCheckIn.
   const appType = document.getElementById('mwCiType').value;
   if (sn && !appSnLooksValid(sn, appType)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
+  const snUnknownReason = document.getElementById('mwCiSnUnknownReason')?.value.trim() || '';
+  if (snUnknown && !snUnknownReason) { toast('Enter a reason the SN is unknown'); return; }
   const doctor = document.getElementById('mwCiDoctor').value.trim();
   if (!doctor) { toast('Doctor name required'); return; }
   const email = document.getElementById('mwCiEmail').value.trim();
@@ -11074,12 +11118,12 @@ async function submitCheckInMyWork(dest) {
       shock_reported:document.getElementById('mwCiShock').value,
       manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
       notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name,
-      sn_unknown: snUnknown,
+      sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
     const mwCiSnUnknownEl = document.getElementById('mwCiSnUnknown');
-    if (mwCiSnUnknownEl) { mwCiSnUnknownEl.checked = false; syncReplSnUnknown('mwCiSn','mwCiSnUnknown'); }
+    if (mwCiSnUnknownEl) { mwCiSnUnknownEl.checked = false; syncReplSnUnknown('mwCiSn','mwCiSnUnknown'); toggleSnUnknownReason('mwCiSnUnknownReasonRow','mwCiSnUnknown'); }
     document.getElementById('mwCiCreditHoldNotice').innerHTML = '';
     toast(CI_DEST_LABELS[dest] || 'Checked in');
     renderMyWork();
@@ -11152,6 +11196,15 @@ async function runVlookup() {
   }
 }
 
+// Client-requested (2026-09-03 call, follow-up): the reason a tech gives
+// for the SN being unknown is now mandatory and travels inside the same
+// 'Tech Marked As Unknown' tech_notes marker (see 'check_in') -- pulled
+// back out here for display. tech_notes is already escapeHtml()'d by
+// mapServiceRow, so the extracted reason is safe to render as-is.
+function unknownSnReasonFrom(techNotes) {
+  const m = /Tech Marked As Unknown(?::\s*(.*?))?(?:\s\|\s|$)/.exec(techNotes||'');
+  return m && m[1] ? m[1] : '';
+}
 async function searchHistory() {
   const q = document.getElementById('historySearch').value.trim();
   const result = await api('search_history', {q});
@@ -11232,7 +11285,7 @@ async function searchHistory() {
   const unknownHtml = unknownCheckins.length === 0 ? '' : `
     <div class="history-section-label">Unknown SN Check-Ins</div>
     ${unknownCheckins.map(r => `<div class="app-card" onclick="showUnknownCheckinDetail('${r.request_id}')">
-        <div class="app-sn" style="color:var(--danger)">Tech Marked As Unknown</div>
+        <div class="app-sn" style="color:var(--danger)">Tech Marked As Unknown${unknownSnReasonFrom(r.tech_notes)?': '+unknownSnReasonFrom(r.tech_notes):''}</div>
         <div class="app-clinic">${highlightMatch(r.clinic||'—', q)}</div>
         <div class="app-meta">
           <span>Arrived ${r.date||'—'}${r.technician?' · '+r.technician:''}</span>
@@ -11253,7 +11306,7 @@ function showUnknownCheckinDetail(requestId) {
   if (!r) { document.getElementById('historyDetail').innerHTML = '<div class="no-selection">Not found</div>'; return; }
   document.getElementById('historyDetail').innerHTML = `
     <div class="detail-header">
-      <div class="detail-sn" style="color:var(--danger)">Tech Marked As Unknown</div>
+      <div class="detail-sn" style="color:var(--danger)">Tech Marked As Unknown${unknownSnReasonFrom(r.tech_notes)?': '+unknownSnReasonFrom(r.tech_notes):''}</div>
       <div class="detail-clinic">${r.clinic||'Unknown'}</div>
       <div class="detail-meta">
         ${r.swid?`<span class="swid-pill">SWID ${r.swid}</span>`:'<span class="swid-pill" style="opacity:.5">No SWID</span>'}
