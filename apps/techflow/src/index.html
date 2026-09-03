@@ -3160,6 +3160,18 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Device Serial</label><input class="fi" id="rcDeviceSerial"></div>
               <div class="fg" style="margin:0"><label class="fl">Measurement Device</label><input class="fi" id="rcMeasDevice"></div>
             </div>
+            <!-- Client-requested (2026-09-03, Isaac): "add a preset field for
+                 Leithan for the device name and device serial number" -- the
+                 rcSavePreset/rcLoadPreset('elecsafety') machinery already
+                 existed and was already auto-loaded silently on every form
+                 reset (see rcResetForm's rcLoadPreset('elecsafety', true)),
+                 same as electrode/refdrive below -- this panel was just
+                 missing the button those two already have, so it was
+                 impossible to ever save a preset into it in the first place.
+                 Same tester every time, so Leithan (or anyone) types it once,
+                 hits Save preset, and it's there on every future sheet. -->
+            <button class="tb-btn" style="margin-bottom:10px" onclick="rcSavePreset('elecsafety')">Save preset</button>
+            <button class="tb-btn" style="margin-bottom:10px" onclick="rcLoadPreset('elecsafety')">Load preset</button>
             <!-- Client-requested (2026-08-31 call): full test names instead
                  of the bare PE-R/NC/SFC shorthand -- same fix and same
                  reasoning as the Leithan-only panel below (see that one's
@@ -7002,10 +7014,26 @@ function toggleLeithanElecRow(id) {
 // (.qi-id, 10px). Everything here is now deliberately smaller than that
 // 10px baseline -- compact inline styles rather than a new global class,
 // scoped to just this panel.
+// Client-requested (2026-09-03, Isaac): same tester every time, so a fresh
+// row here should start pre-filled from whatever was saved via the general
+// Recharge Sheet screen's Electrical Safety "Save preset" button, not blank
+// -- same localStorage key rcSavePreset/rcLoadPreset('elecsafety') already
+// use, just read directly since this panel has no form fields to run
+// rcLoadPreset's own DOM-write logic against.
+function leithanElecSavedPreset() {
+  try {
+    const raw = localStorage.getItem(`tf_recharge_elecsafety_${APP.session.user_id}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch { return null; }
+}
 function leithanElecFieldsHtml(r) {
   const id = r.request_id;
   const signed = leithanElecSigned[id];
-  const d = leithanElecDraft[id] || { deviceSerial:'', measurementDevice:'', elec:['','','','',''] };
+  const preset = leithanElecSavedPreset();
+  const d = leithanElecDraft[id] || {
+    deviceSerial: preset?.deviceSerial || '', measurementDevice: preset?.measurementDevice || '',
+    elec: ['','','','',''],
+  };
   const isOpen = leithanElecOpenId === id;
   const esc = v => escapeHtml(v||'');
   const inp = 'width:100%;font-size:9px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);box-sizing:border-box';
