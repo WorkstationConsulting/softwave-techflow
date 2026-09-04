@@ -11201,7 +11201,15 @@ async function doAutoLookupSwid() {
   if (!data) return;
   const swidEl = document.getElementById('ciSwid'), clinicEl = document.getElementById('ciClinic'), mfgEl = document.getElementById('ciMfgDate');
   const doctorEl = document.getElementById('ciDoctor'), emailEl = document.getElementById('ciEmail'), typeEl = document.getElementById('ciType');
-  if (data.current_customer_swid && swidEl && !swidEl.value) {
+  // Client-reported (2026-09-04, Taylor): scanning a TRT Stock unit back
+  // in from MTS "only populated the serial number, no manufacturing date,
+  // where it came from" -- current_customer_swid is legitimately 0 for a
+  // TRT Stock unit (the real sentinel value, see 'check_in'), but `&&`
+  // treats 0 as falsy, so this whole block silently never ran for TRT
+  // Stock units -- SWID/Clinic never autofilled even though the data was
+  // right there. != null correctly lets a real 0 through while still
+  // skipping null/undefined (never on file at all).
+  if (data.current_customer_swid != null && swidEl && !swidEl.value) {
     swidEl.value = data.current_customer_swid;
     if (data.customers?.clinic_name && clinicEl && !clinicEl.value) clinicEl.value = data.customers.clinic_name;
     if (data.customers?.doctor_name && doctorEl && !doctorEl.value) doctorEl.value = data.customers.doctor_name;
@@ -11236,10 +11244,19 @@ async function submitCheckIn(dest) {
   // tech-facing check-in) still requires it.
   const appType = document.getElementById('ciType').value;
   const doctor = document.getElementById('ciDoctor').value.trim();
-  if (!doctor) { toast('Doctor name required'); return; }
   const email = document.getElementById('ciEmail').value.trim();
-  if (!email) { toast('Clinic email required'); return; }
-  if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  // Client-reported (2026-09-04, Taylor): "you have the email mandatory to
+  // fill out" on a TRT Stock check-in -- a TRT Stock unit has no real
+  // clinic/doctor at all (checkInPatch.doctor_name is already forced null
+  // for isTrtStock server-side, see 'check_in'), so requiring Taylor to
+  // type something into these two fields just to get past this check was
+  // never meaningful, only blocking. Every other destination still
+  // requires both, unchanged.
+  if (dest !== 'rts') {
+    if (!doctor) { toast('Doctor name required'); return; }
+    if (!email) { toast('Clinic email required'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  }
   const btns = ['ciSubmitBtn','ciBtnOoo','ciBtnRts','ciBtnSorting'].map(id => document.getElementById(id));
   if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the 4 buttons submits the same form
   btns.forEach(b => { if (b) b.disabled = true; });
@@ -11289,7 +11306,8 @@ async function doAutoLookupSwidMyWork() {
   if (!data) return;
   const swidEl = document.getElementById('mwCiSwid'), clinicEl = document.getElementById('mwCiClinic'), mfgEl = document.getElementById('mwCiMfgDate');
   const doctorEl = document.getElementById('mwCiDoctor'), emailEl = document.getElementById('mwCiEmail'), typeEl = document.getElementById('mwCiType');
-  if (data.current_customer_swid && swidEl && !swidEl.value) {
+  // Same fix as doAutoLookupSwid above -- see that comment.
+  if (data.current_customer_swid != null && swidEl && !swidEl.value) {
     swidEl.value = data.current_customer_swid;
     if (data.customers?.clinic_name && clinicEl && !clinicEl.value) clinicEl.value = data.customers.clinic_name;
     if (data.customers?.doctor_name && doctorEl && !doctorEl.value) doctorEl.value = data.customers.doctor_name;
@@ -11376,10 +11394,13 @@ async function submitCheckInMyWork(dest) {
   const snUnknownReason = document.getElementById('mwCiSnUnknownReason')?.value.trim() || '';
   if (snUnknown && !snUnknownReason) { toast('Enter a reason the SN is unknown'); return; }
   const doctor = document.getElementById('mwCiDoctor').value.trim();
-  if (!doctor) { toast('Doctor name required'); return; }
   const email = document.getElementById('mwCiEmail').value.trim();
-  if (!email) { toast('Clinic email required'); return; }
-  if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  // Same fix as submitCheckIn above -- see that comment.
+  if (dest !== 'rts') {
+    if (!doctor) { toast('Doctor name required'); return; }
+    if (!email) { toast('Clinic email required'); return; }
+    if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  }
   const btns = ['mwCiSubmitBtn','mwCiBtnOoo','mwCiBtnRts','mwCiBtnSorting'].map(id => document.getElementById(id));
   if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the 4 buttons submits the same form
   btns.forEach(b => { if (b) b.disabled = true; });
