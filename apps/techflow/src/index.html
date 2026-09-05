@@ -2362,6 +2362,16 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic" placeholder="Auto-fills once found" oninput="toggleWorkFields()"></div>
+              <!-- Client-reported (2026-09-04, Amanda -- billing export is
+                   missing Dr Name on every row): Ad-Hoc Entry, the screen
+                   techs actually use to log real repair work, never had a
+                   Doctor Name field at all -- Taylor's Check-In forms are
+                   the only place it was ever captured. Optional (not *),
+                   matching this whole form's "don't slow techs down"
+                   pattern (App Type/Priority are the only required fields
+                   here) -- an empty Dr Name still exports blank, same as
+                   today, just no longer structurally impossible to fill in. -->
+              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Doctor Name</label><input class="fi" id="ahDoctor" placeholder="Optional"></div>
               <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ahPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>Pickup</option></select></div>
               <div class="fg" style="margin:0"><label class="fl" id="ahShockLabel">Shock Reported %</label><input class="fi" id="ahShock"></div>
               <!-- Client-requested (2026-08-27): Shock Reported/Arrival Condition
@@ -10032,6 +10042,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
       swid: document.getElementById('ahSwid')?.value.trim() || '',
       clinic: document.getElementById('ahClinic')?.value.trim() || '',
       app_type: appType,
+      doctor: document.getElementById('ahDoctor')?.value.trim() || '',
       priority: document.getElementById('ahPrio')?.value || 'Regular',
       shock_reported: document.getElementById('ahShock')?.value || '',
       notes: document.getElementById('ahNotes')?.value || '',
@@ -10200,7 +10211,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   }
 
   // Clear form
-  ['ahSn','ahSwid','ahClinic','quShock','quShockOut','ahNotes','quProviderLink','quReplacementSn','quReplacementType','quMtsReason','quScrapReason']
+  ['ahSn','ahSwid','ahClinic','ahDoctor','quShock','quShockOut','ahNotes','quProviderLink','quReplacementSn','quReplacementType','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
   document.getElementById('ahType').value='';
   document.getElementById('ahLookupNotice').innerHTML = '';
@@ -14931,6 +14942,41 @@ async function saveBacklogEdit() {
 // Field order/shape matches the real billing/accounting Google Sheet
 // exactly (see docs/BILLING_SHEET_SYNC_GUIDE.md) -- not the app's own
 // billing-log columns, which differ.
+// Client-reported (2026-09-04, Amanda -- accounting team needs pure
+// numbers, "it cannot state 500K, it needs to read 500,000"): shock count
+// fields have always been free text with zero format enforcement --
+// techs use at least 3 different conventions in the same column (a plain
+// count, a %, or shorthand like "500K" meaning the app's own rated
+// capacity, e.g. "500 S APP" -> 500,000). None of this is new; export
+// just never normalized it. Percent values are converted using the app's
+// own rated capacity (parsed from its type name) since accounting
+// confirmed that's the correct real-world meaning of "100%" on this
+// specific applicator, not left as a bare percentage. Anything that
+// doesn't match a known pattern (blank, "n/a", a genuinely unparseable
+// value) is left exactly as-is rather than guessing -- a wrong fabricated
+// number would be worse than an unconverted one accounting can still spot
+// and ask about.
+function appTypeRatedCapacity(appType) {
+  const t = (appType||'').trim().toUpperCase();
+  if (!t) return null;
+  if (t.startsWith('1 MIL')) return 1000000;
+  const m = t.match(/^(\d+)/);
+  return m ? parseInt(m[1], 10) * 1000 : null;
+}
+function normalizeShockCount(raw, appType) {
+  const s = (raw||'').trim();
+  if (!s) return '';
+  const pct = s.match(/^(\d+(?:\.\d+)?)\s*%$/);
+  if (pct) {
+    const cap = appTypeRatedCapacity(appType);
+    if (cap == null) return s; // unknown app type -- can't convert safely, leave as typed
+    return Math.round(cap * parseFloat(pct[1]) / 100).toLocaleString('en-US');
+  }
+  const k = s.match(/^(\d+(?:\.\d+)?)\s*K$/i);
+  if (k) return Math.round(parseFloat(k[1]) * 1000).toLocaleString('en-US');
+  if (/^\d+$/.test(s)) return parseInt(s, 10).toLocaleString('en-US');
+  return s; // not a recognized numeric format -- pass through unchanged
+}
 function accountingRowFields(r) {
   return {
     date: localDateFromTs(r.work_completed_at) || r.date,
@@ -14940,18 +14986,24 @@ function accountingRowFields(r) {
     app_type: r.app_type,
     app_sn: r.app_sn,
     shock_reported: r.shock_reported,
-    shock_actual: r.shock_actual,
+    shock_actual: normalizeShockCount(r.shock_actual, r.app_type),
     work_done: r.work_done,
     parts_replaced: r.parts_replaced,
     replacement_sn: r.replacement_sn,
-    shock_outgoing: r.shock_outgoing,
+    shock_outgoing: normalizeShockCount(r.shock_outgoing, r.app_type),
     tech_notes: r.tech_notes,
     cartridges_sent: r.cartridges_sent || '',
     backup_sheets: r.provider_form_link || '',
+    // Client-requested (2026-09-04, Amanda): "shipping type - they use
+    // this to apply the shipping cost to invoices" -- was never in this
+    // export at all. Appended as a new LAST column rather than inserted
+    // in the middle, so every column position accounting's spreadsheet
+    // already maps to stays exactly where it was.
+    shipping_type: r.priority || '',
   };
 }
-const ACCOUNTING_HEADERS = ['Date','Technician','Clinic Name','Dr. Name','Type of Applicator','Applicator Serial Number','Customer Reported Shock Count','Actual Shock Count','What was done?','Parts Replaced/Reason for Repair','Replacement SN','Outgoing Shock Count','Technician Notes','Cartridges Sent','Backup Sheets'];
-const ACCOUNTING_KEYS = ['date','technician','clinic','doctor','app_type','app_sn','shock_reported','shock_actual','work_done','parts_replaced','replacement_sn','shock_outgoing','tech_notes','cartridges_sent','backup_sheets'];
+const ACCOUNTING_HEADERS = ['Date','Technician','Clinic Name','Dr. Name','Type of Applicator','Applicator Serial Number','Customer Reported Shock Count','Actual Shock Count','What was done?','Parts Replaced/Reason for Repair','Replacement SN','Outgoing Shock Count','Technician Notes','Cartridges Sent','Backup Sheets','Shipping Type'];
+const ACCOUNTING_KEYS = ['date','technician','clinic','doctor','app_type','app_sn','shock_reported','shock_actual','work_done','parts_replaced','replacement_sn','shock_outgoing','tech_notes','cartridges_sent','backup_sheets','shipping_type'];
 
 function getAccountingRows(from, to) {
   return APP.data.service
