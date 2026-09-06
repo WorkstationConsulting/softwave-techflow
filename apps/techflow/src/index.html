@@ -2405,8 +2405,10 @@ canvas { max-width: 100%; }
                     <span>This Unit</span>
                     <div class="unit-toggle" data-for-group="quShock,quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#','quShock,quShockOut')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%','quShock,quShockOut')">%</button></div>
                   </div>
-                  <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000"></div></div>
-                  <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000"></div></div>
+                  <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000" oninput="updateShockMatchWarning('quWorkDone','quShock','quShockOut','quShockWarn')"></div></div>
+                  <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000" oninput="updateShockMatchWarning('quWorkDone','quShock','quShockOut','quShockWarn')"></div>
+                    <div id="quShockWarn" style="display:none;margin-top:4px;font-size:10px;color:var(--warning)">⚠ Same as Actual Shock Count — double check this is really what went out on a refurb</div>
+                  </div>
                   <div class="fg" style="margin:0"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
                 </div>
                 <div class="wip-col" id="quCol-outgoing" style="display:none">
@@ -2563,7 +2565,7 @@ canvas { max-width: 100%; }
               </div>
               <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="mwCiCreditHoldNotice"></div>
-              <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestMwCiClinic()"><div id="mwCiClinicResults"></div></div>
+              <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestMwCiClinic();updateTrtStockFieldHints('mwCi')"><div id="mwCiClinicResults"></div></div>
               <!-- Not actually required (see submitCheckInMyWork) -- the *
                    was misleading, dropped per client request 2026-08-13. -->
               <div class="fg" style="margin:0"><label class="fl">App Type</label>
@@ -2571,10 +2573,11 @@ canvas { max-width: 100%; }
               </div>
               <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="mwCiEmail" placeholder="Auto-fills if on file"></div>
-              <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="mwCiPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>N/A</option></select></div>
+              <div class="fg" style="margin:0" id="mwCiPrioWrap"><label class="fl">Priority *</label><select class="fi" id="mwCiPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>N/A</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Date of Arrival</label><input class="fi" type="date" id="mwCiDateArrival"></div>
-              <div class="fg" style="margin:0"><label class="fl">Cartridges Received</label><input class="fi" id="mwCiCartridges" placeholder="e.g. 2 Blue, 1 Clear"></div>
-              <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="mwCiShock" placeholder="e.g. 42%"></div>
+              <div class="fg" style="margin:0" id="mwCiCartridgesWrap"><label class="fl">Cartridges Received</label><input class="fi" id="mwCiCartridges" placeholder="e.g. 2 Blue, 1 Clear"></div>
+              <div class="fg" style="margin:0" id="mwCiShockWrap"><label class="fl">Customer Reported Shock %</label><input class="fi" id="mwCiShock" placeholder="e.g. 42%"></div>
+              <div class="fg" style="margin:0;grid-column:1/-1;display:none" id="mwCiTrtHint"><div style="border-left:3px solid var(--muted);padding:8px 12px;font-size:11px;color:var(--muted);background:var(--panel);border-radius:var(--r-sm)">TRT Stock unit — Priority/Cartridges/Shock % don't apply and can be left blank.</div></div>
               <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="mwCiMfgDate"></div>
               <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="mwCiNotes" placeholder="Any notes at intake…"></div>
             </div>
@@ -2713,7 +2716,7 @@ canvas { max-width: 100%; }
             </div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0;grid-column:1/-1" id="ciCreditHoldNotice"></div>
-            <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestCiClinic()"><div id="ciClinicResults"></div></div>
+            <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestCiClinic();updateTrtStockFieldHints('ci')"><div id="ciClinicResults"></div></div>
             <!-- Not actually required (see submitCheckIn) -- the * was
                  misleading, dropped per client request 2026-08-13. -->
             <div class="fg" style="margin:0"><label class="fl">App Type</label>
@@ -2721,10 +2724,19 @@ canvas { max-width: 100%; }
             </div>
             <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="ciEmail" placeholder="Auto-fills if on file"></div>
-            <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>N/A</option></select></div>
+            <div class="fg" style="margin:0" id="ciPrioWrap"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>N/A</option></select></div>
             <div class="fg" style="margin:0"><label class="fl">Date of Arrival</label><input class="fi" type="date" id="ciDateArrival"></div>
-            <div class="fg" style="margin:0"><label class="fl">Cartridges Received</label><input class="fi" id="ciCartridges" placeholder="e.g. 2 Blue, 1 Clear"></div>
-            <div class="fg" style="margin:0"><label class="fl">Customer Reported Shock %</label><input class="fi" id="ciShock" placeholder="e.g. 42%"></div>
+            <div class="fg" style="margin:0" id="ciCartridgesWrap"><label class="fl">Cartridges Received</label><input class="fi" id="ciCartridges" placeholder="e.g. 2 Blue, 1 Clear"></div>
+            <div class="fg" style="margin:0" id="ciShockWrap"><label class="fl">Customer Reported Shock %</label><input class="fi" id="ciShock" placeholder="e.g. 42%"></div>
+            <!-- Client-requested (2026-09-04, Taylor): "is there a way to log
+                 TRT stock from MTS separately since certain categories are
+                 N/A, like ship time, carts, shock count" -- these 3 were
+                 never actually required (checked submitCheckIn directly),
+                 just visually present and confusing. Reacts live off the
+                 Clinic field the same way the SWID/Doctor/Email auto-fill
+                 already does -- no new upfront toggle, matches the existing
+                 "type/pick the clinic, the form reacts" pattern. -->
+            <div class="fg" style="margin:0;grid-column:1/-1;display:none" id="ciTrtHint"><div style="border-left:3px solid var(--muted);padding:8px 12px;font-size:11px;color:var(--muted);background:var(--panel);border-radius:var(--r-sm)">TRT Stock unit — Priority/Cartridges/Shock % don't apply and can be left blank.</div></div>
             <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="ciMfgDate"></div>
             <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
           </div>
@@ -9084,11 +9096,12 @@ async function renderActiveJobs() {
             </div>
             <div class="wip-field">
               <div class="wip-label">Actual Shock Count</div>
-              <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}"></div>
+              <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}" oninput="updateShockMatchWarning('jw-${r.request_id}','js-${r.request_id}','jso-${r.request_id}','jshockwarn-${r.request_id}')"></div>
             </div>
             <div class="wip-field">
               <div class="wip-label">Outgoing Shock Count</div>
-              <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}" oninput="const rd=document.getElementById('jref110-${r.request_id}'); if(rd) rd.value=this.value;"></div>
+              <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}" oninput="const rd=document.getElementById('jref110-${r.request_id}'); if(rd) rd.value=this.value; updateShockMatchWarning('jw-${r.request_id}','js-${r.request_id}','jso-${r.request_id}','jshockwarn-${r.request_id}')"></div>
+              <div id="jshockwarn-${r.request_id}" style="display:none;margin-top:4px;font-size:10px;color:var(--warning)">⚠ Same as Actual Shock Count — double check this is really what went out on a refurb</div>
             </div>
             <div class="wip-field" id="jelpos-wrap-${r.request_id}" style="display:${needsElPos?'block':'none'}">
               <div class="wip-label">El_Pos <span style="color:var(--faint);font-weight:400">(Recharge Sheet §12)</span></div>
@@ -9338,6 +9351,25 @@ function autoSelectElectrodeIfRefurb(workDoneVal, containerId) {
   const npf = document.querySelector(`#${containerId} .hf-btn[data-tag="no-problem-found"]`);
   if (npf) npf.classList.remove('on');
 }
+// Client-reported (2026-09-04, Amanda via billing export review): saw
+// several REFURB jobs going out with the exact same shock count they came
+// in with (e.g. 350K in, 350K out) -- checked the code first: there's no
+// auto-copy anywhere that could cause this (autoFillOutgoingShockPct below
+// only ever writes a flat 100% default into a BLANK field, never mirrors
+// Actual into Outgoing) -- so this is a tech typing the same value into
+// both fields, not a bug to fix in the pipeline. Can't block it outright
+// (a genuinely identical reading is possible, just unusual for a REFURB),
+// so this is a soft, non-blocking nudge only -- doesn't stop Save/Transfer,
+// just flags it so a tech catches their own mistake before it ships.
+function updateShockMatchWarning(workDoneId, actualId, outgoingId, warnId) {
+  const warnEl = document.getElementById(warnId);
+  if (!warnEl) return;
+  const w = (document.getElementById(workDoneId)?.value||'').toUpperCase();
+  const isRefurb = w === 'REFURB' || w === 'REPAIR-REFURB';
+  const a = (document.getElementById(actualId)?.value||'').trim();
+  const o = (document.getElementById(outgoingId)?.value||'').trim();
+  warnEl.style.display = (isRefurb && a && o && a === o) ? '' : 'none';
+}
 function autoFillOutgoingShockPct(workDoneVal, appTypeVal, shockOutId) {
   const w = (workDoneVal||'').toUpperCase();
   const isRefurb = w === 'REFURB' || w === 'REPAIR-REFURB';
@@ -9364,6 +9396,7 @@ function autoFillOutgoingShockPct(workDoneVal, appTypeVal, shockOutId) {
 function onInlineWorkChange(id) {
   const w = (document.getElementById('jw-'+id)?.value||'').toUpperCase();
   autoFillOutgoingShockPct(w, document.getElementById('jt-'+id)?.value, 'jso-'+id);
+  updateShockMatchWarning('jw-'+id, 'js-'+id, 'jso-'+id, 'jshockwarn-'+id);
   autoSelectElectrodeIfRefurb(w, 'jp-'+id);
   const replGroup = document.getElementById('jr-'+id);
   const mtsGroup = document.getElementById('jm-'+id);
@@ -9905,6 +9938,7 @@ function setRepairTags(containerId, selectedCsv) {
 function toggleWorkFields() {
   const w = (document.getElementById('quWorkDone')?.value||'').toUpperCase();
   autoFillOutgoingShockPct(w, document.getElementById('ahType')?.value, 'quShockOut');
+  updateShockMatchWarning('quWorkDone', 'quShock', 'quShockOut', 'quShockWarn');
   autoSelectElectrodeIfRefurb(w, 'quPartsTags');
   const rg = document.getElementById('quReplacementGroup');
   const mg = document.getElementById('quMtsGroup');
@@ -11232,6 +11266,7 @@ async function doAutoLookupSwid() {
   if (data.app_type && typeEl && !typeEl.value) { typeEl.value = data.app_type; applySnCap('ciSn', data.app_type); }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
   checkCreditHoldNotice(data.current_customer_swid, 'ciCreditHoldNotice');
+  updateTrtStockFieldHints('ci'); // Clinic may have just been set programmatically above, not via typing
 }
 
 const CI_DEST_LABELS = { ready: 'Checked in — moved to Ready Queue', ooo: 'Checked in — Out of Order', rts: 'Checked in — added to TRT Stock', needs_sorting: 'Checked in — Needs Sorting' };
@@ -11292,6 +11327,7 @@ async function submitCheckIn(dest) {
     const ciSnUnknownEl = document.getElementById('ciSnUnknown');
     if (ciSnUnknownEl) { ciSnUnknownEl.checked = false; syncReplSnUnknown('ciSn','ciSnUnknown'); toggleSnUnknownReason('ciSnUnknownReasonRow','ciSnUnknown'); }
     document.getElementById('ciCreditHoldNotice').innerHTML = '';
+    updateTrtStockFieldHints('ci'); // Clinic field just got cleared -- reset the N/A dimming too
     toast(CI_DEST_LABELS[dest] || 'Checked in');
     renderAdmin();
   } finally {
@@ -11327,6 +11363,7 @@ async function doAutoLookupSwidMyWork() {
   if (data.app_type && typeEl && !typeEl.value) { typeEl.value = data.app_type; applySnCap('mwCiSn', data.app_type); }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
   checkCreditHoldNotice(data.current_customer_swid, 'mwCiCreditHoldNotice');
+  updateTrtStockFieldHints('mwCi'); // Clinic may have just been set programmatically above, not via typing
 }
 
 // Client-requested (2026-08-20): clinic-name suggestions while typing on
@@ -11339,6 +11376,29 @@ async function doAutoLookupSwidMyWork() {
 // fills the Clinic field -- deliberately doesn't touch Doctor/Email/SWID
 // the way a serial-number match above does, since that's not what was
 // asked for here.
+// Client-requested (2026-09-04, Taylor): "is there a way to log TRT stock
+// from MTS separately since certain categories are N/A, like ship time,
+// carts, shock count" -- these 3 fields were never actually required
+// (checked submitCheckIn/submitCheckInMyWork directly, nothing blocks on
+// them), just visually present and confusing regardless of what's being
+// checked in. Reacts live off the Clinic field the same way the
+// SWID/Doctor/Email auto-fill already does, rather than adding a new
+// upfront "what kind of check-in is this" step -- Check-In's destination
+// is only chosen at the end (which of the 4 buttons gets clicked), so
+// there's nowhere earlier in the form to hang a real toggle on. Purely
+// visual/informational -- doesn't clear, disable, or validate anything,
+// so it can't block a submit even if clinicIsTrtStock's fuzzy match is
+// ever wrong for an edge-case clinic name.
+function updateTrtStockFieldHints(prefix) {
+  const clinicVal = document.getElementById(prefix+'Clinic')?.value || '';
+  const isTrt = clinicIsTrtStock(clinicVal);
+  ['Prio','Cartridges','Shock'].forEach(suffix => {
+    const wrap = document.getElementById(prefix+suffix+'Wrap');
+    if (wrap) wrap.style.opacity = isTrt ? '0.45' : '1';
+  });
+  const hintEl = document.getElementById(prefix+'TrtHint');
+  if (hintEl) hintEl.style.display = isTrt ? '' : 'none';
+}
 function suggestClinicNames(inputId, resultsId) {
   const q = document.getElementById(inputId)?.value.trim().toLowerCase();
   const resultsEl = document.getElementById(resultsId);
@@ -11381,6 +11441,9 @@ async function fillClinicSuggestion(inputId, resultsId, clinic) {
     if (doctorEl && !doctorEl.value && data.doctor_name) doctorEl.value = data.doctor_name;
     if (emailEl && !emailEl.value && data.email) emailEl.value = data.email;
   }
+  // Picking a suggestion sets .value directly, which doesn't fire the
+  // Clinic field's own oninput -- update the TRT Stock hint explicitly.
+  updateTrtStockFieldHints(prefix);
 }
 const debouncedSuggestCiClinic = debounce(() => suggestClinicNames('ciClinic', 'ciClinicResults'), 250);
 const debouncedSuggestMwCiClinic = debounce(() => suggestClinicNames('mwCiClinic', 'mwCiClinicResults'), 250);
@@ -11436,6 +11499,7 @@ async function submitCheckInMyWork(dest) {
     const mwCiSnUnknownEl = document.getElementById('mwCiSnUnknown');
     if (mwCiSnUnknownEl) { mwCiSnUnknownEl.checked = false; syncReplSnUnknown('mwCiSn','mwCiSnUnknown'); toggleSnUnknownReason('mwCiSnUnknownReasonRow','mwCiSnUnknown'); }
     document.getElementById('mwCiCreditHoldNotice').innerHTML = '';
+    updateTrtStockFieldHints('mwCi'); // Clinic field just got cleared -- reset the N/A dimming too
     toast(CI_DEST_LABELS[dest] || 'Checked in');
     renderMyWork();
   } finally {
