@@ -5394,7 +5394,9 @@ async function demoApi(action, p) {
       }
       // Matches the label sortTriageRow's RTS destination already uses for
       // the same status, so a TRT Stock unit reads the same everywhere.
-      if (isTrtStock) checkInPatch.work_done = 'RETURN TO STOCK';
+      // Phase 2 (dual-write) of the Work Done schema split -- see
+      // deriveWorkPerformedOutcome's own comment.
+      if (isTrtStock) Object.assign(checkInPatch, { work_done: 'RETURN TO STOCK' }, deriveWorkPerformedOutcome('RETURN TO STOCK', checkInPatch.tech_notes));
       // Date of Arrival -- only override the DEFAULT NOW() when Taylor
       // actually entered one; parseSaneDate rejects nonsense years the same
       // way the sheet-sync/Excel import paths already do.
@@ -5564,7 +5566,15 @@ async function demoApi(action, p) {
       const patch = {};
       if (p.status === 'Done') { patch.status = 'pending_final_qc'; patch.work_completed_at = new Date().toISOString(); } // Room QC stage removed -- straight to Final QC
       else if (p.status) patch.status = STATUS_TO_DB[p.status] || p.status;
-      if (p.work_done) patch.work_done = p.work_done;
+      if (p.work_done) {
+        patch.work_done = p.work_done;
+        // Phase 2 (dual-write) of the Work Done schema split -- see
+        // deriveWorkPerformedOutcome's own comment. tech_notes read from
+        // p (the same value this same call is about to save) so the
+        // replacement_source detection sees it even on the exact save
+        // that first writes the "Used to replace:" marker.
+        Object.assign(patch, deriveWorkPerformedOutcome(p.work_done, p.tech_notes));
+      }
       if (p.app_type) patch.app_type = p.app_type;
       if (p.parts_replaced) patch.parts_replaced = p.parts_replaced;
       if (p.shock_actual !== undefined) patch.actual_shock_count = p.shock_actual;
@@ -9927,6 +9937,51 @@ const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT FOR APP NOT HERE', 'RETURN
 const NEEDS_MTS = new Set(['REPAIR-SENT TO MTS']);
 const NEEDS_SCRAP = new Set(['SCRAP']);
 
+// Client-requested (2026-09-07): Phase 2 (dual-write) of the ALREADY-
+// DECIDED Work Done schema split -- see docs/WORK_DONE_MIGRATION_PLAN.md,
+// finalized by Isaac 2026-08-27, Phase 1 (schema + historical backfill,
+// migration 51) already live. This is the exact same mapping the Phase 1
+// backfill used (20260701000051_work_done_split_phase1.sql section 3),
+// now applied going forward on every save -- lets a later diff between
+// derived-from-work_done and actually-stored work_performed/outcome
+// verify zero drift before any UI cutover (plan section 5, step 2),
+// without changing anything a tech sees or does today.
+//
+// unknown_legacy is deliberately never produced here -- the plan is
+// explicit that value only ever exists on backfilled historical rows,
+// "unselectable in the UI going forward." Same for RETURN TO STOCK/BAD
+// CHIP/NEW APP as full mappings: RETURN TO STOCK's real work_performed
+// going forward is undetermined by this label alone (same reasoning the
+// plan already applied to its historical rows) -- outcome/shipment_context
+// still derive cleanly (the unit IS physically here, headed to stock),
+// just not work_performed. BAD CHIP and NEW APP aren't live Work Done
+// options any more/at all respectively, so they're not mapped going
+// forward either.
+function deriveWorkPerformedOutcome(workDone, techNotes) {
+  const w = (workDone||'').toUpperCase();
+  const replacementSource = /^Used to replace:/i.test((techNotes||'').trim()) ? 'stock' : 'new';
+  const MAP = {
+    'REFURB':                       {work_performed:'refurb',          outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null},
+    'REPAIR':                       {work_performed:'repair',          outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null},
+    'REPAIR-REFURB':                {work_performed:'repair_refurb',   outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null},
+    'CHECKED/CLEANED':              {work_performed:'checked_cleaned', outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null},
+    // Client-caught (2026-09-07, diff-verification against the real Phase
+    // 1 backfill): the plan doc's own markdown table shows "—" for these
+    // two rows' shipment_context, but the ACTUAL migration SQL that ran
+    // (20260701000051, confirmed by querying every real backfilled row)
+    // explicitly used 'HERE', not null -- the executed SQL is the ground
+    // truth, not the doc's shorthand summary of it.
+    'REPAIR-SENT TO MTS':           {work_performed:'repair',          outcome:'to_mts',             shipment_context:'HERE',                  replacement_source:null},
+    'SCRAP':                        {work_performed:'scrap_eval',      outcome:'scrap_ooo',          shipment_context:'HERE',                  replacement_source:null},
+    'REPLACEMENT':                  {work_performed:'none',            outcome:'exchange',           shipment_context:'REPLACING_APP_HERE',    replacement_source:replacementSource},
+    'REPAIR-REPLACEMENT':           {work_performed:'repair',          outcome:'exchange',           shipment_context:'REPLACING_APP_HERE',    replacement_source:replacementSource},
+    'REPLACEMENT FOR APP NOT HERE': {work_performed:'none',            outcome:'exchange',           shipment_context:'REPLACING_APP_NOT_HERE',replacement_source:replacementSource},
+    'UPGRADE TO':                   {work_performed:'none',            outcome:'upgrade',            shipment_context:null,                    replacement_source:null},
+    'RETURN TO STOCK':              {work_performed:null,              outcome:'to_stock',           shipment_context:'HERE',                  replacement_source:null},
+  };
+  return MAP[w] || {work_performed:null, outcome:null, shipment_context:null, replacement_source:null};
+}
+
 function applyReplacementTypeOptions(selectEl, workDone) {
   const w = (workDone || '').toUpperCase();
   const isUpgrade = w === 'UPGRADE TO';
@@ -10707,8 +10762,11 @@ async function sortTriageRow(requestId, dest) {
   const row = APP.data.service.find(r => r.request_id === requestId);
   if (!row) return;
   let update;
-  if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = { status: 'checked_in', work_done: dest };
-  else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK' };
+  // Phase 2 (dual-write) of the Work Done schema split -- see
+  // deriveWorkPerformedOutcome's own comment. row.tech_notes read from the
+  // cached row this whole function already looked up above.
+  if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = { status: 'checked_in', work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
+  else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK', ...deriveWorkPerformedOutcome('RETURN TO STOCK', row.tech_notes) };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
   else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
   else if (dest === 'READY') update = { status: 'checked_in' };
