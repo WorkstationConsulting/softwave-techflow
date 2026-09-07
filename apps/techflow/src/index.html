@@ -4730,11 +4730,6 @@ function mapServiceRow(r, qc) {
     compliance_cartridge: !!r.compliance_cartridge, compliance_testing: !!r.compliance_testing,
     compliance_packaging: !!r.compliance_packaging,
     work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'', shipped_by:'',
-    // Client-requested (2026-09-08, Phase 3 UI): the raw enum values as-is
-    // (not display labels -- those live in WORK_PERFORMED_OPTIONS/
-    // OUTCOME_OPTIONS), so the new dropdowns can pre-select whatever's
-    // already on file.
-    work_performed: r.work_performed||'', outcome: r.outcome||'', shipment_context: r.shipment_context||'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     requested_priority: PRIORITY_FROM_DB[r.requested_priority] || '',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
@@ -5573,21 +5568,12 @@ async function demoApi(action, p) {
       else if (p.status) patch.status = STATUS_TO_DB[p.status] || p.status;
       if (p.work_done) {
         patch.work_done = p.work_done;
-        // Phase 3 (2026-09-08): if the caller already knows the real
-        // Work Performed/Outcome the tech actually picked (Active Jobs'
-        // new two-dropdown UI), use that directly -- more accurate than
-        // re-deriving from the legacy label. Every other entry point
-        // (Quick Update, Ad-Hoc, Check-In, sortTriageRow) doesn't have
-        // this UI yet, so falls back to Phase 2's derivation exactly as
-        // before.
-        if (p.work_performed !== undefined || p.outcome !== undefined) {
-          patch.work_performed = p.work_performed || null;
-          patch.outcome = p.outcome || null;
-          patch.shipment_context = p.shipment_context || null;
-          patch.replacement_source = /^Used to replace:/i.test((p.tech_notes||'').trim()) ? 'stock' : (p.outcome === 'exchange' ? 'new' : null);
-        } else {
-          Object.assign(patch, deriveWorkPerformedOutcome(p.work_done, p.tech_notes));
-        }
+        // Phase 2 (dual-write) of the Work Done schema split -- see
+        // deriveWorkPerformedOutcome's own comment. tech_notes read from
+        // p (the same value this same call is about to save) so the
+        // replacement_source detection sees it even on the exact save
+        // that first writes the "Used to replace:" marker.
+        Object.assign(patch, deriveWorkPerformedOutcome(p.work_done, p.tech_notes));
       }
       if (p.app_type) patch.app_type = p.app_type;
       if (p.parts_replaced) patch.parts_replaced = p.parts_replaced;
@@ -9149,44 +9135,9 @@ async function renderActiveJobs() {
               ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o=>`<option value="${o}" ${r.app_type===o?'selected':''}>${o}</option>`).join('')}
             </select>
           </div>
-          <!-- Client-requested (2026-09-08, Phase 3): if this row hasn't
-               been dual-written yet (work_performed still null -- an
-               older job, or one saved before this UI existed), fall back
-               to deriving the pre-selected values from its real work_done
-               instead of leaving both dropdowns blank -- otherwise a tech
-               opening an existing card and clicking Save without
-               touching these would silently blank out a value that was
-               already correctly implied by work_done. -->
-          ${(() => {
-            const derived = r.work_performed ? {work_performed:r.work_performed, outcome:r.outcome, shipment_context:r.shipment_context} : deriveWorkPerformedOutcome(r.work_done, r.tech_notes);
-            const outcomeKey = derived.outcome ? derived.outcome + '|' + (derived.shipment_context||'') : '';
-            return `
           <div class="wip-field">
-            <div class="wip-label">Work Performed *</div>
-            <select class="wip-val" id="jwp-${r.request_id}" onchange="onInlineWorkPartsChange('${r.request_id}')">
-              <option value="">Select...</option>
-              ${WORK_PERFORMED_OPTIONS.map(o=>`<option value="${o.value}" ${derived.work_performed===o.value?'selected':''}>${o.label}</option>`).join('')}
-            </select>
-          </div>
-          <div class="wip-field">
-            <div class="wip-label">Outcome *</div>
-            <select class="wip-val" id="jout-${r.request_id}" onchange="onInlineWorkPartsChange('${r.request_id}')">
-              <option value="">Select...</option>
-              ${OUTCOME_OPTIONS.map(o=>`<option value="${o.value}" ${outcomeKey===o.value?'selected':''}>${o.label}</option>`).join('')}
-            </select>
-          </div>`;
-          })()}
-          <!-- Client-requested (2026-09-08, Phase 3): the two dropdowns
-               above are what a tech actually picks now -- this select is
-               hidden and auto-computed from them (legacyWorkDoneFromParts)
-               so every existing screen/badge/KPI/export/conditional-field
-               rule in this app (all keyed off jw-${id}'s value, dozens of
-               call sites) keeps working completely unchanged. Not a
-               <input type=hidden> -- stays a real <select> with the same
-               id/options so onInlineWorkChange and everything downstream
-               of it can keep reading it exactly as before. -->
-          <div class="wip-field" style="display:none">
-            <select class="wip-val" id="jw-${r.request_id}">
+            <div class="wip-label">Work Done *</div>
+            <select class="wip-val" id="jw-${r.request_id}" onchange="onInlineWorkChange('${r.request_id}')">
               <option value="">Select type...</option>
               ${workOptions.map(o=>`<option value="${o}" ${r.work_done===o?'selected':''}>${o}</option>`).join('')}
             </select>
@@ -9722,20 +9673,10 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     openNoProviderFormConfirm(id, sr?.app_sn||'', () => saveInlineUpdate(id, markDone, true));
     return;
   }
-  // Client-requested (2026-09-08, Phase 3): the tech's real Work
-  // Performed + Outcome choice, sent directly rather than re-derived from
-  // the legacy w value -- more accurate than a lossy round-trip, and this
-  // is exactly what deriveWorkPerformedOutcome falls back to computing
-  // for the other entry points that don't have this UI yet.
-  const outRaw = document.getElementById('jout-'+id)?.value || '';
-  const [outVal, shipCtxVal] = outRaw.split('|');
   const params = {
     request_id: id,
     app_type: appType,
     work_done: w,
-    work_performed: document.getElementById('jwp-'+id)?.value || null,
-    outcome: outVal || null,
-    shipment_context: shipCtxVal || null,
     priority: document.getElementById('jprio-'+id)?.value||'',
     shock_actual: shockVal('js-'+id),
     shock_outgoing: shockVal('jso-'+id),
@@ -10039,79 +9980,6 @@ function deriveWorkPerformedOutcome(workDone, techNotes) {
     'RETURN TO STOCK':              {work_performed:null,              outcome:'to_stock',           shipment_context:'HERE',                  replacement_source:null},
   };
   return MAP[w] || {work_performed:null, outcome:null, shipment_context:null, replacement_source:null};
-}
-
-// Client-requested (2026-09-08, Phase 3 -- new UI): reverse of
-// deriveWorkPerformedOutcome above -- given a real Work Performed +
-// Outcome choice a tech actually made, generates the legacy compound
-// work_done label so every existing screen/badge/KPI/export that still
-// reads work_done keeps working completely unchanged. Exact mapping from
-// the refactor spec's own §5/§6 tables.
-function legacyWorkDoneFromParts(workPerformed, outcome, shipmentContext) {
-  const isRealWork = workPerformed === 'refurb' || workPerformed === 'repair' || workPerformed === 'repair_refurb';
-  if (outcome === 'to_mts') return 'REPAIR-SENT TO MTS';
-  if (outcome === 'scrap_ooo') return 'SCRAP';
-  if (outcome === 'to_stock') return 'RETURN TO STOCK';
-  if (outcome === 'upgrade') return 'UPGRADE TO';
-  if (outcome === 'exchange') {
-    if (shipmentContext === 'REPLACING_APP_NOT_HERE') return 'REPLACEMENT FOR APP NOT HERE';
-    // REPLACING_APP_HERE (or unset, same default): real work performed
-    // alongside the replacement gets the compound REPAIR-REPLACEMENT
-    // label (spec's own "REPAIR + REPLACEMENT -> REPAIR-REPLACEMENT"
-    // example); no real work performed is a plain REPLACEMENT.
-    return isRealWork ? 'REPAIR-REPLACEMENT' : 'REPLACEMENT';
-  }
-  // return_to_customer (or unset/default) -- plain Work Performed label.
-  // 'none' has no legacy equivalent of its own (every pre-Phase-3 work_done
-  // value implied SOME action) -- falls back to CHECKED/CLEANED, the
-  // closest existing meaning ("nothing needed doing, returned as-is") and
-  // critically a real, valid legacy value rather than blank, which would
-  // silently break required-field checks and badge rendering downstream.
-  const LABELS = { refurb:'REFURB', repair:'REPAIR', repair_refurb:'REPAIR-REFURB', checked_cleaned:'CHECKED/CLEANED', none:'CHECKED/CLEANED' };
-  return LABELS[workPerformed] || '';
-}
-
-// Client-requested (2026-09-08, Phase 3 -- new UI): display option lists
-// for the two new dropdowns, real enum values as each option's value
-// (Outcome combines outcome+shipment_context into one "outcome|context"
-// string, since REPLACEMENT and REPLACEMENT -- APP NOT HERE share the
-// same outcome enum value and only differ by shipment_context -- needs
-// its own selectable option either way).
-const WORK_PERFORMED_OPTIONS = [
-  {value:'checked_cleaned', label:'Checked/Cleaned'},
-  {value:'refurb', label:'Refurb'},
-  {value:'repair', label:'Repair'},
-  {value:'repair_refurb', label:'Repair + Refurb'},
-  {value:'none', label:'None'},
-];
-const OUTCOME_OPTIONS = [
-  {value:'return_to_customer|HERE', label:'Return Same Unit'},
-  {value:'exchange|REPLACING_APP_HERE', label:'Replacement'},
-  {value:'exchange|REPLACING_APP_NOT_HERE', label:'Replacement — App Not Here'},
-  {value:'to_stock|HERE', label:'Return to TRT Stock'},
-  {value:'to_mts|HERE', label:'Send to MTS'},
-  {value:'upgrade|', label:'Upgrade'},
-  {value:'scrap_ooo|HERE', label:'Scrap'},
-];
-
-// Client-requested (2026-09-08, Phase 3): fires on either new dropdown
-// changing. Computes the legacy work_done label from the real Work
-// Performed + Outcome choice, writes it into the hidden jw-${id} select
-// (dispatching a real change event so it looks, to every existing
-// listener, exactly like a tech picked that legacy value directly), then
-// lets onInlineWorkChange run completely unchanged -- every existing
-// conditional-field rule (Recharge/DHR gate, Replacement fields, MTS
-// Reason, Scrap Reason, etc.) keeps working off the SAME hidden field
-// it's always read, now just driven by the two clean new fields instead
-// of a tech picking the compound value directly.
-function onInlineWorkPartsChange(id) {
-  const wp = document.getElementById('jwp-'+id)?.value || '';
-  const outRaw = document.getElementById('jout-'+id)?.value || '';
-  const [outcome, shipmentContext] = outRaw.split('|');
-  const legacy = legacyWorkDoneFromParts(wp, outcome, shipmentContext);
-  const hiddenSel = document.getElementById('jw-'+id);
-  if (hiddenSel) hiddenSel.value = legacy;
-  onInlineWorkChange(id); // hidden select has no listener of its own -- called directly, same as before
 }
 
 function applyReplacementTypeOptions(selectEl, workDone) {
