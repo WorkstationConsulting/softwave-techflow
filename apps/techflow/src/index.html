@@ -9180,7 +9180,7 @@ async function renderActiveJobs() {
                above are what a tech actually picks now -- this select is
                hidden and auto-computed from them (legacyWorkDoneFromParts)
                so every existing screen/badge/KPI/export/conditional-field
-               rule in this app (all keyed off jw-${id}'s value, dozens of
+               rule in this app (all keyed off the hidden select's value, dozens of
                call sites) keeps working completely unchanged. Not a
                <input type=hidden> -- stays a real <select> with the same
                id/options so onInlineWorkChange and everything downstream
