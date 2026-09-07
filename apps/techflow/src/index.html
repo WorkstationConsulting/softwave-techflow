@@ -2141,6 +2141,15 @@ canvas { max-width: 100%; }
       <div class="config-banner hidden" id="configBanner" style="margin:24px 24px 0 24px">
         <div class="cb-text"><b>Mostly live.</b> Auth, Live Room, My Work, QC, billing, history, priority alerts, announcements, tickets, voids/corrections, audit log, admin, and customer service are all live Supabase. Only the Repair/MTS log and in-app Recharge Sheet form (17-step DHR) are still in-memory demo — Recharge Sheet is intentionally an external link to the separate production app per design.</div>
       </div>
+      <!-- Client-requested (2026-09-07 call, Isaac): "if she doesn't
+           download for a certain day she can get notified" -- Amanda-only,
+           shown on login/session-resume (see checkAmandaExportGaps in
+           startSession). Same visual treatment as viewOnlyBanner above. -->
+      <div id="amandaExportGapBanner" style="display:none;margin:24px 24px 0 24px;background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--warning);border-radius:var(--r-sm);padding:10px 14px;align-items:center;gap:8px;font-size:12px;color:var(--text2)">
+        <span class="si" data-icon="alertTriangle"></span>
+        <span id="amandaExportGapText"></span>
+        <button class="tb-btn" style="margin-left:auto" onclick="goTo('audit')">Go to Audit Log →</button>
+      </div>
 
       <!-- LIVE ROOM -->
       <div class="view on" id="view-live">
@@ -3550,6 +3559,19 @@ canvas { max-width: 100%; }
         <div style="border-top:1px solid var(--border);border-bottom:1px solid var(--border);background:var(--surface)">
           <div style="overflow-y:auto;max-height:520px;padding:0 0" id="auditLogContainer">
             <div id="auditLogBody"></div>
+          </div>
+          <!-- Client-requested (2026-09-07 call, Isaac): "add a section at
+               the bottom of audit log to sort the days or ranges which
+               days you want to export" -- any range, 1 day up through
+               however wide, independent of the month filter above (which
+               drives the on-screen view + the existing CSV/PDF buttons'
+               "whatever's loaded" fallback). -->
+          <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--border);background:var(--panel);flex-wrap:wrap">
+            <span style="font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)">Export a date range</span>
+            <input type="date" id="auditExportFrom" class="fi" style="width:140px;padding:5px 9px;font-size:11px">
+            <span style="font-size:11px;color:var(--faint)">to</span>
+            <input type="date" id="auditExportTo" class="fi" style="width:140px;padding:5px 9px;font-size:11px">
+            <button class="secondary-action" onclick="exportAuditLogRange()">↓ Export Range</button>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-top:1px solid var(--border);background:var(--panel)">
             <span style="font-size:10px;color:var(--muted);font-family:var(--mono)">Permanent record — export monthly for DHR archiving</span>
@@ -6586,7 +6608,46 @@ function startSession(u, colorIdx=0) {
   (async () => { try { await sb.rpc('kpi_capture_backlog_snapshot'); } catch(e) {} })();
   refreshWorkTypesAndParts();
   subscribeServiceRealtime();
+  // Client-requested (2026-09-07 call, Isaac): Amanda-only, in-app banner
+  // (no push/email infrastructure exists to notify her outside the app) --
+  // "only amanda counts" for whose downloads satisfy this, checked on every
+  // login/session-resume, same as every other name-gated startup behavior
+  // in this function.
+  if (u.name === 'Amanda') checkAmandaExportGaps();
   buildNav(); goTo('live');
+}
+
+// Rolling 14-day window (excludes today -- a day still in progress can't
+// fairly be flagged as "missing" yet), Amanda's own recorded exports only.
+// audit_log_exports is written by exportAuditLogRange/exportAuditCSV below
+// every time a real download actually happens -- nothing to check without
+// that being recorded honestly.
+async function checkAmandaExportGaps() {
+  const banner = document.getElementById('amandaExportGapBanner');
+  if (!banner) return;
+  const { data, error } = await sb.from('audit_log_exports').select('range_start,range_end').eq('exported_by', APP.session.user_id);
+  if (error) { banner.style.display = 'none'; return; }
+  const today = new Date(); today.setHours(0,0,0,0);
+  const missing = [];
+  for (let i = 1; i <= 14; i++) {
+    const d = new Date(today); d.setDate(d.getDate() - i);
+    const dStr = localDateStr(d);
+    const covered = (data||[]).some(r => dStr >= r.range_start && dStr <= r.range_end);
+    if (!covered) missing.push(dStr);
+  }
+  if (!missing.length) { banner.style.display = 'none'; return; }
+  missing.sort();
+  const label = missing.length > 5 ? `${missing.slice(0,5).join(', ')} + ${missing.length-5} more` : missing.join(', ');
+  const textEl = document.getElementById('amandaExportGapText');
+  if (textEl) textEl.innerHTML = `<b>${missing.length} day${missing.length===1?'':'s'}</b> missing an Audit Log export in the last 14 days: ${label}`;
+  banner.style.display = 'flex';
+}
+// Fire-and-forget -- a failed insert here shouldn't undo a download that
+// already succeeded, just means this one export won't count toward the
+// gap check (same tradeoff as every other fire-and-forget audit write in
+// this app).
+function recordAuditExport(rangeStart, rangeEnd) {
+  sb.from('audit_log_exports').insert({exported_by: APP.session.user_id, range_start: rangeStart, range_end: rangeEnd}).then(()=>{});
 }
 
 // Work Done types and Parts Replaced/Reason are admin-manageable lists
@@ -12627,6 +12688,56 @@ async function exportAuditCSV() {
   a.click();
   URL.revokeObjectURL(url);
   toast('Audit log exported as CSV');
+  // A real month picked has a real, known date range -- record it toward
+  // the export-gap check same as the range export below. "Whatever's
+  // loaded" (no month picked) has no well-defined range, so nothing to
+  // record in that case.
+  if (monthVal) {
+    const [y,m] = monthVal.split('-').map(Number);
+    const lastDay = localDateStr(new Date(y, m, 0));
+    recordAuditExport(monthVal+'-01', lastDay);
+  }
+}
+
+// Client-requested (2026-09-07 call, Isaac): pick any range -- 1 day, 2
+// days, a week, whatever -- independent of the on-screen month filter.
+// Fetched fresh from the server (same reasoning as fetchAuditEntriesForMonth
+// above -- the on-screen list is paginated, never guaranteed complete for
+// an arbitrary range).
+async function fetchAuditEntriesForRange(from, to) {
+  const { data, error } = await sb.from('audit_log').select('*')
+    .gte('created_at', from).lt('created_at', localDateStr(new Date(new Date(to).getTime() + 86400000)))
+    .order('created_at', {ascending:true}).limit(20000);
+  if (error) { toast(friendlyError(error, 'Export fetch failed')); return null; }
+  return (data||[]).map(e => ({
+    id: e.log_id, timestamp: e.created_at, category: e.category, action: e.action, detail: e.detail||'',
+    request_id: e.request_id||'', app_sn: e.app_sn||'', tech: techIdToName(e.actor), user_id: e.actor||'',
+  }));
+}
+async function exportAuditLogRange() {
+  const from = document.getElementById('auditExportFrom')?.value;
+  const to = document.getElementById('auditExportTo')?.value;
+  if (!from || !to) { toast('Pick both a start and end date'); return; }
+  if (from > to) { toast('Start date is after end date'); return; }
+  const fetched = await fetchAuditEntriesForRange(from, to);
+  if (!fetched) return;
+  if (!fetched.length) { toast('No entries in that date range'); return; }
+  const headers = ['timestamp','category','action','detail','request_id','app_sn','tech','user_id'];
+  const rows = fetched.map(e => headers.map(h => `"${String(e[h]||'').replace(/"/g,'""')}"`).join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `TechFlow_AuditLog_${from}_to_${to}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast(`Audit log exported — ${from} to ${to}`);
+  recordAuditExport(from, to);
+  // Downloading covers whatever gap this range fills -- re-check right
+  // away so the banner (if it was showing) reflects the download that
+  // just happened, without needing a re-login to clear.
+  if (APP.session?.name === 'Amanda') checkAmandaExportGaps();
 }
 
 async function exportAuditReport() {
