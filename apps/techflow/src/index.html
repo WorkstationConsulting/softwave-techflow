@@ -10633,8 +10633,31 @@ async function sortTriageRow(requestId, dest) {
   else if (dest === 'READY') update = { status: 'checked_in' };
   else return;
 
-  const { error } = await withRetry(() => sb.from('service_requests').update(update).eq('request_id', requestId), {label:'Sort'});
+  // Real bug (2026-09-07, Isaac's own staging test caught it): this had no
+  // optimistic-lock guard at all -- every other write in this app checks
+  // .eq('status', <the status it was read at>) so a stale render's button
+  // can't silently clobber a record that already moved on (see grab_order,
+  // final_qc, delete_active_job). This one had none, so a triage panel's
+  // "→ TRT Stock" button, if clicked (or double-clicked) after the SAME
+  // record had already been sent to Final QC as a real REFURB, blindly
+  // overwrote it back to RETURN TO STOCK/stocked -- silently erasing the
+  // just-submitted work_done and wiping the Final QC transfer, with zero
+  // error shown. Exactly reproduced this: SW-2127 got "Sent to Final QC"
+  // (REPAIR-REFURB) then "Sorted → TRT Stock" 160ms later, and the second
+  // write won with no guard to stop it -- explains "still didn't populate
+  // on billing" despite genuinely picking Refurb. Guarded the same way as
+  // everywhere else now: only succeeds if the record's status hasn't
+  // changed since this row was loaded.
+  const { data: locked, error } = await withRetry(() => sb.from('service_requests')
+    .update(update).eq('request_id', requestId).eq('status', STATUS_TO_DB[row.status] || row.status).eq('voided', false)
+    .select(), {label:'Sort'});
   if (error) { toast(friendlyError(error, 'Sort failed')); return; }
+  if (!locked || !locked.length) {
+    toast('This record already moved on (or was voided) since this list last refreshed — refreshed to the current state.');
+    await refreshServiceData();
+    renderCheckedInTriage(); renderOutOfOrder(); renderRtsPanel(); renderBacklogTab(); renderHeldTab();
+    return;
+  }
 
   if (dest === 'RTS' && row.app_sn) {
     await withRetry(() => sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', row.app_sn), {label:'Sort (applicator)'});
