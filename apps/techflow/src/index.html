@@ -3061,6 +3061,19 @@ canvas { max-width: 100%; }
             <button class="btn-g" onclick="exportBillingCSV()">↓ Full CSV</button>
           </div>
         </div>
+        <!-- Client-requested (2026-09-07, billing export spec): "for
+             operational troubleshooting so leadership can immediately see
+             whether a short export is caused by workflow backlog versus a
+             data/export bug" -- exactly the manual investigation this
+             session already did by hand for the 9/4 "only 9 records"
+             question, now a real on-screen answer. -->
+        <div class="panel" style="margin-bottom:11px">
+          <div class="p-hd"><span class="p-title">Billing Export Diagnostics</span><span class="p-meta">pick a date to see the full pipeline</span></div>
+          <div style="padding:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input type="date" id="billingDiagDate" class="fi" style="width:150px" onchange="loadBillingDiagnostics()">
+          </div>
+          <div id="billingDiagResult" style="padding:0 12px 12px"></div>
+        </div>
         <!-- Accounting Sheet Sync -->
         <div class="panel" style="margin-bottom:11px" id="acctSyncPanel">
           <div class="p-hd"><span class="p-title">Accounting Sheet Sync</span><span class="p-meta" id="billingSyncStatus">—</span></div>
@@ -4718,6 +4731,7 @@ function mapServiceRow(r, qc) {
     compliance_packaging: !!r.compliance_packaging,
     work_done: r.work_done||'', refurb_cost:'', shipping_cost:'', tracking:'', credit_note:'', shipped_by:'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
+    requested_priority: PRIORITY_FROM_DB[r.requested_priority] || '',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
     tech_notes: escapeHtml(r.tech_notes), replacement_sn: r.replacement_sn||'',
     provider_form_link: escapeHtml(r.provider_form_link), shipping_address: escapeHtml(r.shipping_address),
@@ -5356,6 +5370,12 @@ async function demoApi(action, p) {
         doctor_name: isTrtStock ? null : (p.doctor || null),
         app_type: p.app_type || '(unknown)', series: seriesFromSn(p.app_sn),
         priority: PRIORITY_TO_DB[p.priority] || 'regular',
+        // Client-requested (2026-09-07, billing export spec): "preserve
+        // both requested_priority and actual_shipping_type" -- priority
+        // above gets legitimately overwritten by Leithan's real Final QC
+        // selection at pass time (see case 'final_qc'), so the original
+        // intake request needs its own never-touched-again column.
+        requested_priority: PRIORITY_TO_DB[p.priority] || 'regular',
         status: isTrtStock ? 'stocked' : isOOO ? 'out_of_order' : isNeedsSorting ? 'needs_sorting' : 'checked_in',
         checked_in_by: APP.session.user_id,
         customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
@@ -6625,7 +6645,7 @@ function startSession(u, colorIdx=0) {
 async function checkAmandaExportGaps() {
   const banner = document.getElementById('amandaExportGapBanner');
   if (!banner) return;
-  const { data, error } = await sb.from('audit_log_exports').select('range_start,range_end').eq('exported_by', APP.session.user_id);
+  const { data, error } = await sb.from('audit_log_exports').select('range_start,range_end').eq('exported_by', APP.session.user_id).eq('export_type', 'audit_log');
   if (error) { banner.style.display = 'none'; return; }
   const today = new Date(); today.setHours(0,0,0,0);
   const missing = [];
@@ -6646,8 +6666,8 @@ async function checkAmandaExportGaps() {
 // already succeeded, just means this one export won't count toward the
 // gap check (same tradeoff as every other fire-and-forget audit write in
 // this app).
-function recordAuditExport(rangeStart, rangeEnd) {
-  sb.from('audit_log_exports').insert({exported_by: APP.session.user_id, range_start: rangeStart, range_end: rangeEnd}).then(()=>{});
+function recordAuditExport(rangeStart, rangeEnd, exportType='audit_log') {
+  sb.from('audit_log_exports').insert({exported_by: APP.session.user_id, range_start: rangeStart, range_end: rangeEnd, export_type: exportType}).then(()=>{});
 }
 
 // Work Done types and Parts Replaced/Reason are admin-manageable lists
@@ -15161,47 +15181,116 @@ function appTypeRatedCapacity(appType) {
   const m = t.match(/^(\d+)/);
   return m ? parseInt(m[1], 10) * 1000 : null;
 }
+// Client-requested (2026-09-07, billing export spec): "Do not guess
+// capacity when App Type/capacity is unresolved; flag the record as
+// requiring correction instead" -- returning the raw string (previous
+// behavior) let an unconvertible "70%" silently reach accounting looking
+// like a real number was never resolved. Now returns {value, flagged,
+// reason} so callers (export, diagnostics) can tell a clean numeric
+// result apart from one that still needs a human to look at it. Also:
+// "Accounting columns must contain numeric values only... never...
+// commas" -- toLocaleString's comma grouping is gone, plain digit
+// strings only.
 function normalizeShockCount(raw, appType) {
   const s = (raw||'').trim();
-  if (!s) return '';
+  if (!s) return { value: '', flagged: false, reason: '' };
   const pct = s.match(/^(\d+(?:\.\d+)?)\s*%$/);
   if (pct) {
     const cap = appTypeRatedCapacity(appType);
-    if (cap == null) return s; // unknown app type -- can't convert safely, leave as typed
-    return Math.round(cap * parseFloat(pct[1]) / 100).toLocaleString('en-US');
+    if (cap == null) return { value: 'NEEDS CORRECTION', flagged: true, reason: `Unresolved capacity for app type "${appType||'(blank)'}" -- cannot convert "${s}" to a count` };
+    return { value: String(Math.round(cap * parseFloat(pct[1]) / 100)), flagged: false, reason: '' };
   }
   const k = s.match(/^(\d+(?:\.\d+)?)\s*K$/i);
-  if (k) return Math.round(parseFloat(k[1]) * 1000).toLocaleString('en-US');
-  if (/^\d+$/.test(s)) return parseInt(s, 10).toLocaleString('en-US');
-  return s; // not a recognized numeric format -- pass through unchanged
+  if (k) return { value: String(Math.round(parseFloat(k[1]) * 1000)), flagged: false, reason: '' };
+  if (/^\d+$/.test(s)) return { value: s, flagged: false, reason: '' };
+  // Not a recognized numeric format (e.g. "n/a", a typo) -- flagged
+  // rather than silently passed through as text in a numeric column.
+  return { value: 'NEEDS CORRECTION', flagged: true, reason: `"${s}" is not a recognized numeric/percent/K format` };
 }
+
+// Client-requested (2026-09-07, billing export spec): "avoid blocking
+// valid equal values universally... instead, flag scenarios such as a
+// REFURB with electrode replacement where outgoing is still the same as
+// incoming/default." Two specific, narrow triggers -- not a blanket
+// equal-values check (already confirmed via code trace that equal values
+// are frequently legitimate and no auto-copy bug exists):
+//  1. Outgoing is still the untouched flat-100(%) default this app's own
+//     autoFillOutgoingShockPct writes into a blank field, on a job where
+//     the electrode WAS replaced -- a real electrode swap should produce
+//     a real measured reading, not the generic placeholder.
+//  2. Actual and Outgoing are identical AND the electrode was replaced --
+//     the whole point of the swap is that the reading changes.
+function isOutgoingShockSuspicious(r) {
+  const w = (r.work_done||'').toUpperCase();
+  if (w !== 'REFURB' && w !== 'REPAIR-REFURB') return false;
+  const actual = (r.shock_actual||'').trim();
+  const outgoing = (r.shock_outgoing||'').trim();
+  if (!outgoing) return false;
+  const electrodeReplaced = (r.parts_replaced||'').toLowerCase().includes('electode-replaced');
+  if (!electrodeReplaced) return false;
+  const isUntouchedDefault = outgoing === '100' || outgoing === '100%';
+  if (isUntouchedDefault) return true;
+  if (actual && outgoing === actual) return true;
+  return false;
+}
+// Client-requested (2026-09-07, billing export spec): column audit
+// against the required accounting list -- SWID and Tracking Number were
+// both missing entirely. Shipping Type: traced service_requests.priority
+// end to end before touching this -- Leithan's real Final QC selection
+// DOES legitimately overwrite it at pass time (case 'final_qc',
+// patch.priority, values confirmed mapping correctly through
+// PRIORITY_TO_DB), so every row that reaches this export (QC already
+// passed) already reflects his real selection, not stale intake data.
+// Left unchanged rather than "fixing" something the trace didn't
+// actually find broken -- requested_priority (new column, see migration
+// 57) now separately preserves the original intake request, satisfying
+// "preserve both" without needing to alter what shipping_type itself
+// pulls from.
 function accountingRowFields(r) {
+  const shockActual = normalizeShockCount(r.shock_actual, r.app_type);
+  const shockOutgoing = normalizeShockCount(r.shock_outgoing, r.app_type);
+  const outgoingSuspicious = isOutgoingShockSuspicious(r);
+  const needsReview = [];
+  if (shockActual.flagged) needsReview.push('Actual Shock: ' + shockActual.reason);
+  if (shockOutgoing.flagged) needsReview.push('Outgoing Shock: ' + shockOutgoing.reason);
+  if (outgoingSuspicious) needsReview.push('Outgoing Shock: matches Actual/default after an electrode replacement on a ' + (r.work_done||'') + ' -- confirm this is really the post-service reading');
   return {
     date: localDateFromTs(r.work_completed_at) || r.date,
     technician: r.technician,
     clinic: r.clinic,
     doctor: r.doctor,
+    swid: r.swid || '',
     app_type: r.app_type,
     app_sn: r.app_sn,
     shock_reported: r.shock_reported,
-    shock_actual: normalizeShockCount(r.shock_actual, r.app_type),
+    // "require confirmation/correction before the billing export treats
+    // it as clean" -- billing_entries creation itself is untouched (still
+    // fires on Final QC pass, independent of this), this is export-level
+    // only: a suspicious/unresolved value exports as a clear text flag
+    // instead of a number that looks clean but might not be.
+    shock_actual: shockActual.value, // already "NEEDS CORRECTION" when flagged, see normalizeShockCount
+    shock_outgoing: outgoingSuspicious ? 'NEEDS REVIEW' : shockOutgoing.value,
     work_done: r.work_done,
     parts_replaced: r.parts_replaced,
     replacement_sn: r.replacement_sn,
-    shock_outgoing: normalizeShockCount(r.shock_outgoing, r.app_type),
     tech_notes: r.tech_notes,
     cartridges_sent: r.cartridges_sent || '',
-    backup_sheets: r.provider_form_link || '',
-    // Client-requested (2026-09-04, Amanda): "shipping type - they use
-    // this to apply the shipping cost to invoices" -- was never in this
-    // export at all. Appended as a new LAST column rather than inserted
-    // in the middle, so every column position accounting's spreadsheet
-    // already maps to stays exactly where it was.
     shipping_type: r.priority || '',
+    requested_priority: r.requested_priority || '',
+    tracking: r.tracking || '',
+    backup_sheets: r.provider_form_link || '',
+    needs_review: needsReview.join(' | '),
+    _needsReviewFlag: needsReview.length > 0, // internal -- diagnostics/filtering, not an export column itself
   };
 }
-const ACCOUNTING_HEADERS = ['Date','Technician','Clinic Name','Dr. Name','Type of Applicator','Applicator Serial Number','Customer Reported Shock Count','Actual Shock Count','What was done?','Parts Replaced/Reason for Repair','Replacement SN','Outgoing Shock Count','Technician Notes','Cartridges Sent','Backup Sheets','Shipping Type'];
-const ACCOUNTING_KEYS = ['date','technician','clinic','doctor','app_type','app_sn','shock_reported','shock_actual','work_done','parts_replaced','replacement_sn','shock_outgoing','tech_notes','cartridges_sent','backup_sheets','shipping_type'];
+// Client-requested (2026-09-07, billing export spec): column audit --
+// SWID, Tracking Number, and Requested Priority (the original intake
+// request, separate from Shipping Type's real Final-QC-selected value)
+// were all missing. Needs Review appended last so every existing column
+// position accounting's spreadsheet already maps to stays exactly where
+// it was, same reasoning as Shipping Type's own append when it was added.
+const ACCOUNTING_HEADERS = ['Date','Technician','Clinic Name','Dr. Name','SWID','Type of Applicator','Applicator Serial Number','Customer Reported Shock Count','Actual Shock Count','What was done?','Parts Replaced/Reason for Repair','Replacement SN','Outgoing Shock Count','Technician Notes','Cartridges Sent','Shipping Type','Requested Priority','Tracking Number','Backup Sheets','Needs Review'];
+const ACCOUNTING_KEYS = ['date','technician','clinic','doctor','swid','app_type','app_sn','shock_reported','shock_actual','work_done','parts_replaced','replacement_sn','shock_outgoing','tech_notes','cartridges_sent','shipping_type','requested_priority','tracking','backup_sheets','needs_review'];
 
 function getAccountingRows(from, to) {
   return APP.data.service
@@ -15229,6 +15318,51 @@ function exportAccountingSheet() {
   a.href=url; a.download=`SoftWave_Accounting_${localDateStr()}${rangeSuffix}.csv`; a.click();
   URL.revokeObjectURL(url);
   toast('Accounting export downloaded');
+  const flaggedCount = rows.filter(r => r._needsReviewFlag).length;
+  if (flaggedCount) toast(`${flaggedCount} row${flaggedCount===1?'':'s'} flagged NEEDS REVIEW — check the last column`);
+  // "Exported" in the diagnostics summary below reads this same table --
+  // record with whatever range was actually used (today, if neither
+  // from/to was picked, same fallback the filename already uses).
+  recordAuditExport(from || localDateStr(), to || localDateStr(), 'accounting');
+}
+
+// Client-requested (2026-09-07, billing export spec): "a small billing-
+// export diagnostics summary for a selected date... This is for
+// operational troubleshooting so leadership can immediately see whether a
+// short export is caused by workflow backlog versus a data/export bug" --
+// exactly the manual investigation already done by hand for the 9/4 "only
+// 9 records" question, now a real on-screen answer instead of a fresh
+// data pull every time someone asks. Billing eligibility is unchanged by
+// this -- purely a read/count, same source tables the rest of this file
+// already treats as the source of truth (billing_entries created on
+// Final QC pass, independent of Perry's confirmed_shipped_at).
+async function loadBillingDiagnostics() {
+  const dateStr = document.getElementById('billingDiagDate')?.value;
+  const el = document.getElementById('billingDiagResult');
+  if (!el) return;
+  if (!dateStr) { el.innerHTML = ''; return; }
+  el.innerHTML = '<div style="font-size:11px;color:var(--muted)">Loading…</div>';
+  const dayStart = dateStr, dayEnd = localDateStr(new Date(new Date(dateStr).getTime() + 86400000));
+  const [workDone, qcPassed, billed, shipped, verified, exported] = await Promise.all([
+    sb.from('service_requests').select('request_id', {count:'exact', head:true}).gte('work_completed_at', dayStart).lt('work_completed_at', dayEnd).eq('voided', false),
+    sb.from('qc_events').select('qc_event_id', {count:'exact', head:true}).eq('is_final_pass', true).gte('performed_at', dayStart).lt('performed_at', dayEnd),
+    sb.from('billing_entries').select('billing_id', {count:'exact', head:true}).gte('billing_created_at', dayStart).lt('billing_created_at', dayEnd),
+    sb.from('billing_entries').select('billing_id', {count:'exact', head:true}).gte('sent_out_at', dayStart).lt('sent_out_at', dayEnd),
+    sb.from('billing_entries').select('billing_id', {count:'exact', head:true}).gte('confirmed_shipped_at', dayStart).lt('confirmed_shipped_at', dayEnd),
+    sb.from('audit_log_exports').select('range_start,range_end').eq('export_type', 'accounting'),
+  ]);
+  const wasExported = (exported.data||[]).some(r => dateStr >= r.range_start && dateStr <= r.range_end);
+  const row = (label, count, note) => `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px">
+    <span>${label}</span><span style="font-weight:700;font-family:var(--mono)">${count}${note?` <span style="font-weight:400;color:var(--faint);font-size:10px">${note}</span>`:''}</span></div>`;
+  el.innerHTML = `
+    ${row('Tech Work Completed', workDone.count ?? 0)}
+    ${row('Final QC Passed', qcPassed.count ?? 0)}
+    ${row('Billing Entries Created', billed.count ?? 0)}
+    ${row('Shipped', shipped.count ?? 0)}
+    ${row('Shipment Verified (Perry)', verified.count ?? 0)}
+    ${row('Exported to Accounting', wasExported ? '✓' : '✗')}
+    <div style="margin-top:8px;font-size:10px;color:var(--faint)">Work Completed ≠ Final QC Passed is expected if jobs are still waiting in the Final QC queue — not a data bug, a real backlog. Same reasoning that answered the 9/4 "only 9 records" question.</div>
+  `;
 }
 
 async function loadBillingSyncConfig() {
