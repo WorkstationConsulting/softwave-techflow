@@ -4773,6 +4773,9 @@ function mapServiceRow(r, qc) {
     // "Outcome should not be responsible for both unit disposition and
     // customer fulfillment" -- migration 60 splits it into these two.
     unit_disposition: r.unit_disposition||'', customer_fulfillment: r.customer_fulfillment||'',
+    // Client-requested (2026-09-08 call): migration 62 -- lets the billing
+    // export tell an Ad-Hoc-created row from a normal Check-In row apart.
+    entry_source: r.entry_source||'check_in',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     requested_priority: PRIORITY_FROM_DB[r.requested_priority] || '',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
@@ -5431,6 +5434,11 @@ async function demoApi(action, p) {
         checked_in_by: APP.session.user_id,
         customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
         cartridges_received: p.cartridges || null,
+        // Client-requested (2026-09-08 call): billing needs to tell an
+        // Ad-Hoc row from a normal Check-In row apart. p.ad_hoc already
+        // existed (previously only fed an audit_log label) -- migration
+        // 62 defaults every other row to 'check_in' at the DB level.
+        entry_source: p.ad_hoc ? 'ad_hoc' : 'check_in',
       };
       // Client-requested (2026-09-03 call): same prefixed-note pattern this
       // app already uses for SCRAP/Client-SN-unknown (see saveQuickUpdate)
@@ -10536,6 +10544,13 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
       user: APP.session.name,
       sn_unknown: snUnknown,
       sn_unknown_reason: snUnknownReason,
+      // Client-requested (2026-09-08 call): billing needs to tell an
+      // Ad-Hoc-created row apart from a normal Check-In row. p.ad_hoc
+      // already existed (submitAdHocTrtStock passes it, used only for an
+      // audit_log label) but this call site -- the merged Ad-Hoc
+      // Entry/Quick Update form's inline check-in-on-save path -- never
+      // set it. Both now feed the same entry_source column below.
+      ad_hoc: true,
     });
     if (!created) return; // check_in already toasted the real error
     id = created.request_id;
@@ -15651,6 +15666,28 @@ function accountingRowFields(r) {
   const shockActual = normalizeShockCount(r.shock_actual, r.app_type);
   const shockOutgoing = normalizeShockCount(r.shock_outgoing, r.app_type);
   const outgoingSuspicious = isOutgoingShockSuspicious(r);
+  // Client-requested (2026-09-08 call): "work done, outcome -- let
+  // everything populate on the billing." The split Work Performed/Outcome
+  // fields (Phase 1 refactor) were only ever surfaced in the Active Jobs
+  // dropdowns -- never on the export accounting actually reads. Falls
+  // back to deriving from the legacy work_done label for any row that
+  // predates the dual-write, same fallback Active Jobs' own dropdowns
+  // already use.
+  const wp = r.work_performed ? {work_performed:r.work_performed, outcome:r.outcome, shipment_context:r.shipment_context} : deriveWorkPerformedOutcome(r.work_done, r.tech_notes);
+  // WORK_PERFORMED_OPTIONS only lists the values a tech can actually pick
+  // from the Active Jobs dropdown -- SCRAP's real work_performed value
+  // ('scrap_eval') is deliberately not one of them (Scrap routes through
+  // its own Outcome, not this dropdown), so it needs its own export
+  // label rather than leaking the raw enum slug into accounting's sheet.
+  // '—' (not blank) marks the two cases with no real value to show: a
+  // work_performed of null by design (RETURN TO STOCK -- no "what work"
+  // concept applies to a plain stock return), and NEW APP/BAD CHIP, two
+  // legacy work_done values that predate the Phase 1 split entirely and
+  // have no MAP entry in deriveWorkPerformedOutcome at all -- a real,
+  // pre-existing gap, flagged rather than guessed at here.
+  const WORK_PERFORMED_LABEL_OVERRIDES = { scrap_eval: 'Scrap Evaluation' };
+  const workPerformedLabel = (WORK_PERFORMED_OPTIONS.find(o => o.value === wp.work_performed)||{}).label || WORK_PERFORMED_LABEL_OVERRIDES[wp.work_performed] || (wp.work_performed ? wp.work_performed : '—');
+  const outcomeLabel = (OUTCOME_OPTIONS.find(o => o.value === (wp.outcome+'|'+(wp.shipment_context||'')))||{}).label || wp.outcome || '—';
   const needsReview = [];
   if (shockActual.flagged) needsReview.push('Actual Shock: ' + shockActual.reason);
   if (shockOutgoing.flagged) needsReview.push('Outgoing Shock: ' + shockOutgoing.reason);
@@ -15672,6 +15709,9 @@ function accountingRowFields(r) {
     shock_actual: shockActual.value, // already "NEEDS CORRECTION" when flagged, see normalizeShockCount
     shock_outgoing: outgoingSuspicious ? 'NEEDS REVIEW' : shockOutgoing.value,
     work_done: r.work_done,
+    work_performed: workPerformedLabel,
+    outcome: outcomeLabel,
+    entry_source: r.entry_source === 'ad_hoc' ? 'Ad-Hoc' : 'Check-In',
     parts_replaced: r.parts_replaced,
     replacement_sn: r.replacement_sn,
     replacement_clinic: replacementClinicFrom(r.tech_notes),
@@ -15702,19 +15742,19 @@ function accountingRowFields(r) {
 //     so this is a pure reorder + one addition, not a breaking change to
 //     what any given column means.
 const ACCOUNTING_HEADERS = [
-  'Date','Billing Status','Needs Review','Technician','Clinic Name','Dr. Name','SWID',
+  'Date','Billing Status','Needs Review','Entry Source','Technician','Clinic Name','Dr. Name','SWID',
   'Type of Applicator','Applicator Serial Number',
   'Customer Reported Shock Count',
-  'What was done?','Parts Replaced/Reason for Repair','Actual Shock Count','Outgoing Shock Count',
+  'What was done?','Work Performed','Outcome','Parts Replaced/Reason for Repair','Actual Shock Count','Outgoing Shock Count',
   'Replacement SN','Replacement Clinic',
   'Shipping Type','Requested Priority','Tracking Number','Cartridges Sent',
   'Technician Notes','Backup Sheets',
 ];
 const ACCOUNTING_KEYS = [
-  'date','billing_status','needs_review','technician','clinic','doctor','swid',
+  'date','billing_status','needs_review','entry_source','technician','clinic','doctor','swid',
   'app_type','app_sn',
   'shock_reported',
-  'work_done','parts_replaced','shock_actual','shock_outgoing',
+  'work_done','work_performed','outcome','parts_replaced','shock_actual','shock_outgoing',
   'replacement_sn','replacement_clinic',
   'shipping_type','requested_priority','tracking','cartridges_sent',
   'tech_notes','backup_sheets',
