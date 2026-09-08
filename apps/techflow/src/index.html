@@ -8601,11 +8601,17 @@ function isValidAppSn(sn) {
 // Client-requested (2026-09-08): "if they choose a specific app type that
 // has an S in it and the serial number they typed doesn't have an S,
 // prompt them to double check the SN -- only 100 apps don't have an S."
-// A soft nudge (toast), not a hard block -- isValidAppSn above is
-// deliberately permissive for good reason (real on-file serials that
-// don't fit today's exact convention), so this doesn't touch that. Cart
-// types (100 CART/S CART) don't carry an applicator-style serial at all,
-// same exclusion isValidAppSn's caller already applies.
+// PLUS (same message, second half): "there's always a OP155'00'... so
+// they can't type OP15503245 [5 digits] -- it has to be OP15500 [+] 4
+// digits after or OP155000 [+] 3 digits after" -- i.e. always exactly 6
+// digits after the prefix, matching the real-world pattern already
+// confirmed against live data earlier this session (the vast majority of
+// real serials are exactly 6 digits). Both are soft nudges (toast), not a
+// hard block -- isValidAppSn above stays deliberately permissive for real
+// on-file exceptions, untouched. Cart types don't carry an
+// applicator-style serial at all, same exclusion isValidAppSn's caller
+// already applies. Checked one at a time, not both at once, so a tech
+// only ever sees one clear message instead of two stacked toasts.
 function checkSnAppTypeSMismatch(sn, appType) {
   if (!sn || !appType || appType === '100 CART' || appType === 'S CART') return;
   const s = sn.trim().toUpperCase();
@@ -8615,6 +8621,11 @@ function checkSnAppTypeSMismatch(sn, appType) {
   const typeHasS = appType.includes('S');
   if (snHasS !== typeHasS) {
     toast(`Double check this serial — ${appType} ${typeHasS?'should':'shouldn\'t'} have an "S" in the serial, but this one ${snHasS?'does':'doesn\'t'}.`);
+    return;
+  }
+  const digits = s.slice(prefix.length);
+  if (digits.length !== 6) {
+    toast(`Double check this serial — should be exactly 6 digits after ${prefix} (e.g. ${prefix}00XXXX), this one has ${digits.length}.`);
   }
 }
 // Cartridges (100 CART / S CART) don't carry an OP155/OE035/OE050-style
