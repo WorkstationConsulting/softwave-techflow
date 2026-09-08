@@ -6042,6 +6042,87 @@ async function demoApi(action, p) {
       if (isFinalPass) pushFinalQcRowToAccountingSheet(p.request_id).catch(()=>{});
       return D.service.find(r=>r.request_id===p.request_id);
     }
+    // Phase 5 (2026-09-08 call, §4): "true internal TRT Stock often never
+    // goes to Leithan." Real technician work on a unit with no customer
+    // attached (clinicIsTrtStock, and NOT being marked as going out to
+    // replace a specific clinic -- that case still needs the real Final
+    // QC review, unchanged) completes and bills directly here --
+    // final_qc_required=false. Deliberately does NOT insert a qc_events
+    // row / go through auto_create_billing() (migration 1's trigger):
+    // that trigger is what First Pass Yield and every other "Final QC
+    // passed" metric reads, and every one of those assumes a qc_events
+    // row means a real Leithan review happened. Inserting a synthetic
+    // one here would silently inflate those numbers with completions
+    // nobody actually reviewed. billing_entries.request_id's existing
+    // UNIQUE constraint (already confirmed in Phase 1's audit) still
+    // guarantees this job can never end up with two billing entries even
+    // if it somehow also passed through the real Final QC pipeline.
+    case 'complete_internal_stock': {
+      const srForInternal = D.service.find(r => r.request_id === p.request_id);
+      if (!srForInternal) { toast('Job not found'); return null; }
+      if (!clinicIsTrtStock(srForInternal.clinic)) { toast('Not an internal TRT Stock job'); return null; }
+      // Defense in depth, matching this app's established pattern of
+      // never trusting client-side validation alone: SCRAP/MTS/RETURN TO
+      // STOCK/REPLACEMENT are all legitimate, different destinations
+      // (Out of Order, To MTS, real Final QC review) -- this action has
+      // no logic for any of them and must never silently mark one of
+      // those as a plain completed-and-billed internal service.
+      const wuInternal = (p.work_done||'').toUpperCase();
+      if (NEEDS_SCRAP.has(wuInternal) || NEEDS_MTS.has(wuInternal) || wuInternal === 'RETURN TO STOCK' || wuInternal === 'REPLACEMENT' || wuInternal === 'REPLACEMENT FOR APP NOT HERE') {
+        toast('This work type needs a different action, not a plain internal completion'); return null;
+      }
+      // work_performed derived directly from the real work done here, NOT
+      // via deriveWorkPerformedOutcome -- that function's REFURB/REPAIR/
+      // REPAIR-REFURB/CHECKED-CLEANED entries assume a customer-facing
+      // context (unit_disposition:RETURN_TO_CUSTOMER, customer_
+      // fulfillment:SAME_UNIT), which is wrong here -- an internal stock
+      // unit has no customer at all. Matches the existing 'RETURN TO
+      // STOCK' work_done entry's own disposition/fulfillment pair
+      // exactly, just with the real work_performed value instead of null
+      // (unlike a plain RETURN TO STOCK check-in, real work IS known here).
+      const WP_FROM_WORK_DONE = { REFURB:'refurb', REPAIR:'repair', 'REPAIR-REFURB':'repair_refurb', 'CHECKED/CLEANED':'checked_cleaned' };
+      const patch = {
+        status: 'stocked', swid: 0, clinic_name: 'TRT Stock',
+        app_type: p.app_type, work_done: p.work_done,
+        actual_shock_count: p.shock_actual, outgoing_shock_count: p.shock_outgoing,
+        el_pos: p.el_pos || null, electrode_serial: p.electrode_serial || null,
+        ref_drive_110: p.ref_drive_110 || null, ref_drive_1116: p.ref_drive_1116 || null,
+        parts_replaced: p.parts_replaced, tech_notes: p.tech_notes,
+        work_completed_at: new Date().toISOString(),
+        work_performed: WP_FROM_WORK_DONE[p.work_done] || null,
+        outcome: 'to_stock', shipment_context: 'HERE', replacement_source: null,
+        unit_disposition: 'RETURN_TO_TRT_STOCK', customer_fulfillment: 'NONE',
+      };
+      // Same optimistic-lock guard as every other status-changing action.
+      const { data: locked, error } = await withRetry(() => sb.from('service_requests')
+        .update(patch).eq('request_id', p.request_id).eq('status', STATUS_TO_DB[srForInternal.status] || srForInternal.status).eq('voided', false)
+        .select(), {label:'Complete internal stock'});
+      if (error) { toast(friendlyError(error, 'Complete failed')); return null; }
+      if (!locked || !locked.length) {
+        toast('This job already moved on -- refreshed to the current state.');
+        await refreshServiceData();
+        return D.service.find(r=>r.request_id===p.request_id);
+      }
+      const { error: billErr } = await withRetry(() => sb.from('billing_entries').insert({
+        request_id: p.request_id, swid: 0, clinic_name: 'TRT Stock', doctor_name: null,
+        app_type: p.app_type, app_sn: locked[0].app_sn, work_done: p.work_done,
+        customer_reported_shock: locked[0].customer_reported_shock, actual_shock_count: p.shock_actual,
+        parts_replaced: p.parts_replaced, tech_notes: p.tech_notes, technician: APP.session.name,
+        billing_created_by: APP.session.user_id,
+        billing_status: 'READY', final_qc_status: 'NOT_REQUIRED', billing_type: 'TRT_STOCK_SERVICE',
+      }).select(), {label:'Internal stock billing entry'});
+      // Non-blocking, same posture as every other billing write in this
+      // app (see case 'final_qc') -- the status update above already
+      // succeeded and must not be rolled back over a billing hiccup.
+      if (billErr) toast(friendlyError(billErr, 'Completed, but saving the billing entry failed'));
+      advanceStockCondition(locked[0].app_sn, 'ready');
+      sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', locked[0].app_sn).then(()=>{});
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+        action:'Internal TRT Stock service complete (auto-billed, no Final QC required)', request_id:p.request_id,
+        app_sn:locked[0].app_sn, entity_type:'service_request'}).then(()=>{});
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===p.request_id);
+    }
     case 'add_tracking': {
       await withRetry(() => sb.from('billing_entries').update({tracking_number:p.tracking, sent_out_at:new Date().toISOString(), shipped_by:APP.session.user_id}).eq('request_id', p.request_id), {label:'Tracking save'});
       const { error } = await withRetry(() => sb.from('service_requests').update({status:'shipped'}).eq('request_id', p.request_id), {label:'Tracking save'});
@@ -9800,10 +9881,29 @@ async function renderActiveJobs() {
               // replacement type that hasn't gotten its SN yet); real
               // TRT Stock work (REFURB/REPAIR/etc.) still sends to Final
               // QC/Billing like any other job.
-              const toBacklog = clinicIsTrtStock(r.clinic) && NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn;
-              const btnText = toBacklog ? 'Send to Backlog →' : (clinicIsTrtStock(r.clinic) ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
-              const labelText = toBacklog ? 'Sends to Backlog' : (clinicIsTrtStock(r.clinic) ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
-              return `<button class="inline-done" id="jdone-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',true)">${btnText}</button>
+              const wu = (r.work_done||'').toUpperCase();
+              const isTrtStockRow = clinicIsTrtStock(r.clinic);
+              const toBacklog = isTrtStockRow && NEEDS_REPLACEMENT_SN.has(wu) && !r.replacement_sn;
+              // Phase 5 (2026-09-08 call, §4): a TRT Stock unit NOT being
+              // marked as going out to a specific clinic (isReplacementOut)
+              // is pure internal service -- completes via
+              // completeInternalStock (no Final QC/Leithan) instead of
+              // saveInlineUpdate's real Final QC pipeline, which stays
+              // exactly for the case that genuinely needs Leithan's review
+              // (the unit is actually leaving stock for a real customer).
+              // completeInternalStock has none of saveInlineUpdate's SCRAP/
+              // MTS/RETURN-TO-STOCK override logic (it doesn't need it --
+              // those are all legitimate, different destinations), so
+              // those work types are explicitly excluded here too, same
+              // real bug class as the earlier "→ TRT Stock" billing fix
+              // today -- caught in review before this ever shipped.
+              const isReplacementOut = wu === 'REPLACEMENT' || wu === 'REPLACEMENT FOR APP NOT HERE';
+              const isOtherOverride = NEEDS_SCRAP.has(wu) || NEEDS_MTS.has(wu) || wu === 'RETURN TO STOCK';
+              const isInternalComplete = isTrtStockRow && !toBacklog && !isReplacementOut && !isOtherOverride;
+              const btnText = toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
+              const labelText = toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
+              const btnClick = isInternalComplete ? `completeInternalStock('${r.request_id}')` : `saveInlineUpdate('${r.request_id}',true)`;
+              return `<button class="inline-done" id="jdone-${r.request_id}" onclick="${btnClick}">${btnText}</button>
             <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>`;
             })()}
           </div>
@@ -9992,9 +10092,18 @@ function onInlineWorkChange(id) {
     const rowClinic = APP.data.service.find(r=>r.request_id===id)?.clinic;
     const liveReplSn = document.getElementById('jrsn-'+id)?.value.trim() || '';
     const liveReplSnUnknown = document.getElementById('jrsnUnknown-'+id)?.checked || false;
-    const toBacklog = clinicIsTrtStock(rowClinic) && NEEDS_REPLACEMENT_SN.has(w) && !liveReplSn && !liveReplSnUnknown;
-    doneBtn.textContent = toBacklog ? 'Send to Backlog →' : (clinicIsTrtStock(rowClinic) ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
-    if (doneLabelEl) doneLabelEl.textContent = toBacklog ? 'Sends to Backlog' : (clinicIsTrtStock(rowClinic) ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
+    const isTrtStockRow = clinicIsTrtStock(rowClinic);
+    const toBacklog = isTrtStockRow && NEEDS_REPLACEMENT_SN.has(w) && !liveReplSn && !liveReplSnUnknown;
+    // Phase 5 (2026-09-08 call, §4): same isInternalComplete split as
+    // the initial render -- see that block's fuller comment.
+    const isReplacementOut = w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE';
+    // completeInternalStock has no SCRAP/MTS/RETURN-TO-STOCK override
+    // logic -- same exclusion as the initial render, see that comment.
+    const isOtherOverride = NEEDS_SCRAP.has(w) || NEEDS_MTS.has(w) || w === 'RETURN TO STOCK';
+    const isInternalComplete = isTrtStockRow && !toBacklog && !isReplacementOut && !isOtherOverride;
+    doneBtn.textContent = toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
+    if (doneLabelEl) doneLabelEl.textContent = toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
+    doneBtn.setAttribute('onclick', isInternalComplete ? `completeInternalStock('${id}')` : `saveInlineUpdate('${id}',true)`);
   }
   // Client-requested (2026-08-27): the Outgoing Unit column only exists
   // while this job actually needs one -- when it doesn't, the left
@@ -10094,6 +10203,54 @@ async function sendJobToBacklogWaitingReplacement(id) {
   toast(id+' → Backlog (waiting for replacement)');
   renderActiveJobs();
   renderBacklogTab();
+}
+
+// Phase 5 (2026-09-08 call, §4): "true internal TRT Stock often never
+// goes to Leithan" -- real technician work on a unit with no customer
+// attached completes and bills WITHOUT the Final QC step at all
+// (final_qc_required=false), unlike a job that's actually going out to
+// a real clinic (still needs Leithan's real review, unchanged). Much
+// smaller validation set than saveInlineUpdate on purpose -- Replacement
+// SN/Type, Provider Form, Scrap/MTS reasons are all customer- or
+// replacement-specific and genuinely don't apply to a pure internal
+// service completion.
+async function completeInternalStock(id) {
+  const appType = document.getElementById('jt-'+id)?.value || '';
+  if (!appType) { toast('App Type required'); return; }
+  const w = (document.getElementById('jw-'+id)?.value||'').toUpperCase();
+  if (!w) { toast('Select Work Performed'); return; }
+  const elPosVal = document.getElementById('jelpos-'+id)?.value.trim() || '';
+  const ref110Val = document.getElementById('jref110-'+id)?.value.trim() || '';
+  const ref1116Val = document.getElementById('jref1116-'+id)?.value.trim() || '';
+  // Same DHR-required gate as saveInlineUpdate's identical check --
+  // Isaac's own §8C: "If Work Performed = REFURB / REPAIR_REFURB:
+  // require Recharge/DHR before completion."
+  if (['REFURB','REPAIR-REFURB'].includes(w)) {
+    if (!elPosVal || !ref110Val || !ref1116Val) {
+      toast('El_Pos, Outgoing Shock Count, and Reference Drive Levels 11-16 are all required for REFURB/REPAIR-REFURB before completing.');
+      return;
+    }
+  }
+  const btn = document.getElementById('jdone-'+id);
+  if (btn?.disabled) return;
+  const origText = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = 'Completing…'; }
+  try {
+    const result = await api('complete_internal_stock', {
+      request_id: id, app_type: appType, work_done: w,
+      shock_actual: shockVal('js-'+id), shock_outgoing: shockVal('jso-'+id),
+      el_pos: elPosVal, electrode_serial: document.getElementById('jelecsn-'+id)?.value.trim() || 'N/A',
+      ref_drive_110: ref110Val, ref_drive_1116: ref1116Val,
+      parts_replaced: getRepairTags('jp-'+id),
+      tech_notes: document.getElementById('jn-'+id)?.value||'',
+      user: APP.session.name,
+    });
+    if (!result) return; // case already toasted the real error
+    toast(id+' → TRT Stock, billed (no Final QC required)');
+    renderActiveJobs();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origText; }
+  }
 }
 
 async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
