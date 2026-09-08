@@ -4852,6 +4852,9 @@ function mapServiceRow(r, qc) {
     // customer for the TRT Stock replacement flow (migration 64).
     destination_clinic_name: escapeHtml(r.destination_clinic_name), destination_swid: r.destination_swid ? String(r.destination_swid) : '',
     destination_doctor: escapeHtml(r.destination_doctor),
+    // Client-requested (2026-09-08 call, §5/§6): real FK to the outgoing
+    // unit's own service job (migration 65), not a fuzzy serial match.
+    outgoing_service_job_id: r.outgoing_service_job_id||'',
     provider_form_link: escapeHtml(r.provider_form_link), shipping_address: escapeHtml(r.shipping_address),
     qc_room: qc.room||'', qc_final: qc.final||'', qc_final_ever_failed: !!qc.final_ever_failed,
     status: r.voided ? 'Voided' : (STATUS_FROM_DB[r.status] || r.status),
@@ -5772,6 +5775,12 @@ async function demoApi(action, p) {
       if (p.destination_clinic_name !== undefined) patch.destination_clinic_name = p.destination_clinic_name || null;
       if (p.destination_swid !== undefined) patch.destination_swid = p.destination_swid;
       if (p.destination_doctor !== undefined) patch.destination_doctor = p.destination_doctor;
+      // Client-requested (2026-09-08 call, §5/§6): links the outgoing
+      // unit's own service job -- a real FK (migration 65), not just its
+      // serial copied as text. null is a legitimate value here (a
+      // genuinely new/unlisted outgoing unit with no service job on
+      // file yet), same as destination_swid above.
+      if (p.outgoing_service_job_id !== undefined) patch.outgoing_service_job_id = p.outgoing_service_job_id;
       // replacement_sn is a real FK into applicators (see trg_type_lock),
       // not just a bare string -- its App Type belongs on that applicator's
       // own record, same as any other unit's, not as a separate column
@@ -7898,13 +7907,20 @@ function buildFinalQcDetailHtml(r) {
   if (r.replacement_sn) {
     const outApplicator = (APP.data.applicators||[]).find(a => a.app_sn === r.replacement_sn);
     const outStock = APP.data.stockState[r.replacement_sn];
-    const outJob = APP.data.service.find(x => x.app_sn === r.replacement_sn && x.request_id !== r.request_id);
+    // Phase 4 (2026-09-08, §5/§6): outgoing_service_job_id is a real FK
+    // now (migration 65) -- looked up by id when this row has one
+    // (deterministic, correct even if the outgoing unit has multiple
+    // service jobs on file), falling back to the old fuzzy serial match
+    // only for rows saved before this phase existed.
+    const outJob = r.outgoing_service_job_id
+      ? APP.data.service.find(x => x.request_id === r.outgoing_service_job_id)
+      : APP.data.service.find(x => x.app_sn === r.replacement_sn && x.request_id !== r.request_id);
     outgoingRows = [
       jiField('Outgoing App Type', outApplicator ? escapeHtml(outApplicator.app_type) : ''),
       jiField('Outgoing Serial', `<span class="mono">${escapeHtml(r.replacement_sn)}</span>`),
       jiField('Fulfillment Type', CUSTOMER_FULFILLMENT_LABELS[r.customer_fulfillment] || ''),
       jiField('TRT Stock Condition', outStock ? (stockConditionBadge(r.replacement_sn)) : ''),
-      jiField('Previous Service (if from TRT Stock)', outJob ? `${escapeHtml(outJob.work_done||'—')} · ${outJob.status}${outJob.qc_final==='pass'?' · QC passed':''}` : ''),
+      jiField('Previous Service (if from TRT Stock)', outJob ? `${escapeHtml(outJob.work_done||'—')} · ${outJob.status}${outJob.qc_final==='pass'?' · QC passed':''}${outJob.request_id?` · ${outJob.request_id}`:''}` : ''),
     ].join('');
   }
   const finalQcRows = [
@@ -9314,6 +9330,7 @@ async function resumeFromBacklogWithReplacement(id) {
   const result = await api('update_status', {
     request_id: id, status: 'In Progress', technician: APP.session.name,
     replacement_sn: replSn, replacement_app_type: replType, user: APP.session.name,
+    outgoing_service_job_id: findOutgoingServiceJobId(replSn, id),
   });
   if (!result) return; // case already toasted the real error
   toast('Replacement added — back in Active Jobs');
@@ -10070,6 +10087,7 @@ async function sendJobToBacklogWaitingReplacement(id) {
     tech_notes: document.getElementById('jn-'+id)?.value||'',
     provider_form_link: document.getElementById('jpl-'+id)?.value.trim()||'',
     replacement_sn: replSn.toUpperCase(), replacement_app_type: replType,
+    outgoing_service_job_id: findOutgoingServiceJobId(replSn.toUpperCase(), id),
     user: APP.session.name,
   });
   if (!result) return; // case already toasted the real error
@@ -10190,6 +10208,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     provider_form_link: providerLink,
     replacement_sn: replSn.toUpperCase(),
     replacement_app_type: replType,
+    outgoing_service_job_id: findOutgoingServiceJobId(replSn.toUpperCase(), id),
     user: APP.session.name,
   };
   // Client-requested (2026-08-24): same prefixed-note pattern used
@@ -10981,6 +11000,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     provider_form_link: providerLink,
     replacement_sn: replacementSn.toUpperCase(),
     replacement_app_type: replacementType,
+    outgoing_service_job_id: findOutgoingServiceJobId(replacementSn.toUpperCase(), id),
     user: APP.session.name,
     technician: APP.session.name,
   };
@@ -12328,6 +12348,24 @@ function suggestClinicNames(inputId, resultsId) {
 // not a second network round trip -- is snapshotted into
 // trtReplPicked for saveInlineUpdate/saveQuickUpdate to read at save
 // time (see destination_swid/destination_clinic_name/destination_doctor).
+// Phase 4 (2026-09-08 call, §5/§6): "A and B remain separate physical
+// applicators... never copy A's work into B's history" -- the outgoing
+// unit needs a real linked ID, not just its serial copied as text. A
+// physical applicator can have several service_requests rows over its
+// life, so serial alone doesn't say which of the outgoing unit's own
+// jobs is the relevant one -- this picks its most recent (by date),
+// same "most recent wins" convention already used elsewhere in this app
+// (e.g. suggestClinicNames' own dedup). Returns null, not a guess, when
+// no matching job is on file (a genuinely new/unlisted unit) --
+// migration 65's outgoing_service_job_id is a real FK, so passing a
+// wrong/invented id would fail the constraint outright rather than
+// silently corrupt anything, but this stays honest either way.
+function findOutgoingServiceJobId(replSn, excludeRequestId) {
+  if (!replSn) return null;
+  const candidates = APP.data.service.filter(x => x.app_sn === replSn && x.request_id !== excludeRequestId);
+  if (!candidates.length) return null;
+  return candidates.sort((a,b) => (b.date||'').localeCompare(a.date||''))[0].request_id;
+}
 const trtReplPicked = {};
 async function fillClinicSuggestion(inputId, resultsId, clinic, swid, doctor) {
   const inputEl = document.getElementById(inputId);
@@ -16134,6 +16172,7 @@ function accountingRowFields(r) {
     replacement_clinic: r.destination_clinic_name || replacementClinicFrom(r.tech_notes),
     destination_swid: r.destination_swid || '',
     destination_doctor: r.destination_doctor || '',
+    outgoing_service_job_id: r.outgoing_service_job_id || '',
     tech_notes: r.tech_notes,
     cartridges_sent: r.cartridges_sent || '',
     shipping_type: r.priority || '',
@@ -16165,7 +16204,7 @@ const ACCOUNTING_HEADERS = [
   'Type of Applicator','Applicator Serial Number',
   'Customer Reported Shock Count',
   'What was done?','Work Performed','Outcome','Parts Replaced/Reason for Repair','Actual Shock Count','Outgoing Shock Count',
-  'Replacement SN','Replacement Clinic','Replacement SWID','Replacement Doctor',
+  'Replacement SN','Replacement Clinic','Replacement SWID','Replacement Doctor','Outgoing Service Job ID',
   'Shipping Type','Requested Priority','Tracking Number','Cartridges Sent',
   'Technician Notes','Backup Sheets',
 ];
@@ -16174,7 +16213,7 @@ const ACCOUNTING_KEYS = [
   'app_type','app_sn',
   'shock_reported',
   'work_done','work_performed','outcome','parts_replaced','shock_actual','shock_outgoing',
-  'replacement_sn','replacement_clinic','destination_swid','destination_doctor',
+  'replacement_sn','replacement_clinic','destination_swid','destination_doctor','outgoing_service_job_id',
   'shipping_type','requested_priority','tracking','cartridges_sent',
   'tech_notes','backup_sheets',
 ];
