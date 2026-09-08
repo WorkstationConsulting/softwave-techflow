@@ -11069,9 +11069,19 @@ function toggleWorkFields() {
   // already uses elsewhere for "is this job's applicator a TRT Stock
   // unit"), so check the live Clinic Name field rather than re-deriving
   // it from quMatchedRequestId.
+  // Bug fix (2026-09-08): ahClinic reads blank for a BRAND NEW Internal
+  // TRT Stock entry -- setAhServiceContext('trt_stock') disables AND
+  // clears that field (there's no customer clinic for an internal unit),
+  // so this check never saw "TRT Stock" and the field silently never
+  // appeared no matter what Outcome was picked. ahServiceContext is the
+  // authoritative live signal for "is this a new Internal TRT Stock
+  // entry" (set the instant the toggle is clicked, before any record
+  // exists) -- OR'd in alongside the original check, which still covers
+  // continuing an already-open TRT Stock job where ahClinic gets filled
+  // from the real sr.clinic instead.
   const trtReplGroup = document.getElementById('quTrtReplGroup');
   const isTrtReplacement = (w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE') &&
-    clinicIsTrtStock(document.getElementById('ahClinic')?.value);
+    (ahServiceContext === 'trt_stock' || clinicIsTrtStock(document.getElementById('ahClinic')?.value));
   if (trtReplGroup) trtReplGroup.style.display = isTrtReplacement ? '' : 'none';
   if (!isTrtReplacement) {
     const workEl = document.getElementById('quTrtReplWork'), clinicEl = document.getElementById('quTrtReplClinic');
