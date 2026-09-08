@@ -5428,7 +5428,14 @@ async function demoApi(action, p) {
     case 'list_ready_queue': return D.service.filter(r=>r.status==='Checked In');
     case 'list_final_qc': return D.service.filter(r=>r.status==='Pending Final QC');
     case 'list_billing': {
-      const billing = D.service.filter(r=>r.qc_final==='pass'||r.status==='Shipped');
+      // Bug fix (2026-09-08): same gap as renderBillingTable -- Phase 5's
+      // Internal TRT Stock completion never sets qc_final='pass' or
+      // status='Shipped' (no Final QC/shipping step for that path), so
+      // its real billing_entries row was invisible to Total
+      // Records/Billing Table/Pending Tracking count alike.
+      // r.db_billing_status is non-empty on every row with a real
+      // billing_entries record regardless of how it was created.
+      const billing = D.service.filter(r=>r.qc_final==='pass'||r.status==='Shipped'||r.db_billing_status);
       return {total:billing.length, rows:billing};
     }
     case 'search_history': {
@@ -13117,7 +13124,18 @@ async function renderBilling() {
   });
   const data = await api('list_billing');
   const rows = data.rows||[];
-  const pending = rows.filter(r => !r.tracking).length;
+  // Bug fix (2026-09-08): list_billing's rows now also include units
+  // whose billing_entries row exists but the applicator itself never
+  // shipped anywhere -- Internal TRT Stock completions (Phase 5) and
+  // RETURN TO STOCK billing (backfilled this session, e.g. SW-2131)
+  // both land back in TRT Stock, not a customer's hands, so they never
+  // get a tracking number by design. final_qc_status isn't a reliable
+  // signal here (SW-2131's backfill was stamped PASSED, not
+  // NOT_REQUIRED) -- status is: both real cases sit at 'TRT Stock',
+  // and no shipped-to-a-customer row ever does. Without this exclusion
+  // they'd sit in "Pending Tracking" forever waiting for a UPS # that's
+  // never coming.
+  const pending = rows.filter(r => !r.tracking && r.status !== 'TRT Stock').length;
   document.getElementById('billingKpis').innerHTML = `
     <div class="kpi"><div class="kpi-lbl">Total Records</div><div class="kpi-val">${rows.length}</div><div class="kpi-d">all time</div></div>
     <div class="kpi"><div class="kpi-lbl">Pending Tracking</div><div class="kpi-val" style="color:${pending>0?'var(--warning)':'var(--text)'}">${pending}</div><div class="kpi-d">need UPS #</div></div>`;
@@ -13126,7 +13144,17 @@ async function renderBilling() {
 
 function renderBillingTable() {
   const q = (document.getElementById('billingSearch')?.value||'').toLowerCase();
-  const rows = APP.data.service.filter(r => r.qc_final==='pass'||r.status==='Shipped');
+  // Bug fix (2026-09-08): this filter predates Phase 5 of the Final
+  // Service Event/Billing redesign (Internal TRT Stock completion),
+  // which deliberately creates a real billing_entries row WITHOUT ever
+  // setting qc_final='pass' or status='Shipped' -- there's no Final QC
+  // step for that path at all (see case 'complete_internal_stock').
+  // r.db_billing_status (Phase 1, joined from billing_entries -- see
+  // refreshServiceData) is non-empty on every row that actually has a
+  // billing_entries record, regardless of how it got created, so it
+  // catches exactly the cases the two legacy conditions miss without
+  // changing what already showed up.
+  const rows = APP.data.service.filter(r => r.qc_final==='pass'||r.status==='Shipped'||r.db_billing_status);
   const filtered = q ? rows.filter(r => [r.swid,r.clinic,r.app_sn,r.technician,r.request_id].some(v => (v||'').toLowerCase().includes(q))) : rows;
   document.getElementById('billingCount').textContent = filtered.length+' records';
   document.getElementById('billingTableBody').innerHTML = filtered.slice(0,100).map(r => {
