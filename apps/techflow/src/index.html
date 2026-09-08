@@ -5871,7 +5871,19 @@ async function demoApi(action, p) {
       // so this is safe to apply unconditionally here. p.technician===null
       // (as opposed to omitted/undefined) explicitly clears it -- used by
       // returnToReadyQueue to unclaim a job back to Ready Queue.
+      // Real live bug (2026-09-08, caught testing): techNameToId does a
+      // name lookup against APP.data.users -- if that list hasn't
+      // finished loading yet (a real race: this can fire moments after
+      // login/page load), the lookup silently returns null, "|| undefined"
+      // drops the field from the patch entirely, and technician quietly
+      // stays whatever it was before (usually null) with NO error shown
+      // anywhere. p.technician_id (a real UUID, straight from
+      // APP.session.user_id -- the same source checked_in_by already
+      // uses successfully with no lookup at all) is now preferred when
+      // the caller provides it, sidestepping the fragile lookup for the
+      // by-far-most-common case: claiming a job for yourself.
       if (p.technician === null) patch.technician = null;
+      else if (p.technician_id) patch.technician = p.technician_id;
       else if (p.technician) patch.technician = techNameToId(p.technician) || undefined;
       // NOTE: p.mts_date isn't captured yet — full MTS event lifecycle (mts_events
       // table) is out of scope for this pass; this only updates the fields above.
@@ -9506,7 +9518,7 @@ async function resumeFromBacklogWithReplacement(id) {
     toast('That doesn\'t look like a real Replacement SN — check it starts with a real type prefix and isn\'t just a fragment.'); return;
   }
   const result = await api('update_status', {
-    request_id: id, status: 'In Progress', technician: APP.session.name,
+    request_id: id, status: 'In Progress', technician: APP.session.name, technician_id: APP.session.user_id,
     replacement_sn: replSn, replacement_app_type: replType, user: APP.session.name,
     outgoing_service_job_id: findOutgoingServiceJobId(replSn, id),
   });
@@ -11280,7 +11292,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     replacement_app_type: replacementType,
     outgoing_service_job_id: findOutgoingServiceJobId(replacementSn.toUpperCase(), id),
     user: APP.session.name,
-    technician: APP.session.name,
+    technician: APP.session.name, technician_id: APP.session.user_id,
   };
 
   // MTS fields
