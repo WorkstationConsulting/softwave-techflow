@@ -4801,6 +4801,11 @@ function wireTopbarScrollFade() {
 function mapServiceRow(r, qc) {
   return {
     request_id: r.request_id, date: localDateFromTs(r.checked_in_at), checked_in_at: r.checked_in_at||'',
+    // Client-requested (2026-09-08 call): human-readable service ID
+    // (migration 66/67, SRV-YYMMDD-####-R##). request_id (SW-XXXX)
+    // stays the real lookup/FK key everywhere -- this is an additional
+    // reconciliation-facing label, not a replacement for it.
+    service_display_id: r.service_display_id||'',
     swid: String(r.swid ?? ''), clinic: escapeHtml(r.clinic_name), doctor: escapeHtml(r.doctor_name),
     app_type: r.app_type, app_sn: r.app_sn || '',
     shock_reported: escapeHtml(r.customer_reported_shock), shock_actual: escapeHtml(r.actual_shock_count),
@@ -7835,7 +7840,10 @@ function renderFinalQcList() {
     return;
   }
   const q = (document.getElementById('finalQcSearch')?.value||'').trim().toLowerCase();
-  const filtered = q ? finalQcCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q)) : finalQcCache;
+  // Client-requested (2026-09-08 call): "search the Service ID throughout
+  // ... Final QC" -- also matches service_display_id (SRV-...) now, not
+  // just serial/clinic.
+  const filtered = q ? finalQcCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.service_display_id||'').toLowerCase().includes(q) || (r.request_id||'').toLowerCase().includes(q)) : finalQcCache;
   // Client-requested (2026-08-27, screenshot): for Leithan specifically,
   // a REFURB/REPAIR-REFURB row must have its Electrical Safety (§10)
   // fields completed + signed off before it can ship -- Final + Bill is
@@ -7923,7 +7931,9 @@ async function sendFinalQcToTrtStock(requestId, appSn) {
 function openFinalQcDetail(requestId) {
   const r = APP.data.service.find(x => x.request_id === requestId);
   if (!r) return;
-  document.getElementById('finalQcDetailTitle').textContent = (r.app_sn||requestId) + (r.clinic ? ' · ' + r.clinic : '');
+  // Client-requested (2026-09-08 call): "display the Service ID
+  // throughout ... Final QC" -- shown in the title alongside serial/clinic.
+  document.getElementById('finalQcDetailTitle').textContent = (r.app_sn||requestId) + (r.clinic ? ' · ' + r.clinic : '') + (r.service_display_id ? ' · ' + r.service_display_id : '');
   document.getElementById('finalQcDetailBody').innerHTML = buildFinalQcDetailHtml(r);
   document.getElementById('finalQcDetailModal').classList.add('show');
 }
@@ -8008,6 +8018,7 @@ function buildFinalQcDetailHtml(r) {
     jiField('QC Status', statusBadge(r.status)),
     jiField('Current Priority Selection', r.priority ? priorityBadge(r.priority) + ' <span style="color:var(--faint);font-size:10px">(Actual Shipping Type is set at Final QC pass)</span>' : ''),
     jiField('Tracking Number', r.tracking ? `<span class="mono">${escapeHtml(r.tracking)}</span>` : ''),
+    jiField('Service ID', r.service_display_id ? `<span class="mono">${escapeHtml(r.service_display_id)}</span>` : ''),
   ].join('');
   const html = jiSection('Intake', intakeRows) + jiSection('Technician', techRows) +
     jiSection('Recharge / Documentation', dhrRows) + jiSection('Outgoing Unit / Fulfillment', outgoingRows) +
@@ -16301,6 +16312,9 @@ function accountingRowFields(r) {
   }
   return {
     date: localDateFromTs(r.work_completed_at) || r.date,
+    // Client-requested (2026-09-08 call): "include it in Accounting
+    // exports for reconciliation" (migration 66/67).
+    service_display_id: r.service_display_id || '',
     technician: r.technician,
     clinic: r.clinic,
     doctor: r.doctor,
@@ -16357,7 +16371,7 @@ function accountingRowFields(r) {
 //     so this is a pure reorder + one addition, not a breaking change to
 //     what any given column means.
 const ACCOUNTING_HEADERS = [
-  'Date','Billing Status','Needs Review','Entry Source','Technician','Clinic Name','Dr. Name','SWID',
+  'Date','Service ID','Billing Status','Needs Review','Entry Source','Technician','Clinic Name','Dr. Name','SWID',
   'Type of Applicator','Applicator Serial Number',
   'Customer Reported Shock Count',
   'What was done?','Work Performed','Outcome','Parts Replaced/Reason for Repair','Actual Shock Count','Outgoing Shock Count',
@@ -16366,7 +16380,7 @@ const ACCOUNTING_HEADERS = [
   'Technician Notes','Backup Sheets',
 ];
 const ACCOUNTING_KEYS = [
-  'date','billing_status','needs_review','entry_source','technician','clinic','doctor','swid',
+  'date','service_display_id','billing_status','needs_review','entry_source','technician','clinic','doctor','swid',
   'app_type','app_sn',
   'shock_reported',
   'work_done','work_performed','outcome','parts_replaced','shock_actual','shock_outgoing',
