@@ -2549,6 +2549,9 @@ canvas { max-width: 100%; }
               <div class="history-filters" style="margin-left:auto">
                 <button class="hf-btn on" id="myHistFilterRecent" onclick="setMyHistoryFilter('recent')">Recent</button>
                 <button class="hf-btn" id="myHistFilterAllQc" onclick="setMyHistoryFilter('all_final_qc')">Everything Sent to Final QC</button>
+                <!-- Client-requested (2026-09-08 call): "show all services
+                     done by each tech not just the ones that went to QC." -->
+                <button class="hf-btn" id="myHistFilterAllServices" onclick="setMyHistoryFilter('all_services')">All Services</button>
               </div>
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Status</th><th>Date</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
@@ -2920,6 +2923,20 @@ canvas { max-width: 100%; }
             </div>
             <div id="awaitingShippingList"></div>
           </div>
+          <!-- Client-requested (2026-09-08 call): "another activity feed
+               title 'passed QC' for Leithan that basically allows him to
+               see all the ones he's passed or failed for the day. Because
+               after he does one it's basically gone from his view." The
+               shared Activity Feed below is unfiltered, system-wide, and
+               only ever shows the last 8 entries -- Leithan's own pass/
+               fail actions scroll off it within minutes on a busy day.
+               This is its own dedicated fetch (renderPassedQcToday),
+               scoped to just this user's own QC actions today, not a
+               slice of the shared feed's already-limited window. -->
+          <div class="panel" id="passedQcTodayPanel" style="display:none">
+            <div class="p-hd"><span class="p-title">Passed QC Today</span><span class="p-meta" id="passedQcTodayCount">—</span></div>
+            <div class="log-feed" id="passedQcTodayList"></div>
+          </div>
           <!-- Activity Feed -->
           <div class="panel">
             <div class="p-hd"><span class="p-title">Activity Feed</span><span class="p-meta">auto-logged · real-time</span></div>
@@ -3158,21 +3175,13 @@ canvas { max-width: 100%; }
           </div>
           <div id="billingDiagResult" style="padding:0 12px 12px"></div>
         </div>
-        <!-- Accounting Sheet Sync -->
-        <div class="panel" style="margin-bottom:11px" id="acctSyncPanel">
-          <div class="p-hd"><span class="p-title">Accounting Sheet Sync</span><span class="p-meta" id="billingSyncStatus">—</span></div>
-          <div style="padding:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
-            <div class="fg" style="margin:0;flex:1;min-width:280px">
-              <label class="fl">Apps Script Web App URL</label>
-              <input class="fi" id="billingWebhookUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
-            </div>
-            <div class="fg" style="margin:0;min-width:200px">
-              <label class="fl">Shared Secret</label>
-              <input class="fi" id="billingWebhookSecret" type="password" placeholder="Matches the Apps Script's SHARED_SECRET" autocomplete="new-password" data-lpignore="true" data-form-type="other">
-            </div>
-            <button class="tb-btn dark" onclick="saveBillingSyncConfig()" id="saveBillingSyncBtn">Save + Test</button>
-          </div>
-        </div>
+        <!-- Client-requested (2026-09-08 call): "remove the app script and
+             shared secret / accounting sheet sync tab on the billing log
+             page" -- the underlying wiring (saveBillingSyncConfig,
+             pushFinalQcRowToAccountingSheet's fire-and-forget push) stays
+             defined but no longer reachable from the UI, harmless since
+             loadBillingSyncConfig now never finds a saved config to push
+             to. Panel removed, not deleted, in case it's ever needed again. -->
         <div class="kpi-row" id="billingKpis"></div>
         <div class="two-col-billing">
           <div class="panel">
@@ -7852,6 +7861,34 @@ async function loadLeithanRcHistory() {
     : '<div class="empty-state compact">No signed recharge sheets yet</div>';
 }
 
+// Client-requested (2026-09-08 call): "another activity feed title
+// 'passed QC' for Leithan... after he does one it's basically gone from
+// his view." A dedicated fetch, not a slice of the shared Activity Feed
+// (that one is unfiltered/system-wide and only ever shows the last 8
+// entries -- easily crowded out within minutes on a busy day). Scoped
+// to this user's own qc/ship-category audit_log actions, fetched wide
+// (last 3 days server-side) then filtered to real local "today" client-
+// side -- same day-boundary-safety pattern already used elsewhere in
+// this app (a plain UTC cutoff would misfile anything near midnight in
+// the viewer's own timezone).
+async function renderPassedQcToday() {
+  const panel = document.getElementById('passedQcTodayPanel');
+  const listEl = document.getElementById('passedQcTodayList');
+  const countEl = document.getElementById('passedQcTodayCount');
+  if (!panel || !listEl) return;
+  panel.style.display = '';
+  const { data, error } = await sb.from('audit_log').select('*')
+    .eq('actor', APP.session.user_id).in('category', ['qc','ship'])
+    .gte('created_at', new Date(Date.now() - 3*86400000).toISOString())
+    .order('created_at', {ascending:false}).limit(200);
+  if (error) { listEl.innerHTML = '<div class="empty-state">Load failed</div>'; return; }
+  const todayStr = localDateStr();
+  const todaysRows = (data||[]).filter(e => localDateFromTs(e.created_at) === todayStr);
+  if (countEl) countEl.textContent = todaysRows.length;
+  listEl.innerHTML = todaysRows.length === 0 ? '<div class="empty-state">Nothing passed or failed yet today</div>'
+    : todaysRows.map(e => `<div class="log-item"><div class="lt">${relTime(e.created_at)}</div><div class="lx"><b>${escapeHtml(e.app_sn||e.request_id||'')}</b> ${escapeHtml(e.action)} ${e.detail?'· '+escapeHtml(e.detail):''}</div></div>`).join('');
+}
+
 function renderFinalQcList() {
   const historyBtnEl = document.getElementById('leithanRcHistoryBtn');
   if (historyBtnEl) historyBtnEl.style.display = APP.session?.name === 'Leithan' ? '' : 'none';
@@ -11967,6 +12004,7 @@ function setMyHistoryFilter(f) {
   myHistoryFilter = f;
   document.getElementById('myHistFilterRecent')?.classList.toggle('on', f==='recent');
   document.getElementById('myHistFilterAllQc')?.classList.toggle('on', f==='all_final_qc');
+  document.getElementById('myHistFilterAllServices')?.classList.toggle('on', f==='all_services');
   renderMyHistory();
 }
 function renderMyHistory() {
@@ -11985,6 +12023,13 @@ function renderMyHistory() {
     // reliable "was this ever sent to Final QC" flag even for jobs that
     // failed, got reworked, and haven't been resent yet.
     h = APP.data.service.filter(r => r.technician===me && r.work_completed_at).slice(0,100);
+  } else if (myHistoryFilter === 'all_services') {
+    // Client-requested (2026-09-08 call): "show all services done by each
+    // tech not just the ones that went to QC" -- every job under this
+    // tech's name, any status, including still-in-progress work that
+    // hasn't been sent to Final QC yet at all. Same 100-row cap as
+    // "Everything Sent to Final QC" for consistency.
+    h = APP.data.service.filter(r => r.technician===me).slice(0,100);
   } else {
     h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass')).slice(0,30);
   }
@@ -12058,6 +12103,8 @@ async function renderAdmin() {
   finalQcCache = canFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
   finalQcCanFinalHere = canFinalHere;
   renderFinalQcList();
+  if (canFinalHere) renderPassedQcToday();
+  else document.getElementById('passedQcTodayPanel').style.display = 'none';
 
   await refreshAuditLog();
   document.getElementById('activityLog').innerHTML = APP.data.auditEntries.slice(0,8).map(l =>
