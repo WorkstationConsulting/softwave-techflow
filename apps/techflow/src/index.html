@@ -4386,15 +4386,29 @@ function matchesDateFilter(row, dateInputId) {
   const val = document.getElementById(dateInputId)?.value;
   return !val || row.date === val;
 }
+// Real, live bug (2026-09-08, reported and screenshotted): every caller
+// passes renderFn as a STRING (the function's NAME, e.g. onclick=
+// "setDateFilterToday('readyQueueDateFilter','renderReadyQueueBody')") --
+// calling it directly as renderFn() tries to invoke a string, throwing
+// "renderFn is not a function". The date got set correctly (that part
+// ran first), but the re-filter/re-render never happened and the
+// exception surfaced as the generic "Something went wrong" toast --
+// existed since this whole date-filter feature shipped (2026-09-03,
+// commit 83eaff7), affecting every "Today"/"Clear" button built on this
+// shared helper (Ready Queue, Backlog, Held, TRT Stock, and the later
+// templated dateFilterButtonsHtml version) the entire time. Fixed by
+// looking the name up on window -- every renderFn passed here is a
+// plain top-level function declaration, which the language itself
+// already attaches to window, so this needs no other change.
 function setDateFilterToday(dateInputId, renderFn) {
   const el = document.getElementById(dateInputId);
   if (el) el.value = localDateStr();
-  renderFn();
+  window[renderFn]();
 }
 function clearDateFilter(dateInputId, renderFn) {
   const el = document.getElementById(dateInputId);
   if (el) el.value = '';
-  renderFn();
+  window[renderFn]();
 }
 // Markup for the shared date-filter control -- an <input type="date"> plus
 // Today/Clear buttons, sized and styled to match the .search-input-wrap
