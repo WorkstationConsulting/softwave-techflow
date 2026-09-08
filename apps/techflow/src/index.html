@@ -2514,9 +2514,26 @@ canvas { max-width: 100%; }
 
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Tech Notes</label><textarea class="fi" id="ahNotes" style="min-height:70px"></textarea></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Provider Form Link</label><input class="fi" id="quProviderLink" placeholder="Paste the provider form URL..."></div>
-              <div class="fg" style="margin:0;grid-column:1/-1;display:flex;align-items:center;gap:7px">
-                <input type="checkbox" id="ahTrtStock" style="accent-color:var(--navy);width:14px;height:14px">
-                <label for="ahTrtStock" style="font-size:12px;color:var(--text2);cursor:pointer">TRT Stock — internal unit, not a customer job. Goes straight to stock, skips the repair/Final QC workflow entirely.</label>
+              <!-- Client-requested (2026-09-08 call, "Final Service Event,
+                   Billing, Final QC & Ad-Hoc Logic" spec, §8B): the old
+                   checkbox meant "skip the repair/Final QC workflow
+                   entirely" -- too broad, and the real reason it broke
+                   billing for internal TRT Stock work (a technician doing
+                   real REFURB/REPAIR on a stock unit had no way to say so
+                   -- it either went through the full customer pipeline or
+                   skipped ALL workflow). Service Context now only changes
+                   WHO the job is for (a real customer vs. no customer,
+                   internal stock) -- Work Performed, Actual/Outgoing
+                   Shock, Parts/Reason, Tech Notes, Provider Form, and the
+                   real Final QC/Billing pipeline all still apply exactly
+                   the same either way (§8C: "It should not mean skip all
+                   workflow automatically"). -->
+              <div class="fg" style="margin:0;grid-column:1/-1">
+                <label class="fl">Service Context</label>
+                <div class="ptabs" id="ahServiceContext" style="width:fit-content">
+                  <button type="button" class="ptab on" id="ahCtxCustomer" onclick="setAhServiceContext('customer')">Customer Service</button>
+                  <button type="button" class="ptab" id="ahCtxTrtStock" onclick="setAhServiceContext('trt_stock')">Internal TRT Stock</button>
+                </div>
               </div>
             </div>
             <button class="btn-p" id="ahSubmitBtn" onclick="submitAdHoc()">Create Entry + Start Working →</button>
@@ -10730,6 +10747,27 @@ function toggleWorkFields() {
 // re-deriving it from the input.
 let quMatchedRequestId = null;
 
+// Client-requested (2026-09-08 call, §8B): replaces the old "TRT Stock"
+// checkbox -- 'customer' (default) or 'trt_stock'. Only changes who the
+// job is for (Clinic/SWID/Doctor collected vs. set to internal
+// defaults); saveQuickUpdate's real pipeline (Work Performed, Final QC,
+// billing) is identical either way. Reset to 'customer' on every
+// successful save/form-clear, same as every other Ad-Hoc field.
+let ahServiceContext = 'customer';
+function setAhServiceContext(ctx) {
+  ahServiceContext = ctx;
+  document.getElementById('ahCtxCustomer')?.classList.toggle('on', ctx === 'customer');
+  document.getElementById('ahCtxTrtStock')?.classList.toggle('on', ctx === 'trt_stock');
+  const isTrt = ctx === 'trt_stock';
+  ['ahSwid','ahClinic','ahDoctor'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.disabled = isTrt;
+    el.closest('.fg')?.style && (el.closest('.fg').style.opacity = isTrt ? '.45' : '');
+  });
+  if (isTrt) { ['ahSwid','ahClinic','ahDoctor'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); }
+}
+
 function updateAhSubmitBtnLabel() {
   const btn = document.getElementById('ahSubmitBtn');
   // Don't fight an in-flight submit's own "Creating…/Saving…" label.
@@ -10803,12 +10841,20 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     if (!sn && !snUnknown) { toast('Enter an Applicator Serial Number'); return; }
     const snUnknownReason = document.getElementById('ahSnUnknownReason')?.value.trim() || '';
     if (snUnknown && !snUnknownReason) { toast('Enter a reason the SN is unknown'); return; }
+    // Client-requested (2026-09-08 call, §8C): Internal TRT Stock context
+    // sends the exact same sentinel clinic/swid every other TRT-Stock-
+    // owned job already uses (clinicIsTrtStock matches on this, driving
+    // the Backlog-routing gate, the Send to Stock + Billing button, and
+    // the Replacement flow's isTrtReplacement check, all fixed/confirmed
+    // working correctly earlier today) -- not a new concept, reusing the
+    // one already in place everywhere else.
+    const isAhTrtStock = ahServiceContext === 'trt_stock';
     const created = await api('check_in', {
       app_sn: sn,
-      swid: document.getElementById('ahSwid')?.value.trim() || '',
-      clinic: document.getElementById('ahClinic')?.value.trim() || '',
+      swid: isAhTrtStock ? '0' : (document.getElementById('ahSwid')?.value.trim() || ''),
+      clinic: isAhTrtStock ? 'TRT Stock' : (document.getElementById('ahClinic')?.value.trim() || ''),
       app_type: appType,
-      doctor: document.getElementById('ahDoctor')?.value.trim() || '',
+      doctor: isAhTrtStock ? '' : (document.getElementById('ahDoctor')?.value.trim() || ''),
       priority: document.getElementById('ahPrio')?.value || 'Regular',
       shock_reported: document.getElementById('ahShock')?.value || '',
       notes: document.getElementById('ahNotes')?.value || '',
@@ -10996,6 +11042,11 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   document.getElementById('quWorkDone').value='';
   const quWpResetEl = document.getElementById('quWorkPerformed'); if (quWpResetEl) quWpResetEl.value='';
   const quOutResetEl = document.getElementById('quOutcome'); if (quOutResetEl) quOutResetEl.value='';
+  // Client-requested (2026-09-08 call, §8B): reset Service Context back
+  // to Customer Service (also re-enables Clinic/SWID/Doctor, disabled
+  // while Internal TRT Stock was selected) -- same "every field resets
+  // after a successful save" convention as everything else here.
+  setAhServiceContext('customer');
   toggleWorkFields();
 
   toast(markDone
@@ -11570,16 +11621,28 @@ async function submitAdHoc() {
   // old behavior here -- see git history on this function).
   const readyMatch = sn && APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Checked In');
   if (readyMatch) { openAlreadyInReadyQueueModal(); return; }
-  // TRT Stock intake skips the repair/Final QC workflow entirely -- kept as
-  // its own dedicated path, unchanged from before the merge. Everything
-  // else (brand-new entry or continuing an already-open job matched by
-  // doAhLookup) is now handled by the same saveQuickUpdate() the old
-  // separate Quick Update panel used -- see the 2026-08-19 merge.
-  const isTrtStock = document.getElementById('ahTrtStock')?.checked || false;
-  if (isTrtStock) { await submitAdHocTrtStock(sn); return; }
+  // REVERTED (2026-09-08, §8B of the Final Service Event/Billing spec):
+  // Internal TRT Stock used to divert to submitAdHocTrtStock -- a
+  // separate path that skipped the repair/Final QC workflow entirely and
+  // never captured real technician work, the exact reason internal TRT
+  // Stock service was silently missing from billing. ahServiceContext
+  // now only changes which clinic/swid/doctor saveQuickUpdate's check_in
+  // call sends (see there) -- everything else (brand-new entry or
+  // continuing an already-open job matched by doAhLookup) always goes
+  // through the same real saveQuickUpdate() pipeline now, customer job
+  // or not.
   await saveQuickUpdate();
 }
 
+// SUPERSEDED (2026-09-08, §8B): no longer called from submitAdHoc --
+// checking the old ahTrtStock box used to route here, jumping straight
+// to 'stocked' status with no technician assignment or work capture at
+// all, which is the exact reason internal TRT Stock service was
+// silently missing from billing. Internal TRT Stock now goes through
+// the same saveQuickUpdate() pipeline as any other job (see
+// ahServiceContext), so real work gets captured and Final QC still
+// creates the billing entry. Left defined, not deleted, in case
+// anything else still expects it to exist.
 async function submitAdHocTrtStock(sn) {
   const appType = document.getElementById('ahType').value;
   if (!appType) { toast('App Type required'); return; }
