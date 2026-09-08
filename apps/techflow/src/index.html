@@ -3130,6 +3130,17 @@ canvas { max-width: 100%; }
             <input type="date" id="acctExportFrom" title="Export from date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
             <span style="font-size:11px;color:var(--muted)">to</span>
             <input type="date" id="acctExportTo" title="Export to date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+            <!-- Client-requested (2026-09-08 call): "the billing spreadsheet
+                 export shows too much. Allow us to filter and export just
+                 needs review, ready or in progress. And a check box to click
+                 needs review+ready for export of those too only." -->
+            <select id="acctExportStatusFilter" title="Filter which Billing Status rows to export" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+              <option value="">All statuses</option>
+              <option value="READY">Ready only</option>
+              <option value="NEEDS REVIEW">Needs Review only</option>
+              <option value="IN PROGRESS">In Progress only</option>
+            </select>
+            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="acctExportReadyPlusReview"> Needs Review + Ready only</label>
             <button class="btn-g" onclick="exportAccountingSheet()">↓ Accounting Export</button>
             <button class="btn-g" onclick="exportBillingCSV()">↓ Full CSV</button>
           </div>
@@ -9137,12 +9148,21 @@ function toggleSnUnknownReason(reasonRowId, checkboxId) {
     if (reasonEl) reasonEl.value = '';
   }
 }
+// Real live bug (2026-09-08, reported and screenshotted): this used to
+// keep only the last 4 digits (digits.slice(-4)) -- for a real serial
+// like OP155S007269, that threw away the leading "00", producing
+// recharge sheet filenames/audit entries reading "OP155S7269" instead
+// of the real "OP155S007269". Since nothing else in the app ever
+// recognizes that truncated form, searching/looking up a job by the
+// serial shown on the recharge sheet silently found nothing --
+// "that's why it's not connected the SN to the job correctly." Now
+// keeps every digit after the prefix, matching the real serial exactly.
 function rcParseAppSn(appSn) {
   const sn = (appSn||'').toUpperCase();
   const prefix = RC_APP_SN_PREFIXES.find(p => sn.startsWith(p));
   if (!prefix) return { type:'', serial:'' };
   const digits = sn.slice(prefix.length).replace(/\D/g,'');
-  return { type: prefix, serial: digits.slice(-4) };
+  return { type: prefix, serial: digits };
 }
 // Client-requested (2026-08-15 call): App SN should auto-populate the
 // rest of the identity fields, not just when filled in from a Recharge
@@ -13214,7 +13234,15 @@ async function exportMasterSheetFormat() {
 function downloadMasterSheetCsv(dataRows) {
   const esc = v => `"${String(v ?? '').replace(/"/g,'""')}"`;
   const csv = [MASTER_SHEET_COLUMNS.map(esc).join(','), ...dataRows.map(row => row.map(esc).join(','))].join('\n');
-  const blob = new Blob([csv], {type:'text/csv'});
+  // Real live bug (2026-09-08, reported: "let's fix wtv that extra ǎË
+  // is"): a CSV with no UTF-8 BOM opened in Excel on Windows defaults to
+  // the system ANSI codepage instead -- any multi-byte UTF-8 character
+  // (the em dash "—" in "Replacement — App Not Here", for example, 3
+  // raw bytes) gets misread as 3 separate Latin-1 characters, showing up
+  // as garbled "â€"" mojibake. The BOM (﻿) is Excel's actual signal
+  // to read the file as UTF-8; charset=utf-8 on the Blob's type is the
+  // same fix for anything reading the MIME type directly.
+  const blob = new Blob(['﻿' + csv], {type:'text/csv;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = `techflow-export-${localDateStr()}.csv`;
@@ -13765,7 +13793,15 @@ async function exportAuditCSV() {
   const headers = ['timestamp','category','action','detail','request_id','app_sn','tech','user_id'];
   const rows = entries.map(e => headers.map(h => `"${String(e[h]||'').replace(/"/g,'""')}"`).join(','));
   const csv = [headers.join(','), ...rows].join('\n');
-  const blob = new Blob([csv], {type:'text/csv'});
+  // Real live bug (2026-09-08, reported: "let's fix wtv that extra ǎË
+  // is"): a CSV with no UTF-8 BOM opened in Excel on Windows defaults to
+  // the system ANSI codepage instead -- any multi-byte UTF-8 character
+  // (the em dash "—" in "Replacement — App Not Here", for example, 3
+  // raw bytes) gets misread as 3 separate Latin-1 characters, showing up
+  // as garbled "â€"" mojibake. The BOM (﻿) is Excel's actual signal
+  // to read the file as UTF-8; charset=utf-8 on the Blob's type is the
+  // same fix for anything reading the MIME type directly.
+  const blob = new Blob(['﻿' + csv], {type:'text/csv;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -13810,7 +13846,15 @@ async function exportAuditLogRange() {
   const headers = ['timestamp','category','action','detail','request_id','app_sn','tech','user_id'];
   const rows = fetched.map(e => headers.map(h => `"${String(e[h]||'').replace(/"/g,'""')}"`).join(','));
   const csv = [headers.join(','), ...rows].join('\n');
-  const blob = new Blob([csv], {type:'text/csv'});
+  // Real live bug (2026-09-08, reported: "let's fix wtv that extra ǎË
+  // is"): a CSV with no UTF-8 BOM opened in Excel on Windows defaults to
+  // the system ANSI codepage instead -- any multi-byte UTF-8 character
+  // (the em dash "—" in "Replacement — App Not Here", for example, 3
+  // raw bytes) gets misread as 3 separate Latin-1 characters, showing up
+  // as garbled "â€"" mojibake. The BOM (﻿) is Excel's actual signal
+  // to read the file as UTF-8; charset=utf-8 on the Blob's type is the
+  // same fix for anything reading the MIME type directly.
+  const blob = new Blob(['﻿' + csv], {type:'text/csv;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -16453,12 +16497,32 @@ function getAccountingRows(from, to) {
 function exportAccountingSheet() {
   const from = document.getElementById('acctExportFrom').value;
   const to = document.getElementById('acctExportTo').value;
-  const rows = getAccountingRows(from, to);
-  if (!rows.length) { toast('No records in that date range'); return; }
+  let rows = getAccountingRows(from, to);
+  // Client-requested (2026-09-08 call): filter which Billing Status rows
+  // actually get exported -- the dropdown picks one category, the
+  // checkbox is a specific "Ready + Needs Review, skip In Progress"
+  // combo Isaac asked for separately. Checkbox wins if both are set,
+  // since it's the more specific ask.
+  const readyPlusReview = document.getElementById('acctExportReadyPlusReview')?.checked;
+  const statusFilter = document.getElementById('acctExportStatusFilter')?.value;
+  if (readyPlusReview) {
+    rows = rows.filter(r => r.billing_status === 'READY' || r.billing_status === 'NEEDS REVIEW');
+  } else if (statusFilter) {
+    rows = rows.filter(r => r.billing_status === statusFilter);
+  }
+  if (!rows.length) { toast('No records match that date range/status filter'); return; }
   const csv = [ACCOUNTING_HEADERS.join(','),
     ...rows.map(r => ACCOUNTING_KEYS.map(k => `"${String(r[k]||'').replace(/"/g,'""')}"`).join(','))
   ].join('\n');
-  const blob = new Blob([csv], {type:'text/csv'});
+  // Real live bug (2026-09-08, reported: "let's fix wtv that extra ǎË
+  // is"): a CSV with no UTF-8 BOM opened in Excel on Windows defaults to
+  // the system ANSI codepage instead -- any multi-byte UTF-8 character
+  // (the em dash "—" in "Replacement — App Not Here", for example, 3
+  // raw bytes) gets misread as 3 separate Latin-1 characters, showing up
+  // as garbled "â€"" mojibake. The BOM (﻿) is Excel's actual signal
+  // to read the file as UTF-8; charset=utf-8 on the Blob's type is the
+  // same fix for anything reading the MIME type directly.
+  const blob = new Blob(['﻿' + csv], {type:'text/csv;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   const rangeSuffix = from||to ? `_${from||'start'}_to_${to||'today'}` : '';
