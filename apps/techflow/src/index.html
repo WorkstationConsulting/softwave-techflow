@@ -4735,6 +4735,10 @@ function mapServiceRow(r, qc) {
     // OUTCOME_OPTIONS), so the new dropdowns can pre-select whatever's
     // already on file.
     work_performed: r.work_performed||'', outcome: r.outcome||'', shipment_context: r.shipment_context||'',
+    // Client-requested (2026-09-08, Workflow Refactor spec, Phase 1):
+    // "Outcome should not be responsible for both unit disposition and
+    // customer fulfillment" -- migration 60 splits it into these two.
+    unit_disposition: r.unit_disposition||'', customer_fulfillment: r.customer_fulfillment||'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     requested_priority: PRIORITY_FROM_DB[r.requested_priority] || '',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
@@ -5585,6 +5589,15 @@ async function demoApi(action, p) {
           patch.outcome = p.outcome || null;
           patch.shipment_context = p.shipment_context || null;
           patch.replacement_source = /^Used to replace:/i.test((p.tech_notes||'').trim()) ? 'stock' : (p.outcome === 'exchange' ? 'new' : null);
+          // Client-caught (2026-09-08): this explicit branch was skipping
+          // unit_disposition/customer_fulfillment entirely -- only the
+          // derive() fallback below was setting them, so Active Jobs'
+          // Phase 3 dropdowns (which always hit this branch) would leave
+          // both null even when the outcome unambiguously determines
+          // them. dispositionFulfillmentFromOutcome is the same mapping
+          // deriveWorkPerformedOutcome uses internally, factored out so
+          // both branches share one source of truth instead of drifting.
+          Object.assign(patch, dispositionFulfillmentFromOutcome(patch.outcome, patch.shipment_context, patch.replacement_source));
         } else {
           Object.assign(patch, deriveWorkPerformedOutcome(p.work_done, p.tech_notes));
         }
@@ -10046,29 +10059,58 @@ const NEEDS_SCRAP = new Set(['SCRAP']);
 // just not work_performed. BAD CHIP and NEW APP aren't live Work Done
 // options any more/at all respectively, so they're not mapped going
 // forward either.
+// Client-requested (2026-09-08, Workflow Refactor spec, Phase 1): the
+// same outcome -> {unit_disposition, customer_fulfillment} mapping
+// embedded in deriveWorkPerformedOutcome's MAP below, factored out so the
+// explicit branch in case 'update_status' (Active Jobs' Phase 3
+// dropdowns, which send outcome directly rather than a legacy work_done
+// string) can compute the same two fields without re-deriving from a
+// legacy label it never has. Single source of truth for this specific
+// mapping -- both call sites now produce identical results by
+// construction, not by two hand-kept-in-sync copies.
+function dispositionFulfillmentFromOutcome(outcome, shipmentContext, replacementSource) {
+  if (outcome === 'return_to_customer') return {unit_disposition:'RETURN_TO_CUSTOMER', customer_fulfillment:'SAME_UNIT'};
+  if (outcome === 'to_mts') return {unit_disposition:'SEND_TO_MTS', customer_fulfillment:'NONE'};
+  if (outcome === 'scrap_ooo') return {unit_disposition:'SCRAP', customer_fulfillment:'NONE'};
+  if (outcome === 'to_stock') return {unit_disposition:'RETURN_TO_TRT_STOCK', customer_fulfillment:'NONE'};
+  if (outcome === 'upgrade') return {unit_disposition:'RETURN_TO_CUSTOMER', customer_fulfillment:'UPGRADE'};
+  // 'exchange': unit_disposition (what happened to the ORIGINAL broken
+  // unit) is genuinely ambiguous -- not captured by outcome/shipment_context
+  // alone, left null rather than invented, same as the backfill migration.
+  if (outcome === 'exchange') return {unit_disposition:null, customer_fulfillment: replacementSource === 'stock' ? 'TRT_STOCK_REPLACEMENT' : 'NEW_APP'};
+  return {unit_disposition:null, customer_fulfillment:null};
+}
 function deriveWorkPerformedOutcome(workDone, techNotes) {
   const w = (workDone||'').toUpperCase();
   const replacementSource = /^Used to replace:/i.test((techNotes||'').trim()) ? 'stock' : 'new';
+  // Client-requested (2026-09-08, Workflow Refactor spec, Phase 1):
+  // unit_disposition/customer_fulfillment split outcome's two conflated
+  // concepts -- exact same mapping migration 60's backfill used (diff-
+  // verified against every real row before adding it here). 'exchange'
+  // is genuinely ambiguous on unit_disposition (what happened to the
+  // ORIGINAL broken unit isn't captured anywhere in the current UI at
+  // all) -- left null rather than invented, same as the backfill did.
+  const fulfillmentFromSource = replacementSource === 'stock' ? 'TRT_STOCK_REPLACEMENT' : 'NEW_APP';
   const MAP = {
-    'REFURB':                       {work_performed:'refurb',          outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null},
-    'REPAIR':                       {work_performed:'repair',          outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null},
-    'REPAIR-REFURB':                {work_performed:'repair_refurb',   outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null},
-    'CHECKED/CLEANED':              {work_performed:'checked_cleaned', outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null},
+    'REFURB':                       {work_performed:'refurb',          outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null,           unit_disposition:'RETURN_TO_CUSTOMER',  customer_fulfillment:'SAME_UNIT'},
+    'REPAIR':                       {work_performed:'repair',          outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null,           unit_disposition:'RETURN_TO_CUSTOMER',  customer_fulfillment:'SAME_UNIT'},
+    'REPAIR-REFURB':                {work_performed:'repair_refurb',   outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null,           unit_disposition:'RETURN_TO_CUSTOMER',  customer_fulfillment:'SAME_UNIT'},
+    'CHECKED/CLEANED':              {work_performed:'checked_cleaned', outcome:'return_to_customer', shipment_context:'HERE',                  replacement_source:null,           unit_disposition:'RETURN_TO_CUSTOMER',  customer_fulfillment:'SAME_UNIT'},
     // Client-caught (2026-09-07, diff-verification against the real Phase
     // 1 backfill): the plan doc's own markdown table shows "—" for these
     // two rows' shipment_context, but the ACTUAL migration SQL that ran
     // (20260701000051, confirmed by querying every real backfilled row)
     // explicitly used 'HERE', not null -- the executed SQL is the ground
     // truth, not the doc's shorthand summary of it.
-    'REPAIR-SENT TO MTS':           {work_performed:'repair',          outcome:'to_mts',             shipment_context:'HERE',                  replacement_source:null},
-    'SCRAP':                        {work_performed:'scrap_eval',      outcome:'scrap_ooo',          shipment_context:'HERE',                  replacement_source:null},
-    'REPLACEMENT':                  {work_performed:'none',            outcome:'exchange',           shipment_context:'REPLACING_APP_HERE',    replacement_source:replacementSource},
-    'REPAIR-REPLACEMENT':           {work_performed:'repair',          outcome:'exchange',           shipment_context:'REPLACING_APP_HERE',    replacement_source:replacementSource},
-    'REPLACEMENT FOR APP NOT HERE': {work_performed:'none',            outcome:'exchange',           shipment_context:'REPLACING_APP_NOT_HERE',replacement_source:replacementSource},
-    'UPGRADE TO':                   {work_performed:'none',            outcome:'upgrade',            shipment_context:null,                    replacement_source:null},
-    'RETURN TO STOCK':              {work_performed:null,              outcome:'to_stock',           shipment_context:'HERE',                  replacement_source:null},
+    'REPAIR-SENT TO MTS':           {work_performed:'repair',          outcome:'to_mts',             shipment_context:'HERE',                  replacement_source:null,           unit_disposition:'SEND_TO_MTS',         customer_fulfillment:'NONE'},
+    'SCRAP':                        {work_performed:'scrap_eval',      outcome:'scrap_ooo',          shipment_context:'HERE',                  replacement_source:null,           unit_disposition:'SCRAP',               customer_fulfillment:'NONE'},
+    'REPLACEMENT':                  {work_performed:'none',            outcome:'exchange',           shipment_context:'REPLACING_APP_HERE',    replacement_source:replacementSource, unit_disposition:null,               customer_fulfillment:fulfillmentFromSource},
+    'REPAIR-REPLACEMENT':           {work_performed:'repair',          outcome:'exchange',           shipment_context:'REPLACING_APP_HERE',    replacement_source:replacementSource, unit_disposition:null,               customer_fulfillment:fulfillmentFromSource},
+    'REPLACEMENT FOR APP NOT HERE': {work_performed:'none',            outcome:'exchange',           shipment_context:'REPLACING_APP_NOT_HERE',replacement_source:replacementSource, unit_disposition:null,               customer_fulfillment:fulfillmentFromSource},
+    'UPGRADE TO':                   {work_performed:'none',            outcome:'upgrade',            shipment_context:null,                    replacement_source:null,           unit_disposition:'RETURN_TO_CUSTOMER',  customer_fulfillment:'UPGRADE'},
+    'RETURN TO STOCK':              {work_performed:null,              outcome:'to_stock',           shipment_context:'HERE',                  replacement_source:null,           unit_disposition:'RETURN_TO_TRT_STOCK', customer_fulfillment:'NONE'},
   };
-  return MAP[w] || {work_performed:null, outcome:null, shipment_context:null, replacement_source:null};
+  return MAP[w] || {work_performed:null, outcome:null, shipment_context:null, replacement_source:null, unit_disposition:null, customer_fulfillment:null};
 }
 
 // Client-requested (2026-09-08, Phase 3 -- new UI): reverse of
