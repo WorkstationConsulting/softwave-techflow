@@ -4865,7 +4865,14 @@ async function refreshServiceData() {
   // sequential round trip on every refresh.
   const [{ data: qcRows }, { data: billRows }, { data: stockRows }] = await Promise.all([
     sb.from('qc_events').select('request_id,qc_stage,result').in('request_id', requestIds),
-    sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by').in('request_id', requestIds),
+    // billing_status/final_qc_status/billing_type (Phase 1 of Isaac's
+    // 2026-09-08 Final Service Event/Billing redesign, migration 63): now
+    // real, stored, queryable columns on billing_entries itself instead
+    // of only existing implicitly. Read-only reference data for now --
+    // the export still computes its own client-side billing_status the
+    // same way it did before this migration; wiring the export to read
+    // FROM these instead is a later phase, not this one.
+    sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type').in('request_id', requestIds),
     sb.from('current_stock_state').select('app_sn,condition,source,entered_at'),
   ]);
   const stockState = {};
@@ -4888,6 +4895,11 @@ async function refreshServiceData() {
     if (b) {
       row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
       row.shipped_date = localDateFromTs(b.sent_out_at); row.cartridges_sent = b.cartridges_sent||'';
+      // Phase 1 (2026-09-08, migration 63): the real, stored billing_entries
+      // columns -- db_ prefix to avoid colliding with accountingRowFields'
+      // own client-computed billing_status (a different, export-only
+      // concept until a later phase unifies them).
+      row.db_billing_status = b.billing_status||''; row.final_qc_status = b.final_qc_status||''; row.billing_type = b.billing_type||'';
       // shipped_by predates Scan to Ship being split into Shipped (QC pass,
       // automatic) vs Confirmed Shipped (Perry's separate physical
       // confirmation, see migration 38) -- confirmed_shipped_by/at are the
