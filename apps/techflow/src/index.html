@@ -2398,8 +2398,39 @@ canvas { max-width: 100%; }
                      Left blank on a brand-new walk-in (nothing's been done
                      yet); fills in automatically when continuing a job that
                      already has one. -->
-                <select class="fi" id="quWorkDone" onchange="toggleWorkFields()">
+                <select class="fi" id="quWorkDone" onchange="toggleWorkFields()" style="display:none">
                   <option value="">Select work type...</option>
+                </select>
+              </div>
+              <!-- Client-requested (2026-09-08 call): Ad-Hoc/Quick Update
+                   gets the same Work Performed + Outcome split Active Jobs
+                   already has -- quWorkDone above stays in the DOM, hidden,
+                   auto-computed from these two (legacyWorkDoneFromParts)
+                   exactly like jw-${id} does, so every existing
+                   toggleWorkFields()/saveQuickUpdate() rule that already
+                   reads quWorkDone keeps working completely unchanged. -->
+              <div class="fg" style="margin:0">
+                <label class="fl">Work Performed *</label>
+                <select class="fi" id="quWorkPerformed" onchange="onQuickWorkPartsChange()">
+                  <option value="">Select...</option>
+                  <option value="checked_cleaned">Checked/Cleaned</option>
+                  <option value="refurb">Refurb</option>
+                  <option value="repair">Repair</option>
+                  <option value="repair_refurb">Repair + Refurb</option>
+                  <option value="none">None</option>
+                </select>
+              </div>
+              <div class="fg" style="margin:0">
+                <label class="fl">Outcome *</label>
+                <select class="fi" id="quOutcome" onchange="onQuickWorkPartsChange()">
+                  <option value="">Select...</option>
+                  <option value="return_to_customer|HERE">Return Same Unit</option>
+                  <option value="exchange|REPLACING_APP_HERE">Replacement</option>
+                  <option value="exchange|REPLACING_APP_NOT_HERE">Replacement — App Not Here</option>
+                  <option value="to_stock|HERE">Return to TRT Stock</option>
+                  <option value="to_mts|HERE">Send to MTS</option>
+                  <option value="upgrade|">Upgrade</option>
+                  <option value="scrap_ooo|HERE">Scrap</option>
                 </select>
               </div>
               <!-- Client-requested (2026-08-27): same two-column "this
@@ -9532,8 +9563,21 @@ async function renderActiveJobs() {
                  Stock unit isn't being sent back to a customer, so
                  "Final QC" reads as the wrong description of what's
                  actually happening even though the mechanics are the same. -->
-            <button class="inline-done" id="jdone-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',true)">${clinicIsTrtStock(r.clinic) ? 'Send to Stock + Billing →' : 'Transfer to Final QC →'}</button>
-            <div class="inline-done-label">${clinicIsTrtStock(r.clinic) ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC'}</div>
+            ${(() => {
+              // Client-requested (2026-09-08 call): reverses the 2026-09-02
+              // gate -- a TRT Stock unit doing plain work (not marked as
+              // going out to replace a specific clinic) now sends to
+              // Backlog. isTrtReplNow mirrors saveInlineUpdate's own
+              // isTrtReplacement check exactly (same work_done values,
+              // same clinic test) so the label never lies about where
+              // Send actually routes.
+              const isTrtReplNow = clinicIsTrtStock(r.clinic) && ['REPLACEMENT','REPLACEMENT FOR APP NOT HERE'].includes((r.work_done||'').toUpperCase());
+              const toBacklog = clinicIsTrtStock(r.clinic) && !isTrtReplNow;
+              const btnText = toBacklog ? 'Send to Backlog →' : (clinicIsTrtStock(r.clinic) ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
+              const labelText = toBacklog ? 'Sends to Backlog' : (clinicIsTrtStock(r.clinic) ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
+              return `<button class="inline-done" id="jdone-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',true)">${btnText}</button>
+            <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>`;
+            })()}
           </div>
         </div>
         <div style="display:flex;justify-content:center">
@@ -9710,6 +9754,20 @@ function onInlineWorkChange(id) {
   const hintEl = document.querySelector(`#jr-${id} div[style*="font-size:10px"]`);
   if (replGroup) replGroup.style.display = NEEDS_REPLACEMENT_SN.has(w) ? 'block' : 'none';
   if (mtsGroup) mtsGroup.style.display = NEEDS_MTS.has(w) ? 'block' : 'none';
+  // Client-requested (2026-09-08 call): reverses the 2026-09-02 gate --
+  // a TRT Stock unit doing plain work (not being marked as going out to
+  // replace a specific clinic) now sends to Backlog, not Final QC/
+  // Billing. Button label follows live as the tech changes Work
+  // Performed/Outcome, same as every other conditional field here.
+  const doneBtn = document.getElementById('jdone-'+id);
+  const doneLabelEl = document.getElementById('jdoneLabel-'+id);
+  if (doneBtn) {
+    const rowClinic = APP.data.service.find(r=>r.request_id===id)?.clinic;
+    const isTrtReplNow = (w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE') && clinicIsTrtStock(rowClinic);
+    const toBacklog = clinicIsTrtStock(rowClinic) && !isTrtReplNow;
+    doneBtn.textContent = toBacklog ? 'Send to Backlog →' : (clinicIsTrtStock(rowClinic) ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
+    if (doneLabelEl) doneLabelEl.textContent = toBacklog ? 'Sends to Backlog' : (clinicIsTrtStock(rowClinic) ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
+  }
   // Client-requested (2026-08-27): the Outgoing Unit column only exists
   // while this job actually needs one -- when it doesn't, the left
   // column (This Unit) takes the full row instead of leaving an empty
@@ -9937,31 +9995,28 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     params.tech_notes = (params.tech_notes ? params.tech_notes + ' | ' : '') + 'Client SN marked as unknown';
   }
   if (markDone) params.status = 'Done';
-  if (NEEDS_SCRAP.has(wu)) params.status = 'Out of Order';
+  let statusOverridden = false;
+  if (NEEDS_SCRAP.has(wu)) { params.status = 'Out of Order'; statusOverridden = true; }
   // Same RTS-routing gap as saveQuickUpdate -- fixed the same way.
-  if (wu === 'RETURN TO STOCK') params.status = 'TRT Stock';
+  if (wu === 'RETURN TO STOCK') { params.status = 'TRT Stock'; statusOverridden = true; }
   // Client-requested (2026-08-16): REPAIR-SENT TO MTS routes straight to
   // "To MTS" (a real Backlog category now) instead of the normal
   // Done -> Pending Final QC pipeline -- same override pattern as Scrap/
   // TRT Stock above.
-  if (NEEDS_MTS.has(wu)) params.status = 'To MTS';
-  // Client-requested (2026-08-17): a TRT Stock unit (clinic 'TRT Stock',
-  // swid 0, no real customer) that's marked Done with no replacement_sn
-  // tying it to another job has nowhere real to ship to -- Final QC/
-  // Billing would be trying to bill/ship a phantom customer. Routes to
-  // Backlog instead, same as every other "this can't proceed normally
-  // yet" override above.
-  // Gated to NEEDS_REPLACEMENT_SN work types only (2026-09-02 call): a
-  // straight REFURB/REPAIR-REFURB/REPAIR on a TRT Stock unit was falling
-  // into this same override -- those never collect a replacement_sn in
-  // the first place, so the check was unconditionally true and every one
-  // got shoved to Backlog instead of completing through Final QC and
-  // landing in the Billing spreadsheet like real work should. Only the
-  // work types that actually depend on a replacement_sn (Replacement,
-  // Upgrade To, etc.) have "nowhere real to ship to" without one.
-  {
-    const srForTrt = APP.data.service.find(r=>r.request_id===id);
-    if (markDone && clinicIsTrtStock(srForTrt?.clinic) && NEEDS_REPLACEMENT_SN.has(wu) && !replSn && !replSnUnknown) params.status = 'Backlog';
+  if (NEEDS_MTS.has(wu)) { params.status = 'To MTS'; statusOverridden = true; }
+  // Client-requested (2026-09-08 call): reverses the 2026-09-02 gate --
+  // Isaac confirmed a TRT Stock unit doing plain work (Work Performed
+  // only, not marked as going out to replace a specific clinic) should
+  // now always land in Backlog rather than completing through Final QC/
+  // Billing -- it has no real customer to bill/ship to yet either way.
+  // isTrtReplacement (computed above, same REPLACEMENT/REPLACEMENT FOR
+  // APP NOT HERE + TRT Stock clinic check) is the one case left alone:
+  // that's this unit actually leaving stock for a specific clinic, which
+  // still needs the real Final QC/Billing paperwork. SCRAP/MTS/RETURN TO
+  // STOCK above already have their own valid destination and are
+  // excluded via statusOverridden so this doesn't clobber them.
+  if (markDone && !statusOverridden && clinicIsTrtStock(srForTrtReplCheck?.clinic) && !isTrtReplacement) {
+    params.status = 'Backlog';
   }
   // Immediate feedback (2026-08-27): this card's Save Update/Transfer
   // button previously gave no visible sign anything was happening until
@@ -10305,6 +10360,18 @@ function onInlineWorkPartsChange(id) {
   if (hiddenSel) hiddenSel.value = legacy;
   onInlineWorkChange(id); // hidden select has no listener of its own -- called directly, same as before
 }
+// Client-requested (2026-09-08 call): same split for Ad-Hoc/Quick Update
+// -- identical pattern to onInlineWorkPartsChange above, just against the
+// static quWorkPerformed/quOutcome/quWorkDone ids instead of per-row ones.
+function onQuickWorkPartsChange() {
+  const wp = document.getElementById('quWorkPerformed')?.value || '';
+  const outRaw = document.getElementById('quOutcome')?.value || '';
+  const [outcome, shipmentContext] = outRaw.split('|');
+  const legacy = legacyWorkDoneFromParts(wp, outcome, shipmentContext);
+  const hiddenSel = document.getElementById('quWorkDone');
+  if (hiddenSel) hiddenSel.value = legacy;
+  toggleWorkFields(); // hidden select has no listener of its own -- called directly, same as onInlineWorkChange above
+}
 
 function applyReplacementTypeOptions(selectEl, workDone) {
   const w = (workDone || '').toUpperCase();
@@ -10489,6 +10556,17 @@ function fillAdHocFromMatch(sr) {
   if (wdEl && sr.work_done && !wdEl.value) {
     wdEl.value = sr.work_done;
     toggleWorkFields();
+  }
+  // Client-requested (2026-09-08 call): pre-select the new Work
+  // Performed/Outcome dropdowns too, same fallback Active Jobs' own
+  // dropdowns use -- real dual-write fields if this row has them,
+  // otherwise derived from the legacy work_done label.
+  const wpSelEl = document.getElementById('quWorkPerformed');
+  const outSelEl = document.getElementById('quOutcome');
+  if (wpSelEl && outSelEl && !wpSelEl.value && !outSelEl.value && (sr.work_done || sr.work_performed)) {
+    const derived = sr.work_performed ? {work_performed:sr.work_performed, outcome:sr.outcome, shipment_context:sr.shipment_context} : deriveWorkPerformedOutcome(sr.work_done, sr.tech_notes);
+    if (derived.work_performed) wpSelEl.value = derived.work_performed;
+    if (derived.outcome) outSelEl.value = derived.outcome + '|' + (derived.shipment_context||'');
   }
   const shockEl = document.getElementById('quShock');
   if (shockEl && sr.shock_actual && !shockEl.value) shockEl.value = sr.shock_actual;
@@ -10722,6 +10800,8 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
   document.getElementById('quWorkDone').value='';
+  const quWpResetEl = document.getElementById('quWorkPerformed'); if (quWpResetEl) quWpResetEl.value='';
+  const quOutResetEl = document.getElementById('quOutcome'); if (quOutResetEl) quOutResetEl.value='';
   toggleWorkFields();
 
   toast(markDone
@@ -15688,10 +15768,21 @@ function accountingRowFields(r) {
   const WORK_PERFORMED_LABEL_OVERRIDES = { scrap_eval: 'Scrap Evaluation' };
   const workPerformedLabel = (WORK_PERFORMED_OPTIONS.find(o => o.value === wp.work_performed)||{}).label || WORK_PERFORMED_LABEL_OVERRIDES[wp.work_performed] || (wp.work_performed ? wp.work_performed : '—');
   const outcomeLabel = (OUTCOME_OPTIONS.find(o => o.value === (wp.outcome+'|'+(wp.shipment_context||'')))||{}).label || wp.outcome || '—';
+  // Client-requested (2026-09-08 call): getAccountingRows now includes
+  // every non-voided row, not just QC-passed/shipped ones. isBillable
+  // keeps that distinction alive as a visible status instead of an
+  // inclusion filter -- a job still in progress hasn't produced real
+  // shock-count/work data yet, so the flag checks below (which exist to
+  // catch bad DATA on completed work) would just be noise against it;
+  // skipped entirely for a non-billable row rather than false-flagging
+  // fields nobody's filled in yet.
+  const isBillable = r.qc_final === 'pass' || r.status === 'Shipped' || r.status === 'Pending Tracking';
   const needsReview = [];
-  if (shockActual.flagged) needsReview.push('Actual Shock: ' + shockActual.reason);
-  if (shockOutgoing.flagged) needsReview.push('Outgoing Shock: ' + shockOutgoing.reason);
-  if (outgoingSuspicious) needsReview.push('Outgoing Shock: matches Actual/default after an electrode replacement on a ' + (r.work_done||'') + ' -- confirm this is really the post-service reading');
+  if (isBillable) {
+    if (shockActual.flagged) needsReview.push('Actual Shock: ' + shockActual.reason);
+    if (shockOutgoing.flagged) needsReview.push('Outgoing Shock: ' + shockOutgoing.reason);
+    if (outgoingSuspicious) needsReview.push('Outgoing Shock: matches Actual/default after an electrode replacement on a ' + (r.work_done||'') + ' -- confirm this is really the post-service reading');
+  }
   return {
     date: localDateFromTs(r.work_completed_at) || r.date,
     technician: r.technician,
@@ -15722,7 +15813,7 @@ function accountingRowFields(r) {
     tracking: r.tracking || '',
     backup_sheets: r.provider_form_link || '',
     needs_review: needsReview.join(' | '),
-    billing_status: needsReview.length > 0 ? 'NEEDS REVIEW' : 'READY',
+    billing_status: !isBillable ? 'IN PROGRESS' : (needsReview.length > 0 ? 'NEEDS REVIEW' : 'READY'),
     _needsReviewFlag: needsReview.length > 0, // internal -- diagnostics/filtering, not an export column itself
   };
 }
@@ -15760,9 +15851,17 @@ const ACCOUNTING_KEYS = [
   'tech_notes','backup_sheets',
 ];
 
+// Client-requested (2026-09-08 call): "everything that somebody checks in
+// or does should go in the billing record... like everything." Previously
+// this only included jobs that had actually passed Final QC or shipped --
+// deliberate at the time (only billable work), but a fresh check-in with
+// nothing done yet produced a confusing "No records in that date range"
+// on a day real work genuinely happened. Now includes every non-voided
+// row; accountingRowFields marks anything short of QC-passed/shipped as
+// billing_status 'IN PROGRESS' (see isBillable there) so accounting can
+// see all activity without mistaking it for something ready to bill.
 function getAccountingRows(from, to) {
   return APP.data.service
-    .filter(r => r.qc_final==='pass'||r.status==='Shipped' || r.status==='Pending Tracking')
     .filter(r => r.status !== 'Voided')
     .map(accountingRowFields)
     // from/to filter on the same "Date" (work_completed_at, falling back to
