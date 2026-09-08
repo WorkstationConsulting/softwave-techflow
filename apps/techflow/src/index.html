@@ -5788,6 +5788,12 @@ async function demoApi(action, p) {
       }
       const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass, notes:p.reason||null, fail_category:isFinalPass ? null : (p.fail_category||null)}), {label:'Final QC event log'});
       if (qcErr) toast(friendlyError(qcErr, 'QC recorded, but writing the event log failed'));
+      // Phase 2 (2026-09-08, Workflow Refactor): a RETURN TO STOCK pass is
+      // the real-world moment this unit becomes actually usable -- flip
+      // its stock_records condition from needs_work to ready (creates the
+      // stint on the fly if it never went through sortTriageRow's RTS
+      // path, e.g. checked straight in as RETURN TO STOCK).
+      if (isFinalPass && passingWork === 'RETURN TO STOCK') advanceStockCondition(locked[0].app_sn, 'ready');
       if (isFinalPass) {
         // sent_out_at is always stamped now -- a pass always ships (for
         // reporting purposes) regardless of whether Perry has physically
@@ -5847,6 +5853,13 @@ async function demoApi(action, p) {
                 action:'Final QC passed (auto — TRT Stock via same-day replacement)', detail:`Logged into billing alongside ${p.request_id}`,
                 request_id:trtJob.request_id, app_sn:trtJob.app_sn, entity_type:'service_request'}).then(()=>{});
               pushFinalQcRowToAccountingSheet(trtJob.request_id).catch(()=>{});
+              // Phase 2 (2026-09-08, Workflow Refactor): this unit never
+              // sits visibly in stock -- it's serviced and shipped out as
+              // the replacement in the same motion -- so close its
+              // stock_records stint (or open-then-immediately-close one if
+              // it never had one) at 'shipped' rather than leaving it
+              // stranded at 'needs_work' forever.
+              advanceStockCondition(trtJob.app_sn, 'shipped', true);
             }
           }
         }
@@ -8823,6 +8836,28 @@ async function saveImportantSpreadsheetDate(alertId, value) {
 // replacement-specific itself. The tech then has the unit's SN in hand
 // (from their own Active Jobs) to enter wherever a replacement SN is
 // asked for on the actual job it's replacing.
+// Phase 2 (2026-09-08, Workflow Refactor): advance an app_sn's
+// current_stock_state condition. Looks for an already-open stint first
+// (sortTriageRow opens one on sort-to-RTS) and updates it in place; if
+// none exists -- a unit checked straight in as RETURN TO STOCK, bypassing
+// Needs Sorting, never got one opened -- opens a new one on the fly
+// rather than silently doing nothing. close:true also stamps exited_at,
+// for the moment a unit leaves the pool (e.g. shipped same-day as a
+// replacement, never visibly sitting in stock at all).
+async function advanceStockCondition(appSn, condition, close) {
+  if (!appSn) return;
+  const { data: open } = await sb.from('stock_records').select('stock_record_id')
+    .eq('app_sn', appSn).is('exited_at', null).order('entered_at', {ascending:false}).limit(1);
+  const nowIso = new Date().toISOString();
+  if (open && open.length) {
+    const patch = { condition }; if (close) patch.exited_at = nowIso;
+    sb.from('stock_records').update(patch).eq('stock_record_id', open[0].stock_record_id).then(()=>{});
+  } else {
+    const row = { app_sn:appSn, condition, source:'manual', entered_by:APP.session.user_id };
+    if (close) row.exited_at = nowIso;
+    sb.from('stock_records').insert(row).then(()=>{});
+  }
+}
 // Phase 2 (2026-09-08, Workflow Refactor): condition label/badge for a
 // current_stock_state row -- shared by the TRT Stock tab render below.
 // Deliberately falls back to a plain "Unrecorded" pill (not blocking, not
