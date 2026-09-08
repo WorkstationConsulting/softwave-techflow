@@ -1845,6 +1845,20 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<!-- Client-requested (2026-09-08 call): "Make each Final QC row open the
+     complete service order... have a button that says view details for
+     the popup instead of them clicking on the whole row because clicking
+     on the row is how he does the electrical safety test currently."
+     Deliberately a separate button + separate modal from the existing
+     row-click (toggleLeithanElecRow) rather than reusing it. -->
+<div class="modal-bg" id="finalQcDetailModal">
+  <div class="modal-card" style="width:640px;max-width:92vw;max-height:88vh;overflow-y:auto">
+    <div class="modal-hd"><div class="modal-title" id="finalQcDetailTitle">Service Order</div><button class="close-btn" onclick="closeModal('finalQcDetailModal')">✕</button></div>
+    <div class="modal-body" id="finalQcDetailBody"></div>
+    <div class="modal-foot"><button class="btn-g" style="margin:0;flex:1" onclick="closeModal('finalQcDetailModal')">Close</button></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="finalQcFailModal">
   <div class="modal-card" style="width:440px">
     <div class="modal-hd"><div class="modal-title">Final QC Fail — Return to Technician</div><button class="close-btn" onclick="closeModal('finalQcFailModal')">✕</button></div>
@@ -4807,6 +4821,11 @@ function mapServiceRow(r, qc) {
     // Client-requested (2026-09-08 call): migration 62 -- lets the billing
     // export tell an Ad-Hoc-created row from a normal Check-In row apart.
     entry_source: r.entry_source||'check_in',
+    // Client-requested (2026-09-08 call, Final QC detail view): written
+    // at check-in (checkInPatch.cartridges_received) but never actually
+    // read back into the row before now -- a real, if minor, pre-existing
+    // gap this surfaces for the first time.
+    cartridges_received: r.cartridges_received||'',
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     requested_priority: PRIORITY_FROM_DB[r.requested_priority] || '',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
@@ -7722,6 +7741,13 @@ function renderFinalQcList() {
                no gate at all, letting a REFURB/REPAIR-REFURB skip that
                sign-off entirely by routing through here instead. -->
           <button class="qc-btn" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')">→ TRT Stock</button>
+          <!-- Client-requested (2026-09-08 call): "have a button that says
+               view details for the popup instead of them clicking on the
+               whole row because clicking on the row is how he does the
+               electrical safety test currently." Sibling of .qi, not
+               nested inside it, so this never triggers
+               toggleLeithanElecRow -- no stopPropagation needed. -->
+          <button class="qc-btn" style="background:var(--panel)" onclick="openFinalQcDetail('${r.request_id}')">View Details</button>
         </div>
         ${needsElecSafety ? leithanElecFieldsHtml(r) : ''}
       </div>`;
@@ -7751,6 +7777,104 @@ async function sendFinalQcToTrtStock(requestId, appSn) {
   await api('final_qc', {request_id: requestId, result: 'pass', force_trt_stock: true});
   finalQcCache = finalQcCanFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
   renderFinalQcList();
+}
+
+// ── Final QC "View Details" (client-requested 2026-09-08 call) ──────────
+// "Make each Final QC row open the complete service order... have a
+// button that says view details for the popup instead of them clicking
+// on the whole row because clicking on the row is how he does the
+// electrical safety test currently." Deliberately its own button/modal,
+// not a reuse of jobIntakeModal (that shell's Grab-button footer/
+// Ready-Queue-specific logic doesn't fit here) -- but reuses jiField/
+// jiSection, the same "omit empty fields/sections" helpers Job Intake
+// Details and My History's Work Done view already use, for a consistent
+// look and to avoid a second copy of that logic.
+function openFinalQcDetail(requestId) {
+  const r = APP.data.service.find(x => x.request_id === requestId);
+  if (!r) return;
+  document.getElementById('finalQcDetailTitle').textContent = (r.app_sn||requestId) + (r.clinic ? ' · ' + r.clinic : '');
+  document.getElementById('finalQcDetailBody').innerHTML = buildFinalQcDetailHtml(r);
+  document.getElementById('finalQcDetailModal').classList.add('show');
+}
+// Friendly labels for the two Phase 1 (2026-09-08) split fields -- these
+// are internal enum values (RETURN_TO_CUSTOMER, SAME_UNIT, etc.), never
+// shown to a user anywhere else in the app until now.
+const UNIT_DISPOSITION_LABELS = { RETURN_TO_CUSTOMER:'Return to Customer', RETURN_TO_TRT_STOCK:'Return to TRT Stock', SEND_TO_MTS:'Send to MTS', SCRAP:'Scrap', HOLD:'Hold' };
+const CUSTOMER_FULFILLMENT_LABELS = { SAME_UNIT:'Same Unit', TRT_STOCK_REPLACEMENT:'TRT Stock Replacement', NEW_APP:'New App', UPGRADE:'Upgrade', NONE:'None (internal service)' };
+function buildFinalQcDetailHtml(r) {
+  const alert = r.app_sn ? (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === r.app_sn.toUpperCase()) : null;
+  const intakeRows = [
+    jiField('Applicator Type', escapeHtml(r.app_type)),
+    jiField('Original Serial', r.app_sn ? `<span class="mono">${escapeHtml(r.app_sn)}</span>` : ''),
+    jiField('Clinic', r.clinic),
+    jiField('SWID', r.swid && r.swid !== '0' ? escapeHtml(r.swid) : ''),
+    jiField('Doctor', r.doctor),
+    jiField('Date Received', r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : ''),
+    jiField('Requested Priority', r.requested_priority ? priorityBadge(r.requested_priority) : ''),
+    jiField('Customer Reported Shock Count', r.shock_reported),
+    jiField('Cartridges', r.cartridges_received),
+    // This app has exactly one free-text intake field (tech_notes) -- no
+    // separate "Reported Issue" column exists to pull from, same reality
+    // buildJobIntakeHtml's own note already documents. Shown once, not
+    // duplicated under a second heading that would just repeat it.
+    jiField('Taylor Intake Notes / Reported Issue', r.tech_notes ? r.tech_notes.replace(/\n/g,'<br>') : ''),
+    jiField('Flagged', alert ? 'Important Spreadsheet' + (alert.reason ? ` — ${alert.reason}` : '') : ''),
+  ].join('');
+  const workPerformedLabel = (WORK_PERFORMED_OPTIONS.find(o => o.value === r.work_performed)||{}).label || (r.work_done ? '' : '');
+  const techRows = [
+    jiField('Technician', escapeHtml(r.technician)),
+    jiField('Actual Shock Count', r.shock_actual),
+    jiField('Work Performed', workPerformedLabel || (r.work_done ? workBadge(r.work_done) : '')),
+    jiField('Parts / Reason / Fault', r.parts_replaced || ''),
+    jiField('Unit Disposition', UNIT_DISPOSITION_LABELS[r.unit_disposition] || ''),
+    jiField('Customer Fulfillment', CUSTOMER_FULFILLMENT_LABELS[r.customer_fulfillment] || ''),
+    jiField('Outgoing Shock Count', r.shock_outgoing),
+    jiField('Technician Notes', r.tech_notes ? r.tech_notes.replace(/\n/g,'<br>') : ''),
+    // provider_form_link is already escapeHtml()'d by mapServiceRow --
+    // same reasoning as tech_notes/clinic/doctor above, confirmed against
+    // how renderTimelineEvent already renders this exact same field raw.
+    jiField('Provider Form', r.provider_form_link ? `<a href="${r.provider_form_link}" target="_blank" rel="noopener">Open ↗</a>` : ''),
+  ].join('');
+  // Recharge/DHR required exactly matches the real save-time gate in
+  // saveInlineUpdate ("El_Pos, Outgoing Shock Count, and Reference Drive
+  // Levels 11-16 are all required for REFURB/REPAIR-REFURB before Final
+  // QC") -- not a separate, possibly-drifting rule. "Completed by/date"
+  // isn't tracked as its own field anywhere in this schema -- omitted
+  // rather than shown as a fake placeholder.
+  const dhrRequired = ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase());
+  const dhrComplete = !!(r.el_pos && r.ref_drive_110 && r.ref_drive_1116);
+  const isLeithan = APP.session?.name === 'Leithan';
+  const elecStatus = !dhrRequired ? '' : (leithanElecComplete.has(r.request_id) ? 'Complete' : (isLeithan ? 'Required — not yet done' : 'Required (status only tracked for Leithan\'s own session)'));
+  const dhrRows = [
+    jiField('Recharge/DHR Required?', dhrRequired ? 'Yes (REFURB/REPAIR-REFURB)' : 'No'),
+    jiField('Recharge/DHR Status', dhrRequired ? (dhrComplete ? 'Complete' : 'Incomplete') : ''),
+    jiField('Electrical Safety Status', elecStatus),
+  ].join('');
+  // Outgoing Unit / Fulfillment -- shown only where applicable, matching
+  // Isaac's own spec ("show this section only where applicable"). Applies
+  // to any job with a Replacement SN on file.
+  let outgoingRows = '';
+  if (r.replacement_sn) {
+    const outApplicator = (APP.data.applicators||[]).find(a => a.app_sn === r.replacement_sn);
+    const outStock = APP.data.stockState[r.replacement_sn];
+    const outJob = APP.data.service.find(x => x.app_sn === r.replacement_sn && x.request_id !== r.request_id);
+    outgoingRows = [
+      jiField('Outgoing App Type', outApplicator ? escapeHtml(outApplicator.app_type) : ''),
+      jiField('Outgoing Serial', `<span class="mono">${escapeHtml(r.replacement_sn)}</span>`),
+      jiField('Fulfillment Type', CUSTOMER_FULFILLMENT_LABELS[r.customer_fulfillment] || ''),
+      jiField('TRT Stock Condition', outStock ? (stockConditionBadge(r.replacement_sn)) : ''),
+      jiField('Previous Service (if from TRT Stock)', outJob ? `${escapeHtml(outJob.work_done||'—')} · ${outJob.status}${outJob.qc_final==='pass'?' · QC passed':''}` : ''),
+    ].join('');
+  }
+  const finalQcRows = [
+    jiField('QC Status', statusBadge(r.status)),
+    jiField('Current Priority Selection', r.priority ? priorityBadge(r.priority) + ' <span style="color:var(--faint);font-size:10px">(Actual Shipping Type is set at Final QC pass)</span>' : ''),
+    jiField('Tracking Number', r.tracking ? `<span class="mono">${escapeHtml(r.tracking)}</span>` : ''),
+  ].join('');
+  const html = jiSection('Intake', intakeRows) + jiSection('Technician', techRows) +
+    jiSection('Recharge / Documentation', dhrRows) + jiSection('Outgoing Unit / Fulfillment', outgoingRows) +
+    jiSection('Final QC', finalQcRows);
+  return html || '<div class="empty-state">No details on file for this job.</div>';
 }
 
 async function renderLiveRoom() {
