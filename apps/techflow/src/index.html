@@ -4660,6 +4660,29 @@ function wireAppSnScanExtraction(inputId) {
     }, 50);
   });
 }
+// Phase 2 (2026-09-08, Workflow Refactor): soft nudge on a Replacement SN
+// field once the tech is done typing (blur, not input -- a toast on every
+// keystroke would be noise). Same posture as checkSnAppTypeSMismatch: a
+// toast, never a hard block. Deliberately silent when the unit has no
+// stock_records at all -- most TRT Stock units still predate this write
+// path, so "no record" is the common case, not a red flag. Only warns
+// when there IS a real recorded condition and it's something other than
+// ready (needs_work/hold/quarantine/scrapped) -- an actionable signal
+// that this specific unit hasn't actually cleared Final QC as stock yet.
+function checkReplacementSnCondition(sn) {
+  const s = (sn||'').trim().toUpperCase();
+  if (!s) return;
+  const state = APP.data.stockState[s];
+  if (!state || state.condition === 'ready') return;
+  const LABELS = { needs_work:'Needs Work', hold:'Hold', quarantine:'Quarantine', scrapped:'Scrapped', allocated:'Allocated', shipped:'Shipped' };
+  toast(`Heads up — ${s} is marked ${LABELS[state.condition]||state.condition} in TRT Stock, not Ready. Double check before sending it out as a replacement.`);
+}
+function wireReplacementSnConditionCheck(inputId) {
+  const el = document.getElementById(inputId);
+  if (!el || el.dataset.condCheckWired) return;
+  el.dataset.condCheckWired = '1';
+  el.addEventListener('blur', () => checkReplacementSnCondition(el.value));
+}
 // Static fields wired once at boot; dynamically-rendered per-row fields
 // (Active Jobs' snEdit/replacement inputs, Backlog's replacement input)
 // are wired at the end of their own render functions instead, since fresh
@@ -4681,6 +4704,7 @@ function wireAllStaticAppSnFields() {
    'orderFeedSearch','readyQueueSearch','mwImpSpreadSearch','finalQcSearch','billingSearch','auditSearch','impSpreadSearch','ticketSearch',
    // Client-requested (2026-08-24): serial search on every list screen.
    'myHistorySearch','backlogSearch','heldSearch','trtStockSearch','rcDraftsSearch','rcHistorySearch','myRcHistorySearch'].forEach(wireAppSnScanExtraction);
+  wireReplacementSnConditionCheck('quReplacementSn');
 }
 
 // Client-requested (2026-08-16): populates every <span class="si"
@@ -9008,6 +9032,7 @@ function renderBacklogTab() {
     </tr>` : ''}`;
   }).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing in Pending Replacement</td></tr>';
   rows.forEach(r => wireAppSnScanExtraction('backlogReplSn-'+r.request_id));
+  rows.forEach(r => wireReplacementSnConditionCheck('backlogReplSn-'+r.request_id));
 }
 
 function toggleBacklogReplRow(id) {
@@ -9527,6 +9552,7 @@ async function renderActiveJobs() {
     // like the static fields (see wireAllStaticAppSnFields).
     wireAppSnScanExtraction('snEditSn-'+r.request_id);
     wireAppSnScanExtraction('jrsn-'+r.request_id);
+    wireReplacementSnConditionCheck('jrsn-'+r.request_id);
   });
   // Restore the open card + whatever was mid-typing, captured before the
   // rebuild above -- only if that job is still actually in this list
