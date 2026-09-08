@@ -5817,8 +5817,25 @@ async function demoApi(action, p) {
         // Stock (same sentinel swid/clinic_name the Check-In "TRT Stock"
         // destination already uses), not shipped out to the original
         // customer -- it was never actually going back to them.
+        //
+        // Bug fix (2026-09-08, Isaac's own test caught it -- "TRT stock
+        // doesn't go on the billing... doesn't show in the billing log at
+        // all after Leithan clicks TRT stock"): the Final QC Queue's own
+        // "-> TRT Stock" button (sendFinalQcToTrtStock) was calling
+        // sortTriageRow instead of this pipeline -- sortTriageRow updates
+        // service_requests directly and never touches qc_events, and
+        // billing_entries is ONLY ever created by a DB trigger firing on
+        // a qc_events insert with is_final_pass=true (see auto_create_
+        // billing, migration 1). A unit routed to TRT Stock from Final QC
+        // never got a qc_events row at all, so it silently never billed --
+        // real completed work, invisible to accounting. force_trt_stock
+        // (from sendFinalQcToTrtStock) is Leithan's own discretionary
+        // reroute at QC time, independent of whatever work_done the tech
+        // originally set -- routes through this exact same pass pipeline
+        // (qc_events insert -> billing trigger fires -> real BillingEntry)
+        // instead of a shortcut that skips it.
         const passingWork = (D.service.find(r => r.request_id === p.request_id)?.work_done||'').toUpperCase();
-        if (passingWork === 'RETURN TO STOCK') {
+        if (p.force_trt_stock || passingWork === 'RETURN TO STOCK') {
           patch.status = 'stocked'; patch.swid = 0; patch.clinic_name = 'TRT Stock';
         } else {
           patch.status = 'shipped';
@@ -5855,8 +5872,20 @@ async function demoApi(action, p) {
       // the real-world moment this unit becomes actually usable -- flip
       // its stock_records condition from needs_work to ready (creates the
       // stint on the fly if it never went through sortTriageRow's RTS
-      // path, e.g. checked straight in as RETURN TO STOCK).
-      if (isFinalPass && passingWork === 'RETURN TO STOCK') advanceStockCondition(locked[0].app_sn, 'ready');
+      // path, e.g. checked straight in as RETURN TO STOCK, or routed here
+      // via force_trt_stock -- see below).
+      if (isFinalPass && (passingWork === 'RETURN TO STOCK' || p.force_trt_stock)) {
+        advanceStockCondition(locked[0].app_sn, 'ready');
+        // Bug fix (2026-09-08): sortTriageRow's RTS branch is the only
+        // other place that syncs the applicators table to trt_stock --
+        // force_trt_stock bypasses that function entirely (see above), so
+        // this needs its own copy of the same sync, or the applicator
+        // record would silently still show its old customer/status while
+        // service_requests and stock_records both correctly say TRT Stock.
+        if (locked[0].app_sn) {
+          sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', locked[0].app_sn).then(()=>{});
+        }
+      }
       if (isFinalPass) {
         // sent_out_at is always stamped now -- a pass always ships (for
         // reporting purposes) regardless of whether Perry has physically
@@ -7687,7 +7716,12 @@ function renderFinalQcList() {
           ${r.work_completed_at ? `<span style="font-size:9px;color:var(--muted);white-space:nowrap" title="Sent to Final QC">${new Date(r.work_completed_at).toLocaleString(undefined,{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>` : ''}
           <button class="qc-btn qc-final-pass" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
           <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
-          <button class="qc-btn" onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')">→ TRT Stock</button>
+          <!-- Bug fix (2026-09-08): this is a real Final QC pass now (see
+               sendFinalQcToTrtStock), so it needs the same Electrical
+               Safety gate as Final + Bill -- previously this button had
+               no gate at all, letting a REFURB/REPAIR-REFURB skip that
+               sign-off entirely by routing through here instead. -->
+          <button class="qc-btn" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')">→ TRT Stock</button>
         </div>
         ${needsElecSafety ? leithanElecFieldsHtml(r) : ''}
       </div>`;
@@ -7699,9 +7733,22 @@ function renderFinalQcList() {
 // every other "send to TRT Stock" action in this app already goes
 // through, then refreshes his own queue (sortTriageRow doesn't know
 // about finalQcCache, that's local to this screen).
+// Bug fix (2026-09-08, Isaac's own test caught it -- "TRT stock doesn't
+// go on the billing... doesn't show in the billing log at all after
+// Leithan clicks TRT stock"): this used to call sortTriageRow, a plain
+// service_requests status update that never touches qc_events -- and
+// billing_entries is ONLY ever created by a DB trigger firing on a
+// qc_events insert with is_final_pass=true (auto_create_billing,
+// migration 1). Real completed technician work, routed to TRT Stock from
+// HERE (Leithan's own Final QC discretion, not the job's original
+// work_done), was silently never billed. Now goes through the real
+// case 'final_qc' pass pipeline (force_trt_stock:true) -- same
+// qc_events insert, same billing trigger, same audit log, same
+// accounting-sheet push every other Final QC pass gets, just routed to
+// TRT Stock instead of shipped.
 async function sendFinalQcToTrtStock(requestId, appSn) {
-  if (!confirm(`Send ${appSn||requestId} to TRT Stock instead of Final QC?\n\nIt won't ship to a customer -- it lands in TRT Stock for a tech to grab later.`)) return;
-  await sortTriageRow(requestId, 'RTS');
+  if (!confirm(`Send ${appSn||requestId} to TRT Stock instead of shipping to the customer?\n\nStill passes Final QC and creates a billing entry -- it just lands in TRT Stock for a tech to grab later instead of shipping out.`)) return;
+  await api('final_qc', {request_id: requestId, result: 'pass', force_trt_stock: true});
   finalQcCache = finalQcCanFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
   renderFinalQcList();
 }
@@ -9564,15 +9611,13 @@ async function renderActiveJobs() {
                  "Final QC" reads as the wrong description of what's
                  actually happening even though the mechanics are the same. -->
             ${(() => {
-              // Client-requested (2026-09-08 call): reverses the 2026-09-02
-              // gate -- a TRT Stock unit doing plain work (not marked as
-              // going out to replace a specific clinic) now sends to
-              // Backlog. isTrtReplNow mirrors saveInlineUpdate's own
-              // isTrtReplacement check exactly (same work_done values,
-              // same clinic test) so the label never lies about where
-              // Send actually routes.
-              const isTrtReplNow = clinicIsTrtStock(r.clinic) && ['REPLACEMENT','REPLACEMENT FOR APP NOT HERE'].includes((r.work_done||'').toUpperCase());
-              const toBacklog = clinicIsTrtStock(r.clinic) && !isTrtReplNow;
+              // REVERTED (2026-09-08, same day): restored to the narrower
+              // 2026-09-02 gate -- see saveInlineUpdate's matching comment.
+              // Backlog is only for genuinely incomplete work (a
+              // replacement type that hasn't gotten its SN yet); real
+              // TRT Stock work (REFURB/REPAIR/etc.) still sends to Final
+              // QC/Billing like any other job.
+              const toBacklog = clinicIsTrtStock(r.clinic) && NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn;
               const btnText = toBacklog ? 'Send to Backlog →' : (clinicIsTrtStock(r.clinic) ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
               const labelText = toBacklog ? 'Sends to Backlog' : (clinicIsTrtStock(r.clinic) ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
               return `<button class="inline-done" id="jdone-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',true)">${btnText}</button>
@@ -9754,17 +9799,17 @@ function onInlineWorkChange(id) {
   const hintEl = document.querySelector(`#jr-${id} div[style*="font-size:10px"]`);
   if (replGroup) replGroup.style.display = NEEDS_REPLACEMENT_SN.has(w) ? 'block' : 'none';
   if (mtsGroup) mtsGroup.style.display = NEEDS_MTS.has(w) ? 'block' : 'none';
-  // Client-requested (2026-09-08 call): reverses the 2026-09-02 gate --
-  // a TRT Stock unit doing plain work (not being marked as going out to
-  // replace a specific clinic) now sends to Backlog, not Final QC/
-  // Billing. Button label follows live as the tech changes Work
-  // Performed/Outcome, same as every other conditional field here.
+  // REVERTED (2026-09-08, same day): restored to the narrower 2026-09-02
+  // gate -- see saveInlineUpdate's matching comment for why. Button label
+  // follows live as the tech changes Work Performed/Outcome/Replacement
+  // SN, same as every other conditional field here.
   const doneBtn = document.getElementById('jdone-'+id);
   const doneLabelEl = document.getElementById('jdoneLabel-'+id);
   if (doneBtn) {
     const rowClinic = APP.data.service.find(r=>r.request_id===id)?.clinic;
-    const isTrtReplNow = (w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE') && clinicIsTrtStock(rowClinic);
-    const toBacklog = clinicIsTrtStock(rowClinic) && !isTrtReplNow;
+    const liveReplSn = document.getElementById('jrsn-'+id)?.value.trim() || '';
+    const liveReplSnUnknown = document.getElementById('jrsnUnknown-'+id)?.checked || false;
+    const toBacklog = clinicIsTrtStock(rowClinic) && NEEDS_REPLACEMENT_SN.has(w) && !liveReplSn && !liveReplSnUnknown;
     doneBtn.textContent = toBacklog ? 'Send to Backlog →' : (clinicIsTrtStock(rowClinic) ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
     if (doneLabelEl) doneLabelEl.textContent = toBacklog ? 'Sends to Backlog' : (clinicIsTrtStock(rowClinic) ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
   }
@@ -10004,18 +10049,22 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // Done -> Pending Final QC pipeline -- same override pattern as Scrap/
   // TRT Stock above.
   if (NEEDS_MTS.has(wu)) { params.status = 'To MTS'; statusOverridden = true; }
-  // Client-requested (2026-09-08 call): reverses the 2026-09-02 gate --
-  // Isaac confirmed a TRT Stock unit doing plain work (Work Performed
-  // only, not marked as going out to replace a specific clinic) should
-  // now always land in Backlog rather than completing through Final QC/
-  // Billing -- it has no real customer to bill/ship to yet either way.
-  // isTrtReplacement (computed above, same REPLACEMENT/REPLACEMENT FOR
-  // APP NOT HERE + TRT Stock clinic check) is the one case left alone:
-  // that's this unit actually leaving stock for a specific clinic, which
-  // still needs the real Final QC/Billing paperwork. SCRAP/MTS/RETURN TO
-  // STOCK above already have their own valid destination and are
-  // excluded via statusOverridden so this doesn't clobber them.
-  if (markDone && !statusOverridden && clinicIsTrtStock(srForTrtReplCheck?.clinic) && !isTrtReplacement) {
+  // REVERTED (2026-09-08, same day): the garbled call this came from
+  // ("send to Backlog after Work Performed") turned out, per Isaac's own
+  // detailed written follow-up, to describe the WRONG behavior --
+  // "Final QC Pass = Billing Event" is the rule he actually wants
+  // preserved. Real technician work on a TRT Stock unit (REFURB/REPAIR/
+  // REPAIR-REFURB) must still go through Final QC and create a
+  // BillingEntry -- sending it to Backlog instead was silently making
+  // completed, billable work invisible to accounting, exactly the same
+  // class of bug as the Final QC Queue's own "-> TRT Stock" button (see
+  // case 'final_qc' above). Restored to the narrower 2026-09-02 gate:
+  // Backlog is only for genuinely incomplete work -- a job whose work
+  // type needs a replacement_sn (Replacement, Upgrade To) that hasn't
+  // been entered yet has nowhere real to ship to. A straight REFURB/
+  // REPAIR/REPAIR-REFURB on a TRT Stock unit completes through the
+  // normal Done -> Final QC -> Billing pipeline like any other job.
+  if (markDone && !statusOverridden && clinicIsTrtStock(srForTrtReplCheck?.clinic) && NEEDS_REPLACEMENT_SN.has(wu) && !replSn && !replSnUnknown) {
     params.status = 'Backlog';
   }
   // Immediate feedback (2026-08-27): this card's Save Update/Transfer
