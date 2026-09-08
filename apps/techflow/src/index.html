@@ -253,6 +253,7 @@ input, select, textarea { font-family: var(--font); }
 .b-shipped  { background: var(--success-s); color: var(--success); font-weight: 700; }
 .b-mts      { background: var(--panel); color: var(--muted); }
 .b-new      { background: var(--navy-s2);   color: var(--navy); font-weight: 700; }
+.b-hold     { background: var(--purple-s);  color: var(--purple); font-weight: 700; }
 .b-refurb-dark { background: var(--success); color: #fff; }
 
 /* ── COMPLIANCE COMPONENTS ────────────────────────────────────── */
@@ -2670,6 +2671,15 @@ canvas { max-width: 100%; }
                 <span class="p-meta">internal units · not tied to a customer</span>
               </div>
               <input type="text" id="trtStockSearch" placeholder="Search serial…" oninput="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+              <select id="trtStockConditionFilter" onchange="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+                <option value="">All conditions</option>
+                <option value="needs_work">Needs Work</option>
+                <option value="ready">Ready</option>
+                <option value="allocated">Allocated</option>
+                <option value="hold">Hold</option>
+                <option value="quarantine">Quarantine</option>
+                <option value="scrapped">Scrapped</option>
+              </select>
               <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="trtStockReturnOnly" onchange="renderTrtStockTab()"> Return to Stock only</label>
               <input type="date" id="trtStockDateFilter" oninput="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
               <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="setDateFilterToday('trtStockDateFilter','renderTrtStockTab')">Today</button>
@@ -4485,7 +4495,7 @@ const APP = {
   apiUrl: localStorage.getItem('tf_api_url') || '',
   session: null,
   deviceAuthed: false,
-  data: { users:[], service:[], customers:[], applicators:[], mts:[], priorityAlerts:[], announcements:[], repairForms:[], rechargeSheets:[], rechargeGenerations:[], auditEntries:[], tickets:[], complaints:[], voids:[], corrections:[] },
+  data: { users:[], service:[], customers:[], applicators:[], mts:[], priorityAlerts:[], announcements:[], repairForms:[], rechargeSheets:[], rechargeGenerations:[], auditEntries:[], tickets:[], complaints:[], voids:[], corrections:[], stockState:{} },
   ui: { historyFilter:'all', selectedAppSn:null },
 };
 
@@ -4772,10 +4782,18 @@ async function refreshServiceData() {
   // qc_events and billing_entries don't depend on each other, only on
   // requestIds above -- ran sequentially before for no reason, paying two
   // full round trips back to back on every single refresh.
-  const [{ data: qcRows }, { data: billRows }] = await Promise.all([
+  // current_stock_state (Phase 2, Workflow Refactor) has no dependency on
+  // requestIds either -- one open (not-yet-exited) stint per app_sn -- so
+  // it rides in the same Promise.all rather than adding a fourth
+  // sequential round trip on every refresh.
+  const [{ data: qcRows }, { data: billRows }, { data: stockRows }] = await Promise.all([
     sb.from('qc_events').select('request_id,qc_stage,result').in('request_id', requestIds),
     sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by').in('request_id', requestIds),
+    sb.from('current_stock_state').select('app_sn,condition,source,entered_at'),
   ]);
+  const stockState = {};
+  (stockRows||[]).forEach(s => { stockState[s.app_sn] = s; });
+  APP.data.stockState = stockState;
   const qcByReq = {};
   (qcRows||[]).forEach(e => {
     qcByReq[e.request_id] = qcByReq[e.request_id]||{};
@@ -5521,6 +5539,17 @@ async function demoApi(action, p) {
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Claimed from TRT Stock', request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
+      // Phase 2 (2026-09-08, Workflow Refactor): close out the open
+      // stock_records stint this unit opened when it was sorted to TRT
+      // Stock (sortTriageRow) -- otherwise current_stock_state keeps
+      // reporting a condition for a unit that has already left the pool.
+      // Fire-and-forget, same reasoning as the audit_log insert above; a
+      // unit sorted before this phase shipped has no open row to close,
+      // which is expected and harmless (matches 0 rows, no-op).
+      if (claimed[0]?.app_sn) {
+        sb.from('stock_records').update({exited_at:new Date().toISOString()})
+          .eq('app_sn', claimed[0].app_sn).is('exited_at', null).then(()=>{});
+      }
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -8794,6 +8823,18 @@ async function saveImportantSpreadsheetDate(alertId, value) {
 // replacement-specific itself. The tech then has the unit's SN in hand
 // (from their own Active Jobs) to enter wherever a replacement SN is
 // asked for on the actual job it's replacing.
+// Phase 2 (2026-09-08, Workflow Refactor): condition label/badge for a
+// current_stock_state row -- shared by the TRT Stock tab render below.
+// Deliberately falls back to a plain "Unrecorded" pill (not blocking, not
+// scary) for any TRT Stock unit predating this phase's write in
+// sortTriageRow -- most units in the tab today have no stock_records row
+// yet, and that's expected, not an error state.
+function stockConditionBadge(appSn) {
+  const s = APP.data.stockState[appSn];
+  const LABELS = { needs_work:['Needs Work','b-repair'], ready:['Ready','b-pass'], allocated:['Allocated','b-final'], hold:['Hold','b-hold'], quarantine:['Quarantine','b-fail'], scrapped:['Scrapped','b-mts'], shipped:['Shipped','b-shipped'] };
+  const [label, cls] = (s && LABELS[s.condition]) || ['Unrecorded', 'b-pending'];
+  return `<span class="badge ${cls}">${label}</span>`;
+}
 function renderTrtStockTab() {
   const allTrt = APP.data.service.filter(r => r.status === 'TRT Stock');
   // trtStockCount doubles as this tab's nav badge (see stabTrtStock) --
@@ -8808,12 +8849,22 @@ function renderTrtStockTab() {
   if (document.getElementById('trtStockReturnOnly')?.checked) {
     rows = rows.filter(r => (r.work_done||'').toUpperCase() === 'RETURN TO STOCK');
   }
+  // Phase 2 (2026-09-08): filter by real stock_records condition, read
+  // from APP.data.stockState (current_stock_state view, refreshed
+  // alongside service data). Units with no stock_records row yet (not
+  // sorted through the new code path) never match a specific condition
+  // filter -- only "All conditions" shows them -- same reasoning as the
+  // "Unrecorded" badge above.
+  const condFilter = document.getElementById('trtStockConditionFilter')?.value || '';
+  if (condFilter) {
+    rows = rows.filter(r => APP.data.stockState[r.app_sn]?.condition === condFilter);
+  }
   const listEl = document.getElementById('trtStockList');
   if (!listEl) return;
   listEl.innerHTML = rows.length ? rows.map(r => `
     <div class="ready-row">
       <div class="rr-body">
-        <div class="rr-name">${r.app_type||'Unknown type'}</div>
+        <div class="rr-name">${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${r.date})</span>`:''}</div>
       </div>
       <button class="grab-btn" onclick="grabFromStock('${r.request_id}')">Grab →</button>
