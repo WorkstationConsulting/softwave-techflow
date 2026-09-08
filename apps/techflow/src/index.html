@@ -11004,6 +11004,20 @@ async function sortTriageRow(requestId, dest) {
 
   if (dest === 'RTS' && row.app_sn) {
     await withRetry(() => sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', row.app_sn), {label:'Sort (applicator)'});
+    // Phase 2 (2026-09-08, Workflow Refactor spec): "TRT Stock is
+    // inventory with condition, not just a status bucket." stock_records
+    // already existed (migration 51) but nothing ever wrote to it --
+    // starts being populated here, the single most common "this unit is
+    // now in stock" transition. condition starts 'needs_work' (matches
+    // the lifecycle: service/DHR/QC hasn't happened yet at the moment of
+    // sorting) -- source 'manual' since this is a triage sort action, not
+    // a real core-return-of-a-specific-order or fresh-new-stock intake
+    // (this function doesn't have enough context to distinguish those;
+    // left for a later phase once the real intake flow captures it).
+    // Fire-and-forget, same reasoning as every other non-blocking audit
+    // write in this app -- a slow/failing insert here shouldn't hold up
+    // the sort action that already succeeded.
+    sb.from('stock_records').insert({app_sn: row.app_sn, condition: 'needs_work', source: 'manual', entered_by: APP.session.user_id}).then(()=>{});
   }
 
   const destLabel = dest==='RTS' ? 'TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold' : dest==='READY' ? 'Ready Queue' : dest==='UPGRADE TO' ? 'Upgrade Work Queue' : dest==='REPAIR-REFURB' ? 'Refurb + Repair' : dest;
