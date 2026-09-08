@@ -10419,8 +10419,24 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   if (markDone) params.status = 'Done';
   let statusOverridden = false;
   if (NEEDS_SCRAP.has(wu)) { params.status = 'Out of Order'; statusOverridden = true; }
-  // Same RTS-routing gap as saveQuickUpdate -- fixed the same way.
-  if (wu === 'RETURN TO STOCK') { params.status = 'TRT Stock'; statusOverridden = true; }
+  // REMOVED (2026-09-08, real live bug caught investigating a genuine
+  // "tech work completed didn't even count" report -- SW-2131, real
+  // REFURB work, motor+push-button+electrode replaced, real DHR data on
+  // file, silently never billed). This override (2026-08-15) had no
+  // markDone gate at all -- it fired on a plain intermediate Save just
+  // as much as an actual completion, jumping status straight to 'TRT
+  // Stock' and completely bypassing Final QC. Since billing_entries is
+  // ONLY ever created by the qc_events trigger fired inside case
+  // 'final_qc', a job that never reaches pending_final_qc can never be
+  // billed -- this override guaranteed every RETURN TO STOCK job,
+  // going back a month, silently skipped billing entirely, every time.
+  // case 'final_qc' already has its own correct RETURN TO STOCK
+  // handling (status/billing/applicators/stock condition, confirmed
+  // fixed earlier today) -- removing this restores the real, intended,
+  // already-working pipeline instead of shortcutting around it. Also
+  // matches Isaac's own later, more authoritative spec directly:
+  // "Customer unit returned to TRT Stock... this is still a customer
+  // service event," not a Final-QC-skipping shortcut.
   // Client-requested (2026-08-16): REPAIR-SENT TO MTS routes straight to
   // "To MTS" (a real Backlog category now) instead of the normal
   // Done -> Pending Final QC pipeline -- same override pattern as Scrap/
@@ -10441,7 +10457,15 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // been entered yet has nowhere real to ship to. A straight REFURB/
   // REPAIR/REPAIR-REFURB on a TRT Stock unit completes through the
   // normal Done -> Final QC -> Billing pipeline like any other job.
-  if (markDone && !statusOverridden && clinicIsTrtStock(srForTrtReplCheck?.clinic) && NEEDS_REPLACEMENT_SN.has(wu) && !replSn && !replSnUnknown) {
+  // wu !== 'RETURN TO STOCK' explicitly excluded (2026-09-08, same fix
+  // that removed its status override above): NEEDS_REPLACEMENT_SN
+  // technically includes it, but REPLACEMENT_SN_OPTIONAL already
+  // established this work type doesn't really need one ("a unit coming
+  // back into stock isn't always a real replacement transaction") --
+  // without this exclusion, a RETURN TO STOCK save with no replacement
+  // SN entered would now fall into this Backlog gate instead of Final
+  // QC, a real side effect of removing statusOverridden's coverage for it.
+  if (markDone && !statusOverridden && clinicIsTrtStock(srForTrtReplCheck?.clinic) && wu !== 'RETURN TO STOCK' && NEEDS_REPLACEMENT_SN.has(wu) && !replSn && !replSnUnknown) {
     params.status = 'Backlog';
   }
   // Immediate feedback (2026-08-27): this card's Save Update/Transfer
@@ -10458,10 +10482,10 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     if (inlineSaveBtn) { inlineSaveBtn.disabled = false; inlineSaveBtn.textContent = inlineSaveBtn.dataset.origText || inlineSaveBtn.textContent; }
     return; // demoApi's case already toasted the real error -- don't also claim success
   }
-  if (wu === 'RETURN TO STOCK') {
-    const sr = APP.data.service.find(r=>r.request_id===id);
-    if (sr?.app_sn) await sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', sr.app_sn);
-  }
+  // REMOVED (2026-09-08): the applicators-table sync for RETURN TO STOCK
+  // used to happen here, paired with the status override just removed
+  // above -- now redundant, case 'final_qc' does this same sync itself
+  // (confirmed, fixed earlier today) once the job actually passes there.
   if (NEEDS_MTS.has(wu)) {
     const sr = APP.data.service.find(r=>r.request_id===id);
     if (sr?.app_sn) await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
@@ -11228,12 +11252,15 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // sits In Progress, straight to Out of Order regardless of which button
   // was clicked (client-requested 2026-08-15).
   if (NEEDS_SCRAP.has(w)) params.status = 'Out of Order';
-  // Same gap, same fix, for RETURN TO STOCK -- it was only ever routed to
-  // TRT Stock (the RTS tab) when sorted there from Checked-In Triage; saving
-  // it as a Work Done value here went through the normal Done -> Pending
-  // Final QC pipeline like everything else instead, so it never actually
-  // reached the TRT Stock tab (client-requested 2026-08-15).
-  if (w === 'RETURN TO STOCK') params.status = 'TRT Stock';
+  // REMOVED (2026-09-08): same fix as saveInlineUpdate's identical
+  // override -- see that one's fuller comment. This had no markDone gate
+  // at all, jumping straight to 'TRT Stock' status on a plain
+  // intermediate Save and completely bypassing Final QC, which is the
+  // only place billing_entries ever gets created -- every RETURN TO
+  // STOCK job saved through Ad-Hoc/Quick Update, going back a month,
+  // silently skipped billing entirely. case 'final_qc' already handles
+  // RETURN TO STOCK correctly (status/billing/applicators/stock
+  // condition) once the job actually reaches it normally.
   // Client-requested (2026-08-16): REPAIR-SENT TO MTS routes straight to
   // "To MTS" instead of the normal pipeline, same override pattern.
   if (NEEDS_MTS.has(w)) params.status = 'To MTS';
@@ -11243,12 +11270,13 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // reasoning as the overrides above.
   // Gated to NEEDS_REPLACEMENT_SN work types only (2026-09-02 call) --
   // same fix as saveInlineUpdate's copy of this override, see its comment.
-  if (markDone && clinicIsTrtStock(sr?.clinic) && NEEDS_REPLACEMENT_SN.has(w) && !replacementSn && !replSnUnknown) params.status = 'Backlog';
+  // w !== 'RETURN TO STOCK' excluded -- same reasoning as saveInlineUpdate's
+  // identical gate, see its comment.
+  if (markDone && clinicIsTrtStock(sr?.clinic) && w !== 'RETURN TO STOCK' && NEEDS_REPLACEMENT_SN.has(w) && !replacementSn && !replSnUnknown) params.status = 'Backlog';
 
   await api('update_status', params);
-  if (w === 'RETURN TO STOCK' && sr?.app_sn) {
-    await sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', sr.app_sn);
-  }
+  // REMOVED (2026-09-08): redundant now, case 'final_qc' does this same
+  // applicators sync itself once RETURN TO STOCK actually reaches it.
   if (NEEDS_MTS.has(w) && sr?.app_sn) {
     await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
   }
