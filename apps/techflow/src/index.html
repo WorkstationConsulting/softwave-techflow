@@ -2578,7 +2578,7 @@ canvas { max-width: 100%; }
               <!-- Not actually required (see submitCheckInMyWork) -- the *
                    was misleading, dropped per client request 2026-08-13. -->
               <div class="fg" style="margin:0"><label class="fl">App Type</label>
-                <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value);checkSnAppTypeSMismatch(document.getElementById('mwCiSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
               </div>
               <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="mwCiEmail" placeholder="Auto-fills if on file"></div>
@@ -2729,7 +2729,7 @@ canvas { max-width: 100%; }
             <!-- Not actually required (see submitCheckIn) -- the * was
                  misleading, dropped per client request 2026-08-13. -->
             <div class="fg" style="margin:0"><label class="fl">App Type</label>
-              <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+              <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value);checkSnAppTypeSMismatch(document.getElementById('ciSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
             </div>
             <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="ciEmail" placeholder="Auto-fills if on file"></div>
@@ -8598,6 +8598,25 @@ function isValidAppSn(sn) {
   const s = (sn||'').trim().toUpperCase();
   return RC_APP_SN_PREFIXES.some(p => s.startsWith(p) && /^\d+$/.test(s.slice(p.length)));
 }
+// Client-requested (2026-09-08): "if they choose a specific app type that
+// has an S in it and the serial number they typed doesn't have an S,
+// prompt them to double check the SN -- only 100 apps don't have an S."
+// A soft nudge (toast), not a hard block -- isValidAppSn above is
+// deliberately permissive for good reason (real on-file serials that
+// don't fit today's exact convention), so this doesn't touch that. Cart
+// types (100 CART/S CART) don't carry an applicator-style serial at all,
+// same exclusion isValidAppSn's caller already applies.
+function checkSnAppTypeSMismatch(sn, appType) {
+  if (!sn || !appType || appType === '100 CART' || appType === 'S CART') return;
+  const s = sn.trim().toUpperCase();
+  const prefix = RC_APP_SN_PREFIXES.find(p => s.startsWith(p));
+  if (!prefix) return; // not a recognized prefix at all -- a different, already-existing check's problem
+  const snHasS = prefix.endsWith('S');
+  const typeHasS = appType.includes('S');
+  if (snHasS !== typeHasS) {
+    toast(`Double check this serial — ${appType} ${typeHasS?'should':'shouldn\'t'} have an "S" in the serial, but this one ${snHasS?'does':'doesn\'t'}.`);
+  }
+}
 // Cartridges (100 CART / S CART) don't carry an OP155/OE035/OE050-style
 // applicator serial at all -- they're already treated as SN-optional
 // elsewhere in this app (see Flag Priority's isCartType) -- so the prefix
@@ -9144,7 +9163,7 @@ async function renderActiveJobs() {
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">App Type *</div>
-            <select class="wip-val" id="jt-${r.request_id}" onchange="autoFillOutgoingShockPct(document.getElementById('jw-${r.request_id}')?.value, this.value, 'jso-${r.request_id}'); const b=document.getElementById('jref110btn-${r.request_id}'); if(b) b.style.display = (this.value && !this.value.includes('S')) ? '' : 'none';">
+            <select class="wip-val" id="jt-${r.request_id}" onchange="autoFillOutgoingShockPct(document.getElementById('jw-${r.request_id}')?.value, this.value, 'jso-${r.request_id}'); const b=document.getElementById('jref110btn-${r.request_id}'); if(b) b.style.display = (this.value && !this.value.includes('S')) ? '' : 'none'; checkSnAppTypeSMismatch('${r.app_sn||''}', this.value);">
               <option value="">Select</option>
               ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o=>`<option value="${o}" ${r.app_type===o?'selected':''}>${o}</option>`).join('')}
             </select>
@@ -11872,6 +11891,19 @@ async function runVlookup() {
 // mapServiceRow, so the extracted reason is safe to render as-is.
 function unknownSnReasonFrom(techNotes) {
   const m = /Tech Marked As Unknown(?::\s*(.*?))?(?:\s\|\s|$)/.exec(techNotes||'');
+  return m && m[1] ? m[1] : '';
+}
+// Client-requested (2026-09-08): "the billing spreadsheet isn't showing
+// the clinic we're using to replace when you do replacement... should
+// show on a new line on the billing." The TRT Stock replacement flow's
+// "Clinic you're using to replace" field (jtrtclinic-${id}) was already
+// captured, but only as text embedded in tech_notes ("Used to replace:
+// <clinic> · Work done: <label>", see saveInlineUpdate/saveQuickUpdate) --
+// never its own column. Pulled back out here, same extraction pattern as
+// unknownSnReasonFrom above, for a dedicated export column instead of
+// making accounting hunt for it inside a notes blob.
+function replacementClinicFrom(techNotes) {
+  const m = /Used to replace:\s*(.*?)\s*·\s*Work done:/.exec(techNotes||'');
   return m && m[1] ? m[1] : '';
 }
 async function searchHistory() {
@@ -15463,6 +15495,7 @@ function accountingRowFields(r) {
     work_done: r.work_done,
     parts_replaced: r.parts_replaced,
     replacement_sn: r.replacement_sn,
+    replacement_clinic: replacementClinicFrom(r.tech_notes),
     tech_notes: r.tech_notes,
     cartridges_sent: r.cartridges_sent || '',
     shipping_type: r.priority || '',
@@ -15479,8 +15512,8 @@ function accountingRowFields(r) {
 // were all missing. Needs Review appended last so every existing column
 // position accounting's spreadsheet already maps to stays exactly where
 // it was, same reasoning as Shipping Type's own append when it was added.
-const ACCOUNTING_HEADERS = ['Date','Technician','Clinic Name','Dr. Name','SWID','Type of Applicator','Applicator Serial Number','Customer Reported Shock Count','Actual Shock Count','What was done?','Parts Replaced/Reason for Repair','Replacement SN','Outgoing Shock Count','Technician Notes','Cartridges Sent','Shipping Type','Requested Priority','Tracking Number','Backup Sheets','Needs Review'];
-const ACCOUNTING_KEYS = ['date','technician','clinic','doctor','swid','app_type','app_sn','shock_reported','shock_actual','work_done','parts_replaced','replacement_sn','shock_outgoing','tech_notes','cartridges_sent','shipping_type','requested_priority','tracking','backup_sheets','needs_review'];
+const ACCOUNTING_HEADERS = ['Date','Technician','Clinic Name','Dr. Name','SWID','Type of Applicator','Applicator Serial Number','Customer Reported Shock Count','Actual Shock Count','What was done?','Parts Replaced/Reason for Repair','Replacement SN','Replacement Clinic','Outgoing Shock Count','Technician Notes','Cartridges Sent','Shipping Type','Requested Priority','Tracking Number','Backup Sheets','Needs Review'];
+const ACCOUNTING_KEYS = ['date','technician','clinic','doctor','swid','app_type','app_sn','shock_reported','shock_actual','work_done','parts_replaced','replacement_sn','replacement_clinic','shock_outgoing','tech_notes','cartridges_sent','shipping_type','requested_priority','tracking','backup_sheets','needs_review'];
 
 function getAccountingRows(from, to) {
   return APP.data.service
