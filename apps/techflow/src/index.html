@@ -2496,6 +2496,7 @@ canvas { max-width: 100%; }
                     <label class="fl" style="margin-top:8px">Clinic you're using to replace *</label>
                     <input class="fi" id="quTrtReplClinic" placeholder="Clinic/customer name this is going out to" oninput="debouncedSuggestQuTrtReplClinic()">
                     <div id="quTrtReplClinicResults"></div>
+                    <div id="quTrtReplClinicConfirm" style="font-size:10px;color:var(--success);margin-top:3px"></div>
                   </div>
                 </div>
               </div>
@@ -4847,6 +4848,10 @@ function mapServiceRow(r, qc) {
     requested_priority: PRIORITY_FROM_DB[r.requested_priority] || '',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
     tech_notes: escapeHtml(r.tech_notes), replacement_sn: r.replacement_sn||'',
+    // Client-requested (2026-09-08 call, §7): structured destination
+    // customer for the TRT Stock replacement flow (migration 64).
+    destination_clinic_name: escapeHtml(r.destination_clinic_name), destination_swid: r.destination_swid ? String(r.destination_swid) : '',
+    destination_doctor: escapeHtml(r.destination_doctor),
     provider_form_link: escapeHtml(r.provider_form_link), shipping_address: escapeHtml(r.shipping_address),
     qc_room: qc.room||'', qc_final: qc.final||'', qc_final_ever_failed: !!qc.final_ever_failed,
     status: r.voided ? 'Voided' : (STATUS_FROM_DB[r.status] || r.status),
@@ -5760,6 +5765,13 @@ async function demoApi(action, p) {
       // Leithan during Final QC.
       if (p.priority) patch.priority = PRIORITY_TO_DB[p.priority] || p.priority;
       if (p.replacement_sn) patch.replacement_sn = p.replacement_sn;
+      // Client-requested (2026-09-08 call, §7): structured destination
+      // customer snapshot for the TRT Stock replacement flow, replacing
+      // the free-text-only "Clinic You're Using To Replace" -- see
+      // saveInlineUpdate/saveQuickUpdate's isTrtReplacement block.
+      if (p.destination_clinic_name !== undefined) patch.destination_clinic_name = p.destination_clinic_name || null;
+      if (p.destination_swid !== undefined) patch.destination_swid = p.destination_swid;
+      if (p.destination_doctor !== undefined) patch.destination_doctor = p.destination_doctor;
       // replacement_sn is a real FK into applicators (see trg_type_lock),
       // not just a bare string -- its App Type belongs on that applicator's
       // own record, same as any other unit's, not as a separate column
@@ -9716,6 +9728,7 @@ async function renderActiveJobs() {
               <div class="wip-label" style="margin-top:8px">Clinic you're using to replace *</div>
               <input class="wip-val" id="jtrtclinic-${r.request_id}" placeholder="Clinic/customer name this is going out to" oninput="suggestClinicNames('jtrtclinic-${r.request_id}','jtrtclinicResults-${r.request_id}')">
               <div id="jtrtclinicResults-${r.request_id}"></div>
+              <div id="jtrtclinicConfirm-${r.request_id}" style="font-size:10px;color:var(--success);margin-top:3px"></div>
             </div>
           </div>
         </div>
@@ -10186,6 +10199,16 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   if (isTrtReplacement) {
     const workLabel = trtReplWork === 'REPAIR-REFURB' ? 'Repair + Refurb' : trtReplWork === 'REFURB' ? 'Refurb' : 'Repair';
     params.tech_notes = (params.tech_notes ? params.tech_notes + ' | ' : '') + `Used to replace: ${trtReplClinic} · Work done: ${workLabel}`;
+    // Client-requested (2026-09-08 call, §7): structured snapshot when
+    // the tech actually picked a real customer from the autocomplete
+    // (trtReplPicked) -- destination_swid null when they only typed free
+    // text without picking (a genuinely new/unlisted clinic), same
+    // graceful-degradation posture as everything else in this app that
+    // won't block a save over data that may not exist yet.
+    const picked = trtReplPicked['jtrtclinic-'+id];
+    params.destination_clinic_name = trtReplClinic;
+    params.destination_swid = picked && picked.swid && picked.swid !== '0' ? parseInt(picked.swid) : null;
+    params.destination_doctor = picked ? (picked.doctor || null) : null;
   }
   // Client-requested (2026-08-25): same marker saveQuickUpdate writes --
   // renderTimelineEvent's yellow badge is keyed off this exact substring.
@@ -10980,6 +11003,12 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   if (isTrtReplacement) {
     const workLabel = trtReplWork === 'REPAIR-REFURB' ? 'Repair + Refurb' : trtReplWork === 'REFURB' ? 'Refurb' : 'Repair';
     params.tech_notes = (params.tech_notes ? params.tech_notes + ' | ' : '') + `Used to replace: ${trtReplClinic} · Work done: ${workLabel}`;
+    // Client-requested (2026-09-08 call, §7): same structured snapshot
+    // as Active Jobs' identical block -- see that one's fuller comment.
+    const picked = trtReplPicked['quTrtReplClinic'];
+    params.destination_clinic_name = trtReplClinic;
+    params.destination_swid = picked && picked.swid && picked.swid !== '0' ? parseInt(picked.swid) : null;
+    params.destination_doctor = picked ? (picked.doctor || null) : null;
   }
   // Client-requested (2026-08-25): same prefixed-note pattern -- this is the
   // only way the "SN unknown" fact shows up in Client History (see
@@ -12243,22 +12272,36 @@ function updateTrtStockFieldHints(prefix) {
   const hintEl = document.getElementById(prefix+'TrtHint');
   if (hintEl) hintEl.style.display = isTrt ? '' : 'none';
 }
+// Client-requested (2026-09-08 call, §7): "User should search: Clinic
+// name, SWID, Doctor" -- was clinic-name-only. Dedup key now includes
+// swid (not just the lowercased clinic name) so two different customers
+// that happen to share a similar clinic name still show as separate,
+// individually-selectable suggestions -- picking the wrong one would
+// snapshot the wrong destination customer onto a real billing record.
 function suggestClinicNames(inputId, resultsId) {
   const q = document.getElementById(inputId)?.value.trim().toLowerCase();
   const resultsEl = document.getElementById(resultsId);
   if (!resultsEl) return;
+  // Typing invalidates whatever was previously matched/confirmed -- a
+  // tech editing the text after picking a suggestion must re-pick before
+  // save, not silently keep the stale destination_swid snapshot.
+  delete trtReplPicked[inputId];
+  const confirmEl = document.getElementById(inputId.replace('jtrtclinic-','jtrtclinicConfirm-').replace('quTrtReplClinic','quTrtReplClinicConfirm'));
+  if (confirmEl) confirmEl.textContent = '';
   if (!q) { resultsEl.innerHTML = ''; return; }
-  const seen = new Map(); // lowercased clinic -> {clinic, date} of most recent occurrence
+  const seen = new Map(); // "clinic|swid" -> {clinic, swid, doctor, date} of most recent occurrence
   APP.data.service.forEach(r => {
     const clinic = (r.clinic||'').trim();
-    if (!clinic || !clinic.toLowerCase().includes(q)) return;
-    const key = clinic.toLowerCase();
+    if (!clinic) return;
+    const matches = clinic.toLowerCase().includes(q) || (r.swid||'').includes(q) || (r.doctor||'').toLowerCase().includes(q);
+    if (!matches) return;
+    const key = clinic.toLowerCase() + '|' + (r.swid||'');
     const existing = seen.get(key);
-    if (!existing || (r.date||'') > existing.date) seen.set(key, { clinic, date: r.date||'' });
+    if (!existing || (r.date||'') > existing.date) seen.set(key, { clinic, swid: r.swid||'', doctor: r.doctor||'', date: r.date||'' });
   });
-  const matches = [...seen.values()].sort((a,b) => b.date.localeCompare(a.date)).slice(0, 8);
-  resultsEl.innerHTML = matches.length === 0 ? '' : matches.map(m =>
-    `<div class="app-card" style="cursor:pointer;padding:6px 10px;font-size:12px" data-clinic="${escapeHtml(m.clinic)}" onclick="fillClinicSuggestion('${inputId}','${resultsId}', this.dataset.clinic)">${escapeHtml(m.clinic)}</div>`
+  const arr = [...seen.values()].sort((a,b) => b.date.localeCompare(a.date)).slice(0, 8);
+  resultsEl.innerHTML = arr.length === 0 ? '' : arr.map(m =>
+    `<div class="app-card" style="cursor:pointer;padding:6px 10px;font-size:12px" data-clinic="${escapeHtml(m.clinic)}" data-swid="${escapeHtml(m.swid)}" data-doctor="${escapeHtml(m.doctor)}" onclick="fillClinicSuggestion('${inputId}','${resultsId}', this.dataset.clinic, this.dataset.swid, this.dataset.doctor)">${escapeHtml(m.clinic)}${m.swid && m.swid!=='0' ? ` <span style="color:var(--faint)">· SWID ${escapeHtml(m.swid)}${m.doctor?' · Dr. '+escapeHtml(m.doctor):''}</span>` : ''}</div>`
   ).join('');
 }
 // Client-reported (2026-09-03, Taylor via Isaac): "I had several
@@ -12272,11 +12315,32 @@ function suggestClinicNames(inputId, resultsId) {
 // row, which is exactly this case. Direct query on customers by clinic
 // name -- same table doAutoLookupSwid already reads via its applicators
 // join, so the same RLS access applies.
-async function fillClinicSuggestion(inputId, resultsId, clinic) {
+// Client-requested (2026-09-08 call, §7): "Clinic You're Using To
+// Replace" fields (jtrtclinic-*/quTrtReplClinic) share this same
+// suggestion mechanism now (see suggestClinicNames), but they're not
+// Check-In fields -- there's no ciSwid/ciDoctor equivalent for them, and
+// writing into the real Check-In screen's fields (the old prefix-
+// guessing bug: any inputId not starting with 'mw' fell through to 'ci',
+// silently overwriting the Check-In tab's own fields from an unrelated
+// screen) would corrupt whatever a different tab was doing. Detected
+// explicitly by inputId instead of guessed, and the picked swid/doctor
+// -- passed straight from the suggestion row's own data-* attributes,
+// not a second network round trip -- is snapshotted into
+// trtReplPicked for saveInlineUpdate/saveQuickUpdate to read at save
+// time (see destination_swid/destination_clinic_name/destination_doctor).
+const trtReplPicked = {};
+async function fillClinicSuggestion(inputId, resultsId, clinic, swid, doctor) {
   const inputEl = document.getElementById(inputId);
   if (inputEl) inputEl.value = clinic;
   const resultsEl = document.getElementById(resultsId);
   if (resultsEl) resultsEl.innerHTML = '';
+  const isTrtReplField = inputId === 'quTrtReplClinic' || inputId.startsWith('jtrtclinic-');
+  if (isTrtReplField) {
+    trtReplPicked[inputId] = { swid: swid||'', clinic, doctor: doctor||'' };
+    const confirmEl = document.getElementById(inputId.replace('jtrtclinic-','jtrtclinicConfirm-').replace('quTrtReplClinic','quTrtReplClinicConfirm'));
+    if (confirmEl) confirmEl.textContent = swid && swid !== '0' ? `✓ Matched: SWID ${swid}${doctor ? ' · Dr. '+doctor : ''}` : '✓ New/unmatched clinic name -- no SWID on file yet';
+    return;
+  }
   const prefix = inputId.startsWith('mw') ? 'mwCi' : 'ci';
   const swidEl = document.getElementById(prefix+'Swid'), doctorEl = document.getElementById(prefix+'Doctor'), emailEl = document.getElementById(prefix+'Email');
   const { data } = await sb.from('customers').select('swid,doctor_name,email').eq('clinic_name', clinic).maybeSingle();
@@ -16062,7 +16126,14 @@ function accountingRowFields(r) {
     entry_source: r.entry_source === 'ad_hoc' ? 'Ad-Hoc' : 'Check-In',
     parts_replaced: r.parts_replaced,
     replacement_sn: r.replacement_sn,
-    replacement_clinic: replacementClinicFrom(r.tech_notes),
+    // Client-requested (2026-09-08 call, §7): "Clinic You're Using To
+    // Replace" now has a real structured column (migration 64,
+    // destination_clinic_name) -- preferred over the free-text tech_notes
+    // extraction, which stays only as a fallback for rows saved before
+    // this phase existed.
+    replacement_clinic: r.destination_clinic_name || replacementClinicFrom(r.tech_notes),
+    destination_swid: r.destination_swid || '',
+    destination_doctor: r.destination_doctor || '',
     tech_notes: r.tech_notes,
     cartridges_sent: r.cartridges_sent || '',
     shipping_type: r.priority || '',
@@ -16094,7 +16165,7 @@ const ACCOUNTING_HEADERS = [
   'Type of Applicator','Applicator Serial Number',
   'Customer Reported Shock Count',
   'What was done?','Work Performed','Outcome','Parts Replaced/Reason for Repair','Actual Shock Count','Outgoing Shock Count',
-  'Replacement SN','Replacement Clinic',
+  'Replacement SN','Replacement Clinic','Replacement SWID','Replacement Doctor',
   'Shipping Type','Requested Priority','Tracking Number','Cartridges Sent',
   'Technician Notes','Backup Sheets',
 ];
@@ -16103,7 +16174,7 @@ const ACCOUNTING_KEYS = [
   'app_type','app_sn',
   'shock_reported',
   'work_done','work_performed','outcome','parts_replaced','shock_actual','shock_outgoing',
-  'replacement_sn','replacement_clinic',
+  'replacement_sn','replacement_clinic','destination_swid','destination_doctor',
   'shipping_type','requested_priority','tracking','cartridges_sent',
   'tech_notes','backup_sheets',
 ];
