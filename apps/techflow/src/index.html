@@ -10259,7 +10259,16 @@ const NEEDS_REPLACEMENT_SN = new Set([
 // unit that was already replaced earlier, no new outgoing unit involved --
 // so neither Replacement App Type nor SN should be hard-required for it,
 // same treatment as REPLACEMENT FOR APP NOT HERE already has.
-const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT FOR APP NOT HERE', 'RETURN TO STOCK']);
+// Client-requested (2026-09-08 call): "add the same fields as
+// replacement for apps not here to replacement too" -- this Set is the
+// one real mechanism controlling that difference (drives both the SN/
+// Type asterisks + placeholder text in toggleWorkFields/onInlineWorkChange
+// and the save-time required-field checks in saveQuickUpdate/
+// saveInlineUpdate, all keyed off this same shared constant). Plain
+// REPLACEMENT now gets the identical treatment REPLACEMENT FOR APP NOT
+// HERE already has -- SN and Replacement App Type both become optional
+// ("if known") rather than hard-required before save.
+const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT', 'REPLACEMENT FOR APP NOT HERE', 'RETURN TO STOCK']);
 const NEEDS_MTS = new Set(['REPAIR-SENT TO MTS']);
 const NEEDS_SCRAP = new Set(['SCRAP']);
 
