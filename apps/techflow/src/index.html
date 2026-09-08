@@ -7905,7 +7905,12 @@ function renderFinalQcList() {
   // Client-requested (2026-09-08 call): "search the Service ID throughout
   // ... Final QC" -- also matches service_display_id (SRV-...) now, not
   // just serial/clinic.
-  const filtered = q ? finalQcCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.service_display_id||'').toLowerCase().includes(q) || (r.request_id||'').toLowerCase().includes(q)) : finalQcCache;
+  // Client-requested (2026-09-08 call): "Leithan's search tab should
+  // filter or pull from the details... outgoing serial number is what
+  // should show for Leithan every time" -- now also matches
+  // replacement_sn (the outgoing/physical unit he actually has), not
+  // just the original app_sn.
+  const filtered = q ? finalQcCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.service_display_id||'').toLowerCase().includes(q) || (r.request_id||'').toLowerCase().includes(q)) : finalQcCache;
   // Client-requested (2026-08-27, screenshot): for Leithan specifically,
   // a REFURB/REPAIR-REFURB row must have its Electrical Safety (§10)
   // fields completed + signed off before it can ship -- Final + Bill is
@@ -7918,10 +7923,20 @@ function renderFinalQcList() {
         const needsElecSafety = isLeithan && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase());
         const elecDone = leithanElecComplete.has(r.request_id);
         const finalBtnLocked = needsElecSafety && !elecDone;
+        // Client-requested (2026-09-08 call): "the outgoing serial should
+        // be the one populating for Leithan to be able to search in the
+        // final QC... Outgoing serial number is what should show for
+        // Leithan every time and tied to the clinic it's replacing." A
+        // replacement job's own app_sn is often blank/unreliable (the
+        // customer's original unit is frequently marked SN-unknown) --
+        // replacement_sn is the real physical unit Leithan actually has
+        // in front of him and needs to verify/ship. Falls back to app_sn
+        // when there's no replacement (the normal, non-replacement case).
+        const displaySn = r.replacement_sn || r.app_sn;
         return `<div class="qc-row" style="flex-direction:column;align-items:stretch">
         <div style="display:flex;align-items:center;gap:8px;width:100%">
           <div class="qi" style="${needsElecSafety?'cursor:pointer':''}" ${needsElecSafety?`onclick="toggleLeithanElecRow('${r.request_id}')"`:''}>
-            <div class="qi-id">${r.app_sn} ${needsElecSafety?`<span style="color:var(--muted);font-size:8px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
+            <div class="qi-id">${displaySn}${r.replacement_sn?` <span style="color:var(--muted);font-size:9px;font-weight:400">(outgoing · original ${r.app_sn||'—'})</span>`:''} ${needsElecSafety?`<span style="color:var(--muted);font-size:8px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
             <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
           </div>
           <!-- Client-requested (2026-09-01 call): when a job was sent to
