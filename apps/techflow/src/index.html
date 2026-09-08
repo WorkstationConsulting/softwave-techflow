@@ -15514,17 +15514,43 @@ function accountingRowFields(r) {
     tracking: r.tracking || '',
     backup_sheets: r.provider_form_link || '',
     needs_review: needsReview.join(' | '),
+    billing_status: needsReview.length > 0 ? 'NEEDS REVIEW' : 'READY',
     _needsReviewFlag: needsReview.length > 0, // internal -- diagnostics/filtering, not an export column itself
   };
 }
-// Client-requested (2026-09-07, billing export spec): column audit --
-// SWID, Tracking Number, and Requested Priority (the original intake
-// request, separate from Shipping Type's real Final-QC-selected value)
-// were all missing. Needs Review appended last so every existing column
-// position accounting's spreadsheet already maps to stays exactly where
-// it was, same reasoning as Shipping Type's own append when it was added.
-const ACCOUNTING_HEADERS = ['Date','Technician','Clinic Name','Dr. Name','SWID','Type of Applicator','Applicator Serial Number','Customer Reported Shock Count','Actual Shock Count','What was done?','Parts Replaced/Reason for Repair','Replacement SN','Replacement Clinic','Outgoing Shock Count','Technician Notes','Cartridges Sent','Shipping Type','Requested Priority','Tracking Number','Backup Sheets','Needs Review'];
-const ACCOUNTING_KEYS = ['date','technician','clinic','doctor','swid','app_type','app_sn','shock_reported','shock_actual','work_done','parts_replaced','replacement_sn','replacement_clinic','shock_outgoing','tech_notes','cartridges_sent','shipping_type','requested_priority','tracking','backup_sheets','needs_review'];
+// Client-requested (2026-09-08): "format the billing spreadsheet
+// according to the flow that will make it more clearer for accounting."
+// Two real changes, not just a relabel:
+//  1. Billing Status is now its own leading column (right after Date) --
+//     READY or NEEDS REVIEW at a glance, instead of a shy "Needs Review"
+//     note buried at the very end of the row where it's easy to miss
+//     scanning left to right. The detailed reason (which field, why)
+//     stays in Needs Review, now placed right next to it.
+//  2. Columns regrouped to match the real business flow instead of the
+//     order they happened to get added in: who/what (identification) ->
+//     the physical unit -> what the customer reported -> what work
+//     actually happened -> replacement/fulfillment (if any) -> shipping
+//     -> reference material. Every header name is unchanged from before,
+//     so this is a pure reorder + one addition, not a breaking change to
+//     what any given column means.
+const ACCOUNTING_HEADERS = [
+  'Date','Billing Status','Needs Review','Technician','Clinic Name','Dr. Name','SWID',
+  'Type of Applicator','Applicator Serial Number',
+  'Customer Reported Shock Count',
+  'What was done?','Parts Replaced/Reason for Repair','Actual Shock Count','Outgoing Shock Count',
+  'Replacement SN','Replacement Clinic',
+  'Shipping Type','Requested Priority','Tracking Number','Cartridges Sent',
+  'Technician Notes','Backup Sheets',
+];
+const ACCOUNTING_KEYS = [
+  'date','billing_status','needs_review','technician','clinic','doctor','swid',
+  'app_type','app_sn',
+  'shock_reported',
+  'work_done','parts_replaced','shock_actual','shock_outgoing',
+  'replacement_sn','replacement_clinic',
+  'shipping_type','requested_priority','tracking','cartridges_sent',
+  'tech_notes','backup_sheets',
+];
 
 function getAccountingRows(from, to) {
   return APP.data.service
