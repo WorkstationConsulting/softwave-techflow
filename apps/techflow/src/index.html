@@ -2403,6 +2403,14 @@ canvas { max-width: 100%; }
              compact row instead of a stacked 2x2 block eating vertical
              space Active Jobs could use. -->
         <div class="subview" id="sub-active">
+          <!-- Client-requested (2026-09-10, Isaac): "any operational
+               updates that's added shows at the techs active jobs window
+               for them to be able to close it out." Reuses the existing
+               Live Room announcements feature/table/ack-dismiss actions
+               entirely (see renderAnnouncements) -- just a second,
+               compact render surface where a working tech actually
+               spends their day, instead of only on Live Room. -->
+          <div id="activeJobsAnnounce"></div>
           <div class="sh" style="margin-top:0">Stats · Today</div>
           <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:18px" id="myStats"></div>
           <div class="sh">Active Jobs</div>
@@ -5155,6 +5163,18 @@ function subscribeServiceRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'billing_entries' }, payload => {
       applyBillingRealtimeChange(payload.new);
     })
+    // Client-requested (2026-09-10, Isaac): "any operational updates...
+    // shows at the techs active jobs window... so when I go in I can send
+    // notification for them to refresh." announcements was already in the
+    // supabase_realtime publication (confirmed via the DB directly -- no
+    // migration needed) but nothing on the client ever subscribed to it;
+    // Live Room's own feed only ever picked up a new post on its next full
+    // navigation/refresh. Same channel as the other three tables ("one
+    // channel per session is enough", see above) rather than a second
+    // subscription.
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, payload => {
+      applyAnnouncementRealtimeChange(payload.eventType, payload.new, payload.old);
+    })
     .subscribe(status => {
       // Fires on the initial connect AND on every reconnect after a drop
       // (network blip, laptop sleep/wake, a backgrounded tab's socket
@@ -5251,6 +5271,31 @@ function applyBillingRealtimeChange(newRow) {
   existing.shipped_by = newRow.shipped_by ? techIdToName(newRow.shipped_by) : '';
   existing.confirmed_shipped_at = newRow.confirmed_shipped_at || '';
   existing.confirmed_shipped_by = newRow.confirmed_shipped_by ? techIdToName(newRow.confirmed_shipped_by) : '';
+  scheduleRealtimeRerender();
+}
+
+// Same eventType/newRow/oldRow shape as applyServiceRealtimeChange, same
+// in-place-update-or-insert approach -- mapping matches
+// refreshAnnouncementsData's own row shape exactly so both stay
+// interchangeable. The poster's own browser already picks up their post
+// via add_announcement's explicit refreshAnnouncementsData() call right
+// after insert; this is what reaches everyone else's already-open tab
+// without them touching anything.
+function applyAnnouncementRealtimeChange(eventType, newRow, oldRow) {
+  if (eventType === 'DELETE') {
+    const id = oldRow?.announcement_id;
+    if (id) APP.data.announcements = APP.data.announcements.filter(a => a.ann_id !== id);
+    scheduleRealtimeRerender();
+    return;
+  }
+  const mapped = {
+    ann_id: newRow.announcement_id, timestamp: newRow.posted_at, posted_by: techIdToName(newRow.posted_by),
+    type: newRow.type, title: newRow.title, body: newRow.body||'', pinned: newRow.pinned,
+    expires_at: newRow.expires_at, dismissed: newRow.dismissed, acks: newRow.ack_by||[],
+  };
+  const existing = APP.data.announcements.find(a => a.ann_id === mapped.ann_id);
+  if (existing) Object.assign(existing, mapped);
+  else APP.data.announcements.unshift(mapped); // newest first, matches refreshAnnouncementsData's order
   scheduleRealtimeRerender();
 }
 
@@ -8786,6 +8831,50 @@ async function renderAnnouncements() {
   }).join('');
 }
 
+// Client-requested (2026-09-10, Isaac): same announcements a tech would
+// otherwise only see by visiting Live Room, surfaced right where they
+// actually work all day (My Active Jobs), so posting one update reaches
+// them without anyone having to separately go find each tech. Reads
+// directly from the already-cached APP.data.announcements (kept current
+// by refreshAnnouncementsData on every navigation and now by realtime,
+// see applyAnnouncementRealtimeChange) rather than re-fetching -- same
+// approach every other realtime-driven render in this app already uses.
+// Deliberately narrower than the full Live Room feed: only shows what
+// THIS tech hasn't acked yet (dismissed/expired/already-acked all drop
+// out), and collapses to nothing rather than an empty-state message when
+// there's nothing new -- a busy work screen shouldn't permanently reserve
+// space for "no announcements," unlike the dedicated Live Room panel.
+function renderActiveJobsAnnouncements() {
+  const wrap = document.getElementById('activeJobsAnnounce');
+  if (!wrap) return;
+  const me = APP.session?.name;
+  const now = Date.now();
+  const pending = (APP.data.announcements||[]).filter(a => {
+    if (a.dismissed) return false;
+    if (a.expires_at && new Date(a.expires_at).getTime() <= now) return false;
+    return !(a.acks||[]).includes(me);
+  }).sort((a,b) => {
+    if (a.pinned !== b.pinned) return b.pinned ? 1 : -1;
+    return (b.timestamp||'').localeCompare(a.timestamp||'');
+  });
+  if (!pending.length) { wrap.innerHTML = ''; return; }
+  const icons = {info:ICONS.infoCircle, alert:ICONS.alertTriangle, ops:ICONS.wrench};
+  wrap.innerHTML = `<div style="margin-bottom:18px">` + pending.map(a => `
+      <div class="ann-item type-${a.type} ${a.pinned ? 'pinned' : ''}" style="margin-bottom:8px">
+        <div class="ann-hd">
+          <span class="ann-icon">${icons[a.type] || icons.info}</span>
+          <span class="ann-title">${escapeHtml(a.title)}</span>
+          ${a.pinned ? '<span class="ann-pin-badge">PINNED</span>' : ''}
+        </div>
+        ${a.body ? `<div class="ann-body">${escapeHtml(a.body)}</div>` : ''}
+        <div class="ann-meta">
+          <span class="ann-by">${a.posted_by}</span>
+          <span class="ann-time">${relTime(a.timestamp)}</span>
+          <button class="ann-ack-btn" onclick="ackAnnouncement('${a.ann_id}')">✓ Got it</button>
+        </div>
+      </div>`).join('') + `</div>`;
+}
+
 function escapeHtml(s) {
   if (!s) return '';
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -8878,6 +8967,7 @@ async function submitAnnouncement() {
 async function ackAnnouncement(id) {
   await api('ack_announcement', {ann_id:id});
   renderAnnouncements();
+  renderActiveJobsAnnouncements(); // same "Got it" can be clicked from either feed now
 }
 
 async function dismissAnnouncement(id) {
@@ -10010,6 +10100,7 @@ async function resumeWaitingReplacement(id) {
 }
 
 async function renderActiveJobs() {
+  renderActiveJobsAnnouncements();
   const me = APP.session.name;
   const myJobs = APP.data.service.filter(r => r.technician===me && r.status!=='Shipped');
   const active = myJobs.filter(r => r.status==='In Progress');
