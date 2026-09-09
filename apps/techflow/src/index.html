@@ -8158,14 +8158,28 @@ async function loadLeithanRcHistory() {
 // scoped to today/this user.
 let passedQcTodayRows = [];
 let passedQcTodaySortAsc = false; // false = latest first (matches the original default order)
+// Bug fix (2026-09-10, real report from Isaac): "none that is done today
+// is showing on the billing" -- traced to this panel being scoped to
+// whoever's CURRENTLY LOGGED IN (APP.session.user_id), not to Leithan
+// specifically. That's correct when Leithan himself is looking at his
+// own panel (the original 2026-09-08 request this was built for -- "after
+// he does one it's basically gone from HIS view"), but Isaac/billing look
+// at this same panel from THEIR OWN admin/billing login to check what
+// Leithan did today -- for them, session.user_id is their own id, so the
+// query correctly found zero rows every time, even on a day Leithan
+// passed 17 real jobs (confirmed directly against qc_events/audit_log).
+// Scoped to Leithan by name instead of "whoever's logged in" -- he's the
+// one Final QC actor this panel has ever been about, on any login.
 async function renderPassedQcToday() {
   const panel = document.getElementById('passedQcTodayPanel');
   const listEl = document.getElementById('passedQcTodayList');
   const countEl = document.getElementById('passedQcTodayCount');
   if (!panel || !listEl) return;
   panel.style.display = '';
+  const leithanId = techNameToId('Leithan');
+  if (!leithanId) { listEl.innerHTML = '<div class="empty-state">Leithan not found in Team Management</div>'; return; }
   const { data, error } = await sb.from('audit_log').select('*')
-    .eq('actor', APP.session.user_id).in('category', ['qc','ship'])
+    .eq('actor', leithanId).in('category', ['qc','ship'])
     .gte('created_at', new Date(Date.now() - 3*86400000).toISOString())
     .order('created_at', {ascending:false}).limit(200);
   if (error) { listEl.innerHTML = '<div class="empty-state">Load failed</div>'; return; }
@@ -17286,13 +17300,20 @@ function accountingRowFields(r) {
     app_type: r.app_type,
     app_sn: r.app_sn,
     shock_reported: r.shock_reported,
-    // "require confirmation/correction before the billing export treats
-    // it as clean" -- billing_entries creation itself is untouched (still
-    // fires on Final QC pass, independent of this), this is export-level
-    // only: a suspicious/unresolved value exports as a clear text flag
-    // instead of a number that looks clean but might not be.
+    // Bug fix (2026-09-10, direct correction from Isaac): "the outgoing
+    // shock count should just be what the technician puts... should not
+    // show review, it should show the outgoing." Overwriting a real,
+    // correctly-entered number with the literal text "NEEDS REVIEW" threw
+    // the actual data away on export -- the Needs Review column already
+    // carries the full explanation of the same flag (see needsReview.push
+    // above), so the flag doesn't need a second, destructive copy sitting
+    // on top of the real value too. shockOutgoing.value can still read
+    // "NEEDS CORRECTION" on its own -- that's normalizeShockCount saying
+    // the raw text genuinely couldn't be parsed as a number at all, a
+    // different, still-legitimate case from "parsed fine but looks
+    // suspicious," and untouched by this fix.
     shock_actual: shockActual.value, // already "NEEDS CORRECTION" when flagged, see normalizeShockCount
-    shock_outgoing: outgoingSuspicious ? 'NEEDS REVIEW' : shockOutgoing.value,
+    shock_outgoing: shockOutgoing.value,
     work_done: r.work_done,
     work_performed: workPerformedLabel,
     outcome: outcomeLabel,
