@@ -12472,7 +12472,20 @@ async function sortTriageRow(requestId, dest) {
   // Phase 2 (dual-write) of the Work Done schema split -- see
   // deriveWorkPerformedOutcome's own comment. row.tech_notes read from the
   // cached row this whole function already looked up above.
-  if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = { status: 'checked_in', work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
+  // Bug fix (2026-09-10, direct correction from Isaac): "when you go into
+  // the backlog and select an app back into service it should send it to
+  // your active jobs." Confirmed exactly matches a real report -- sorting
+  // a Held/returned-from-MTS unit into a work category only ever set
+  // status back to 'checked_in' (Ready Queue, unclaimed by anyone), never
+  // grabbed it for whoever did the sort. That's why Final QC never had a
+  // path to reach: no Active Jobs card ever existed for it to send from
+  // (grabbed_at stayed null forever, confirmed directly against the real
+  // row). Same technician/status/grabbed_at fields grab_order sets on a
+  // normal Ready Queue claim -- sorting into real work now claims it for
+  // the person doing the sort, same as if they'd clicked Grab right after.
+  // RTS/OOO/CREDIT_HOLD/READY are deliberately untouched -- those aren't
+  // "this needs someone to work on it now" destinations.
+  if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
   else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK', ...deriveWorkPerformedOutcome('RETURN TO STOCK', row.tech_notes) };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
   else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
@@ -12828,11 +12841,16 @@ async function moveBackToActive(requestId) {
 // always matches what that tech would see themselves. Deliberately no
 // inputs/Save/Grab buttons anywhere in this render -- view only, by
 // direct request, not a second place to edit a job.
+// Bug fix (2026-09-10, real report): "isaac is not there" -- role==='tech'
+// excluded him, but confirmed directly against a real job (SW-2180) that
+// he does pick up hands-on work himself sometimes, same as any tech would.
+// Every active user shows now, not just the 'tech' role -- this is a
+// look-in tool, narrowing it to one role was never really the point.
 function renderAdminTechViewPicker() {
   const sel = document.getElementById('adminTechViewSelect');
   if (!sel) return;
   const prevValue = sel.value;
-  const techs = APP.data.users.filter(u => u.active && u.role === 'tech').map(u => u.name).sort((a,b) => a.localeCompare(b));
+  const techs = APP.data.users.filter(u => u.active).map(u => u.name).sort((a,b) => a.localeCompare(b));
   sel.innerHTML = '<option value="">Select a tech…</option>' + techs.map(n => `<option value="${escapeHtml(n)}" ${n===prevValue?'selected':''}>${escapeHtml(n)}</option>`).join('');
 }
 function renderAdminTechViewJobs() {
