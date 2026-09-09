@@ -5363,18 +5363,24 @@ function scheduleRealtimeRerender() {
 // focus clears, so the update still lands, just not mid-edit.
 function rerenderCurrentDataView() {
   if (!APP.deviceAuthed || !APP.session) return;
+  // Client-requested (2026-09-10, Isaac): "i want it to pop when they are
+  // actually working but whatever they are still doing won't get cleared
+  // or even stop either they are typing or they just pressed a button."
+  // Deliberately BEFORE the typing-guard below, not after -- that guard
+  // exists to stop the per-view branches further down (which rebuild
+  // entire sections via innerHTML) from wiping out an in-progress edit
+  // mid-keystroke. The announcement popup only ever touches its own two
+  // elements (activeJobsAnnounceModal/ModalBody) -- a completely separate
+  // part of the page from any form field -- and never calls .focus() on
+  // anything inside it, so showing it can't clear what someone's typing
+  // or steal focus from the field they're in. No reason to make it wait
+  // for a pause that has nothing to do with its own safety.
+  renderActiveJobsAnnouncements();
   const active = document.activeElement;
   if (active && ['INPUT','TEXTAREA','SELECT'].includes(active.tagName) && document.body.contains(active)) {
     scheduleRealtimeRerender();
     return;
   }
-  // Client-requested (2026-09-10, Isaac): "no matter the screen they are
-  // on it will pop up?" -- unconditional, before the per-view branching
-  // below, so a realtime-pushed announcement pops up regardless of which
-  // view is currently open (the per-view branches only cover Live Room/
-  // My Work/Admin/Billing/KPI/Voids/Scan to Ship -- this makes sure
-  // Recharge Sheet, Client History, Tickets, etc. aren't left out too).
-  renderActiveJobsAnnouncements();
   const id = currentView;
   if (id==='live') renderLiveRoom();
   if (id==='mywork') renderMyWork();
