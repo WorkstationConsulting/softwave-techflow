@@ -2126,6 +2126,21 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<!-- Client-requested (2026-09-10, Isaac): "can we make it like a pop up?"
+     -- the inline banner at the top of My Active Jobs (renderActiveJobs
+     Announcements) was easy to miss if a tech didn't scroll up, or had
+     other cards already open above it. Same modal shell every other
+     popup in this app already uses (modal-bg/modal-card/.show,
+     closeModal) rather than inventing new overlay styling. Shows
+     automatically the moment there's something un-acked -- see
+     renderActiveJobsAnnouncements -- no button to open it manually,
+     there's nothing to show until a real announcement exists. -->
+<div class="modal-bg" id="activeJobsAnnounceModal">
+  <div class="modal-card" style="width:480px">
+    <div class="modal-hd"><div class="modal-title">Operational Update</div><button class="close-btn" title="Dismiss for now -- comes back until you click Got it" onclick="closeModal('activeJobsAnnounceModal')">✕</button></div>
+    <div class="modal-body" id="activeJobsAnnounceModalBody" style="max-height:70vh;overflow:auto"></div>
+  </div>
+</div>
 <div class="modal-bg" id="announceModal">
   <div class="modal-card" style="width:500px">
     <div class="modal-hd"><div class="modal-title">Post Shop Announcement</div><button class="close-btn" onclick="closeModal('announceModal')">✕</button></div>
@@ -2405,12 +2420,12 @@ canvas { max-width: 100%; }
         <div class="subview" id="sub-active">
           <!-- Client-requested (2026-09-10, Isaac): "any operational
                updates that's added shows at the techs active jobs window
-               for them to be able to close it out." Reuses the existing
-               Live Room announcements feature/table/ack-dismiss actions
-               entirely (see renderAnnouncements) -- just a second,
-               compact render surface where a working tech actually
-               spends their day, instead of only on Live Room. -->
-          <div id="activeJobsAnnounce"></div>
+               for them to be able to close it out," later "can we make it
+               like a pop up?" Reuses the existing Live Room announcements
+               feature/table/ack-dismiss actions entirely (see
+               renderAnnouncements) -- rendered into activeJobsAnnounceModal
+               (see the modal block near announceModal) instead of an
+               inline banner here now. -->
           <div class="sh" style="margin-top:0">Stats · Today</div>
           <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:18px" id="myStats"></div>
           <div class="sh">Active Jobs</div>
@@ -8965,12 +8980,15 @@ async function renderAnnouncements() {
 // approach every other realtime-driven render in this app already uses.
 // Deliberately narrower than the full Live Room feed: only shows what
 // THIS tech hasn't acked yet (dismissed/expired/already-acked all drop
-// out), and collapses to nothing rather than an empty-state message when
-// there's nothing new -- a busy work screen shouldn't permanently reserve
-// space for "no announcements," unlike the dedicated Live Room panel.
+// out). Pops the modal open automatically the instant there's something
+// pending -- see closeModal(activeJobsAnnounceModal) for the "not now"
+// escape hatch, which hides without acking (comes back next render/
+// realtime tick until Got it is actually clicked). Hides the modal
+// again once nothing's left pending.
 function renderActiveJobsAnnouncements() {
-  const wrap = document.getElementById('activeJobsAnnounce');
-  if (!wrap) return;
+  const modal = document.getElementById('activeJobsAnnounceModal');
+  const body = document.getElementById('activeJobsAnnounceModalBody');
+  if (!modal || !body) return;
   const me = APP.session?.name;
   const now = Date.now();
   const pending = (APP.data.announcements||[]).filter(a => {
@@ -8981,9 +8999,9 @@ function renderActiveJobsAnnouncements() {
     if (a.pinned !== b.pinned) return b.pinned ? 1 : -1;
     return (b.timestamp||'').localeCompare(a.timestamp||'');
   });
-  if (!pending.length) { wrap.innerHTML = ''; return; }
+  if (!pending.length) { modal.classList.remove('show'); body.innerHTML = ''; return; }
   const icons = {info:ICONS.infoCircle, alert:ICONS.alertTriangle, ops:ICONS.wrench};
-  wrap.innerHTML = `<div style="margin-bottom:18px">` + pending.map(a => `
+  body.innerHTML = pending.map(a => `
       <div class="ann-item type-${a.type} ${a.pinned ? 'pinned' : ''}" style="margin-bottom:8px">
         <div class="ann-hd">
           <span class="ann-icon">${icons[a.type] || icons.info}</span>
@@ -8996,7 +9014,8 @@ function renderActiveJobsAnnouncements() {
           <span class="ann-time">${relTime(a.timestamp)}</span>
           <button class="ann-ack-btn" onclick="ackAnnouncement('${a.ann_id}')">✓ Got it</button>
         </div>
-      </div>`).join('') + `</div>`;
+      </div>`).join('');
+  modal.classList.add('show');
 }
 
 function escapeHtml(s) {
