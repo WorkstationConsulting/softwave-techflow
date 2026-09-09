@@ -6213,12 +6213,17 @@ async function demoApi(action, p) {
         const { data: replMatches, error: replLookupErr } = await sb.from('service_requests')
           .select('request_id,status,checked_in_at').eq('app_sn', replSnUpper).eq('voided', false)
           .order('checked_in_at', {ascending:false}).limit(1);
-        // Diagnostic instrumentation from the 2026-09-09 investigation
-        // removed -- a stale browser tab (old JS still in memory from
-        // before this fix deployed) explained the one real test that
-        // still failed after shipping; a follow-up test in a freshly
-        // reloaded tab confirmed the fix itself is correct. No reason to
-        // keep writing an audit_log row on every real save going forward.
+        // TEMPORARY diagnostic (2026-09-09, round 2) -- the DB-based fix
+        // still produced a real duplicate on a real, freshly-reloaded
+        // staging test (SW-2215/OP155S003034 -> phantom SW-2271), even
+        // though this exact query was independently confirmed correct via
+        // direct execution. On-screen toast this time (not just
+        // audit_log), so the raw result is visible immediately, no
+        // screenshot dependency.
+        toast(`DIAG upper=${replSnUpper} matches=${JSON.stringify(replMatches)} err=${replLookupErr?.message||'none'}`);
+        sb.from('audit_log').insert({actor: APP.session.user_id, role_at_time: APP.session.role, category:'work',
+          action:'DIAG replSn lookup v2', detail: JSON.stringify({raw:p.replacement_sn, upper:replSnUpper, matches:replMatches, err:replLookupErr?.message||null}).slice(0,900),
+          request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
         if (replLookupErr) { toast(friendlyError(replLookupErr, 'Could not check for an existing replacement job -- work not saved, try again')); return null; }
         const existingReplJobRaw = replMatches && replMatches[0];
         const existingReplJob = existingReplJobRaw ? { request_id: existingReplJobRaw.request_id, status: STATUS_FROM_DB[existingReplJobRaw.status] || existingReplJobRaw.status } : null;
