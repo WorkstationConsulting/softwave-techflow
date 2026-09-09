@@ -8044,7 +8044,16 @@ async function loadLeithanRcHistory() {
   if (error) { listEl.innerHTML = escapeHtml(friendlyError(error, 'Could not load history')); return; }
   listEl.innerHTML = (data||[]).length
     ? data.map(g => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">
-        <span class="mono">${g.applicator_type}-${g.applicator_serial}${g.app_sn?` · ${g.app_sn}`:''}</span>
+        <!-- Bug fix (2026-09-09, real staging test): "no space from the
+             OP1... stuff" -- applicator_type+applicator_serial jammed
+             together with no space, right next to app_sn showing the
+             exact same serial a second time (both are now correct after
+             migration 69's backfill, which made this redundancy
+             obvious -- they were only ever different because
+             applicator_serial used to be truncated). app_sn is the one
+             real, complete identifier; only reconstruct the type+serial
+             form as a fallback for the rare row with no app_sn at all. -->
+        <span class="mono">${g.app_sn || `${g.applicator_type} ${g.applicator_serial}`}</span>
         <span style="color:var(--muted)">${new Date(g.signed_at||g.generated_at).toLocaleString()}</span>
         ${g.pdf_url ? `<a href="${g.pdf_url}" target="_blank" rel="noopener noreferrer" class="tracking-link">Recharge Record-PDF</a>` : ''}
       </div>`).join('')
@@ -17073,7 +17082,18 @@ function accountingRowFields(r) {
   // catch bad DATA on completed work) would just be noise against it;
   // skipped entirely for a non-billable row rather than false-flagging
   // fields nobody's filled in yet.
-  const isBillable = r.qc_final === 'pass' || r.status === 'Shipped' || r.status === 'Pending Tracking';
+  // Bug fix (2026-09-09, real staging test): same gap as the Billing Log
+  // page's own isBillable-equivalent checks (renderBillingTable/
+  // list_billing, fixed earlier this session) -- this one predates
+  // Phase 5's Internal TRT Stock completion too, and I missed applying
+  // the same fix here when I fixed those. An Internal TRT Stock job
+  // never sets qc_final/reaches Shipped/Pending Tracking (no Final QC
+  // step at all, by design) -- every completed one showed "IN PROGRESS"
+  // in this export even with a real billing_entries row on file.
+  // r.db_billing_status is non-empty on every row with a real billing_
+  // entries record regardless of how it was created (see
+  // refreshServiceData's billing_entries join).
+  const isBillable = r.qc_final === 'pass' || r.status === 'Shipped' || r.status === 'Pending Tracking' || !!r.db_billing_status;
   const needsReview = [];
   if (isBillable) {
     if (shockActual.flagged) needsReview.push('Actual Shock: ' + shockActual.reason);
