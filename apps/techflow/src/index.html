@@ -6187,9 +6187,35 @@ async function demoApi(action, p) {
         // findOutgoingServiceJobId below) instead of array order's
         // incidental first hit -- matters now that real duplicate rows
         // exist on file for a couple of serials from before this fix.
+        //
+        // Second bug fix (2026-09-09, same evening, caught by TWO real
+        // staging tests -- both created a phantom duplicate for a serial
+        // that unquestionably already existed, e.g. SW-2064/OP155002599,
+        // confirmed via direct DB query to still be the only row for that
+        // serial *before* each test ran). Root cause: this was reading
+        // D.service, the CLIENT'S cached copy of APP.data.service -- fine
+        // for a tab that's been open and syncing a while, but a real gap
+        // right after login/page load, or after a tab's been backgrounded
+        // (see REALTIME_RECONCILE_MS's own document.hidden guard) -- the
+        // cache can legitimately not have a given row yet even though the
+        // database does. Both real duplicates' tech_notes ("Replacement
+        // for SW-2265"/"Replacement for SW-2263") exactly match this
+        // block's own insert template below, confirmed by direct query --
+        // this exact branch fired because its cache-only check found
+        // nothing, not because of any flaw in the claim-vs-leave-alone
+        // logic itself (that part re-verified correct via live code
+        // execution). Fixed by asking the database directly instead of
+        // trusting the client cache -- the one extra round trip is the
+        // right trade for a check whose entire job is "don't create a
+        // duplicate," the same reasoning behind every optimistic-lock
+        // guard already elsewhere in this app.
         const replSnUpper = p.replacement_sn.toUpperCase();
-        const replCandidates = D.service.filter(x => (x.app_sn||'').toUpperCase() === replSnUpper && x.status !== 'Voided');
-        const existingReplJob = replCandidates.length ? replCandidates.sort((a,b) => (b.date||'').localeCompare(a.date||''))[0] : null;
+        const { data: replMatches, error: replLookupErr } = await sb.from('service_requests')
+          .select('request_id,status,checked_in_at').eq('app_sn', replSnUpper).eq('voided', false)
+          .order('checked_in_at', {ascending:false}).limit(1);
+        if (replLookupErr) { toast(friendlyError(replLookupErr, 'Could not check for an existing replacement job -- work not saved, try again')); return null; }
+        const existingReplJobRaw = replMatches && replMatches[0];
+        const existingReplJob = existingReplJobRaw ? { request_id: existingReplJobRaw.request_id, status: STATUS_FROM_DB[existingReplJobRaw.status] || existingReplJobRaw.status } : null;
         const claimerId = techNameToId(p.technician || p.user) || APP.session.user_id;
         if (existingReplJob && existingReplJob.status === 'TRT Stock') {
           await withRetry(() => sb.from('service_requests')
