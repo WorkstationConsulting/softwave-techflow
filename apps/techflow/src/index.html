@@ -6054,6 +6054,11 @@ async function demoApi(action, p) {
       }
       if (p.app_type) patch.app_type = p.app_type;
       if (p.parts_replaced) patch.parts_replaced = p.parts_replaced;
+      // Client-requested (2026-09-10, Isaac, screenshot): Customer Reported
+      // Shock Count is now editable from Active Jobs (previously only
+      // ever set once at check-in) -- same enable-if-provided pattern as
+      // every other field in this case.
+      if (p.shock_reported !== undefined) patch.customer_reported_shock = p.shock_reported || null;
       if (p.shock_actual !== undefined) patch.actual_shock_count = p.shock_actual;
       if (p.shock_outgoing !== undefined) patch.outgoing_shock_count = p.shock_outgoing;
       if (p.el_pos !== undefined) patch.el_pos = p.el_pos || null;
@@ -7884,6 +7889,31 @@ function leithanElecSavedPreset() {
     return raw ? JSON.parse(raw) : null;
   } catch { return null; }
 }
+// Client-requested (2026-09-10, Isaac): two independent, always-visible
+// preset slots right on this panel (see the Preset 1/2 buttons in
+// leithanElecFieldsHtml) -- separate localStorage keys from the single
+// auto-fill-on-open preset above, so this doesn't collide with or get
+// silently overwritten by that older mechanism.
+function leithanElecPresetKey(n) { return `tf_leithan_elecsafety_preset${n}_${APP.session.user_id}`; }
+function leithanElecSavePreset(id, n) {
+  const deviceSerial = document.getElementById('led-'+id)?.value || '';
+  const measurementDevice = document.getElementById('lem-'+id)?.value || '';
+  if (!deviceSerial && !measurementDevice) { toast('Nothing typed yet to save'); return; }
+  try { localStorage.setItem(leithanElecPresetKey(n), JSON.stringify({ deviceSerial, measurementDevice })); }
+  catch { toast('Could not save preset'); return; }
+  toast(`Saved as Preset ${n}`);
+}
+function leithanElecLoadPreset(id, n) {
+  let data;
+  try { const raw = localStorage.getItem(leithanElecPresetKey(n)); data = raw ? JSON.parse(raw) : null; }
+  catch { data = null; }
+  if (!data) { toast(`Preset ${n} is empty — click Save→${n} first`); return; }
+  const dEl = document.getElementById('led-'+id), mEl = document.getElementById('lem-'+id);
+  if (dEl) dEl.value = data.deviceSerial || '';
+  if (mEl) mEl.value = data.measurementDevice || '';
+  leithanElecSaveDraft(id); // persists into the in-memory draft + re-validates, same as typing would
+  toast(`Preset ${n} filled in`);
+}
 function leithanElecFieldsHtml(r) {
   const id = r.request_id;
   const signed = leithanElecSigned[id];
@@ -7901,6 +7931,21 @@ function leithanElecFieldsHtml(r) {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
         <div><label style="${lbl}">Device Serial</label><input style="${inp}" id="led-${id}" value="${esc(d.deviceSerial)}" oninput="leithanElecSaveDraft('${id}')"></div>
         <div><label style="${lbl}">Measurement Device</label><input style="${inp}" id="lem-${id}" value="${esc(d.measurementDevice)}" oninput="leithanElecSaveDraft('${id}')"></div>
+      </div>
+      <!-- Client-requested (2026-09-10, Isaac): "add preset for the device
+           serial field and measurement device field. Preset 1 field and
+           preset 2 field." The existing single preset (leithanElecSavedPreset
+           above) only auto-fills a blank row and only has one slot -- this
+           is two explicit, always-visible quick-fill buttons right here
+           (he likely swaps between two real test devices), each with its
+           own Save so either can be set up from whatever's currently typed.
+           Same localStorage mechanism as the existing single-slot preset
+           (tf_recharge_elecsafety_*) -- just two independently-keyed slots
+           instead of one, same per-user scoping. -->
+      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:6px">
+        <span style="${lbl};margin:0">Presets:</span>
+        ${[1,2].map(n => `<button type="button" style="font-size:9px;padding:2px 6px;border-radius:4px;border:1px solid var(--border);background:var(--surface);cursor:pointer" onclick="leithanElecLoadPreset('${id}',${n})" title="Fill Device Serial + Measurement Device from saved Preset ${n}">Preset ${n}</button>
+        <button type="button" style="font-size:8px;padding:2px 5px;border-radius:4px;border:1px solid var(--border);background:var(--panel);color:var(--muted);cursor:pointer" onclick="leithanElecSavePreset('${id}',${n})" title="Save the current Device Serial + Measurement Device as Preset ${n}">Save→${n}</button>`).join('')}
       </div>
       <!-- Client-requested (2026-08-31 call): the short PE-R/NC/SFC labels
            read as cryptic abbreviations on screen even though they're
@@ -10443,17 +10488,17 @@ async function renderActiveJobs() {
               ${shockUnitToggleHtml('js-'+r.request_id+',jso-'+r.request_id)}
             </div>
             <!-- Client-requested (2026-09-10, Isaac, screenshot): what the
-                 customer said at check-in wasn't visible anywhere on this
-                 card while actually working the job -- useful context to
-                 compare against while measuring Actual Shock Count below.
-                 Read-only, same convention as Ref Drive Levels 1-10 Actual
-                 further down -- this is Taylor's own intake record
-                 (shock_reported, captured once at check-in), not something
-                 to silently overwrite from here. -->
-            ${r.shock_reported ? `<div class="wip-field">
+                 customer said at check-in wasn't visible or editable
+                 anywhere on this card while actually working the job.
+                 Editable now (not read-only) -- same field/behavior as
+                 Ad-Hoc Entry's own "Shock Reported %" input, matching the
+                 screenshot exactly, and lets a tech fill it in here if it
+                 was never captured at check-in. Saved in saveInlineUpdate
+                 alongside Actual/Outgoing below. -->
+            <div class="wip-field">
               <div class="wip-label">Customer Reported Shock Count</div>
-              <input class="wip-val" value="${escapeHtml(r.shock_reported)}" readonly style="background:var(--panel);color:var(--muted)">
-            </div>` : ''}
+              <div class="unit-input"><input class="wip-val" id="jsr-${r.request_id}" placeholder="e.g. 40%" value="${escapeHtml(r.shock_reported||'')}"></div>
+            </div>
             <div class="wip-field">
               <div class="wip-label">Actual Shock Count</div>
               <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}" oninput="updateShockMatchWarning('jw-${r.request_id}','js-${r.request_id}','jso-${r.request_id}','jshockwarn-${r.request_id}')"></div>
@@ -11109,6 +11154,10 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     outcome: outVal || null,
     shipment_context: shipCtxVal || null,
     priority: document.getElementById('jprio-'+id)?.value||'',
+    // Client-requested (2026-09-10, Isaac, screenshot): editable here now,
+    // matching Ad-Hoc Entry's own Shock Reported % field -- see case
+    // 'update_status' for the write side.
+    shock_reported: document.getElementById('jsr-'+id)?.value.trim() || '',
     shock_actual: shockVal('js-'+id),
     shock_outgoing: shockVal('jso-'+id),
     el_pos: elPosVal,
