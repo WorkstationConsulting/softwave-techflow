@@ -3070,7 +3070,7 @@ canvas { max-width: 100%; }
                slice of the shared feed's already-limited window. -->
           <div class="panel" id="passedQcTodayPanel" style="display:none">
             <div class="p-hd">
-              <span class="p-title">Passed QC — Today &amp; Yesterday</span>
+              <span class="p-title">Billed — Today &amp; Yesterday</span>
               <div style="display:flex;align-items:center;gap:8px">
                 <!-- Client-requested (2026-09-08, later call): "you added
                      the arrow here but it's not functional... filter by
@@ -8175,21 +8175,35 @@ let passedQcTodaySortAsc = false; // false = latest first (matches the original 
 // just one name -- Leithan will still naturally dominate it, he's the
 // one who does Final QC, but this no longer hides anyone else's), and
 // the date window now covers yesterday too, not just today.
+//
+// Bug fix (2026-09-10, real report + confirmed against real data): even
+// widened, this still silently missed 40 real billing_entries rows
+// from today/yesterday alone -- audit_log's category tagging was never
+// a reliable proxy for "got billed." Internal TRT Stock completions log
+// under category:'work' ("Internal TRT Stock service complete"), not
+// 'qc'/'ship', so they never had a shot at showing here no matter who
+// or what date range this queried. Rebuilt around billing_entries
+// itself -- the actual, single source of truth for "this got billed,"
+// true regardless of which of the two different code paths created it
+// (Final QC pass's trigger, or complete_internal_stock's direct
+// insert). technician/app_sn/work_done/clinic_name are already stored
+// directly on billing_entries as real display values (confirmed
+// directly against live rows -- e.g. technician:'Robert' on a real
+// TRT_STOCK_SERVICE row, not a UUID) -- no join needed.
 async function renderPassedQcToday() {
   const panel = document.getElementById('passedQcTodayPanel');
   const listEl = document.getElementById('passedQcTodayList');
   const countEl = document.getElementById('passedQcTodayCount');
   if (!panel || !listEl) return;
   panel.style.display = '';
-  const { data, error } = await sb.from('audit_log').select('*')
-    .in('category', ['qc','ship'])
-    .gte('created_at', new Date(Date.now() - 3*86400000).toISOString())
-    .order('created_at', {ascending:false}).limit(200);
+  const { data, error } = await sb.from('billing_entries').select('*')
+    .gte('billing_created_at', new Date(Date.now() - 2*86400000).toISOString())
+    .order('billing_created_at', {ascending:false}).limit(200);
   if (error) { listEl.innerHTML = '<div class="empty-state">Load failed</div>'; return; }
   const todayStr = localDateStr();
   const yesterdayStr = localDateStr(new Date(Date.now() - 86400000));
   passedQcTodayRows = (data||[]).filter(e => {
-    const d = localDateFromTs(e.created_at);
+    const d = localDateFromTs(e.billing_created_at);
     return d === todayStr || d === yesterdayStr;
   });
   if (countEl) countEl.textContent = passedQcTodayRows.length;
@@ -8199,8 +8213,9 @@ function renderPassedQcTodayList() {
   const listEl = document.getElementById('passedQcTodayList');
   if (!listEl) return;
   const rows = passedQcTodaySortAsc ? passedQcTodayRows.slice().reverse() : passedQcTodayRows;
-  listEl.innerHTML = rows.length === 0 ? '<div class="empty-state">Nothing passed or failed yet today</div>'
-    : rows.map(e => `<div class="log-item"><div class="lt">${relTime(e.created_at)}</div><div class="lx"><b>${escapeHtml(e.app_sn||e.request_id||'')}</b> ${escapeHtml(e.action)} ${e.detail?'· '+escapeHtml(e.detail):''}</div></div>`).join('');
+  const TYPE_LABEL = { CUSTOMER_SERVICE: 'Customer', TRT_STOCK_SERVICE: 'TRT Stock', CUSTOMER_REPLACEMENT: 'Replacement' };
+  listEl.innerHTML = rows.length === 0 ? '<div class="empty-state">Nothing billed yet today</div>'
+    : rows.map(e => `<div class="log-item"><div class="lt">${relTime(e.billing_created_at)}</div><div class="lx"><b>${escapeHtml(e.app_sn||e.request_id||'')}</b> ${escapeHtml(e.work_done||'')} · ${escapeHtml(e.technician||'—')} · ${escapeHtml(TYPE_LABEL[e.billing_type]||e.billing_type||'')}</div></div>`).join('');
 }
 function sortPassedQcToday() {
   passedQcTodaySortAsc = !passedQcTodaySortAsc;
