@@ -8037,6 +8037,7 @@ async function leithanElecGenerate(id) {
     input.deviceSerial = document.getElementById('led-'+id)?.value.trim() || '';
     input.measurementDevice = document.getElementById('lem-'+id)?.value.trim() || '';
     input.elecTest = ['le29','le30','le100','le31','le32'].map(p => document.getElementById(p+'-'+id)?.value.trim() || '');
+    rcNormalizeSerial(input); // see rcNormalizeSerial -- input may carry a stale/hand-typed serial from a pending handoff snapshot
 
     const { data: countData, error: incErr } = await withRetry(
       () => sb.rpc('increment_refurb_count', { p_applicator_type: input.applicatorType, p_applicator_serial: input.applicatorSerial }),
@@ -9640,6 +9641,33 @@ function rcParseAppSn(appSn) {
   if (!prefix) return { type:'', serial:'' };
   const digits = sn.slice(prefix.length).replace(/\D/g,'');
   return { type: prefix, serial: digits };
+}
+// Bug fix (2026-09-10, real report + confirmed against live data): even
+// after the 2026-09-08 rcParseAppSn fix (no more truncating to the last
+// 4 digits) and migration 69's backfill, NEW generations were still
+// coming out wrong -- 4 real ones after the fix, as late as today
+// 13:28. Root cause is different from the original bug: input.
+// applicatorSerial is a free-text field (#rcAppSerial) a human can
+// still type into directly -- someone typing the short number off a
+// label, or a Leithan sign-off restoring an old pre-fix draft snapshot
+// (form_snapshot, frozen at whatever it was when originally submitted)
+// both bypass rcParseAppSn entirely. This re-derives the canonical,
+// correctly-padded serial from app_sn (the one field never edited by
+// hand) whenever it's present and matches -- called once, early, in
+// both generation functions, before the refurb-count RPC, the
+// filename, or the DB insert ever read applicatorSerial, so every
+// downstream use (including the counter, confirmed via real data to
+// otherwise silently split into a second wrong-keyed row) sees the
+// same corrected value. Leaves applicatorSerial exactly as typed when
+// there's no app_sn to check it against (e.g. legitimately no SN on
+// file) -- never invents a value that isn't there.
+function rcNormalizeSerial(input) {
+  if (!input || !input.appSn) return;
+  const { type, serial } = rcParseAppSn(input.appSn);
+  if (type && serial && serial !== input.applicatorSerial) {
+    input.applicatorType = input.applicatorType || type;
+    input.applicatorSerial = serial;
+  }
 }
 // Client-requested (2026-08-15 call): App SN should auto-populate the
 // rest of the identity fields, not just when filled in from a Recharge
@@ -15479,6 +15507,7 @@ async function rcConfirmGenerate() {
       input.technicianInitials = APP.session.initials || APP.session.name || '';
       input.leithanOnly = true;
     }
+    rcNormalizeSerial(input); // see rcNormalizeSerial -- #rcAppSerial is free-text, a human can retype it short
 
     // Atomically claims the next count for this exact type+serial pair --
     // seeded from real history (recharge_generations) the first time this
