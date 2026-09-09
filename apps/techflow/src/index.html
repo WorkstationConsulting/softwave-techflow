@@ -5523,11 +5523,17 @@ async function demoApi(action, p) {
         const recentUnknown = unknownAll.slice().sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,15);
         return {applicators: recent, customers: [], unknownCheckins: recentUnknown, isRecent: true};
       }
+      // Client-requested (2026-09-08, later call): search by Service ID
+      // (SRV-...) too -- that's a service_requests field, not an
+      // applicators one, so match it there first and fold the matching
+      // app_sns into the applicator search below.
+      const serviceIdMatchSns = new Set(D.service.filter(r => (r.service_display_id||'').toLowerCase().includes(q)).map(r => r.app_sn));
       return {
         applicators: D.applicators.filter(a =>
           (a.app_sn||'').toLowerCase().includes(q) ||
           (a.current_owner_clinic||'').toLowerCase().includes(q) ||
-          (a.current_owner_swid||'').toLowerCase().includes(q)).slice(0,40),
+          (a.current_owner_swid||'').toLowerCase().includes(q) ||
+          serviceIdMatchSns.has(a.app_sn)).slice(0,40),
         customers: D.customers.filter(c =>
           (c.clinic||'').toLowerCase().includes(q) ||
           (c.swid||'').toLowerCase().includes(q) ||
@@ -9316,7 +9322,16 @@ function clinicLooksLikeMistypedTrtStock(clinic) {
 function syncReplSnUnknown(snInputId, checkboxId) {
   const checked = document.getElementById(checkboxId)?.checked || false;
   const snEl = document.getElementById(snInputId);
-  if (snEl) { snEl.disabled = checked; if (checked) snEl.value = ''; }
+  if (snEl) {
+    snEl.disabled = checked;
+    if (checked) snEl.value = '';
+    // Client-requested (2026-09-08, later call): show "unknown" clearly,
+    // highlighted, instead of just an empty/disabled-looking field.
+    // Capture the real original placeholder BEFORE ever overwriting it.
+    if (!snEl.dataset.origPlaceholder) snEl.dataset.origPlaceholder = snEl.placeholder;
+    snEl.placeholder = checked ? 'App SN Unknown' : snEl.dataset.origPlaceholder;
+    snEl.style.background = checked ? 'var(--warning-s, #fef9e7)' : '';
+  }
 }
 // Client-requested (2026-09-03 call): a mandatory "why is SN unknown"
 // note whenever the check-in/Ad-Hoc App SN checkbox above is checked
