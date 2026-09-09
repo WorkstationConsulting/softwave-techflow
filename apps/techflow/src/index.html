@@ -1149,6 +1149,13 @@ body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
 .app-clinic { font-size: 13px; font-weight: 600; color: var(--text); }
 .app-meta { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .swid-pill { display: inline-flex; align-items: center; background: var(--panel); border: 1px solid var(--border2); border-radius: var(--r-xs); padding: 1px 4px; font-family: var(--mono); font-size: 9px; font-weight: 700; color: var(--muted); }
+/* Client-requested (2026-09-08 call): hide SWID everywhere it's shown as
+   a small reference badge -- "needed later" per Isaac's clarification,
+   so display-only (this class), not removed from markup/logic/data at
+   all. Search, autofill, matching, and every underlying field keep
+   working exactly as before; this just stops rendering the little chip.
+   Trivially reversible (delete this rule) if it should come back. */
+.swid-ref { display: none !important; }
 .history-section-label { padding: 7px 10px; margin-top: 6px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 9px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text2); font-family: var(--mono); }
 mark { background: var(--warning-s); color: var(--text); border-radius: 2px; padding: 0 1px; }
 
@@ -2385,7 +2392,9 @@ canvas { max-width: 100%; }
               </div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
-              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic" placeholder="Auto-fills once found" oninput="toggleWorkFields()"></div>
+              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Clinic Name</label><input class="fi" id="ahClinic" placeholder="Auto-fills once found" oninput="toggleWorkFields();updateTrtStockFieldHints('ah')">
+                <div id="ahTrtTypoHint" style="display:none;margin-top:5px;font-size:11px;color:var(--navy);cursor:pointer" onclick="applyTrtStockTypoFix('ah')">Did you mean <strong>TRT Stock</strong>?</div>
+              </div>
               <!-- Client-reported (2026-09-04, Amanda -- billing export is
                    missing Dr Name on every row): Ad-Hoc Entry, the screen
                    techs actually use to log real repair work, never had a
@@ -2395,7 +2404,21 @@ canvas { max-width: 100%; }
                    pattern (App Type/Priority are the only required fields
                    here) -- an empty Dr Name still exports blank, same as
                    today, just no longer structurally impossible to fill in. -->
-              <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Doctor Name</label><input class="fi" id="ahDoctor" placeholder="Optional"></div>
+              <div class="fg" style="margin:0;grid-column:1/-1" id="ahDoctorWrap"><label class="fl">Doctor Name</label><input class="fi" id="ahDoctor" placeholder="Optional"></div>
+              <!-- Client-requested (2026-09-08 call): a TRT Stock unit has
+                   no doctor -- Doctor Name is replaced by these two
+                   checkboxes whenever Clinic Name reads "TRT Stock" (see
+                   updateTrtStockFieldHints), and whichever is checked
+                   ("RTS" or "TRT Owned") is what's written into the
+                   doctor_name column/billing export in Doctor Name's
+                   place. Mirrored in ciTrtDoctorWrap/mwCiTrtDoctorWrap. -->
+              <div class="fg" style="margin:0;grid-column:1/-1;display:none" id="ahTrtDoctorWrap">
+                <label class="fl">TRT Stock Status</label>
+                <div style="display:flex;gap:16px;align-items:center;padding:4px 0">
+                  <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="ahDrRts" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('ah','ahDrRts')"> RTS (Return to Stock)</label>
+                  <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="ahDrOwned" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('ah','ahDrOwned')"> TRT Owned</label>
+                </div>
+              </div>
               <div class="fg" style="margin:0"><label class="fl">Priority *</label><select class="fi" id="ahPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>Pickup</option></select></div>
               <div class="fg" style="margin:0"><label class="fl" id="ahShockLabel">Shock Reported %</label><input class="fi" id="ahShock"></div>
               <!-- Client-requested (2026-08-27): Shock Reported/Arrival Condition
@@ -2436,6 +2459,13 @@ canvas { max-width: 100%; }
               </div>
               <div class="fg" style="margin:0">
                 <label class="fl">Outcome *</label>
+                <!-- Client-requested (2026-09-08 call): options are
+                     narrowed to MTS/Upgrade/Scrap when Clinic Name reads
+                     "TRT Stock" -- this static list is the non-TRT-Stock
+                     default; updateTrtStockFieldHints('ah') rebuilds it
+                     live off outcomeOptionsHtml() whenever the Clinic
+                     Name field changes (and once on page init/continuing
+                     an existing job, same as the other two hint sites). -->
                 <select class="fi" id="quOutcome" onchange="onQuickWorkPartsChange()">
                   <option value="">Select...</option>
                   <option value="return_to_customer|HERE">Return Same Unit</option>
@@ -2515,7 +2545,18 @@ canvas { max-width: 100%; }
 
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Tech Notes</label><textarea class="fi" id="ahNotes" style="min-height:70px"></textarea></div>
               <div class="fg" style="margin:0;grid-column:1/-1"><label class="fl">Provider Form Link</label><input class="fi" id="quProviderLink" placeholder="Paste the provider form URL..."></div>
-              <!-- Client-requested (2026-09-08 call, "Final Service Event,
+              <!-- SUPERSEDED (2026-09-08, later call same day): the
+                   Customer Service/Internal TRT Stock toggle tabs
+                   described below are gone -- Isaac asked for them
+                   removed; typing "TRT Stock" into Clinic Name (like any
+                   other clinic name) is what now drives TRT-stock mode,
+                   via clinicIsTrtStock()/updateTrtStockFieldHints('ah'),
+                   same mechanism the ci/mwCi Check-In screens already
+                   used. ahServiceContext itself is gone too. Comment left
+                   for the "why Service Context existed at all" history --
+                   the reasoning (real work capture, not skip-all-
+                   workflow) still holds, it's just not a toggle anymore.
+                   Client-requested (2026-09-08 call, "Final Service Event,
                    Billing, Final QC & Ad-Hoc Logic" spec, §8B): the old
                    checkbox meant "skip the repair/Final QC workflow
                    entirely" -- too broad, and the real reason it broke
@@ -2529,13 +2570,6 @@ canvas { max-width: 100%; }
                    real Final QC/Billing pipeline all still apply exactly
                    the same either way (§8C: "It should not mean skip all
                    workflow automatically"). -->
-              <div class="fg" style="margin:0;grid-column:1/-1">
-                <label class="fl">Service Context</label>
-                <div class="ptabs" id="ahServiceContext" style="width:fit-content">
-                  <button type="button" class="ptab on" id="ahCtxCustomer" onclick="setAhServiceContext('customer')">Customer Service</button>
-                  <button type="button" class="ptab" id="ahCtxTrtStock" onclick="setAhServiceContext('trt_stock')">Internal TRT Stock</button>
-                </div>
-              </div>
             </div>
             <button class="btn-p" id="ahSubmitBtn" onclick="submitAdHoc()">Create Entry + Start Working →</button>
           </div></div>
@@ -2641,13 +2675,22 @@ canvas { max-width: 100%; }
               </div>
               <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="mwCiCreditHoldNotice"></div>
-              <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestMwCiClinic();updateTrtStockFieldHints('mwCi')"><div id="mwCiClinicResults"></div></div>
+              <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestMwCiClinic();updateTrtStockFieldHints('mwCi')"><div id="mwCiClinicResults"></div>
+                <div id="mwCiTrtTypoHint" style="display:none;margin-top:5px;font-size:11px;color:var(--navy);cursor:pointer" onclick="applyTrtStockTypoFix('mwCi')">Did you mean <strong>TRT Stock</strong>?</div>
+              </div>
               <!-- Not actually required (see submitCheckInMyWork) -- the *
                    was misleading, dropped per client request 2026-08-13. -->
               <div class="fg" style="margin:0"><label class="fl">App Type</label>
                 <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value);checkSnAppTypeSMismatch(document.getElementById('mwCiSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
               </div>
-              <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
+              <div class="fg" style="margin:0" id="mwCiDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
+              <div class="fg" style="margin:0;display:none" id="mwCiTrtDoctorWrap">
+                <label class="fl">TRT Stock Status</label>
+                <div style="display:flex;gap:16px;align-items:center;padding:4px 0">
+                  <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="mwCiDrRts" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('mwCi','mwCiDrRts')"> RTS</label>
+                  <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="mwCiDrOwned" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('mwCi','mwCiDrOwned')"> TRT Owned</label>
+                </div>
+              </div>
               <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="mwCiEmail" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0" id="mwCiPrioWrap"><label class="fl">Priority *</label><select class="fi" id="mwCiPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>N/A</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Date of Arrival</label><input class="fi" type="date" id="mwCiDateArrival"></div>
@@ -2801,13 +2844,22 @@ canvas { max-width: 100%; }
             </div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0;grid-column:1/-1" id="ciCreditHoldNotice"></div>
-            <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestCiClinic();updateTrtStockFieldHints('ci')"><div id="ciClinicResults"></div></div>
+            <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestCiClinic();updateTrtStockFieldHints('ci')"><div id="ciClinicResults"></div>
+              <div id="ciTrtTypoHint" style="display:none;margin-top:5px;font-size:11px;color:var(--navy);cursor:pointer" onclick="applyTrtStockTypoFix('ci')">Did you mean <strong>TRT Stock</strong>?</div>
+            </div>
             <!-- Not actually required (see submitCheckIn) -- the * was
                  misleading, dropped per client request 2026-08-13. -->
             <div class="fg" style="margin:0"><label class="fl">App Type</label>
               <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value);checkSnAppTypeSMismatch(document.getElementById('ciSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
             </div>
-            <div class="fg" style="margin:0"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
+            <div class="fg" style="margin:0" id="ciDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
+            <div class="fg" style="margin:0;display:none" id="ciTrtDoctorWrap">
+              <label class="fl">TRT Stock Status</label>
+              <div style="display:flex;gap:16px;align-items:center;padding:4px 0">
+                <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="ciDrRts" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('ci','ciDrRts')"> RTS</label>
+                <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="ciDrOwned" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('ci','ciDrOwned')"> TRT Owned</label>
+              </div>
+            </div>
             <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="ciEmail" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0" id="ciPrioWrap"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>N/A</option></select></div>
             <div class="fg" style="margin:0"><label class="fl">Date of Arrival</label><input class="fi" type="date" id="ciDateArrival"></div>
@@ -9189,6 +9241,36 @@ function appSnLooksValid(sn, appType, existingSn) {
 function clinicIsTrtStock(clinic) {
   return (clinic||'').replace(/\s+/g,'').toUpperCase().includes('TRTSTOCK');
 }
+// Client-requested (2026-09-08 call): "let it think of all the wrong ways
+// somebody could type TRT stock" -- a real (not hyphen/space-insensitive
+// only, real typos too) near-miss suggestion. Deliberately separate from
+// clinicIsTrtStock itself, which drives real behavior (canonicalized
+// clinic_name, Doctor Name swap, Outcome restriction) and must stay a
+// strict/safe substring check -- loosening THAT to edit-distance
+// fuzziness risks a real, unrelated clinic name (e.g. containing
+// something coincidentally close) silently getting treated as TRT Stock.
+// This is suggestion-only: never auto-corrects, just offers a one-click
+// fix. Standard Levenshtein DP; clinic names here are short (a handful of
+// characters), so no perf concern.
+function levenshteinDistance(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  const prev = Array(n+1).fill(0).map((_,i)=>i);
+  for (let i = 1; i <= m; i++) {
+    let cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = a[i-1] === b[j-1] ? prev[j-1] : 1 + Math.min(prev[j-1], prev[j], cur[j-1]);
+    }
+    prev.splice(0, prev.length, ...cur);
+  }
+  return prev[n];
+}
+function clinicLooksLikeMistypedTrtStock(clinic) {
+  const norm = (clinic||'').replace(/[^A-Z0-9]/gi,'').toUpperCase();
+  if (!norm || norm.length < 5 || norm.length > 12) return false; // "TRTSTOCK" is 8 -- stay tight so a real, unrelated clinic name never matches
+  if (norm === 'TRTSTOCK') return false; // already exact, nothing to suggest
+  return levenshteinDistance(norm, 'TRTSTOCK') <= 2;
+}
 // SN-unknown checkbox (client-requested 2026-08-25): a tech may genuinely
 // not know/have recorded the new unit's serial yet when Work Done is set
 // to Replacement. This is pure DOM sugar (grey out + clear the field so
@@ -9745,7 +9827,7 @@ async function renderActiveJobs() {
         <div class="jb">
           <div class="j-id">${r.app_sn||''} ${canUpdate ? `<button type="button" class="sn-edit-btn" title="Edit Serial Number / Clinic Name" onclick="event.stopPropagation();toggleSnClinicEdit('${r.request_id}')">✎</button>` : ''}</div>
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}</div>
-          <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill">SWID ${r.swid}</span>`:''} ${r.cartridges_sent?`<span class="swid-pill" title="Cartridges">${ICONS.packageSm} ${r.cartridges_sent}</span>`:''}</div>
+          <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill swid-ref">SWID ${r.swid}</span>`:''} ${r.cartridges_sent?`<span class="swid-pill" title="Cartridges">${ICONS.packageSm} ${r.cartridges_sent}</span>`:''}</div>
         </div>
         ${canUpdate
           ? `<div class="job-expand-btn" title="Expand to update">▾</div>`
@@ -9791,7 +9873,7 @@ async function renderActiveJobs() {
             <div class="wip-label">Outcome *</div>
             <select class="wip-val" id="jout-${r.request_id}" onchange="onInlineWorkPartsChange('${r.request_id}')">
               <option value="">Select...</option>
-              ${OUTCOME_OPTIONS.map(o=>`<option value="${o.value}" ${outcomeKey===o.value?'selected':''}>${o.label}</option>`).join('')}
+              ${outcomeOptionsHtml(outcomeKey, clinicIsTrtStock(r.clinic))}
             </select>
           </div>`;
           })()}
@@ -10890,6 +10972,18 @@ const OUTCOME_OPTIONS = [
   {value:'upgrade|', label:'Upgrade'},
   {value:'scrap_ooo|HERE', label:'Scrap'},
 ];
+// Client-requested (2026-09-08 call, Isaac screen-share): an internal TRT
+// Stock unit has no customer to return-same-unit/replace/return-to-stock
+// for -- Return to TRT Stock's own meaning is now covered by the RTS/TRT
+// Owned choice that replaces Doctor Name on a TRT Stock row (see
+// updateTrtStockFieldHints), so it's dropped here too, not just
+// Return Same Unit/Replacement. Only these three real outcomes apply to
+// stock housekeeping: send it out for repair, upgrade it, or scrap it.
+const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE']);
+function outcomeOptionsHtml(selectedKey, isTrtStock) {
+  const opts = isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS;
+  return opts.map(o => `<option value="${o.value}" ${selectedKey===o.value?'selected':''}>${o.label}</option>`).join('');
+}
 
 // Client-requested (2026-09-08, Phase 3): fires on either new dropdown
 // changing. Computes the legacy work_done label from the real Work
@@ -11069,19 +11163,15 @@ function toggleWorkFields() {
   // already uses elsewhere for "is this job's applicator a TRT Stock
   // unit"), so check the live Clinic Name field rather than re-deriving
   // it from quMatchedRequestId.
-  // Bug fix (2026-09-08): ahClinic reads blank for a BRAND NEW Internal
-  // TRT Stock entry -- setAhServiceContext('trt_stock') disables AND
-  // clears that field (there's no customer clinic for an internal unit),
-  // so this check never saw "TRT Stock" and the field silently never
-  // appeared no matter what Outcome was picked. ahServiceContext is the
-  // authoritative live signal for "is this a new Internal TRT Stock
-  // entry" (set the instant the toggle is clicked, before any record
-  // exists) -- OR'd in alongside the original check, which still covers
-  // continuing an already-open TRT Stock job where ahClinic gets filled
-  // from the real sr.clinic instead.
+  // SIMPLIFIED (2026-09-08, later call same day): the Customer Service/
+  // Internal TRT Stock toggle tabs are gone (Isaac asked for their
+  // removal) -- ahClinic is no longer force-cleared by a separate toggle,
+  // so a brand-new Internal TRT Stock entry (typed straight into Clinic
+  // Name, same as continuing an existing job) is covered by this one
+  // check again, no OR needed.
   const trtReplGroup = document.getElementById('quTrtReplGroup');
   const isTrtReplacement = (w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE') &&
-    (ahServiceContext === 'trt_stock' || clinicIsTrtStock(document.getElementById('ahClinic')?.value));
+    clinicIsTrtStock(document.getElementById('ahClinic')?.value);
   if (trtReplGroup) trtReplGroup.style.display = isTrtReplacement ? '' : 'none';
   if (!isTrtReplacement) {
     const workEl = document.getElementById('quTrtReplWork'), clinicEl = document.getElementById('quTrtReplClinic');
@@ -11096,26 +11186,14 @@ function toggleWorkFields() {
 // re-deriving it from the input.
 let quMatchedRequestId = null;
 
-// Client-requested (2026-09-08 call, §8B): replaces the old "TRT Stock"
-// checkbox -- 'customer' (default) or 'trt_stock'. Only changes who the
-// job is for (Clinic/SWID/Doctor collected vs. set to internal
-// defaults); saveQuickUpdate's real pipeline (Work Performed, Final QC,
-// billing) is identical either way. Reset to 'customer' on every
-// successful save/form-clear, same as every other Ad-Hoc field.
-let ahServiceContext = 'customer';
-function setAhServiceContext(ctx) {
-  ahServiceContext = ctx;
-  document.getElementById('ahCtxCustomer')?.classList.toggle('on', ctx === 'customer');
-  document.getElementById('ahCtxTrtStock')?.classList.toggle('on', ctx === 'trt_stock');
-  const isTrt = ctx === 'trt_stock';
-  ['ahSwid','ahClinic','ahDoctor'].forEach(id => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    el.disabled = isTrt;
-    el.closest('.fg')?.style && (el.closest('.fg').style.opacity = isTrt ? '.45' : '');
-  });
-  if (isTrt) { ['ahSwid','ahClinic','ahDoctor'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); }
-}
+// REMOVED (2026-09-08, later call same day): the Customer Service/
+// Internal TRT Stock toggle tabs (ahServiceContext/setAhServiceContext)
+// are gone -- Isaac asked for them removed. Detection is now purely
+// clinicIsTrtStock(ahClinic's live value), same mechanism ci/mwCi
+// Check-In already used (see updateTrtStockFieldHints), so typing "TRT
+// Stock" into Clinic Name (like any other clinic) is what drives it --
+// no separate mode to click into first. Left this comment in place for
+// the history; the code itself is gone, not just disabled.
 
 function updateAhSubmitBtnLabel() {
   const btn = document.getElementById('ahSubmitBtn');
@@ -11159,6 +11237,13 @@ function fillAdHocFromMatch(sr) {
   if (replEl && sr.replacement_sn && !replEl.value) replEl.value = sr.replacement_sn;
   const linkEl = document.getElementById('quProviderLink');
   if (linkEl && sr.provider_form_link && !linkEl.value) linkEl.value = sr.provider_form_link;
+  // Client-requested (2026-09-08, later call same day): ahClinic above was
+  // set programmatically (.value=), which doesn't fire its own oninput --
+  // same "update the hint explicitly" fix ci/mwCi's fillClinicSuggestion
+  // already needed. Run after the Outcome dropdown is pre-selected above
+  // so a TRT Stock job's already-derived outcome survives the option-list
+  // rebuild instead of being silently blanked by it.
+  updateTrtStockFieldHints('ah');
 }
 
 async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
@@ -11190,20 +11275,27 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
     if (!sn && !snUnknown) { toast('Enter an Applicator Serial Number'); return; }
     const snUnknownReason = document.getElementById('ahSnUnknownReason')?.value.trim() || '';
     if (snUnknown && !snUnknownReason) { toast('Enter a reason the SN is unknown'); return; }
-    // Client-requested (2026-09-08 call, §8C): Internal TRT Stock context
-    // sends the exact same sentinel clinic/swid every other TRT-Stock-
-    // owned job already uses (clinicIsTrtStock matches on this, driving
-    // the Backlog-routing gate, the Send to Stock + Billing button, and
-    // the Replacement flow's isTrtReplacement check, all fixed/confirmed
-    // working correctly earlier today) -- not a new concept, reusing the
-    // one already in place everywhere else.
-    const isAhTrtStock = ahServiceContext === 'trt_stock';
+    // Client-requested (2026-09-08 call, §8C, and the later same-day
+    // call): Internal TRT Stock context sends the exact same sentinel
+    // clinic/swid every other TRT-Stock-owned job already uses
+    // (clinicIsTrtStock matches on this, driving the Backlog-routing
+    // gate, the Send to Stock + Billing button, and the Replacement
+    // flow's isTrtReplacement check) -- not a new concept, reusing the
+    // one already in place everywhere else. SIMPLIFIED (later call):
+    // detection is now driven directly by what's typed into Clinic Name
+    // (the toggle tabs are gone), same mechanism ci/mwCi Check-In already
+    // use. Clinic is still canonicalized to the literal 'TRT Stock'
+    // string on save (not whatever variant/case was typed) -- every
+    // exact-match consumer downstream (TRT Stock tab, KPIs, billing)
+    // depends on that one literal value; clinicIsTrtStock's fuzzy match
+    // is for detection/UI only, never for what actually gets stored.
+    const isAhTrtStock = clinicIsTrtStock(document.getElementById('ahClinic')?.value);
     const created = await api('check_in', {
       app_sn: sn,
       swid: isAhTrtStock ? '0' : (document.getElementById('ahSwid')?.value.trim() || ''),
       clinic: isAhTrtStock ? 'TRT Stock' : (document.getElementById('ahClinic')?.value.trim() || ''),
       app_type: appType,
-      doctor: isAhTrtStock ? '' : (document.getElementById('ahDoctor')?.value.trim() || ''),
+      doctor: resolveDoctorField('ah'),
       priority: document.getElementById('ahPrio')?.value || 'Regular',
       shock_reported: document.getElementById('ahShock')?.value || '',
       notes: document.getElementById('ahNotes')?.value || '',
@@ -11402,12 +11494,15 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   document.getElementById('quWorkDone').value='';
   const quWpResetEl = document.getElementById('quWorkPerformed'); if (quWpResetEl) quWpResetEl.value='';
   const quOutResetEl = document.getElementById('quOutcome'); if (quOutResetEl) quOutResetEl.value='';
-  // Client-requested (2026-09-08 call, §8B): reset Service Context back
-  // to Customer Service (also re-enables Clinic/SWID/Doctor, disabled
-  // while Internal TRT Stock was selected) -- same "every field resets
-  // after a successful save" convention as everything else here.
-  setAhServiceContext('customer');
-  toggleWorkFields();
+  // SIMPLIFIED (2026-09-08, later call same day): ahClinic was just
+  // cleared above -- refreshing the TRT Stock hints (Doctor Name/RTS-
+  // TRT-Owned swap, Outcome options) off that blank value naturally
+  // resets everything back to the non-TRT-Stock default, same "every
+  // field resets after a successful save" convention as everything else
+  // here, no separate toggle-reset call needed anymore. Already calls
+  // toggleWorkFields() itself (via onQuickWorkPartsChange, for the 'ah'
+  // prefix) -- no separate call needed here too.
+  updateTrtStockFieldHints('ah');
 
   toast(markDone
     ? `${id} → Final QC queue`
@@ -11686,7 +11781,7 @@ function renderCheckedInTriage() {
         <div class="cascade-row">
           <div class="cascade-sn">
             <span class="mono">${r.app_sn||'—'}</span>
-            ${r.swid ? `<span class="swid-pill">SWID ${r.swid}</span>` : ''}
+            ${r.swid ? `<span class="swid-pill swid-ref">SWID ${r.swid}</span>` : ''}
             <span style="font-size:10px;color:var(--muted)">${r.clinic||'Unknown'}${timeOf(r)?' · '+timeOf(r):''}</span>
           </div>
           <!-- Client-requested (2026-08-19): purple "Upgrade To" quick-sort
@@ -12612,6 +12707,74 @@ function updateTrtStockFieldHints(prefix) {
   });
   const hintEl = document.getElementById(prefix+'TrtHint');
   if (hintEl) hintEl.style.display = isTrt ? '' : 'none';
+  // Client-requested (2026-09-08 call): "did you mean TRT Stock?" -- only
+  // when it's NOT already recognized as TRT Stock (isTrt would already
+  // cover it) and looks like a near-miss typo, never for an unrelated
+  // real clinic name.
+  const typoHintEl = document.getElementById(prefix+'TrtTypoHint');
+  if (typoHintEl) typoHintEl.style.display = (!isTrt && clinicLooksLikeMistypedTrtStock(clinicVal)) ? '' : 'none';
+  // Client-requested (2026-09-08 call): Doctor Name has no meaning for an
+  // internal TRT Stock unit -- swap it for the RTS/TRT Owned checkboxes
+  // (resolveDoctorField reads whichever's checked at save time) instead
+  // of the free-text input while Clinic Name reads "TRT Stock".
+  const doctorWrap = document.getElementById(prefix+'DoctorWrap');
+  const trtDoctorWrap = document.getElementById(prefix+'TrtDoctorWrap');
+  if (doctorWrap && trtDoctorWrap) {
+    doctorWrap.style.display = isTrt ? 'none' : '';
+    trtDoctorWrap.style.display = isTrt ? '' : 'none';
+    if (!isTrt) {
+      const rts = document.getElementById(prefix+'DrRts'), owned = document.getElementById(prefix+'DrOwned');
+      if (rts) rts.checked = false;
+      if (owned) owned.checked = false;
+    }
+  }
+  // Client-requested (2026-09-08 call): Outcome narrows to MTS/Upgrade/
+  // Scrap for a TRT Stock row -- only Ad-Hoc has this dropdown at
+  // check-in time (Active Jobs' own copy is filtered at render time
+  // instead, see outcomeOptionsHtml's other call site), so this is a
+  // no-op on ci/mwCi, which have no quOutcome element.
+  const outcomeSel = document.getElementById('quOutcome');
+  if (outcomeSel && prefix === 'ah') {
+    const prevVal = outcomeSel.value;
+    outcomeSel.innerHTML = '<option value="">Select...</option>' + outcomeOptionsHtml(prevVal, isTrt);
+    // The previously-selected value may no longer be a valid option (e.g.
+    // clinic just became TRT Stock while "Replacement" was selected) --
+    // outcomeOptionsHtml already preserves it when still valid via the
+    // `selected` match; if it's gone, the select naturally falls back to
+    // the blank option, so re-run the dependent-field toggle either way.
+    onQuickWorkPartsChange();
+  }
+}
+// Click handler for the "Did you mean TRT Stock?" hint -- replaces
+// whatever was typed with the canonical string and re-runs the same
+// live-update chain typing it correctly would have triggered.
+function applyTrtStockTypoFix(prefix) {
+  const el = document.getElementById(prefix+'Clinic');
+  if (!el) return;
+  el.value = 'TRT Stock';
+  updateTrtStockFieldHints(prefix);
+  if (prefix === 'ah') toggleWorkFields();
+}
+// Mutual-exclusion for the RTS/TRT Owned pair -- plain checkboxes, not a
+// radio group, since Isaac described them as checkboxes on the call, but
+// the two states are exclusive (a unit isn't both at once).
+function syncTrtDoctorCheckboxes(prefix, checkedId) {
+  const rts = document.getElementById(prefix+'DrRts'), owned = document.getElementById(prefix+'DrOwned');
+  if (!rts || !owned) return;
+  if (checkedId === prefix+'DrRts' && rts.checked) owned.checked = false;
+  if (checkedId === prefix+'DrOwned' && owned.checked) rts.checked = false;
+}
+// Shared save-time resolver for all three Doctor Name sites (ci/mwCi
+// check-in, ah Ad-Hoc/Quick Update) -- returns the literal 'RTS'/'TRT
+// Owned' string when the clinic is TRT Stock and one's checked, the
+// plain typed Doctor Name otherwise. Doesn't require an option to be
+// checked (RTS/TRT Owned stay optional, same as Doctor Name always was).
+function resolveDoctorField(prefix) {
+  const isTrt = clinicIsTrtStock(document.getElementById(prefix+'Clinic')?.value);
+  if (!isTrt) return document.getElementById(prefix+'Doctor')?.value.trim() || '';
+  if (document.getElementById(prefix+'DrRts')?.checked) return 'RTS';
+  if (document.getElementById(prefix+'DrOwned')?.checked) return 'TRT Owned';
+  return '';
 }
 // Client-requested (2026-09-08 call, §7): "User should search: Clinic
 // name, SWID, Doctor" -- was clinic-name-only. Dedup key now includes
@@ -12919,7 +13082,7 @@ async function searchHistory() {
         <div class="app-sn">${highlightMatch(a.app_sn, q)}</div>
         <div class="app-clinic">${highlightMatch(a.current_owner_clinic||'—', q)}</div>
         <div class="app-meta">
-          ${a.current_owner_swid?`<span class="swid-pill">SWID ${highlightMatch(a.current_owner_swid, q)}</span>`:''}
+          ${a.current_owner_swid?`<span class="swid-pill swid-ref">SWID ${highlightMatch(a.current_owner_swid, q)}</span>`:''}
           <span>${a.service_count||0} services</span>
           ${parseInt(a.refurb_count||0)>0?`<span style="color:var(--blue)">${a.refurb_count} refurb</span>`:''}
           ${parseInt(a.repair_count||0)>0?`<span style="color:var(--warn)">${a.repair_count} repair</span>`:''}
@@ -12939,7 +13102,7 @@ async function searchHistory() {
         <div class="app-sn">${c.primary_doctor ? highlightMatch(c.primary_doctor, q) : 'No doctor on file'}</div>
         <div class="app-clinic">${highlightMatch(c.clinic||'—', q)}</div>
         <div class="app-meta">
-          ${c.swid?`<span class="swid-pill">SWID ${highlightMatch(c.swid, q)}</span>`:''}
+          ${c.swid?`<span class="swid-pill swid-ref">SWID ${highlightMatch(c.swid, q)}</span>`:''}
           <span>${c.service_count||0} service records</span>
           ${c.last_arrival?`<span>Arrived ${c.last_arrival}${c.last_technician?' · '+c.last_technician:''}</span>`:''}
         </div></div>`).join('')}`;
@@ -12976,7 +13139,7 @@ function showUnknownCheckinDetail(requestId) {
       <div class="detail-sn" style="color:var(--danger)">Tech Marked As Unknown${unknownSnReasonFrom(r.tech_notes)?': '+unknownSnReasonFrom(r.tech_notes):''}</div>
       <div class="detail-clinic">${r.clinic||'Unknown'}</div>
       <div class="detail-meta">
-        ${r.swid?`<span class="swid-pill">SWID ${r.swid}</span>`:'<span class="swid-pill" style="opacity:.5">No SWID</span>'}
+        ${r.swid?`<span class="swid-pill swid-ref">SWID ${r.swid}</span>`:'<span class="swid-pill swid-ref" style="opacity:.5">No SWID</span>'}
         <span>${r.app_type||'—'}</span>
       </div>
     </div>
@@ -13029,7 +13192,7 @@ async function showAppHistory(sn) {
       <div class="detail-sn">${a.app_sn}</div>
       <div class="detail-clinic">${a.current_owner_clinic||'Unknown'}</div>
       <div class="detail-meta">
-        ${a.current_owner_swid?`<span class="swid-pill">SWID ${a.current_owner_swid}</span>`:'<span class="swid-pill" style="opacity:.5">No SWID</span>'}
+        ${a.current_owner_swid?`<span class="swid-pill swid-ref">SWID ${a.current_owner_swid}</span>`:'<span class="swid-pill swid-ref" style="opacity:.5">No SWID</span>'}
         <span>${a.app_type||'—'}</span><span>${events.length} events</span>
         <span style="color:var(--blue)">${a.refurb_count||0} refurb</span>
         <span style="color:var(--warn)">${a.repair_count||0} repair</span>
