@@ -2360,6 +2360,15 @@ canvas { max-width: 100%; }
           <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:18px" id="myStats"></div>
           <div class="sh">Active Jobs</div>
           <div id="activeJobs"></div>
+          <!-- Client-requested (2026-09-08, later call): a divider below
+               Active Jobs, separate from Backlog, for anything sent here
+               via "Don't Have It Yet" (Replacement/Sent to MTS with no
+               unit on hand yet) -- see renderWaitingReplacement(). -->
+          <div id="waitingReplacementSection" style="display:none;margin-top:22px">
+            <div class="sh" style="border-top:1px solid var(--border);padding-top:18px">Waiting for Replacement</div>
+            <div id="waitingReplacementStockAlert" style="display:none;margin-bottom:10px"></div>
+            <div id="waitingReplacementJobs"></div>
+          </div>
         </div>
 
         <!-- Client-requested (2026-08-19): "merge ad hoc and quick update,
@@ -2509,6 +2518,15 @@ canvas { max-width: 100%; }
                       <label for="quReplacementSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
                     </div>
                     <div style="font-size:10px;color:var(--muted);margin-bottom:8px" id="quReplacementHint">The SN of the unit being sent to replace the customer's unit</div>
+                    <!-- Client-requested (2026-09-08, later call): a real
+                         unit isn't always on hand yet for Replacement/Sent
+                         to MTS -- instead of blocking the save outright,
+                         this lands the job in the new Waiting for
+                         Replacement section instead. Shown only for the
+                         two work types Isaac actually named (see
+                         NEEDS_WAITING_REPLACEMENT_OPTION) -- not a general
+                         bypass of every SN requirement in this form. -->
+                    <button type="button" class="tb-btn" id="quWaitingReplBtn" style="display:none;margin-top:4px" onclick="saveQuickUpdate(false,false,true)">Don't Have It Yet →</button>
                   </div>
                   <!-- Client-requested (2026-08-24): using a TRT Stock unit to
                        fulfill a Replacement/Replacement For App Not Here --
@@ -4680,6 +4698,11 @@ const STATUS_TO_DB = {
   // pattern as Scrap/TRT Stock, 2026-08-15). "Returned from MTS" -- a
   // scan-based check-in moves a To MTS unit here once it's physically back.
   'To MTS':'to_mts', 'Returned from MTS':'returned_from_mts',
+  // Client-requested (2026-09-08, later call): a distinct status, not a
+  // Backlog sub-case -- "Don't have it yet" on a Replacement/Replacement
+  // For App Not Here/Sent to MTS job with no replacement SN on hand
+  // lands here instead of blocking the save outright. Migration 68.
+  'Waiting for Replacement':'waiting_replacement',
 };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
 // Next Day Air Early/Next Day Air/2nd Day Air/Pickup already have canonical
@@ -8589,7 +8612,7 @@ function renderSerialLookupResultFor(sn) {
   // relevant right now -- an active/in-progress one if there is one,
   // otherwise the most recent by date, not just the oldest/newest by raw
   // timestamp regardless of relevance.
-  const ACTIVE_STATUSES = ['Checked In','In Progress','Pending Final QC','Failed QC','Backlog','Needs Sorting','Credit Hold','Out of Order'];
+  const ACTIVE_STATUSES = ['Checked In','In Progress','Pending Final QC','Failed QC','Backlog','Needs Sorting','Credit Hold','Out of Order','Waiting for Replacement'];
   const active = matches.find(r => ACTIVE_STATUSES.includes(r.status));
   const r = active || matches.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
   resultEl.innerHTML = `
@@ -9715,17 +9738,22 @@ function renderHeldTab() {
   // waiting on a replacement (status='Backlog', not 'To MTS' -- they went
   // through the sendJobToBacklogWaitingReplacement escape hatch instead
   // of the normal save path) now show up in the To MTS filter too, on top
-  // of staying in Waiting for Replacement (the general Backlog panel
-  // above) -- dual-listed, not moved, since both are true about them at
-  // once. isMtsBacklog is the shared check for "does this Backlog-status
-  // row belong in the To MTS list."
+  // of staying in its own Backlog/Waiting for Replacement view -- dual-
+  // listed, not moved, since both are true about them at once.
+  // isMtsBacklog is the shared check for "does this row belong in the To
+  // MTS list even though its status isn't literally 'To MTS'."
   // Client-requested (2026-08-19): only dual-list a Backlog row here once
   // it actually HAS a replacement SN -- before that, it's not really "at
   // MTS awaiting return" (the "Scan it in above once it's back" messaging
   // below would be actively wrong), it's just an ordinary Backlog row that
   // happens to have this work type, still waiting on someone to find a
   // replacement at all.
-  const isMtsBacklog = r => r.status === 'Backlog' && (r.work_done||'').toUpperCase() === 'REPAIR-SENT TO MTS' && !!r.replacement_sn;
+  // UPDATED (2026-09-08, later call): sendJobToBacklogWaitingReplacement
+  // now sets 'Waiting for Replacement' (migration 68), not 'Backlog' --
+  // checking both keeps this working for any row going forward AND any
+  // historical row still sitting at the old status from before the
+  // change.
+  const isMtsBacklog = r => (r.status === 'Backlog' || r.status === 'Waiting for Replacement') && (r.work_done||'').toUpperCase() === 'REPAIR-SENT TO MTS' && !!r.replacement_sn;
   const allHeld = APP.data.service.filter(r => ['TRT Stock','Credit Hold','Out of Order','To MTS','Returned from MTS'].includes(r.status) || isMtsBacklog(r));
   const countEl = document.getElementById('heldTabCount');
   if (countEl) countEl.textContent = allHeld.length;
@@ -9747,7 +9775,7 @@ function renderHeldTab() {
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
-      <td>${r.status === 'Backlog' ? statusBadge('To MTS')+' <span style="font-size:9px;color:var(--faint)">(waiting on replacement too)</span>' : statusBadge(r.status)}</td>
+      <td>${isMtsBacklog(r) ? statusBadge('To MTS')+' <span style="font-size:9px;color:var(--faint)">(waiting on replacement too)</span>' : statusBadge(r.status)}</td>
       <td style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
         ${(r.status === 'To MTS' || isMtsBacklog(r)) ? '<span style="font-size:10px;color:var(--faint)">Scan it in above once it\'s back</span>' : `
         <div style="display:flex;gap:5px;flex-wrap:wrap">
@@ -9788,6 +9816,59 @@ async function checkInReturnedFromMts() {
   renderHeldTab();
 }
 
+// Client-requested (2026-09-08, later call): "Waiting for Replacement" --
+// a real, distinct status (migration 68), fully replacing Backlog as
+// where a Replacement/Sent to MTS job with no unit on hand yet lands
+// (see the "Don't Have It Yet" buttons in both saveQuickUpdate and
+// sendJobToBacklogWaitingReplacement). Scoped to this tech's own jobs,
+// same as Active Jobs above it -- they're the one who'd come back and
+// finish it once a replacement's in hand.
+function renderWaitingReplacement() {
+  const me = APP.session.name;
+  const waiting = APP.data.service.filter(r => r.technician === me && r.status === 'Waiting for Replacement');
+  const section = document.getElementById('waitingReplacementSection');
+  const listEl = document.getElementById('waitingReplacementJobs');
+  const alertEl = document.getElementById('waitingReplacementStockAlert');
+  if (!section || !listEl) return;
+  section.style.display = waiting.length ? '' : 'none';
+  if (!waiting.length) return;
+  // Client-requested (2026-09-08, later call): "give us a small reminder
+  // that says look over stock unit... alerting them that we have stock
+  // units for them to use" -- a real count of what's currently sitting
+  // in the TRT Stock pool, shown whenever there's anything waiting here
+  // that a stock unit might be able to fill. Doesn't try to match a
+  // specific waiting job to a specific stock unit (App Type/series
+  // matching well enough to auto-suggest is a bigger feature) -- just
+  // the nudge Isaac actually asked for.
+  const stockCount = APP.data.service.filter(r => r.status === 'TRT Stock').length;
+  if (alertEl) {
+    alertEl.style.display = stockCount > 0 ? '' : 'none';
+    if (stockCount > 0) alertEl.innerHTML = `<div class="alert-strip" style="background:var(--panel);border-left:3px solid var(--navy);color:var(--text)">${stockCount} unit${stockCount===1?'':'s'} currently in TRT Stock — check if one can fill a job below.</div>`;
+  }
+  listEl.innerHTML = waiting.map(r => `
+    <div class="job-card">
+      <div class="job-card-hd" style="cursor:default">
+        <span class="dot dy"></span>
+        <div class="jb">
+          <div class="j-id">${r.app_sn||'—'}</div>
+          <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}</div>
+          <div class="j-meta">${priorityBadge(r.priority)} <span style="font-size:10px;color:var(--muted)">waiting since ${r.date}</span></div>
+        </div>
+        <button type="button" class="tb-btn" onclick="resumeWaitingReplacement('${r.request_id}')">Add Replacement SN →</button>
+      </div>
+    </div>`).join('');
+}
+// Brings a Waiting for Replacement job back to Active Jobs (In Progress)
+// so the tech can fill in the now-available Replacement SN and save
+// normally -- same promise the "Don't Have It Yet" confirm dialog makes
+// ("It'll come back to Active Jobs once someone adds a Replacement SN").
+async function resumeWaitingReplacement(id) {
+  const result = await api('update_status', {request_id: id, status: 'In Progress', technician: APP.session.name, technician_id: APP.session.user_id, user: APP.session.name});
+  if (!result) return; // case already toasted the real error
+  toast(id+' → back in Active Jobs');
+  renderActiveJobs();
+}
+
 async function renderActiveJobs() {
   const me = APP.session.name;
   const myJobs = APP.data.service.filter(r => r.technician===me && r.status!=='Shipped');
@@ -9825,6 +9906,14 @@ async function renderActiveJobs() {
   const ftq = qcCompletedIds.size > 0 ? Math.round((firstPassClean/qcCompletedIds.size)*100) : 100;
   document.getElementById('myFtqValue').textContent = ftq+'%';
   document.getElementById('myFtqDetail').textContent = `${stats.done} done · ${stats.failed} failed`;
+
+  // Client-requested (2026-09-08, later call): render this before the
+  // early-return below (Waiting for Replacement must still show even
+  // with zero normal active jobs) -- a separate function/container
+  // rather than folding into the complex card-rebuild logic below it,
+  // which has its own careful open-panel-preserving state to not
+  // disturb (see the snapshot/restore comment further down).
+  renderWaitingReplacement();
 
   // Pending Final QC jobs no longer render as cards here -- once a tech
   // sends a job to QC it moves to My History (with a way back if Leithan
@@ -10088,7 +10177,7 @@ async function renderActiveJobs() {
                 <label for="jrsnUnknown-${r.request_id}" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
               </div>` : ''}
               <div style="font-size:10px;color:var(--muted);margin-top:4px">${replacementHint}</div>
-              ${!isUpgrade ? `<button type="button" class="tb-btn" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't have it yet? Send to Backlog</button>` : ''}
+              ${!isUpgrade ? `<button type="button" class="tb-btn" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't Have It Yet →</button>` : ''}
             </div>
             <!-- Client-requested (2026-08-24): using a TRT Stock unit to fulfill
                  a Replacement/Replacement For App Not Here -- same fields as
@@ -10454,11 +10543,16 @@ function onInlineWorkChange(id) {
 // required field they can't fill, this sets the job aside in Backlog
 // without it. Reappears in Active Jobs once someone resumes it from
 // Backlog with a real Replacement SN (see resumeFromBacklogWithReplacement).
+// REPURPOSED (2026-09-08, later call): was "Send to Backlog" -- Isaac's
+// new Waiting for Replacement section fully replaces Backlog as this
+// escape hatch's destination (confirmed explicitly). Function name kept
+// (real behavior/call sites unchanged otherwise) rather than a rename
+// that would touch every caller for no functional reason.
 async function sendJobToBacklogWaitingReplacement(id) {
   const appType = document.getElementById('jt-'+id)?.value||'';
   if (!appType) { toast('App Type required'); return; }
   const w = document.getElementById('jw-'+id)?.value||'';
-  if (!confirm('Send this job to Backlog until a replacement is available? It\'ll come back to Active Jobs once someone adds a Replacement SN.')) return;
+  if (!confirm('Send this job to Waiting for Replacement until a unit is available? It\'ll come back to Active Jobs once someone adds a Replacement SN.')) return;
   // Client-requested (2026-08-19): a Replacement SN already typed in here
   // (the tech has one lined up, just doesn't have the original unit in
   // hand yet, say) was silently discarded by this escape hatch before --
@@ -10468,7 +10562,7 @@ async function sendJobToBacklogWaitingReplacement(id) {
   const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
   const replType = document.getElementById('jrat-'+id)?.value||'';
   const result = await api('update_status', {
-    request_id: id, status: 'Backlog', app_type: appType, work_done: w,
+    request_id: id, status: 'Waiting for Replacement', app_type: appType, work_done: w,
     shock_actual: shockVal('js-'+id),
     shock_outgoing: shockVal('jso-'+id),
     parts_replaced: getRepairTags('jp-'+id),
@@ -10479,9 +10573,8 @@ async function sendJobToBacklogWaitingReplacement(id) {
     user: APP.session.name,
   });
   if (!result) return; // case already toasted the real error
-  toast(id+' → Backlog (waiting for replacement)');
+  toast(id+' → Waiting for Replacement');
   renderActiveJobs();
-  renderBacklogTab();
 }
 
 // Phase 5 (2026-09-08 call, §4): "true internal TRT Stock often never
@@ -10923,6 +11016,13 @@ const NEEDS_REPLACEMENT_SN = new Set([
 // required again for plain REPLACEMENT; REPLACEMENT FOR APP NOT HERE and
 // RETURN TO STOCK are unaffected by this reversal.
 const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT FOR APP NOT HERE', 'RETURN TO STOCK']);
+// Client-requested (2026-09-08, later call): the two work types Isaac
+// actually named for "Don't have it yet" -- Replacement (a real SN is
+// required to save normally, per the reversal above) and Sent to MTS.
+// REPLACEMENT FOR APP NOT HERE/RETURN TO STOCK don't need this escape
+// hatch at all -- they're already in REPLACEMENT_SN_OPTIONAL above, so
+// saving without a SN already works for them with no extra action.
+const NEEDS_WAITING_REPLACEMENT_OPTION = new Set(['REPLACEMENT', 'REPAIR-SENT TO MTS']);
 const NEEDS_MTS = new Set(['REPAIR-SENT TO MTS']);
 const NEEDS_SCRAP = new Set(['SCRAP']);
 
@@ -11203,6 +11303,8 @@ function toggleWorkFields() {
   if (rg) rg.style.display = NEEDS_REPLACEMENT_SN.has(w) ? '' : 'none';
   if (mg) mg.style.display = NEEDS_MTS.has(w) ? '' : 'none';
   if (sg) sg.style.display = NEEDS_SCRAP.has(w) ? '' : 'none';
+  const waitingBtn = document.getElementById('quWaitingReplBtn');
+  if (waitingBtn) waitingBtn.style.display = NEEDS_WAITING_REPLACEMENT_OPTION.has(w) ? '' : 'none';
   // Client-requested (2026-08-27): same Outgoing Unit column toggle as
   // Active Jobs' onInlineWorkChange twin -- see that function's identical
   // comment.
@@ -11326,7 +11428,11 @@ function fillAdHocFromMatch(sr) {
   updateTrtStockFieldHints('ah');
 }
 
-async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
+// waitingForReplacement (2026-09-08, later call): "Don't Have It Yet"
+// bypasses the Replacement SN required-field block below and forces
+// status to the new Waiting for Replacement section instead of blocking
+// the save outright -- see NEEDS_WAITING_REPLACEMENT_OPTION.
+async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingForReplacement=false) {
   const saveBtn = document.getElementById('ahSubmitBtn');
   // Same duplicate-click guard as submitAdHocTrtStock -- this can now
   // create a new check-in (not just update an existing one), so it has the
@@ -11414,8 +11520,10 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   const replSnUnknown = document.getElementById('quReplacementSnUnknown')?.checked || false;
   const w = workDone.toUpperCase();
 
-  // Validate replacement SN + type when required
-  if (NEEDS_REPLACEMENT_SN.has(w) && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementSn && !replSnUnknown) {
+  // Validate replacement SN + type when required -- skipped when "Don't
+  // Have It Yet" was clicked (only offered for the two work types in
+  // NEEDS_WAITING_REPLACEMENT_OPTION to begin with).
+  if (!waitingForReplacement && NEEDS_REPLACEMENT_SN.has(w) && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementSn && !replSnUnknown) {
     toast(w === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + workDone);
     document.getElementById('quReplacementSn')?.focus();
     return;
@@ -11546,6 +11654,11 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // w !== 'RETURN TO STOCK' excluded -- same reasoning as saveInlineUpdate's
   // identical gate, see its comment.
   if (markDone && clinicIsTrtStock(sr?.clinic) && w !== 'RETURN TO STOCK' && NEEDS_REPLACEMENT_SN.has(w) && !replacementSn && !replSnUnknown) params.status = 'Backlog';
+  // Client-requested (2026-09-08, later call): "Don't Have It Yet" wins
+  // over every override above (including the MTS route -- REPAIR-SENT TO
+  // MTS is one of the two work types this applies to) since it's the
+  // most specific, explicit thing the user actually clicked.
+  if (waitingForReplacement) params.status = 'Waiting for Replacement';
 
   await api('update_status', params);
   // REMOVED (2026-09-08): redundant now, case 'final_qc' does this same
@@ -11584,7 +11697,9 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false) {
   // prefix) -- no separate call needed here too.
   updateTrtStockFieldHints('ah');
 
-  toast(markDone
+  toast(waitingForReplacement
+    ? `${id} → Waiting for Replacement`
+    : markDone
     ? `${id} → Final QC queue`
     : `Update saved · ${workDone||'status updated'}`);
   renderActiveJobs();
@@ -12089,7 +12204,7 @@ function doAhLookup() {
   }
 
   const openMatches = APP.data.service.filter(r => (r.app_sn||'').toUpperCase() === sn &&
-    r.status !== 'Shipped' && r.status !== 'Voided' && r.status !== 'Checked In' && r.status !== 'Backlog');
+    r.status !== 'Shipped' && r.status !== 'Voided' && r.status !== 'Checked In' && r.status !== 'Backlog' && r.status !== 'Waiting for Replacement');
   const openMatch = openMatches.sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
   if (openMatch) {
     if (openMatch.status === 'TRT Stock') {
@@ -12115,6 +12230,14 @@ function doAhLookup() {
   if (backlogRow) {
     notice.innerHTML = `<div class="confirm-strip" style="margin:0">Found in Backlog — clinic/type filled in from that record.</div>`;
     fillAhFromKnown(backlogRow.clinic, backlogRow.app_type);
+    return;
+  }
+  // Client-requested (2026-09-08, later call): same "found, hint filled
+  // in" treatment as the Backlog case right above, for the new status.
+  const waitingReplRow = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Waiting for Replacement');
+  if (waitingReplRow) {
+    notice.innerHTML = `<div class="confirm-strip" style="margin:0">Found in Waiting for Replacement — clinic/type filled in from that record. Go to Active Jobs' Waiting for Replacement section to add the SN and resume it properly.</div>`;
+    fillAhFromKnown(waitingReplRow.clinic, waitingReplRow.app_type);
     return;
   }
   notice.innerHTML = '';
@@ -13699,7 +13822,11 @@ async function submitPriority() {
   // problem -- send them to get it checked in first instead of creating an
   // alert against a unit that isn't where it's claimed to be.
   if (appSn && isHere === 'yes') {
-    const inBacklog = APP.data.service.some(r => (r.app_sn||'').toUpperCase() === appSn && r.status === 'Backlog');
+    // 'Waiting for Replacement' added (2026-09-08, later call, migration
+    // 68) -- a unit sitting there has genuinely been checked in/triaged/
+    // worked on, same as one in plain Backlog; excluding it would be a
+    // false "not in system" for a unit that legitimately exists.
+    const inBacklog = APP.data.service.some(r => (r.app_sn||'').toUpperCase() === appSn && (r.status === 'Backlog' || r.status === 'Waiting for Replacement'));
     // Wording matched to Isaac's exact phrasing from the 2026-08-15 call.
     if (!inBacklog) { toast(`${appSn}: Not in system, please find and check in.`); return; }
   }
