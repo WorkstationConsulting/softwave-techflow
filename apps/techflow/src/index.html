@@ -5884,6 +5884,32 @@ async function demoApi(action, p) {
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
+    // Client-reported (2026-09-10, Taylor via email to Isaac): "I'm trying
+    // to go back and add remaining shock count on RTS/TRT stock
+    // applicators -- how can I do that?" Confirmed a real gap, not a user
+    // error -- renderTrtStockTab() showed app_type/SN/condition but never
+    // Outgoing Shock Count (what a unit currently has available, the same
+    // field a job's own In Progress card writes to), and there was no
+    // editor for it anywhere once a unit reaches TRT Stock. The existing
+    // Void/Correct modal only offers its non-destructive path for
+    // status==='Shipped' -- a TRT Stock unit is 'stocked', so opening it
+    // there would default to VOID (wrong tool, destructive), and even the
+    // correction path only logs an annotation without changing the real
+    // value, which wouldn't actually fix what the next tech sees. This
+    // writes the real field directly -- same class of write as
+    // saveTracking's inline edit, just on stocked units.
+    case 'update_stock_shock_count': {
+      const { error } = await withRetry(() => sb.from('service_requests')
+        .update({outgoing_shock_count:p.value})
+        .eq('request_id', p.request_id).eq('status', 'stocked'),
+        {label:'Shock count update'});
+      if (error) { toast(friendlyError(error, 'Shock count update failed')); return null; }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'correction', // fire-and-forget, see check_in
+        action:'Updated TRT Stock shock count', detail:'Outgoing Shock Count -> '+p.value,
+        request_id:p.request_id, app_sn:p.app_sn||'', entity_type:'service_request'}).then(()=>{});
+      await refreshServiceData();
+      return D.service.find(r=>r.request_id===p.request_id);
+    }
     // Taylor's job is check-in/triage, not hands-on repair work (see
     // startSession) -- her Grab click must never claim a job under her own
     // name. This diverts it to a Backlog holding status instead, same
@@ -9643,9 +9669,55 @@ function renderTrtStockTab() {
       <div class="rr-body">
         <div class="rr-name">${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${r.date})</span>`:''}</div>
+        ${trtStockShockEditHtml(r)}
       </div>
       <button class="grab-btn" onclick="grabFromStock('${r.request_id}')">Grab →</button>
     </div>`).join('') : '<div class="empty-state">Nothing in TRT Stock right now</div>';
+}
+// Client-reported (2026-09-10, Taylor via email): "trying to go back and
+// add remaining shock count on RTS/TRT stock applicators." This tab never
+// showed Outgoing Shock Count at all, let alone let anyone edit it, so
+// there was genuinely no way to do this -- see update_stock_shock_count
+// for the write side. Shows the current value plainly when one's on file;
+// swaps to the same inline input+Save affordance saveTracking already
+// uses (Billing Log/Awaiting Shipping) when there's nothing yet or
+// someone clicks Edit.
+function trtStockShockEditHtml(r) {
+  const has = r.shock_outgoing && r.shock_outgoing !== 'NEEDS REVIEW' && r.shock_outgoing !== 'NEEDS CORRECTION';
+  if (has) {
+    return `<div class="rr-meta" id="trtshockwrap-${r.request_id}" style="margin-top:2px">Shock Count: <span class="mono">${r.shock_outgoing}</span>
+      <button type="button" class="icon-btn" title="Edit shock count" style="font-size:9px;padding:1px 6px" onclick="editTrtStockShockCount('${r.request_id}')">Edit</button></div>`;
+  }
+  return `<div class="rr-meta" id="trtshockwrap-${r.request_id}" style="margin-top:2px">
+    <div class="track-edit"><input type="text" placeholder="Shock count" id="trtshock-${r.request_id}" maxlength="20" inputmode="numeric">
+    <button class="track-save" onclick="saveTrtStockShockCount('${r.request_id}')">Save</button></div></div>`;
+}
+function editTrtStockShockCount(id) {
+  const wrap = document.getElementById('trtshockwrap-'+id);
+  if (!wrap) return;
+  const r = APP.data.service.find(x => x.request_id === id);
+  wrap.innerHTML = `<div class="track-edit"><input type="text" placeholder="Shock count" id="trtshock-${id}" maxlength="20" inputmode="numeric" value="${r?.shock_outgoing||''}">
+    <button class="track-save" onclick="saveTrtStockShockCount('${id}')">Save</button></div>`;
+  document.getElementById('trtshock-'+id)?.focus();
+}
+let trtShockSaveInFlight = new Set();
+async function saveTrtStockShockCount(id) {
+  if (trtShockSaveInFlight.has(id)) return;
+  const inp = document.getElementById('trtshock-'+id);
+  const val = (inp?.value||'').trim();
+  if (!val) { toast('Enter a shock count'); return; }
+  trtShockSaveInFlight.add(id);
+  if (inp) inp.disabled = true;
+  try {
+    const r = APP.data.service.find(x => x.request_id === id);
+    const result = await api('update_stock_shock_count', {request_id:id, value:val, app_sn:r?.app_sn||''});
+    if (!result) return; // already toasted its own error
+    toast('Shock count saved');
+    renderTrtStockTab();
+  } finally {
+    trtShockSaveInFlight.delete(id);
+    if (inp?.isConnected) inp.disabled = false;
+  }
 }
 // Client-requested (2026-08-17): open to every role, not gated like
 // Backlog/Check-In above -- a plain reference list of what's actually
