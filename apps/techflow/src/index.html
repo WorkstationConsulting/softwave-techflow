@@ -3036,38 +3036,34 @@ canvas { max-width: 100%; }
                 <div style="font-size:10px;color:var(--muted);margin-top:2px">Leithan · Pre-ship + billing trigger</div>
               </div>
               <input type="text" id="finalQcSearch" placeholder="Search serial or clinic…" oninput="renderFinalQcList()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px">
-              <!-- Client-requested (2026-08-27, call): "link this to the
-                   existing recharge history... instead of a whole new
-                   interface" -- toggleLeithanRcHistory/loadLeithanRcHistory
-                   below query the SAME recharge_generations table the real
-                   Recharge Sheet screen's Recent Generations reads from, so
-                   this already satisfies "existing history, not a new
-                   interface" on its own. A later edit pointed this button
-                   at goTo('recharge') instead, on the mistaken assumption
-                   that screen was already accessible to Leithan -- it
-                   isn't (renderRechargeSheet's own restricted check blocks
-                   Perry/Leithan with a toast and returns immediately,
-                   confirmed 2026-08-27 from Isaac's real click producing
-                   exactly that toast). Reverted to the inline toggle. -->
-              <button type="button" class="tb-btn" id="leithanRcHistoryBtn" style="display:none" onclick="toggleLeithanRcHistory()">Recharge History</button>
               <span class="p-meta info" id="finalQcCount">0 ready</span>
             </div>
-            <!-- Client-requested (2026-08-27): "also add a recharge history
-                 tab for him" -- Leithan lives in this screen, not the
-                 separate Recharge Sheet nav item, so his own sign-off
-                 history is surfaced right here instead of somewhere he'd
-                 rarely visit. Toggle instead of an always-open list since
-                 most of the time this screen is about what's still pending.
-                 Bug fix (2026-09-09, real staging test): this used to sit
-                 AFTER finalQcList -- with 50+ jobs ready, the panel opened
-                 far below the fold and looked like the button did nothing.
-                 Moved above the list so it's immediately visible when
-                 toggled, regardless of queue length. -->
-            <div id="leithanRcHistoryWrap" style="display:none;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border)">
-              <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">Your Recharge History</div>
-              <div id="leithanRcHistoryList" style="font-size:12px"></div>
-            </div>
             <div id="finalQcList"></div>
+          </div>
+          <!-- Client-requested (2026-09-10, Isaac, replacing the Recharge
+               History button above -- it wasn't working and the button
+               itself removed per direct request): "make it so he can
+               cascade the current final qc list and add another list
+               where all that he's done is there and he can cascade that
+               too." Both lists now expand inline per row (see
+               toggleFinalQcDetailRow, reuses the exact same
+               buildFinalQcDetailHtml content the old View Details modal
+               already built -- just inline instead of a popup) instead of
+               a separate history feature tied to one narrow data source.
+               This list is Leithan's own real Final QC history -- every
+               qc_events row he's ever performed, not just today's -- so
+               nothing "disappears from his view" the way the original
+               2026-08-27 request described. -->
+          <div class="panel" id="finalQcHistoryPanel" style="display:none">
+            <div class="p-hd">
+              <div>
+                <span class="p-title">Your Final QC History</span>
+                <div style="font-size:10px;color:var(--muted);margin-top:2px">Everything you've passed or failed, most recent first</div>
+              </div>
+              <input type="text" id="finalQcHistorySearch" placeholder="Search serial or clinic…" oninput="renderFinalQcHistoryList()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px">
+              <span class="p-meta info" id="finalQcHistoryCount">—</span>
+            </div>
+            <div id="finalQcHistoryList"></div>
           </div>
           <!-- Awaiting Shipping — Perry only. Passed Final QC, not yet boxed
                up / tracking entered. -->
@@ -8113,58 +8109,14 @@ async function leithanElecGenerate(id) {
   }
 }
 
-// Client-requested (2026-08-27): Leithan's own recent sign-offs, right in
-// his Final QC screen. Queries signed_by (migration 52) rather than
-// technician -- this is specifically "recharge sheets Leithan signed
-// off," not every generation that happens to reference him some other way.
-let leithanRcHistoryOpen = false;
-// Bug fix (2026-09-08, later call): "spam it and it disappears... click
-// again it shows" -- a real race, not just the normal open/close toggle:
-// clicking again before the in-flight fetch below finished could flip
-// leithanRcHistoryOpen back closed, and the fetch would then still land
-// and repopulate listEl into an now-hidden (but populated) wrap -- the
-// NEXT click "opens" it showing stale content from whichever fetch
-// happened to land last, not necessarily the most recent click. Guarded
-// with a fetch-in-flight flag, same shape as this app's other duplicate-
-// click guards (saveTracking, submitAdHoc).
-let leithanRcHistoryLoading = false;
-function toggleLeithanRcHistory() {
-  if (leithanRcHistoryLoading) return;
-  leithanRcHistoryOpen = !leithanRcHistoryOpen;
-  const wrap = document.getElementById('leithanRcHistoryWrap');
-  if (wrap) wrap.style.display = leithanRcHistoryOpen ? 'block' : 'none';
-  if (leithanRcHistoryOpen) loadLeithanRcHistory();
-}
-async function loadLeithanRcHistory() {
-  const listEl = document.getElementById('leithanRcHistoryList');
-  if (!listEl) return;
-  leithanRcHistoryLoading = true;
-  listEl.innerHTML = 'Loading…';
-  const { data, error } = await sb.from('recharge_generations')
-    .select('filename,generated_at,applicator_type,applicator_serial,app_sn,pdf_url,signed_at')
-    .eq('signed_by', APP.session.user_id).order('generated_at', {ascending:false}).limit(25);
-  leithanRcHistoryLoading = false;
-  // The panel may have been closed again while this was in flight --
-  // don't repopulate a hidden panel with what could now be stale content.
-  if (!leithanRcHistoryOpen) return;
-  if (error) { listEl.innerHTML = escapeHtml(friendlyError(error, 'Could not load history')); return; }
-  listEl.innerHTML = (data||[]).length
-    ? data.map(g => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">
-        <!-- Bug fix (2026-09-09, real staging test): "no space from the
-             OP1... stuff" -- applicator_type+applicator_serial jammed
-             together with no space, right next to app_sn showing the
-             exact same serial a second time (both are now correct after
-             migration 69's backfill, which made this redundancy
-             obvious -- they were only ever different because
-             applicator_serial used to be truncated). app_sn is the one
-             real, complete identifier; only reconstruct the type+serial
-             form as a fallback for the rare row with no app_sn at all. -->
-        <span class="mono">${g.app_sn || `${g.applicator_type} ${g.applicator_serial}`}</span>
-        <span style="color:var(--muted)">${new Date(g.signed_at||g.generated_at).toLocaleString()}</span>
-        ${g.pdf_url ? `<a href="${g.pdf_url}" target="_blank" rel="noopener noreferrer" class="tracking-link">Recharge Record-PDF</a>` : ''}
-      </div>`).join('')
-    : '<div class="empty-state compact">No signed recharge sheets yet</div>';
-}
+// Client-requested (2026-09-10, Isaac): "leithans recharge history isn't
+// working... just remove the button." Removed entirely -- it only ever
+// showed sheets where signed_by matched this exact user (migration 52's
+// electrical-safety sign-off flow specifically), a narrow slice that
+// looked broken/empty if that specific flow wasn't the one being used.
+// Replaced by finalQcHistoryPanel below (renderFinalQcHistory) -- his
+// real, complete Final QC history instead of one narrow recharge-sign-
+// off data source.
 
 // Client-requested (2026-09-08 call): "another activity feed title
 // 'passed QC' for Leithan... after he does one it's basically gone from
@@ -8248,9 +8200,20 @@ function sortPassedQcToday() {
   renderPassedQcTodayList();
 }
 
+// Client-requested (2026-09-10, Isaac): every row can now expand inline
+// ("cascade") instead of only the View Details button opening a modal --
+// reuses buildFinalQcDetailHtml exactly as the old modal did, just
+// rendered into the row itself. Shared by both this list and the new
+// finalQcHistoryList below, keyed by request_id so each row's expand
+// state survives independently.
+let finalQcDetailExpanded = new Set();
+function toggleFinalQcDetailRow(requestId) {
+  if (finalQcDetailExpanded.has(requestId)) finalQcDetailExpanded.delete(requestId);
+  else finalQcDetailExpanded.add(requestId);
+  renderFinalQcList();
+  renderFinalQcHistoryList();
+}
 function renderFinalQcList() {
-  const historyBtnEl = document.getElementById('leithanRcHistoryBtn');
-  if (historyBtnEl) historyBtnEl.style.display = APP.session?.name === 'Leithan' ? '' : 'none';
   const finalQcCountEl = document.getElementById('finalQcCount');
   const finalQcListEl = document.getElementById('finalQcList');
   if (finalQcCountEl) finalQcCountEl.textContent = finalQcCanFinalHere ? (finalQcCache.length+' ready') : '—';
@@ -8321,10 +8284,66 @@ function renderFinalQcList() {
                whole row because clicking on the row is how he does the
                electrical safety test currently." Sibling of .qi, not
                nested inside it, so this never triggers
-               toggleLeithanElecRow -- no stopPropagation needed. -->
-          <button class="qc-btn" style="background:var(--panel)" onclick="openFinalQcDetail('${r.request_id}')">View Details</button>
+               toggleLeithanElecRow -- no stopPropagation needed.
+               Client-requested (2026-09-10): now expands inline ("cascade")
+               instead of opening the modal -- see toggleFinalQcDetailRow. -->
+          <button class="qc-btn" style="background:var(--panel)" onclick="toggleFinalQcDetailRow('${r.request_id}')">${finalQcDetailExpanded.has(r.request_id)?'▴ Hide Details':'▾ View Details'}</button>
         </div>
         ${needsElecSafety ? leithanElecFieldsHtml(r) : ''}
+        ${finalQcDetailExpanded.has(r.request_id) ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">${buildFinalQcDetailHtml(r)}</div>` : ''}
+      </div>`;
+      }).join('');
+}
+// Client-requested (2026-09-10, Isaac, replacing the broken Recharge
+// History button): "add another list where all that he's done is there
+// and he can cascade that too." qc_events is the real record of every
+// Final QC pass/fail this person has ever performed -- not scoped to
+// today the way the old Recharge History (and the Billing page's
+// separate Passed QC panel) were. Cross-referenced against the already-
+// loaded APP.data.service for display fields rather than a second fetch
+// per row -- that array already covers every active job plus the 1500
+// most recent terminal-status ones (see refreshServiceData), so it
+// finds the real row for the vast majority of QC history; a request_id
+// older than that window is skipped rather than shown with blank
+// fields, same accepted limitation this app's other "recent history"
+// lists already carry (full pagination is a real follow-up, not this).
+let finalQcHistoryRows = [];
+async function renderFinalQcHistory() {
+  const panel = document.getElementById('finalQcHistoryPanel');
+  if (!panel) return;
+  panel.style.display = '';
+  const { data, error } = await sb.from('qc_events').select('request_id,result,performed_at')
+    .eq('qc_stage', 'final').eq('performed_by', APP.session.user_id)
+    .order('performed_at', {ascending:false}).limit(300);
+  if (error) { document.getElementById('finalQcHistoryList').innerHTML = '<div class="empty-state">Load failed</div>'; return; }
+  finalQcHistoryRows = (data||[]).map(e => {
+    const r = APP.data.service.find(x => x.request_id === e.request_id);
+    if (!r) return null;
+    return { ...r, qc_result: e.result, qc_performed_at: e.performed_at };
+  }).filter(Boolean);
+  renderFinalQcHistoryList();
+}
+function renderFinalQcHistoryList() {
+  const listEl = document.getElementById('finalQcHistoryList');
+  const countEl = document.getElementById('finalQcHistoryCount');
+  if (!listEl) return;
+  const q = (document.getElementById('finalQcHistorySearch')?.value||'').trim().toLowerCase();
+  const filtered = q ? finalQcHistoryRows.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.service_display_id||'').toLowerCase().includes(q)) : finalQcHistoryRows;
+  if (countEl) countEl.textContent = finalQcHistoryRows.length;
+  listEl.innerHTML = filtered.length === 0
+    ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'Nothing in your Final QC history yet'}</div>`
+    : filtered.map(r => {
+        const displaySn = r.replacement_sn || r.app_sn;
+        return `<div class="qc-row" style="flex-direction:column;align-items:stretch">
+        <div style="display:flex;align-items:center;gap:8px;width:100%">
+          <div class="qi">
+            <div class="qi-id">${displaySn} <span style="font-size:8px;font-weight:700;color:${r.qc_result==='pass'?'var(--success)':'var(--danger)'}">${r.qc_result==='pass'?'✓ PASSED':'✗ FAILED'}</span></div>
+            <div class="qi-nm">${r.clinic} · ${r.technician} ${r.swid?`· SWID ${r.swid}`:''}</div>
+          </div>
+          <span style="font-size:9px;color:var(--muted);white-space:nowrap">${new Date(r.qc_performed_at).toLocaleString(undefined,{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>
+          <button class="qc-btn" style="background:var(--panel)" onclick="toggleFinalQcDetailRow('${r.request_id}')">${finalQcDetailExpanded.has(r.request_id)?'▴ Hide Details':'▾ View Details'}</button>
+        </div>
+        ${finalQcDetailExpanded.has(r.request_id) ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">${buildFinalQcDetailHtml(r)}</div>` : ''}
       </div>`;
       }).join('');
 }
@@ -10423,6 +10442,18 @@ async function renderActiveJobs() {
               <span>This Unit</span>
               ${shockUnitToggleHtml('js-'+r.request_id+',jso-'+r.request_id)}
             </div>
+            <!-- Client-requested (2026-09-10, Isaac, screenshot): what the
+                 customer said at check-in wasn't visible anywhere on this
+                 card while actually working the job -- useful context to
+                 compare against while measuring Actual Shock Count below.
+                 Read-only, same convention as Ref Drive Levels 1-10 Actual
+                 further down -- this is Taylor's own intake record
+                 (shock_reported, captured once at check-in), not something
+                 to silently overwrite from here. -->
+            ${r.shock_reported ? `<div class="wip-field">
+              <div class="wip-label">Customer Reported Shock Count</div>
+              <input class="wip-val" value="${escapeHtml(r.shock_reported)}" readonly style="background:var(--panel);color:var(--muted)">
+            </div>` : ''}
             <div class="wip-field">
               <div class="wip-label">Actual Shock Count</div>
               <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}" oninput="updateShockMatchWarning('jw-${r.request_id}','js-${r.request_id}','jso-${r.request_id}','jshockwarn-${r.request_id}')"></div>
@@ -12913,8 +12944,11 @@ async function renderAdmin() {
   finalQcCache = canFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
   finalQcCanFinalHere = canFinalHere;
   renderFinalQcList();
-  if (canFinalHere) renderPassedQcToday();
-  else document.getElementById('passedQcTodayPanel').style.display = 'none';
+  if (canFinalHere) { renderPassedQcToday(); renderFinalQcHistory(); }
+  else {
+    document.getElementById('passedQcTodayPanel').style.display = 'none';
+    document.getElementById('finalQcHistoryPanel').style.display = 'none';
+  }
 
   await refreshAuditLog();
   document.getElementById('activityLog').innerHTML = APP.data.auditEntries.slice(0,8).map(l =>
