@@ -5368,6 +5368,13 @@ function rerenderCurrentDataView() {
     scheduleRealtimeRerender();
     return;
   }
+  // Client-requested (2026-09-10, Isaac): "no matter the screen they are
+  // on it will pop up?" -- unconditional, before the per-view branching
+  // below, so a realtime-pushed announcement pops up regardless of which
+  // view is currently open (the per-view branches only cover Live Room/
+  // My Work/Admin/Billing/KPI/Voids/Scan to Ship -- this makes sure
+  // Recharge Sheet, Client History, Tickets, etc. aren't left out too).
+  renderActiveJobsAnnouncements();
   const id = currentView;
   if (id==='live') renderLiveRoom();
   if (id==='mywork') renderMyWork();
@@ -5493,6 +5500,14 @@ async function refreshOperationalData(viewId) {
   if (needsCatalog) jobs.push(refreshApplicatorsData(), refreshCustomersData());
   if (needsImpSpreadHistory) jobs.push(refreshPriorityAlertsHistory());
   await Promise.all(jobs);
+  // Client-requested (2026-09-10, Isaac): "no matter the screen they are
+  // on it will pop up?" -- checked here (every navigation, any
+  // destination view) in addition to rerenderCurrentDataView (every
+  // realtime tick, any current view), so a pending announcement shows
+  // whether someone just logged in on Live Room, is sitting on Billing
+  // Log when one gets posted, or anything in between -- not just while
+  // on My Work specifically.
+  renderActiveJobsAnnouncements();
 }
 
 // ── Screen-scoped refreshes (fetched only when that screen is viewed) ──────
