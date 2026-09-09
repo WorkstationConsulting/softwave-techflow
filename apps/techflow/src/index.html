@@ -6152,8 +6152,44 @@ async function demoApi(action, p) {
         // for the same physical applicator; any other existing status is
         // left alone (already being tracked by someone). Only a genuinely
         // new/unseen SN gets a brand-new job.
+        //
+        // Bug fix (2026-09-09, real report from Isaac: "auto creates a TRT
+        // stock active job card when you put a replacement sn... even if
+        // the TRT stock has been serviced and is in the TRT stock pile"):
+        // confirmed via direct DB query -- a TRT Stock unit that passes a
+        // normal Final QC "Pass" (any work_done other than literally
+        // "RETURN TO STOCK", and not routed via Leithan's dedicated "->
+        // TRT Stock" button -- see case 'final_qc') lands at
+        // status:'shipped', same as a real customer shipment, even when
+        // nothing actually left the building -- 6 real examples found
+        // sitting in exactly this state. Excluding Shipped rows below made
+        // every one of those invisible to this "does a job already exist
+        // for this SN" check, so re-using their serial as a Replacement SN
+        // created a second, phantom active-job row for the same physical
+        // unit instead of recognizing it already existed -- two real
+        // duplicate pairs already on file from this exact gap (SW-2040/
+        // SW-2211, SW-1964/SW-2130).
+        //
+        // Deliberately NOT "treat clinic===TRT Stock as always available"
+        // instead -- direct DB proof that's unsafe: 3 of the 6 (SW-1977,
+        // SW-2057, SW-2127) are genuinely, correctly shipped out as
+        // someone else's real replacement already (clinic_name just never
+        // gets updated off "TRT Stock" when a stocked unit is claimed -- a
+        // separate, real display gap, not touched here). Simply no longer
+        // excluding Shipped rows is safe for those too: none of them get
+        // falsely re-claimed (only an exact status:'TRT Stock' match does
+        // that, unchanged below) -- they correctly fall into the same
+        // "already being tracked, leave it alone" branch every other
+        // in-progress/pending status already did before this fix, just no
+        // longer duplicated on top of that.
+        //
+        // Also now takes the MOST RECENT match by date (same pattern as
+        // findOutgoingServiceJobId below) instead of array order's
+        // incidental first hit -- matters now that real duplicate rows
+        // exist on file for a couple of serials from before this fix.
         const replSnUpper = p.replacement_sn.toUpperCase();
-        const existingReplJob = D.service.find(x => (x.app_sn||'').toUpperCase() === replSnUpper && x.status !== 'Shipped' && x.status !== 'Voided');
+        const replCandidates = D.service.filter(x => (x.app_sn||'').toUpperCase() === replSnUpper && x.status !== 'Voided');
+        const existingReplJob = replCandidates.length ? replCandidates.sort((a,b) => (b.date||'').localeCompare(a.date||''))[0] : null;
         const claimerId = techNameToId(p.technician || p.user) || APP.session.user_id;
         if (existingReplJob && existingReplJob.status === 'TRT Stock') {
           await withRetry(() => sb.from('service_requests')
