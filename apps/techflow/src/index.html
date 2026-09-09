@@ -2899,6 +2899,29 @@ canvas { max-width: 100%; }
           <div style="display:flex;gap:8px" id="adminExportBtnWrap"><div class="gs-tag"><span class="si" data-icon="zap"></span> Live Sync</div><button class="secondary-action" onclick="exportCSV()">↓ Export</button></div>
         </div>
 
+        <!-- Client-requested (2026-09-10, Isaac): "View only mode where
+             admins can go to the admin panel and they can click a
+             dropdown to see all the current active jobs in a specific
+             techs view." Read-only by design -- no inputs, no Save/Grab
+             buttons -- this is a look-in, not another place to edit a
+             job (that stays My Active Jobs, the tech's own screen).
+             Admin-only, same isFullAdmin gate as Check-In/Triage below
+             (Leithan/a delegated tech land on this same renderAdmin()
+             view scoped down, per the comment above -- this isn't for
+             them). -->
+        <div class="panel" style="margin-bottom:11px" id="adminTechViewPanel">
+          <div class="p-hd">
+            <span class="p-title">View a Tech's Active Jobs</span>
+            <span class="p-meta">Read-only</span>
+          </div>
+          <div class="pp">
+            <select class="fi" id="adminTechViewSelect" style="max-width:260px" onchange="renderAdminTechViewJobs()">
+              <option value="">Select a tech…</option>
+            </select>
+            <div id="adminTechViewJobs" style="margin-top:10px"></div>
+          </div>
+        </div>
+
         <!-- Check-In -->
         <div class="panel" style="margin-bottom:11px" id="adminCheckInPanel">
           <div class="p-hd">
@@ -12796,6 +12819,39 @@ async function moveBackToActive(requestId) {
 }
 
 // ══ ADMIN ══════════════════════════════════════════════════════════════════
+// Client-requested (2026-09-10, Isaac): admin-only read-only look-in on
+// any one tech's current Active Jobs, from the Admin Panel. Reads
+// straight from the already-loaded/realtime-kept-current
+// APP.data.service -- no separate fetch -- filtered the exact same way
+// renderActiveJobs defines "active" for the tech looking at their own
+// screen (status==='In Progress'), so the count an admin sees here
+// always matches what that tech would see themselves. Deliberately no
+// inputs/Save/Grab buttons anywhere in this render -- view only, by
+// direct request, not a second place to edit a job.
+function renderAdminTechViewPicker() {
+  const sel = document.getElementById('adminTechViewSelect');
+  if (!sel) return;
+  const prevValue = sel.value;
+  const techs = APP.data.users.filter(u => u.active && u.role === 'tech').map(u => u.name).sort((a,b) => a.localeCompare(b));
+  sel.innerHTML = '<option value="">Select a tech…</option>' + techs.map(n => `<option value="${escapeHtml(n)}" ${n===prevValue?'selected':''}>${escapeHtml(n)}</option>`).join('');
+}
+function renderAdminTechViewJobs() {
+  const sel = document.getElementById('adminTechViewSelect');
+  const wrap = document.getElementById('adminTechViewJobs');
+  if (!sel || !wrap) return;
+  const techName = sel.value;
+  if (!techName) { wrap.innerHTML = '<div class="empty-state compact">Pick a tech above to see their active jobs</div>'; return; }
+  const jobs = APP.data.service.filter(r => r.technician === techName && r.status === 'In Progress');
+  if (!jobs.length) { wrap.innerHTML = `<div class="empty-state compact">${escapeHtml(techName)} has no active jobs right now</div>`; return; }
+  wrap.innerHTML = jobs.map(r => `
+    <div class="ready-row">
+      <div class="rr-body">
+        <div class="rr-name">${escapeHtml(r.clinic||'Unknown')} ${workBadge(r.work_done)}</div>
+        <div class="rr-meta"><span class="mono">${escapeHtml(r.app_sn||'no SN')}</span>${r.date?` <span style="color:var(--faint)">(checked in ${escapeHtml(r.date)})</span>`:''}</div>
+      </div>
+    </div>`).join('');
+}
+
 async function renderAdmin() {
   // Team management's per-user "Final QC" toggle (can_final_qc) previously
   // saved to the database but had no effect anywhere -- a tech granted it
@@ -12812,12 +12868,13 @@ async function renderAdmin() {
   const isFullAdmin = APP.session.role !== 'tech' && APP.session.role !== 'billing';
   const isPerry = APP.session?.name === 'Perry';
   const canFinalHere = !isPerry && (APP.session.role === 'billing' || APP.session.role === 'admin' || canFinalQC());
-  ['adminCheckInPanel','adminTriageGrid','adminExportBtnWrap'].forEach(id => {
+  ['adminCheckInPanel','adminTriageGrid','adminExportBtnWrap','adminTechViewPanel'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isFullAdmin ? '' : 'none';
   });
   document.getElementById('adminPanelTitle').textContent = isFullAdmin ? 'Admin Panel' : (isPerry ? 'Awaiting Shipping · Box & Ship' : 'Final QC Queue');
   document.getElementById('adminPanelSub').textContent = isFullAdmin ? 'Control station — Check-In · Final QC · Activity Feed' : (isPerry ? 'Stage shipments, add tracking' : 'Pre-ship review + billing trigger');
+  if (isFullAdmin) { renderAdminTechViewPicker(); renderAdminTechViewJobs(); }
 
   const finalQcPanelEl = document.getElementById('finalQcPanel');
   if (finalQcPanelEl) finalQcPanelEl.style.display = canFinalHere ? '' : 'none';
