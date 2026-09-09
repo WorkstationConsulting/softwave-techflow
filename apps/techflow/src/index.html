@@ -5473,10 +5473,26 @@ async function demoApi(action, p) {
       // only, no new data needed. apps_done_today kept for anything still
       // reading the old combined field.
       const shippedTodayRows = D.service.filter(r=>r.status==='Shipped' && r.shipped_date===todayStr);
+      // REDEFINED (2026-09-08, later call): Isaac's explicit new
+      // definitions -- "To Be Shipped" = everything sitting in Leithan's
+      // Final QC queue right now (same set Pending Final QC already
+      // shows -- deliberate, not a mistake, per his own description).
+      // "Confirmed Shipped" = everything Leithan has QC'd today, pass OR
+      // fail (previously: tracking-added-but-not-Perry-scanned vs
+      // Perry's physical scan -- that distinction is gone from these two
+      // tiles). Needs today's real qc_events rows (pass+fail), which
+      // D.service's cached qc_final only reflects the CURRENT/latest
+      // result, not "was this today" -- one small live query, same
+      // pattern loadBillingDiagnostics already uses for a day-bounded
+      // qc_events count.
+      const dayEnd = localDateStr(new Date(Date.now() + 86400000));
+      const { count: qcdTodayCount } = await sb.from('qc_events')
+        .select('qc_event_id', {count:'exact', head:true})
+        .eq('qc_stage', 'final').gte('performed_at', todayStr).lt('performed_at', dayEnd);
       return {
         apps_done_today: shippedTodayRows.length,
-        to_be_shipped_today: shippedTodayRows.filter(r=>!r.confirmed_shipped_at).length,
-        confirmed_shipped_today: shippedTodayRows.filter(r=>!!r.confirmed_shipped_at).length,
+        to_be_shipped_today: D.service.filter(r=>r.status==='Pending Final QC').length,
+        confirmed_shipped_today: qcdTodayCount || 0,
         in_progress: D.service.filter(r=>r.status==='In Progress').length,
         pending_final_qc: D.service.filter(r=>r.status==='Pending Final QC').length,
         ready_queue: D.service.filter(r=>r.status==='Checked In').length,
@@ -8253,7 +8269,7 @@ async function renderLiveRoom() {
       <div class="kpi-body">
         <div class="kpi-lbl">To Be Shipped</div>
         <div class="kpi-val">${k.to_be_shipped_today}</div>
-        <div class="kpi-d">tracking added, not yet confirmed</div>
+        <div class="kpi-d">Leithan's queue</div>
       </div>
     </div>
     <div class="kpi kpi-primary">
@@ -8261,7 +8277,7 @@ async function renderLiveRoom() {
       <div class="kpi-body">
         <div class="kpi-lbl">Confirmed Shipped</div>
         <div class="kpi-val">${k.confirmed_shipped_today}</div>
-        <div class="kpi-d">physically out today</div>
+        <div class="kpi-d">Leithan QC'd today (pass + fail)</div>
       </div>
     </div>`;
 
