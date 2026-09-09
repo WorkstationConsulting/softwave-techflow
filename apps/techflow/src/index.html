@@ -2463,7 +2463,7 @@ canvas { max-width: 100%; }
                    doctor_name column/billing export in Doctor Name's
                    place. Mirrored in ciTrtDoctorWrap/mwCiTrtDoctorWrap. -->
               <div class="fg" style="margin:0;grid-column:1/-1;display:none" id="ahTrtDoctorWrap">
-                <label class="fl">TRT Stock Status</label>
+                <label class="fl">Doctor Name</label>
                 <div style="display:flex;gap:16px;align-items:center;padding:4px 0">
                   <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="ahDrRts" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('ah','ahDrRts')"> RTS (Return to Stock)</label>
                   <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="ahDrOwned" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('ah','ahDrOwned')"> TRT Owned</label>
@@ -2744,7 +2744,7 @@ canvas { max-width: 100%; }
               </div>
               <div class="fg" style="margin:0" id="mwCiDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0;display:none" id="mwCiTrtDoctorWrap">
-                <label class="fl">TRT Stock Status</label>
+                <label class="fl">Doctor Name</label>
                 <div style="display:flex;gap:16px;align-items:center;padding:4px 0">
                   <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="mwCiDrRts" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('mwCi','mwCiDrRts')"> RTS</label>
                   <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="mwCiDrOwned" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('mwCi','mwCiDrOwned')"> TRT Owned</label>
@@ -2913,7 +2913,7 @@ canvas { max-width: 100%; }
             </div>
             <div class="fg" style="margin:0" id="ciDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0;display:none" id="ciTrtDoctorWrap">
-              <label class="fl">TRT Stock Status</label>
+              <label class="fl">Doctor Name</label>
               <div style="display:flex;gap:16px;align-items:center;padding:4px 0">
                 <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="ciDrRts" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('ci','ciDrRts')"> RTS</label>
                 <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="ciDrOwned" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('ci','ciDrOwned')"> TRT Owned</label>
@@ -3010,17 +3010,22 @@ canvas { max-width: 100%; }
               <button type="button" class="tb-btn" id="leithanRcHistoryBtn" style="display:none" onclick="toggleLeithanRcHistory()">Recharge History</button>
               <span class="p-meta info" id="finalQcCount">0 ready</span>
             </div>
-            <div id="finalQcList"></div>
             <!-- Client-requested (2026-08-27): "also add a recharge history
                  tab for him" -- Leithan lives in this screen, not the
                  separate Recharge Sheet nav item, so his own sign-off
                  history is surfaced right here instead of somewhere he'd
                  rarely visit. Toggle instead of an always-open list since
-                 most of the time this screen is about what's still pending. -->
-            <div id="leithanRcHistoryWrap" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+                 most of the time this screen is about what's still pending.
+                 Bug fix (2026-09-09, real staging test): this used to sit
+                 AFTER finalQcList -- with 50+ jobs ready, the panel opened
+                 far below the fold and looked like the button did nothing.
+                 Moved above the list so it's immediately visible when
+                 toggled, regardless of queue length. -->
+            <div id="leithanRcHistoryWrap" style="display:none;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border)">
               <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px">Your Recharge History</div>
               <div id="leithanRcHistoryList" style="font-size:12px"></div>
             </div>
+            <div id="finalQcList"></div>
           </div>
           <!-- Awaiting Shipping — Perry only. Passed Final QC, not yet boxed
                up / tracking entered. -->
