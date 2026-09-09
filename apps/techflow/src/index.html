@@ -2986,7 +2986,17 @@ canvas { max-width: 100%; }
                scoped to just this user's own QC actions today, not a
                slice of the shared feed's already-limited window. -->
           <div class="panel" id="passedQcTodayPanel" style="display:none">
-            <div class="p-hd"><span class="p-title">Passed QC Today</span><span class="p-meta" id="passedQcTodayCount">—</span></div>
+            <div class="p-hd">
+              <span class="p-title">Passed QC Today</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <!-- Client-requested (2026-09-08, later call): "you added
+                     the arrow here but it's not functional... filter by
+                     latest to oldest" -- real working sort toggle now,
+                     see sortPassedQcToday(). -->
+                <span id="passedQcTodaySortArrow" title="Sort latest/oldest" style="cursor:pointer;font-size:11px;color:var(--muted);user-select:none" onclick="sortPassedQcToday()">↓ Latest</span>
+                <span class="p-meta" id="passedQcTodayCount">—</span>
+              </div>
+            </div>
             <div class="log-feed" id="passedQcTodayList"></div>
           </div>
           <!-- Activity Feed -->
@@ -7942,6 +7952,12 @@ async function loadLeithanRcHistory() {
 // side -- same day-boundary-safety pattern already used elsewhere in
 // this app (a plain UTC cutoff would misfile anything near midnight in
 // the viewer's own timezone).
+// Client-requested (2026-09-08, later call): real working latest/oldest
+// toggle -- cache the fetched rows so flipping the sort re-renders
+// instantly instead of re-querying, and remembers the fetch is already
+// scoped to today/this user.
+let passedQcTodayRows = [];
+let passedQcTodaySortAsc = false; // false = latest first (matches the original default order)
 async function renderPassedQcToday() {
   const panel = document.getElementById('passedQcTodayPanel');
   const listEl = document.getElementById('passedQcTodayList');
@@ -7954,10 +7970,22 @@ async function renderPassedQcToday() {
     .order('created_at', {ascending:false}).limit(200);
   if (error) { listEl.innerHTML = '<div class="empty-state">Load failed</div>'; return; }
   const todayStr = localDateStr();
-  const todaysRows = (data||[]).filter(e => localDateFromTs(e.created_at) === todayStr);
-  if (countEl) countEl.textContent = todaysRows.length;
-  listEl.innerHTML = todaysRows.length === 0 ? '<div class="empty-state">Nothing passed or failed yet today</div>'
-    : todaysRows.map(e => `<div class="log-item"><div class="lt">${relTime(e.created_at)}</div><div class="lx"><b>${escapeHtml(e.app_sn||e.request_id||'')}</b> ${escapeHtml(e.action)} ${e.detail?'· '+escapeHtml(e.detail):''}</div></div>`).join('');
+  passedQcTodayRows = (data||[]).filter(e => localDateFromTs(e.created_at) === todayStr);
+  if (countEl) countEl.textContent = passedQcTodayRows.length;
+  renderPassedQcTodayList();
+}
+function renderPassedQcTodayList() {
+  const listEl = document.getElementById('passedQcTodayList');
+  if (!listEl) return;
+  const rows = passedQcTodaySortAsc ? passedQcTodayRows.slice().reverse() : passedQcTodayRows;
+  listEl.innerHTML = rows.length === 0 ? '<div class="empty-state">Nothing passed or failed yet today</div>'
+    : rows.map(e => `<div class="log-item"><div class="lt">${relTime(e.created_at)}</div><div class="lx"><b>${escapeHtml(e.app_sn||e.request_id||'')}</b> ${escapeHtml(e.action)} ${e.detail?'· '+escapeHtml(e.detail):''}</div></div>`).join('');
+}
+function sortPassedQcToday() {
+  passedQcTodaySortAsc = !passedQcTodaySortAsc;
+  const arrowEl = document.getElementById('passedQcTodaySortArrow');
+  if (arrowEl) arrowEl.textContent = passedQcTodaySortAsc ? '↑ Oldest' : '↓ Latest';
+  renderPassedQcTodayList();
 }
 
 function renderFinalQcList() {
@@ -8022,12 +8050,12 @@ function renderFinalQcList() {
           ${r.work_completed_at ? `<span style="font-size:9px;color:var(--muted);white-space:nowrap" title="Sent to Final QC">${new Date(r.work_completed_at).toLocaleString(undefined,{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>` : ''}
           <button class="qc-btn qc-final-pass" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
           <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
-          <!-- Bug fix (2026-09-08): this is a real Final QC pass now (see
-               sendFinalQcToTrtStock), so it needs the same Electrical
-               Safety gate as Final + Bill -- previously this button had
-               no gate at all, letting a REFURB/REPAIR-REFURB skip that
-               sign-off entirely by routing through here instead. -->
-          <button class="qc-btn" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')">→ TRT Stock</button>
+          <!-- Client-requested (2026-09-08, later call): Leithan
+               specifically shouldn't have this button anymore ("so he
+               doesn't accidentally click one of them") -- hidden for him,
+               left in place for anyone else final-QC-capable, same scope
+               as the Electrical Safety gate right above (isLeithan). -->
+          ${!isLeithan ? `<button class="qc-btn" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')">→ TRT Stock</button>` : ''}
           <!-- Client-requested (2026-09-08 call): "have a button that says
                view details for the popup instead of them clicking on the
                whole row because clicking on the row is how he does the
@@ -8159,7 +8187,13 @@ function buildFinalQcDetailHtml(r) {
       jiField('Outgoing Serial', `<span class="mono">${escapeHtml(r.replacement_sn)}</span>`),
       jiField('Fulfillment Type', CUSTOMER_FULFILLMENT_LABELS[r.customer_fulfillment] || ''),
       jiField('TRT Stock Condition', outStock ? (stockConditionBadge(r.replacement_sn)) : ''),
-      jiField('Previous Service (if from TRT Stock)', outJob ? `${escapeHtml(outJob.work_done||'—')} · ${outJob.status}${outJob.qc_final==='pass'?' · QC passed':''}${outJob.request_id?` · ${outJob.request_id}`:''}` : ''),
+      // Client-requested (2026-09-08, later call): the trailing request_id
+      // (e.g. "· SW-1234") isn't useful to show here -- confirmed not
+      // important, removed. outgoing_service_job_id itself (the real FK
+      // this is derived from) stays exactly as-is everywhere else -- it's
+      // load-bearing for outJob's own lookup right above, just not worth
+      // surfacing as raw text in this one field.
+      jiField('Previous Service (if from TRT Stock)', outJob ? `${escapeHtml(outJob.work_done||'—')} · ${outJob.status}${outJob.qc_final==='pass'?' · QC passed':''}` : ''),
     ].join('');
   }
   const finalQcRows = [
@@ -10833,16 +10867,15 @@ const NEEDS_REPLACEMENT_SN = new Set([
 // unit that was already replaced earlier, no new outgoing unit involved --
 // so neither Replacement App Type nor SN should be hard-required for it,
 // same treatment as REPLACEMENT FOR APP NOT HERE already has.
-// Client-requested (2026-09-08 call): "add the same fields as
-// replacement for apps not here to replacement too" -- this Set is the
-// one real mechanism controlling that difference (drives both the SN/
-// Type asterisks + placeholder text in toggleWorkFields/onInlineWorkChange
-// and the save-time required-field checks in saveQuickUpdate/
-// saveInlineUpdate, all keyed off this same shared constant). Plain
-// REPLACEMENT now gets the identical treatment REPLACEMENT FOR APP NOT
-// HERE already has -- SN and Replacement App Type both become optional
-// ("if known") rather than hard-required before save.
-const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT', 'REPLACEMENT FOR APP NOT HERE', 'RETURN TO STOCK']);
+// REVERTED (2026-09-08, later call same day): an earlier call that same
+// day asked for plain REPLACEMENT to get the identical optional-SN
+// treatment REPLACEMENT FOR APP NOT HERE has -- this same-day follow-up
+// call explicitly reverses that: "If they choose replacement only, they
+// have to be able to put in a serial number" (contrasted directly
+// against the App-Not-Here case, where it stays optional). Real serial
+// required again for plain REPLACEMENT; REPLACEMENT FOR APP NOT HERE and
+// RETURN TO STOCK are unaffected by this reversal.
+const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT FOR APP NOT HERE', 'RETURN TO STOCK']);
 const NEEDS_MTS = new Set(['REPAIR-SENT TO MTS']);
 const NEEDS_SCRAP = new Set(['SCRAP']);
 
