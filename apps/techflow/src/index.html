@@ -3070,7 +3070,7 @@ canvas { max-width: 100%; }
                slice of the shared feed's already-limited window. -->
           <div class="panel" id="passedQcTodayPanel" style="display:none">
             <div class="p-hd">
-              <span class="p-title">Passed QC Today</span>
+              <span class="p-title">Passed QC — Today &amp; Yesterday</span>
               <div style="display:flex;align-items:center;gap:8px">
                 <!-- Client-requested (2026-09-08, later call): "you added
                      the arrow here but it's not functional... filter by
@@ -3338,7 +3338,7 @@ canvas { max-width: 100%; }
               </div>
             </div>
             <div class="tbl-wrap" style="max-height:560px"><table><thead><tr>
-              <th>Date</th><th>SWID</th><th>Clinic</th><th>App SN</th><th>Type</th><th>Work</th><th>Tech</th><th>Tracking</th><th></th>
+              <th>Date</th><th>Service ID</th><th>SWID</th><th>Clinic</th><th>App SN</th><th>Type</th><th>Work</th><th>Tech</th><th>Tracking</th><th></th>
             </tr></thead><tbody id="billingTableBody"></tbody></table></div>
           </div>
           <div>
@@ -8165,26 +8165,33 @@ let passedQcTodaySortAsc = false; // false = latest first (matches the original 
 // own panel (the original 2026-09-08 request this was built for -- "after
 // he does one it's basically gone from HIS view"), but Isaac/billing look
 // at this same panel from THEIR OWN admin/billing login to check what
-// Leithan did today -- for them, session.user_id is their own id, so the
-// query correctly found zero rows every time, even on a day Leithan
-// passed 17 real jobs (confirmed directly against qc_events/audit_log).
-// Scoped to Leithan by name instead of "whoever's logged in" -- he's the
-// one Final QC actor this panel has ever been about, on any login.
+// happened -- for them, session.user_id is their own id, so the query
+// correctly found zero (or only their own rare manual actions) every
+// time, even on a day Leithan passed 17 real jobs (confirmed directly
+// against qc_events/audit_log).
+// Widened further per direct follow-up ("let all the leithan jobs...
+// show on billing log, and yesterday, and everyone"): actor filter
+// dropped entirely (every tech/billing/admin's qc+ship activity, not
+// just one name -- Leithan will still naturally dominate it, he's the
+// one who does Final QC, but this no longer hides anyone else's), and
+// the date window now covers yesterday too, not just today.
 async function renderPassedQcToday() {
   const panel = document.getElementById('passedQcTodayPanel');
   const listEl = document.getElementById('passedQcTodayList');
   const countEl = document.getElementById('passedQcTodayCount');
   if (!panel || !listEl) return;
   panel.style.display = '';
-  const leithanId = techNameToId('Leithan');
-  if (!leithanId) { listEl.innerHTML = '<div class="empty-state">Leithan not found in Team Management</div>'; return; }
   const { data, error } = await sb.from('audit_log').select('*')
-    .eq('actor', leithanId).in('category', ['qc','ship'])
+    .in('category', ['qc','ship'])
     .gte('created_at', new Date(Date.now() - 3*86400000).toISOString())
     .order('created_at', {ascending:false}).limit(200);
   if (error) { listEl.innerHTML = '<div class="empty-state">Load failed</div>'; return; }
   const todayStr = localDateStr();
-  passedQcTodayRows = (data||[]).filter(e => localDateFromTs(e.created_at) === todayStr);
+  const yesterdayStr = localDateStr(new Date(Date.now() - 86400000));
+  passedQcTodayRows = (data||[]).filter(e => {
+    const d = localDateFromTs(e.created_at);
+    return d === todayStr || d === yesterdayStr;
+  });
   if (countEl) countEl.textContent = passedQcTodayRows.length;
   renderPassedQcTodayList();
 }
@@ -13899,7 +13906,7 @@ function renderBillingTable() {
   // catches exactly the cases the two legacy conditions miss without
   // changing what already showed up.
   const rows = APP.data.service.filter(r => r.qc_final==='pass'||r.status==='Shipped'||r.db_billing_status);
-  const filtered = q ? rows.filter(r => [r.swid,r.clinic,r.app_sn,r.technician,r.request_id].some(v => (v||'').toLowerCase().includes(q))) : rows;
+  const filtered = q ? rows.filter(r => [r.swid,r.clinic,r.app_sn,r.technician,r.request_id,r.service_display_id].some(v => (v||'').toLowerCase().includes(q))) : rows;
   document.getElementById('billingCount').textContent = filtered.length+' records';
   document.getElementById('billingTableBody').innerHTML = filtered.slice(0,100).map(r => {
     const trk = r.tracking
@@ -13910,6 +13917,7 @@ function renderBillingTable() {
     const canVoid = APP.session.role === 'admin' || APP.session.role === 'billing';
     return `<tr style="${isVoided?'opacity:.4;background:var(--danger-s);':''}">
       <td style="font-family:var(--mono);font-size:10px;color:var(--muted)">${r.date}${isVoided?'<br><span style="color:var(--danger);font-weight:600;font-size:8px">VOIDED</span>':''}</td>
+      <td style="font-family:var(--mono);font-size:9px;color:var(--muted);white-space:nowrap">${r.service_display_id||'—'}</td>
       <td>${r.swid?`<span class="swid-pill">${r.swid}</span>`:'<span style="color:var(--faint);font-size:10px">—</span>'}</td>
       <td style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.clinic}">${r.clinic||'—'}</td>
       <td class="sn">${r.app_sn||'—'}</td>
