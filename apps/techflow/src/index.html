@@ -2269,7 +2269,18 @@ canvas { max-width: 100%; }
                -- other mini-chart-panels are untouched. -->
           <div class="mini-chart-panel" style="grid-area:chart1;padding-right:8px">
             <div class="mini-chart-title">Work Type Distribution · This Week</div>
-            <div class="chart-container" style="height:105px"><canvas id="chartWorkTypes"></canvas></div>
+            <!-- Client-requested (2026-09-09, real staging test): "the
+                 space there is too much" -- .chart-container's shared
+                 width:100% stretched this canvas to the full panel
+                 width, but the doughnut's own diameter is capped by the
+                 105px height, so Chart.js centered it inside a much
+                 wider box than it needed, leaving a big gap before the
+                 right-side legend. Capped to a width that hugs the
+                 doughnut + legend's actual content instead -- scoped to
+                 this one chart-container (inline style beats the shared
+                 class), chartShippedTrend's sibling chart (no legend,
+                 genuinely wants the full width) is untouched. -->
+            <div class="chart-container" style="height:105px;width:230px;max-width:100%"><canvas id="chartWorkTypes"></canvas></div>
           </div>
           <div class="mini-chart-panel" style="grid-area:chart2">
             <div class="mini-chart-title">Units Shipped · Last 7 Days</div>
