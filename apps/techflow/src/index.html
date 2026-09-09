@@ -6213,15 +6213,12 @@ async function demoApi(action, p) {
         const { data: replMatches, error: replLookupErr } = await sb.from('service_requests')
           .select('request_id,status,checked_in_at').eq('app_sn', replSnUpper).eq('voided', false)
           .order('checked_in_at', {ascending:false}).limit(1);
-        // TEMPORARY diagnostic (2026-09-09, remove once the 3rd real repro
-        // is explained) -- the fix above tested correct in isolation but
-        // still failed to prevent a real duplicate on a real staging test
-        // AFTER shipping. Rather than guess again, this writes exactly
-        // what the live query actually saw, queryable directly regardless
-        // of what's visible in the browser.
-        sb.from('audit_log').insert({actor: APP.session.user_id, role_at_time: APP.session.role, category:'work',
-          action:'DIAG replSn lookup', detail: JSON.stringify({raw:p.replacement_sn, upper:replSnUpper, matches:replMatches, err:replLookupErr?.message||null}).slice(0,900),
-          request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
+        // Diagnostic instrumentation from the 2026-09-09 investigation
+        // removed -- a stale browser tab (old JS still in memory from
+        // before this fix deployed) explained the one real test that
+        // still failed after shipping; a follow-up test in a freshly
+        // reloaded tab confirmed the fix itself is correct. No reason to
+        // keep writing an audit_log row on every real save going forward.
         if (replLookupErr) { toast(friendlyError(replLookupErr, 'Could not check for an existing replacement job -- work not saved, try again')); return null; }
         const existingReplJobRaw = replMatches && replMatches[0];
         const existingReplJob = existingReplJobRaw ? { request_id: existingReplJobRaw.request_id, status: STATUS_FROM_DB[existingReplJobRaw.status] || existingReplJobRaw.status } : null;
