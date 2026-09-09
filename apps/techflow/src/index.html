@@ -12216,12 +12216,24 @@ function renderMyHistory() {
   // clicking it doesn't also pop the modal open underneath it.
   document.getElementById('myHistoryBody').innerHTML = h.length === 0
     ? '<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
-    : h.map(r => `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
+    : h.map(r => {
+        // Client-requested (2026-09-08, later call): a TRT Stock unit
+        // consumed as a replacement should read "Used for Replacement"
+        // (with the date), not its raw status ("In Progress" reads as if
+        // it's still open work). usedAsReplJob is the job it was used FOR
+        // -- outgoing_service_job_id is a forward link on that job, so
+        // this is a reverse lookup for r's own row.
+        const usedAsReplJob = APP.data.service.find(x => x.outgoing_service_job_id === r.request_id);
+        const statusCell = usedAsReplJob
+          ? `<span class="status-badge" style="background:var(--panel);color:var(--muted)">Used for Replacement · ${usedAsReplJob.date||''}</span>`
+          : statusBadge(r.status);
+        return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
         <td class="sn">${r.app_sn}</td><td>${r.clinic}</td>
-        <td>${workBadge(r.work_done)}</td><td>${statusBadge(r.status)}</td>
+        <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
         <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${r.date}</td>
         <td>${r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="event.stopPropagation();moveBackToActive('${r.request_id}')">→ Active Jobs</button>` : ''}</td>
-      </tr>`).join('');
+      </tr>`;
+      }).join('');
 }
 
 async function moveBackToActive(requestId) {
