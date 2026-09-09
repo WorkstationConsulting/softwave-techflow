@@ -7941,7 +7941,18 @@ async function leithanElecGenerate(id) {
 // technician -- this is specifically "recharge sheets Leithan signed
 // off," not every generation that happens to reference him some other way.
 let leithanRcHistoryOpen = false;
+// Bug fix (2026-09-08, later call): "spam it and it disappears... click
+// again it shows" -- a real race, not just the normal open/close toggle:
+// clicking again before the in-flight fetch below finished could flip
+// leithanRcHistoryOpen back closed, and the fetch would then still land
+// and repopulate listEl into an now-hidden (but populated) wrap -- the
+// NEXT click "opens" it showing stale content from whichever fetch
+// happened to land last, not necessarily the most recent click. Guarded
+// with a fetch-in-flight flag, same shape as this app's other duplicate-
+// click guards (saveTracking, submitAdHoc).
+let leithanRcHistoryLoading = false;
 function toggleLeithanRcHistory() {
+  if (leithanRcHistoryLoading) return;
   leithanRcHistoryOpen = !leithanRcHistoryOpen;
   const wrap = document.getElementById('leithanRcHistoryWrap');
   if (wrap) wrap.style.display = leithanRcHistoryOpen ? 'block' : 'none';
@@ -7950,10 +7961,15 @@ function toggleLeithanRcHistory() {
 async function loadLeithanRcHistory() {
   const listEl = document.getElementById('leithanRcHistoryList');
   if (!listEl) return;
+  leithanRcHistoryLoading = true;
   listEl.innerHTML = 'Loading…';
   const { data, error } = await sb.from('recharge_generations')
     .select('filename,generated_at,applicator_type,applicator_serial,app_sn,pdf_url,signed_at')
     .eq('signed_by', APP.session.user_id).order('generated_at', {ascending:false}).limit(25);
+  leithanRcHistoryLoading = false;
+  // The panel may have been closed again while this was in flight --
+  // don't repopulate a hidden panel with what could now be stale content.
+  if (!leithanRcHistoryOpen) return;
   if (error) { listEl.innerHTML = escapeHtml(friendlyError(error, 'Could not load history')); return; }
   listEl.innerHTML = (data||[]).length
     ? data.map(g => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">
