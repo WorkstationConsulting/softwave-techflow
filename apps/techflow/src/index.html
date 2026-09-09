@@ -1844,6 +1844,23 @@ canvas { max-width: 100%; }
      dead PIN-flavored code, not just relabeling it. -->
 
 <!-- ============= MODALS ============= -->
+<!-- Client-requested (2026-09-08, later call): "it should pop up the
+     recharge sheet for them to fill it out... it'll go to the draft...
+     a similar like a pop-up window" -- gates Complete + Return to Stock
+     on REFURB/REPAIR-REFURB TRT Stock jobs having a real recharge_
+     generations row on file yet (same check saveQuickUpdate's Final QC
+     path already uses for normal customer jobs, see completeInternalStock/
+     checkRechargeSheetThenComplete), instead of building a second,
+     parallel copy of the entire multi-section Recharge Sheet form inside
+     a modal -- reuses the proven rcFillFromDraft prefill+navigate flow
+     Final QC's own modal already relies on for the identical need. -->
+<div class="modal-bg" id="rcRequiredModal">
+  <div class="modal-card">
+    <div class="modal-hd"><div class="modal-title">Recharge Sheet Required</div><button class="close-btn" onclick="closeModal('rcRequiredModal')">✕</button></div>
+    <div class="modal-body" id="rcRequiredBody"></div>
+    <div class="modal-foot"><button class="btn-g" onclick="closeModal('rcRequiredModal')">Cancel</button></div>
+  </div>
+</div>
 <div class="modal-bg" id="finalQcModal">
   <div class="modal-card">
     <div class="modal-hd"><div class="modal-title">Final QC Pass → Auto-Create Billing Entry</div><button class="close-btn" onclick="closeModal('finalQcModal')">✕</button></div>
@@ -10270,7 +10287,7 @@ async function renderActiveJobs() {
               const isInternalComplete = isTrtStockRow && !toBacklog && !isReplacementOut && !isOtherOverride;
               const btnText = toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
               const labelText = toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
-              const btnClick = isInternalComplete ? `completeInternalStock('${r.request_id}')` : `saveInlineUpdate('${r.request_id}',true)`;
+              const btnClick = isInternalComplete ? `checkRechargeSheetThenComplete('${r.request_id}')` : `saveInlineUpdate('${r.request_id}',true)`;
               return `<button class="inline-done" id="jdone-${r.request_id}" onclick="${btnClick}">${btnText}</button>
             <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>`;
             })()}
@@ -10471,7 +10488,7 @@ function onInlineWorkChange(id) {
     const isInternalComplete = isTrtStockRow && !toBacklog && !isReplacementOut && !isOtherOverride;
     doneBtn.textContent = toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
     if (doneLabelEl) doneLabelEl.textContent = toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
-    doneBtn.setAttribute('onclick', isInternalComplete ? `completeInternalStock('${id}')` : `saveInlineUpdate('${id}',true)`);
+    doneBtn.setAttribute('onclick', isInternalComplete ? `checkRechargeSheetThenComplete('${id}')` : `saveInlineUpdate('${id}',true)`);
   }
   // Client-requested (2026-08-27): the Outgoing Unit column only exists
   // while this job actually needs one -- when it doesn't, the left
@@ -10586,6 +10603,34 @@ async function sendJobToBacklogWaitingReplacement(id) {
 // SN/Type, Provider Form, Scrap/MTS reasons are all customer- or
 // replacement-specific and genuinely don't apply to a pure internal
 // service completion.
+// Client-requested (2026-09-08, later call): a real Recharge Sheet
+// (recharge_generations row) is now required before an Internal TRT
+// Stock REFURB/REPAIR-REFURB job can complete -- same check
+// saveQuickUpdate's Final QC path already uses for a normal customer
+// job, applied here too. Opens the new modal (rcRequiredModal) instead
+// of just blocking, with a direct path to go generate one
+// (rcFillFromDraft, same navigate+prefill Final QC's own modal uses).
+// Called before completeInternalStock itself, not folded into it, so
+// the Complete button's onclick stays a single simple call either way.
+async function checkRechargeSheetThenComplete(id) {
+  const w = (document.getElementById('jw-'+id)?.value||'').toUpperCase();
+  if (['REFURB','REPAIR-REFURB'].includes(w)) {
+    const r = APP.data.service.find(x => x.request_id === id);
+    const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', r?.app_sn || '').limit(1);
+    if (!rrExisting || !rrExisting.length) {
+      document.getElementById('rcRequiredBody').innerHTML = `
+        <div class="confirm-strip">This is a Refurb/Repair + Refurb TRT Stock unit — fill out and generate its Recharge Sheet before completing.</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0">
+          <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${escapeHtml(r?.app_sn||'')}</div></div>
+          <div><div class="fl">Work Performed</div><div style="font-size:13px;font-weight:500">${workBadge(w)}</div></div>
+        </div>
+        <button type="button" class="btn-p" style="width:100%;margin:0" onclick="closeModal('rcRequiredModal'); rcFillFromDraft('${id}')">Fill Recharge Sheet & Generate →</button>`;
+      document.getElementById('rcRequiredModal').classList.add('show');
+      return;
+    }
+  }
+  completeInternalStock(id);
+}
 async function completeInternalStock(id) {
   const appType = document.getElementById('jt-'+id)?.value || '';
   if (!appType) { toast('App Type required'); return; }
@@ -10596,9 +10641,17 @@ async function completeInternalStock(id) {
   const ref1116Val = document.getElementById('jref1116-'+id)?.value.trim() || '';
   // Same DHR-required gate as saveInlineUpdate's identical check --
   // Isaac's own §8C: "If Work Performed = REFURB / REPAIR_REFURB:
-  // require Recharge/DHR before completion."
+  // require Recharge/DHR before completion." Now a fallback only --
+  // checkRechargeSheetThenComplete's real recharge_generations gate
+  // (above) runs first; a tech who somehow reaches this function
+  // directly with a sheet on file but these three inline fields still
+  // blank (filled out on the Recharge Sheet screen instead of this card)
+  // is not blocked a second time for the same underlying requirement.
   if (['REFURB','REPAIR-REFURB'].includes(w)) {
-    if (!elPosVal || !ref110Val || !ref1116Val) {
+    const r = APP.data.service.find(x => x.request_id === id);
+    const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', r?.app_sn || '').limit(1);
+    const hasRechargeSheet = !!(rrExisting && rrExisting.length);
+    if (!hasRechargeSheet && (!elPosVal || !ref110Val || !ref1116Val)) {
       toast('El_Pos, Outgoing Shock Count, and Reference Drive Levels 11-16 are all required for REFURB/REPAIR-REFURB before completing.');
       return;
     }
