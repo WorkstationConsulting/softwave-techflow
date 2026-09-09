@@ -10629,7 +10629,7 @@ async function checkRechargeSheetThenComplete(id) {
       return;
     }
   }
-  completeInternalStock(id);
+  await completeInternalStock(id);
 }
 async function completeInternalStock(id) {
   const appType = document.getElementById('jt-'+id)?.value || '';
@@ -11590,7 +11590,14 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     document.getElementById('quReplacementSn')?.focus();
     return;
   }
-  if (NEEDS_REPLACEMENT_SN.has(w) && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementType) {
+  // Bug fix (2026-09-08, caught via live-code execution, not just review):
+  // "Don't Have It Yet" only bypassed the Replacement SN check above --
+  // this SEPARATE Replacement App Type check has the exact same
+  // NEEDS_REPLACEMENT_SN/REPLACEMENT_SN_OPTIONAL shape and was still
+  // firing, silently blocking the one button that exists specifically
+  // for "I don't have any details on the replacement yet" with a
+  // "Replacement App Type required" toast.
+  if (!waitingForReplacement && NEEDS_REPLACEMENT_SN.has(w) && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementType) {
     toast(w === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + workDone);
     return;
   }
