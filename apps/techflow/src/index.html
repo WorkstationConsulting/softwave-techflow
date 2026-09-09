@@ -1875,6 +1875,19 @@ canvas { max-width: 100%; }
      on the row is how he does the electrical safety test currently."
      Deliberately a separate button + separate modal from the existing
      row-click (toggleLeithanElecRow) rather than reusing it. -->
+<!-- Client-requested (2026-09-08 call, reiterated 2026-09-09): Client
+     History's detail view "isn't justifying the screen" -- was a small
+     sidebar panel only. Same content, same renderTimelineEvent markup
+     (see showAppHistory), just also shown full-size here so nothing
+     needs scrolling in a cramped 300px column to read a unit's whole
+     service history. -->
+<div class="modal-bg" id="historyDetailModal">
+  <div class="modal-card" style="width:800px;max-width:92vw;max-height:88vh;overflow-y:auto">
+    <div class="modal-hd"><div class="modal-title">Full Service History</div><button class="close-btn" onclick="closeModal('historyDetailModal')">✕</button></div>
+    <div class="modal-body" id="historyDetailModalBody"></div>
+    <div class="modal-foot"><button class="btn-g" style="margin:0;flex:1" onclick="closeModal('historyDetailModal')">Close</button></div>
+  </div>
+</div>
 <div class="modal-bg" id="finalQcDetailModal">
   <div class="modal-card" style="width:640px;max-width:92vw;max-height:88vh;overflow-y:auto">
     <div class="modal-hd"><div class="modal-title" id="finalQcDetailTitle">Service Order</div><button class="close-btn" onclick="closeModal('finalQcDetailModal')">✕</button></div>
@@ -2407,8 +2420,13 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()">
                 <!-- Client-requested (2026-09-03 call, "I meant Ad-Hoc
-                     Entry"): same bypass as Check-In -- see ciSnUnknown. -->
-                <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
+                     Entry"): same bypass as Check-In -- see ciSnUnknown.
+                     Client-requested (2026-09-09, later feedback): a TRT
+                     Stock unit's own serial is never unknown -- it's the
+                     one thing identifying which physical unit is in
+                     stock -- so this bypass is hidden for it (see
+                     updateTrtStockFieldHints). -->
+                <div id="ahSnUnknownRow" style="display:flex;align-items:center;gap:6px;margin-top:5px">
                   <input type="checkbox" id="ahSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('ahSn','ahSnUnknown');toggleSnUnknownReason('ahSnUnknownReasonRow','ahSnUnknown')">
                   <label for="ahSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
                 </div>
@@ -2616,11 +2634,11 @@ canvas { max-width: 100%; }
               <span class="p-title">My History</span>
               <input type="text" id="myHistorySearch" placeholder="Search serial…" oninput="renderMyHistory()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px;margin-left:10px">
               <div class="history-filters" style="margin-left:auto">
-                <button class="hf-btn on" id="myHistFilterRecent" onclick="setMyHistoryFilter('recent')">Recent</button>
+                <button class="hf-btn" id="myHistFilterRecent" onclick="setMyHistoryFilter('recent')">Recent</button>
                 <button class="hf-btn" id="myHistFilterAllQc" onclick="setMyHistoryFilter('all_final_qc')">Everything Sent to Final QC</button>
                 <!-- Client-requested (2026-09-08 call): "show all services
                      done by each tech not just the ones that went to QC." -->
-                <button class="hf-btn" id="myHistFilterAllServices" onclick="setMyHistoryFilter('all_services')">All Services</button>
+                <button class="hf-btn on" id="myHistFilterAllServices" onclick="setMyHistoryFilter('all_services')">All Services</button>
               </div>
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Status</th><th>Date</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
@@ -2700,7 +2718,7 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="mwCiSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwidMyWork()">
                 <!-- Client-requested (2026-09-03 call): same bypass as the
                      Admin Check-In copy above -- see ciSnUnknown. -->
-                <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
+                <div id="mwCiSnUnknownRow" style="display:flex;align-items:center;gap:6px;margin-top:5px">
                   <input type="checkbox" id="mwCiSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('mwCiSn','mwCiSnUnknown');toggleSnUnknownReason('mwCiSnUnknownReasonRow','mwCiSnUnknown')">
                   <label for="mwCiSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
                 </div>
@@ -2869,7 +2887,7 @@ canvas { max-width: 100%; }
                    App SN unknown" bypass Replacement SN already has, now on
                    the original check-in serial too -- not mandatory when
                    checked, see submitCheckIn. -->
-              <div style="display:flex;align-items:center;gap:6px;margin-top:5px">
+              <div id="ciSnUnknownRow" style="display:flex;align-items:center;gap:6px;margin-top:5px">
                 <input type="checkbox" id="ciSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('ciSn','ciSnUnknown');toggleSnUnknownReason('ciSnUnknownReasonRow','ciSnUnknown')">
                 <label for="ciSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
               </div>
@@ -5513,25 +5531,27 @@ async function demoApi(action, p) {
       // only, no new data needed. apps_done_today kept for anything still
       // reading the old combined field.
       const shippedTodayRows = D.service.filter(r=>r.status==='Shipped' && r.shipped_date===todayStr);
-      // REDEFINED (2026-09-08, later call): Isaac's explicit new
-      // definitions -- "To Be Shipped" = everything sitting in Leithan's
-      // Final QC queue right now (same set Pending Final QC already
-      // shows -- deliberate, not a mistake, per his own description).
-      // "Confirmed Shipped" = everything Leithan has QC'd today, pass OR
-      // fail (previously: tracking-added-but-not-Perry-scanned vs
-      // Perry's physical scan -- that distinction is gone from these two
-      // tiles). Needs today's real qc_events rows (pass+fail), which
+      // REDEFINED (2026-09-08, later call), then CORRECTED (2026-09-09,
+      // real staging feedback): Isaac's first description had "To Be
+      // Shipped" as Leithan's pending queue -- his own follow-up
+      // corrected that: "to be shipped kpi should be everything leithan
+      // has passed for the day" (pass only, not the pending count).
+      // "Confirmed Shipped" unchanged -- everything Leithan's QC'd today,
+      // pass OR fail. Both need today's real qc_events rows, which
       // D.service's cached qc_final only reflects the CURRENT/latest
-      // result, not "was this today" -- one small live query, same
+      // result, not "was this today" -- two small live queries, same
       // pattern loadBillingDiagnostics already uses for a day-bounded
       // qc_events count.
       const dayEnd = localDateStr(new Date(Date.now() + 86400000));
-      const { count: qcdTodayCount } = await sb.from('qc_events')
-        .select('qc_event_id', {count:'exact', head:true})
-        .eq('qc_stage', 'final').gte('performed_at', todayStr).lt('performed_at', dayEnd);
+      const [{ count: passedTodayCount }, { count: qcdTodayCount }] = await Promise.all([
+        sb.from('qc_events').select('qc_event_id', {count:'exact', head:true})
+          .eq('qc_stage', 'final').eq('result', 'pass').gte('performed_at', todayStr).lt('performed_at', dayEnd),
+        sb.from('qc_events').select('qc_event_id', {count:'exact', head:true})
+          .eq('qc_stage', 'final').gte('performed_at', todayStr).lt('performed_at', dayEnd),
+      ]);
       return {
         apps_done_today: shippedTodayRows.length,
-        to_be_shipped_today: D.service.filter(r=>r.status==='Pending Final QC').length,
+        to_be_shipped_today: passedTodayCount || 0,
         confirmed_shipped_today: qcdTodayCount || 0,
         in_progress: D.service.filter(r=>r.status==='In Progress').length,
         pending_final_qc: D.service.filter(r=>r.status==='Pending Final QC').length,
@@ -8325,7 +8345,7 @@ async function renderLiveRoom() {
       <div class="kpi-body">
         <div class="kpi-lbl">To Be Shipped</div>
         <div class="kpi-val">${k.to_be_shipped_today}</div>
-        <div class="kpi-d">Leithan's queue</div>
+        <div class="kpi-d">Leithan passed today</div>
       </div>
     </div>
     <div class="kpi kpi-primary">
@@ -10624,7 +10644,7 @@ async function checkRechargeSheetThenComplete(id) {
           <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${escapeHtml(r?.app_sn||'')}</div></div>
           <div><div class="fl">Work Performed</div><div style="font-size:13px;font-weight:500">${workBadge(w)}</div></div>
         </div>
-        <button type="button" class="btn-p" style="width:100%;margin:0" onclick="closeModal('rcRequiredModal'); rcFillFromDraft('${id}')">Fill Recharge Sheet & Generate →</button>`;
+        <button type="button" class="btn-p" style="width:100%;margin:0" onclick="closeModal('rcRequiredModal'); rcAutoCompleteInternalStockId='${id}'; rcFillFromDraft('${id}')">Fill Recharge Sheet & Generate →</button>`;
       document.getElementById('rcRequiredModal').classList.add('show');
       return;
     }
@@ -10681,21 +10701,29 @@ async function completeInternalStock(id) {
 async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   const appType = document.getElementById('jt-'+id)?.value||'';
   if (!appType) { toast('App Type required'); return; }
+  const w = document.getElementById('jw-'+id)?.value||'';
+  const wu = w.toUpperCase();
+  const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
+  const replType = document.getElementById('jrat-'+id)?.value||'';
   // Client-requested (2026-08-15 call): can't transfer to Final QC until
   // the App SN is actually filled in -- jobs can exist without one (see
   // snEdit-${id}, the dedicated fix-it-later row), so this was previously
   // possible. Checks the live edit field if that row's open, otherwise
   // the record's own app_sn.
-  if (markDone) {
+  // Bug fix (2026-09-09, real staging test): this predates Replacement
+  // For App Not Here's SN-unknown case entirely (2026-08-18) and had no
+  // exception for it -- a job whose ORIGINAL serial is genuinely unknown
+  // (that's the whole point of this work type) could never reach Final
+  // QC at all, even with a real Replacement SN typed in. Leithan's own
+  // queue already shows the replacement_sn as the effective serial for
+  // exactly this case (displaySn in renderFinalQcList) -- this exemption
+  // just lets the save that gets it there actually go through.
+  if (markDone && !(wu === 'REPLACEMENT FOR APP NOT HERE' && replSn)) {
     const sr = APP.data.service.find(r=>r.request_id===id);
     const liveSnEl = document.getElementById('snEditSn-'+id);
     const currentSn = (liveSnEl && liveSnEl.offsetParent !== null ? liveSnEl.value : sr?.app_sn || '').trim();
     if (!currentSn) { toast('Applicator Serial Number required before sending to Final QC'); return; }
   }
-  const w = document.getElementById('jw-'+id)?.value||'';
-  const wu = w.toUpperCase();
-  const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
-  const replType = document.getElementById('jrat-'+id)?.value||'';
   // Client-requested (2026-08-25): "click here if App SN unknown" -- see
   // saveQuickUpdate's identical field for the full rationale.
   const replSnUnknown = document.getElementById('jrsnUnknown-'+id)?.checked || false;
@@ -11210,12 +11238,27 @@ const OUTCOME_OPTIONS = [
 // for -- Return to TRT Stock's own meaning is now covered by the RTS/TRT
 // Owned choice that replaces Doctor Name on a TRT Stock row (see
 // updateTrtStockFieldHints), so it's dropped here too, not just
-// Return Same Unit/Replacement. Only these three real outcomes apply to
-// stock housekeeping: send it out for repair, upgrade it, or scrap it.
-const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE']);
+// Replacement.
+// Bug fix (2026-09-09, real staging test): this left TRT Stock with NO
+// valid Outcome for the ordinary case -- just doing the Refurb/Repair
+// work and returning it to stock, ("Complete + Return to Stock", the
+// most common path by far) -- MTS/Upgrade/Scrap are all real
+// escalations, none of them fit "nothing unusual happened." Isaac's own
+// fix: relabel 'return_to_customer|HERE' (legacyWorkDoneFromParts
+// already turns it into the exact right value -- REFURB/REPAIR/etc,
+// straight from Work Performed -- for a non-exchange outcome) as "Same
+// as Work Performed" for TRT Stock context instead of inventing a new
+// value; "Return Same Unit" doesn't read right for a job with no
+// customer, but the underlying meaning (this unit, unchanged identity,
+// just serviced) is identical.
+const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['return_to_customer|HERE', 'to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE']);
+const TRT_STOCK_OUTCOME_LABEL_OVERRIDES = { 'return_to_customer|HERE': 'Same as Work Performed' };
 function outcomeOptionsHtml(selectedKey, isTrtStock) {
   const opts = isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS;
-  return opts.map(o => `<option value="${o.value}" ${selectedKey===o.value?'selected':''}>${o.label}</option>`).join('');
+  return opts.map(o => {
+    const label = isTrtStock ? (TRT_STOCK_OUTCOME_LABEL_OVERRIDES[o.value] || o.label) : o.label;
+    return `<option value="${o.value}" ${selectedKey===o.value?'selected':''}>${label}</option>`;
+  }).join('');
 }
 
 // Client-requested (2026-09-08, Phase 3): fires on either new dropdown
@@ -11327,6 +11370,18 @@ function toggleRepairTagChip(el, containerId) {
     } else {
       const npf = [...container.querySelectorAll('.hf-btn')].find(b => b.dataset.tag === 'no-problem-found');
       if (npf) npf.classList.remove('on');
+      // Client-requested (2026-09-09, real staging test): a real part
+      // being replaced means real repair work happened, not just
+      // Refurb (cleaning/cosmetic) -- prompt (not block, Isaac's own
+      // word) to switch to Repair + Refurb. Shared by both Ad-Hoc
+      // (quPartsTags -> quWorkPerformed) and Active Jobs (jp-${id} ->
+      // jwp-${id}), so the Work Performed element id is derived from
+      // containerId rather than hardcoded.
+      const wpElId = containerId === 'quPartsTags' ? 'quWorkPerformed' : containerId.replace(/^jp-/, 'jwp-');
+      const wpEl = document.getElementById(wpElId);
+      if (wpEl && wpEl.value === 'refurb') {
+        toast('A part was selected — consider changing Work Performed to "Repair + Refurb" instead of just Refurb.');
+      }
     }
   }
   el.classList.toggle('on');
@@ -11510,7 +11565,12 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     // form is check-in-or-update, not update-only (2026-08-19 merge of the
     // old separate Ad-Hoc Entry and Quick Update panels).
     const sn = document.getElementById('ahSn')?.value.trim().toUpperCase() || '';
-    const snUnknown = document.getElementById('ahSnUnknown')?.checked || false;
+    // Client-requested (2026-09-09, real staging test): a TRT Stock
+    // unit's own serial is never unknown -- real enforcement here, on
+    // top of the UI already hiding/unchecking this bypass for TRT Stock
+    // (updateTrtStockFieldHints), same "DOM sugar + real enforcement at
+    // save" split this app uses everywhere else.
+    const snUnknown = clinicIsTrtStock(document.getElementById('ahClinic')?.value) ? false : (document.getElementById('ahSnUnknown')?.checked || false);
     if (!sn && !snUnknown) { toast('Enter an Applicator Serial Number'); return; }
     const snUnknownReason = document.getElementById('ahSnUnknownReason')?.value.trim() || '';
     if (snUnknown && !snUnknownReason) { toast('Enter a reason the SN is unknown'); return; }
@@ -12401,7 +12461,10 @@ async function submitAdHocTrtStock(sn) {
   }
 }
 
-let myHistoryFilter = 'recent';
+// Client-requested (2026-09-09, real staging test): default to All
+// Services instead of Recent -- matches the "on" class default below on
+// the button markup itself.
+let myHistoryFilter = 'all_services';
 function setMyHistoryFilter(f) {
   myHistoryFilter = f;
   document.getElementById('myHistFilterRecent')?.classList.toggle('on', f==='recent');
@@ -12988,6 +13051,20 @@ function updateTrtStockFieldHints(prefix) {
   // real clinic name.
   const typoHintEl = document.getElementById(prefix+'TrtTypoHint');
   if (typoHintEl) typoHintEl.style.display = (!isTrt && clinicLooksLikeMistypedTrtStock(clinicVal)) ? '' : 'none';
+  // Client-requested (2026-09-09, real staging test): a TRT Stock unit's
+  // own serial is never unknown -- it's the one thing identifying which
+  // physical unit is in stock. Hides the "App SN unknown" bypass (and
+  // unchecks it + its SN field's disabled state, in case it was checked
+  // before Clinic Name became TRT Stock) for all three sites that have
+  // one (ci/mwCi/ah).
+  const snUnknownRow = document.getElementById(prefix+'SnUnknownRow');
+  if (snUnknownRow) {
+    snUnknownRow.style.display = isTrt ? 'none' : '';
+    if (isTrt) {
+      const snUnknownEl = document.getElementById(prefix+'SnUnknown');
+      if (snUnknownEl?.checked) { snUnknownEl.checked = false; syncReplSnUnknown(prefix+'Sn', prefix+'SnUnknown'); }
+    }
+  }
   // Client-requested (2026-09-08 call): Doctor Name has no meaning for an
   // internal TRT Stock unit -- swap it for the RTS/TRT Owned checkboxes
   // (resolveDoctorField reads whichever's checked at save time) instead
@@ -13462,7 +13539,7 @@ async function showAppHistory(sn) {
   const events = checkinEvents.concat(workEvents)
     .concat((data.mts||[]).map(m => ({date:m.date, work_done:m.event, source:'mts'})));
   events.sort((a,b) => (b.date||'').localeCompare(a.date||''));
-  document.getElementById('historyDetail').innerHTML = `
+  const historyDetailHtml = `
     <div class="detail-header">
       <div class="detail-sn">${a.app_sn}</div>
       <div class="detail-clinic">${a.current_owner_clinic||'Unknown'}</div>
@@ -13475,6 +13552,17 @@ async function showAppHistory(sn) {
       </div>
     </div>
     <div>${events.map(e => renderTimelineEvent(e)).join('')}</div>`;
+  document.getElementById('historyDetail').innerHTML = historyDetailHtml;
+  // Client-requested (2026-09-08 call, reiterated 2026-09-09): "the grid
+  // view isn't justifying the screen... it should be big... a modal so
+  // you can scroll through all the service histories." The sidebar panel
+  // above stays (quick reference without leaving the search results
+  // behind it), but every click now ALSO opens the same content full-size
+  // in a real modal -- same HTML, no separate rendering path to drift out
+  // of sync with the sidebar version.
+  const bigEl = document.getElementById('historyDetailModalBody');
+  if (bigEl) bigEl.innerHTML = historyDetailHtml;
+  document.getElementById('historyDetailModal')?.classList.add('show');
 }
 
 function renderTimelineEvent(e) {
@@ -15056,6 +15144,18 @@ function rcOpenConfirm() {
 }
 
 let rcGenerating = false;
+// Client-reported (2026-09-09, real staging test): "after generating the
+// recharge sheet... it stays the same in active jobs it doesn't move."
+// Confirmed against real data -- the sheet genuinely generated
+// (recharge_generations row on file, correct timestamp), but nothing
+// ever called completeInternalStock again afterward; the tech has no
+// reason to know they need to navigate back to Active Jobs and click
+// Complete a second time. Set only by rcRequiredModal's own button
+// (NOT by rcFillFromDraft itself, which Final QC's DHR-required button
+// also calls for an unrelated reason) -- checked once, right after a
+// real successful generation, then cleared either way so a later
+// ordinary generation never auto-triggers this.
+let rcAutoCompleteInternalStockId = null;
 // Client-requested (2026-08-27, call): "you can remove the generate
 // feature from the technician side and add it only for Leithan... the
 // feature for the technician side is only done inputting the details,
@@ -15235,6 +15335,21 @@ async function rcConfirmGenerate() {
     closeModal('rcConfirmModal');
     toast(`Generated ${filename}`);
     renderRechargeSheet();
+    // Client-reported (2026-09-09, real staging test): rcRequiredModal's
+    // button set this before navigating here -- only fire if the sheet
+    // just generated is actually for that same job's serial (a tech
+    // could navigate away and generate something unrelated instead).
+    // Cleared either way, success or mismatch, so a later ordinary
+    // generation never re-triggers this.
+    if (rcAutoCompleteInternalStockId) {
+      const pendingId = rcAutoCompleteInternalStockId;
+      rcAutoCompleteInternalStockId = null;
+      const pendingJob = APP.data.service.find(x => x.request_id === pendingId);
+      if (pendingJob && (pendingJob.app_sn||'').toUpperCase() === (input.appSn||'').toUpperCase()) {
+        toast(`${filename} generated — completing ${pendingId}…`);
+        await completeInternalStock(pendingId);
+      }
+    }
   } catch (err) {
     toast(friendlyError(err, 'Generate failed'));
   } finally {
