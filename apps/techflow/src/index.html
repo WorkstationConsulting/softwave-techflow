@@ -3318,7 +3318,7 @@ canvas { max-width: 100%; }
           <div style="padding:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <input type="date" id="billingDiagDate" class="fi" style="width:150px" onchange="loadBillingDiagnostics()">
           </div>
-          <div id="billingDiagResult" style="padding:0 12px 12px"></div>
+          <div id="billingDiagResult" style="padding:0 12px 12px"><div style="font-size:11px;color:var(--faint)">↑ Pick a date above to see that day's pipeline</div></div>
         </div>
         <!-- Client-requested (2026-09-08 call): "remove the app script and
              shared secret / accounting sheet sync tab on the billing log
@@ -17458,7 +17458,7 @@ async function loadBillingDiagnostics() {
   const dateStr = document.getElementById('billingDiagDate')?.value;
   const el = document.getElementById('billingDiagResult');
   if (!el) return;
-  if (!dateStr) { el.innerHTML = ''; return; }
+  if (!dateStr) { el.innerHTML = '<div style="font-size:11px;color:var(--faint)">↑ Pick a date above to see that day\'s pipeline</div>'; return; }
   el.innerHTML = '<div style="font-size:11px;color:var(--muted)">Loading…</div>';
   const dayStart = dateStr, dayEnd = localDateStr(new Date(new Date(dateStr).getTime() + 86400000));
   const [workDone, qcPassed, billed, shipped, verified, exported] = await Promise.all([
@@ -17469,6 +17469,15 @@ async function loadBillingDiagnostics() {
     sb.from('billing_entries').select('billing_id', {count:'exact', head:true}).gte('confirmed_shipped_at', dayStart).lt('confirmed_shipped_at', dayEnd),
     sb.from('audit_log_exports').select('range_start,range_end').eq('export_type', 'accounting'),
   ]);
+  // Bug fix (2026-09-10, real report): none of these 6 queries were ever
+  // checked for .error -- a real failure (bad permissions, a dropped
+  // connection) silently rendered as a row of zeros, indistinguishable
+  // from "nothing happened that day" and defeating this panel's entire
+  // stated purpose ("immediately see whether a short export is caused by
+  // workflow backlog versus a data/export bug"). Surfaces the real error
+  // instead of a confident-looking wrong answer.
+  const firstError = [workDone, qcPassed, billed, shipped, verified, exported].find(r => r.error);
+  if (firstError) { el.innerHTML = `<div style="font-size:11px;color:var(--danger)">Could not load: ${escapeHtml(firstError.error.message||'unknown error')}</div>`; return; }
   const wasExported = (exported.data||[]).some(r => dateStr >= r.range_start && dateStr <= r.range_end);
   const row = (label, count, note) => `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px">
     <span>${label}</span><span style="font-weight:700;font-family:var(--mono)">${count}${note?` <span style="font-weight:400;color:var(--faint);font-size:10px">${note}</span>`:''}</span></div>`;
