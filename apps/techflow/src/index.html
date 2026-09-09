@@ -14214,8 +14214,18 @@ function renderSwidCoverage() {
       </div>`).join('');
 }
 
-function exportBillingCSV() { toast('CSV export — enable via Apps Script'); }
-function exportCSV() { toast('CSV export — enable via Apps Script'); }
+// Bug fix (2026-09-10, direct report + real question from Isaac: "can't
+// we do it without app script?"): both of these were permanent stubs --
+// never real exports at all, not something that broke or regressed.
+// exportAccountingSheet (Billing Log's own "Accounting Export" button)
+// already does a full, proven, no-external-dependency CSV export --
+// reads its date/status filter fields directly from the DOM, which exist
+// in this single-page app regardless of which view is currently showing,
+// so calling it from Admin Panel works exactly the same as calling it
+// from Billing Log itself (empty filters just means "export everything",
+// same as visiting Billing Log fresh and clicking it there).
+function exportBillingCSV() { exportAccountingSheet(); }
+function exportCSV() { exportAccountingSheet(); }
 
 // ══ MASTER SHEET EXPORT ═════════════════════════════════════════════════
 // Maps real Supabase data into the exact 13-column sequence of the client's
