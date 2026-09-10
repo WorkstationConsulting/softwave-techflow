@@ -3365,6 +3365,13 @@ canvas { max-width: 100%; }
           <div><div class="pg-title">Billing Log</div><div class="pg-sub">Auto-populated on Final QC Pass · Leithan adds shipping + tracking</div></div>
           <div style="display:flex;gap:8px;align-items:center">
             <div class="gs-tag"><span class="si" data-icon="zap"></span> Live · Sheets</div>
+            <!-- Client-requested (2026-09-10, Isaac): date range can filter
+                 by when Leithan passed Final QC, not just when the work
+                 finished. -->
+            <select id="acctExportDateBasis" title="Which date the range filters on" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+              <option value="completed">by Work Completed</option>
+              <option value="qc">by Final QC Pass</option>
+            </select>
             <input type="date" id="acctExportFrom" title="Export from date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
             <span style="font-size:11px;color:var(--muted)">to</span>
             <input type="date" id="acctExportTo" title="Export to date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
@@ -5186,7 +5193,7 @@ async function refreshServiceData() {
     // the export still computes its own client-side billing_status the
     // same way it did before this migration; wiring the export to read
     // FROM these instead is a later phase, not this one.
-    sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type').in('request_id', requestIds),
+    sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type,billing_created_at').in('request_id', requestIds),
     sb.from('current_stock_state').select('app_sn,condition,source,entered_at'),
   ]);
   const stockState = {};
@@ -5209,6 +5216,11 @@ async function refreshServiceData() {
     if (b) {
       row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
       row.shipped_date = localDateFromTs(b.sent_out_at); row.cartridges_sent = b.cartridges_sent||'';
+      // billing_created_at ≈ the moment Leithan passed Final QC (the DB
+      // trigger fires on the pass) -- lets the accounting export filter by
+      // "what Leithan QC'd on date X" as an alternative to work-completed
+      // date (2026-09-10, Isaac).
+      row.billed_date = localDateFromTs(b.billing_created_at);
       // Phase 1 (2026-09-08, migration 63): the real, stored billing_entries
       // columns -- db_ prefix to avoid colliding with accountingRowFields'
       // own client-computed billing_status (a different, export-only
@@ -18072,20 +18084,29 @@ const ACCOUNTING_KEYS = [
 // row; accountingRowFields marks anything short of QC-passed/shipped as
 // billing_status 'IN PROGRESS' (see isBillable there) so accounting can
 // see all activity without mistaking it for something ready to bill.
-function getAccountingRows(from, to) {
+// basis: 'qc' filters/dates by when Leithan passed Final QC
+// (billing_created_at); anything else -> work-completed date (the
+// default, and what the export has always used). Client-requested
+// (2026-09-10, Isaac): "billing should be everything Leithan QC'd today."
+function getAccountingRows(from, to, basis) {
+  const dateOf = basis === 'qc'
+    ? r => r.billed_date || ''
+    : r => localDateFromTs(r.work_completed_at) || r.date;
   return APP.data.service
     .filter(r => r.status !== 'Voided')
-    .map(accountingRowFields)
-    // from/to filter on the same "Date" (work_completed_at, falling back to
-    // checked_in_at) already shown in the export -- optional, so leaving
-    // both blank exports everything same as before.
-    .filter(r => (!from || r.date >= from) && (!to || r.date <= to));
+    .filter(r => { const d = dateOf(r); return (!from || d >= from) && (!to || d <= to); })
+    .map(r => {
+      const row = accountingRowFields(r);
+      if (basis === 'qc' && r.billed_date) row.date = r.billed_date;
+      return row;
+    });
 }
 
 function exportAccountingSheet() {
   const from = document.getElementById('acctExportFrom').value;
   const to = document.getElementById('acctExportTo').value;
-  let rows = getAccountingRows(from, to);
+  const basis = document.getElementById('acctExportDateBasis')?.value || 'completed';
+  let rows = getAccountingRows(from, to, basis);
   // Billing Status filter -- only READY vs IN PROGRESS now (Needs Review
   // removed per Isaac, 2026-09-10).
   const statusFilter = document.getElementById('acctExportStatusFilter')?.value;
