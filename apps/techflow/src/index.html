@@ -6444,6 +6444,14 @@ async function demoApi(action, p) {
       }
       const { error: qcErr } = await withRetry(() => sb.from('qc_events').insert({request_id:p.request_id, qc_stage:'final', result:p.result, performed_by:APP.session.user_id, is_final_pass:isFinalPass, notes:p.reason||null, fail_category:isFinalPass ? null : (p.fail_category||null)}), {label:'Final QC event log'});
       if (qcErr) toast(friendlyError(qcErr, 'QC recorded, but writing the event log failed'));
+      // Everything past this point is post-pass bookkeeping (billing
+      // details, stock condition, audit, alongside-replacement). The
+      // qc_events row is already in -- the unit HAS passed -- so a throw
+      // here (a slow connection, an edge case) must not bubble up as a
+      // generic "Something went wrong" that makes staff re-submit a pass
+      // that already happened. Caught, surfaced with the real reason,
+      // then the normal refresh/return still runs.
+      try {
       // Phase 2 (2026-09-08, Workflow Refactor): a RETURN TO STOCK pass is
       // the real-world moment this unit becomes actually usable -- flip
       // its stock_records condition from needs_work to ready (creates the
@@ -6492,13 +6500,20 @@ async function demoApi(action, p) {
         // lands, and surfaces a real warning if it never does instead of
         // losing the data silently.
         let billWritten = false, billErr = null;
-        for (let billTry = 0; billTry < 8; billTry++) {
-          const res = await sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id).select('billing_id');
-          if (res.error) { billErr = res.error; break; }
-          if (res.data && res.data.length) { billWritten = true; break; }
-          await new Promise(r => setTimeout(r, 350));
+        for (let billTry = 0; billTry < 8 && !billWritten; billTry++) {
+          try {
+            const res = await sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id).select('billing_id');
+            if (res.error) { billErr = res.error; break; }
+            if (res.data && res.data.length) { billWritten = true; break; }
+          } catch (e) {
+            // A slow/flaky connection makes the fetch reject rather than
+            // return {error} -- treat it as a retriable miss, not a throw
+            // that aborts the whole pass and loses cartridges/tracking.
+            billErr = e;
+          }
+          await new Promise(r => setTimeout(r, 400));
         }
-        if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
+        if (!billWritten && billErr) toast(friendlyError(billErr, 'QC recorded, but saving cartridges/tracking/ship-date failed — connection issue, they may need manual entry'));
         else if (!billWritten) toast(`⚠ ${locked[0]?.app_sn || p.request_id}: QC passed, but cartridges/tracking/ship-date didn't attach to the billing record — tell Isaac so it can be added manually.`);
 
         // Client-requested (2026-09-03 call): a TRT Stock unit that was
@@ -6561,11 +6576,15 @@ async function demoApi(action, p) {
         detail: isFinalPass ? (p.tracking ? 'Tracking: '+p.tracking : '') : (p.reason||''),
         request_id:p.request_id, app_sn:locked[0].app_sn,
         entity_type:'service_request'}).then(()=>{});
-      await refreshServiceData();
       // Fire-and-forget, deliberately not awaited -- a slow or failing
       // accounting-sheet push must never delay or block the QC pass the
       // shop floor is waiting on. See pushFinalQcRowToAccountingSheet.
       if (isFinalPass) pushFinalQcRowToAccountingSheet(p.request_id).catch(()=>{});
+      } catch (postErr) {
+        console.error('final_qc: post-pass step failed', postErr);
+        toast('Unit passed QC — but a follow-up step errored (' + (postErr?.message || postErr) + '). Cartridges/tracking may need manual entry; the pass itself is recorded.');
+      }
+      await refreshServiceData().catch(() => {});
       return D.service.find(r=>r.request_id===p.request_id);
     }
     // Phase 5 (2026-09-08 call, §4): "true internal TRT Stock often never
@@ -13629,6 +13648,12 @@ async function confirmFinalQc() {
     closeModal('finalQcModal');
     toast(`✓ ${r.app_sn||'Unit'} → Shipped`);
     renderAdmin();
+  } catch (e) {
+    // Surface the real reason instead of the window-level generic
+    // "Something went wrong" -- and don't let it look like the pass
+    // didn't happen when the qc_events row is already in.
+    console.error('confirmFinalQc failed', e);
+    toast('Final QC hit an error: ' + (e?.message || e) + '. Check the Final QC Queue — if the unit already moved out, it passed.');
   } finally {
     finalQcBusy = false;
     if (btn) { btn.disabled = false; btn.textContent = '✓ Confirm Final QC + Create Billing'; }
