@@ -2823,6 +2823,7 @@ canvas { max-width: 100%; }
               <button class="secondary-action ci-status-btn" id="mwCiBtnOoo" onclick="submitCheckInMyWork('ooo')">Out of Order</button>
               <button class="secondary-action ci-status-btn" id="mwCiBtnRts" onclick="submitCheckInMyWork('rts')">TRT Stock</button>
               <button class="secondary-action ci-status-btn" id="mwCiBtnSorting" onclick="submitCheckInMyWork('needs_sorting')">Check In — Needs Sorting</button>
+              <button class="secondary-action ci-status-btn" id="mwCiBtnCreditHold" onclick="submitCheckInMyWork('credit_hold')">Credit Hold</button>
             </div>
           </div></div>
         </div>
@@ -3023,6 +3024,7 @@ canvas { max-width: 100%; }
             <button class="secondary-action ci-status-btn" id="ciBtnOoo" onclick="submitCheckIn('ooo')">Out of Order</button>
             <button class="secondary-action ci-status-btn" id="ciBtnRts" onclick="submitCheckIn('rts')">TRT Stock</button>
             <button class="secondary-action ci-status-btn" id="ciBtnSorting" onclick="submitCheckIn('needs_sorting')">Check In — Needs Sorting</button>
+            <button class="secondary-action ci-status-btn" id="ciBtnCreditHold" onclick="submitCheckIn('credit_hold')">Credit Hold</button>
           </div>
           </div>
         </div>
@@ -3104,6 +3106,21 @@ canvas { max-width: 100%; }
               <span class="p-meta info" id="finalQcHistoryCount">—</span>
             </div>
             <div id="finalQcHistoryList"></div>
+          </div>
+          <!-- Client-requested (2026-09-10 pt 2, Isaac): "a separate list of
+               all overnight shipments sent out / QC'd by Leithan." Final-QC
+               passes by Leithan on Overnight-priority units, most recent
+               first. Same canFinalHere gate as the panels above. -->
+          <div class="panel" id="leithanOvernightPanel" style="display:none">
+            <div class="p-hd">
+              <div>
+                <span class="p-title">Overnight Shipments — QC'd by Leithan</span>
+                <div style="font-size:10px;color:var(--muted);margin-top:2px">Overnight-priority units Leithan passed Final QC, most recent first · last 30 days</div>
+              </div>
+              <input type="text" id="leithanOvernightSearch" placeholder="Search serial or clinic…" oninput="renderLeithanOvernightList()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px">
+              <span class="p-meta info" id="leithanOvernightCount">—</span>
+            </div>
+            <div id="leithanOvernightList"></div>
           </div>
           <!-- Awaiting Shipping — Perry only. Passed Final QC, not yet boxed
                up / tracking entered. -->
@@ -5817,6 +5834,10 @@ async function demoApi(action, p) {
       const isTrtStock = dest === 'rts';
       const isOOO = dest === 'ooo';
       const isNeedsSorting = dest === 'needs_sorting';
+      // Client-requested (2026-09-10 pt 2, Isaac): a "Credit Hold" check-in
+      // destination -- Taylor knows a clinic is on hold before a unit even
+      // gets worked, so she can park it straight from intake.
+      const isCreditHold = dest === 'credit_hold';
       const swid = isTrtStock ? 0 : (p.swid ? parseInt(p.swid) : null);
       const clinicName = isTrtStock ? 'TRT Stock' : (p.clinic || 'Unknown');
       // customers and applicators are independent tables -- upserting them
@@ -5866,7 +5887,7 @@ async function demoApi(action, p) {
         // selection at pass time (see case 'final_qc'), so the original
         // intake request needs its own never-touched-again column.
         requested_priority: PRIORITY_TO_DB[p.priority] || 'regular',
-        status: isTrtStock ? 'stocked' : isOOO ? 'out_of_order' : isNeedsSorting ? 'needs_sorting' : 'checked_in',
+        status: isTrtStock ? 'stocked' : isOOO ? 'out_of_order' : isNeedsSorting ? 'needs_sorting' : isCreditHold ? 'credit_hold' : 'checked_in',
         checked_in_by: APP.session.user_id,
         customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
         cartridges_received: p.cartridges || null,
@@ -8562,6 +8583,54 @@ function renderFinalQcHistoryList() {
       </div>`;
       }).join('');
 }
+// Client-requested (2026-09-10 pt 2, Isaac): "a separate list of all
+// overnight shipments sent out / QC'd by Leithan." Final-QC passes by
+// Leithan specifically (by name, not the viewing session -- an admin
+// looking at this panel still wants Leithan's list), on units whose
+// priority is Overnight. Same cross-ref-the-cache approach as
+// renderFinalQcHistory; last 30 days.
+let leithanOvernightRows = [];
+async function renderLeithanOvernightList() {
+  const panel = document.getElementById('leithanOvernightPanel');
+  const listEl = document.getElementById('leithanOvernightList');
+  if (!panel || !listEl) return;
+  panel.style.display = '';
+  const leithanId = techNameToId('Leithan');
+  if (!leithanId) { listEl.innerHTML = '<div class="empty-state">No Leithan account on file</div>'; return; }
+  const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
+  const { data, error } = await sb.from('qc_events').select('request_id,performed_at')
+    .eq('qc_stage', 'final').eq('result', 'pass').eq('performed_by', leithanId)
+    .gte('performed_at', cutoff).order('performed_at', {ascending:false}).limit(400);
+  if (error) { listEl.innerHTML = '<div class="empty-state">Load failed</div>'; return; }
+  leithanOvernightRows = (data||[]).map(e => {
+    const r = APP.data.service.find(x => x.request_id === e.request_id);
+    if (!r || r.priority !== 'Overnight') return null;
+    return { ...r, qc_performed_at: e.performed_at };
+  }).filter(Boolean);
+  renderLeithanOvernightListBody();
+}
+function renderLeithanOvernightListBody() {
+  const listEl = document.getElementById('leithanOvernightList');
+  const countEl = document.getElementById('leithanOvernightCount');
+  if (!listEl) return;
+  const q = (document.getElementById('leithanOvernightSearch')?.value||'').trim().toLowerCase();
+  const filtered = q ? leithanOvernightRows.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.tracking||'').toLowerCase().includes(q)) : leithanOvernightRows;
+  if (countEl) countEl.textContent = leithanOvernightRows.length;
+  listEl.innerHTML = filtered.length === 0
+    ? `<div class="empty-state">${q ? 'No match' : 'No overnight units passed by Leithan in the last 30 days'}</div>`
+    : filtered.map(r => `<div class="qc-row" style="flex-direction:column;align-items:stretch">
+        <div style="display:flex;align-items:center;gap:8px;width:100%">
+          <div class="qi">
+            <div class="qi-id">${r.replacement_sn || r.app_sn} <span class="badge" style="background:var(--warning-s);color:var(--warning);font-weight:700;font-size:8px">OVERNIGHT</span></div>
+            <div class="qi-nm">${escapeHtml(r.clinic)} · ${escapeHtml(r.technician||'')} ${r.swid?`· SWID ${r.swid}`:''}${r.tracking?` · ${escapeHtml(r.tracking)}`:''}</div>
+          </div>
+          <span style="font-size:9px;color:var(--muted);white-space:nowrap">${new Date(r.qc_performed_at).toLocaleString(undefined,{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>
+          <button class="qc-btn" style="background:var(--panel)" onclick="toggleFinalQcDetailRow('${r.request_id}')">${finalQcDetailExpanded.has(r.request_id)?'▴ Hide':'▾ Details'}</button>
+        </div>
+        ${finalQcDetailExpanded.has(r.request_id) ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">${buildFinalQcDetailHtml(r)}</div>` : ''}
+      </div>`).join('');
+}
+
 // Client-requested (2026-08-17): Leithan needs a way to route a unit
 // straight to TRT Stock from Final QC instead of shipping it to a
 // customer or failing it -- reuses the same sortTriageRow('RTS') path
@@ -13261,10 +13330,11 @@ async function renderAdmin() {
   finalQcCache = canFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
   finalQcCanFinalHere = canFinalHere;
   renderFinalQcList();
-  if (canFinalHere) { renderPassedQcToday(); renderFinalQcHistory(); }
+  if (canFinalHere) { renderPassedQcToday(); renderFinalQcHistory(); renderLeithanOvernightList(); }
   else {
     document.getElementById('passedQcTodayPanel').style.display = 'none';
     document.getElementById('finalQcHistoryPanel').style.display = 'none';
+    const lop = document.getElementById('leithanOvernightPanel'); if (lop) lop.style.display = 'none';
   }
 
   await refreshAuditLog();
@@ -13596,11 +13666,15 @@ async function doAutoLookupSwid() {
   // option here (safe no-op, not an error).
   if (data.app_type && typeEl && !typeEl.value) { typeEl.value = data.app_type; applySnCap('ciSn', data.app_type); }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
+  // Client-requested (2026-09-10 pt 2, Isaac): also fill from this serial's
+  // most recent prior check-in (App Type / Priority / Doctor / SWID),
+  // beyond the applicators/customers master fields above.
+  prefillCheckInFromPrior('ci', { sn, clinic: clinicEl?.value });
   checkCreditHoldNotice(data.current_customer_swid, 'ciCreditHoldNotice');
   updateTrtStockFieldHints('ci'); // Clinic may have just been set programmatically above, not via typing
 }
 
-const CI_DEST_LABELS = { ready: 'Checked in — moved to Ready Queue', ooo: 'Checked in — Out of Order', rts: 'Checked in — added to TRT Stock', needs_sorting: 'Checked in — Needs Sorting' };
+const CI_DEST_LABELS = { ready: 'Checked in — moved to Ready Queue', ooo: 'Checked in — Out of Order', rts: 'Checked in — added to TRT Stock', needs_sorting: 'Checked in — Needs Sorting', credit_hold: 'Checked in — Credit Hold' };
 async function submitCheckIn(dest) {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   // Client-requested (2026-09-03 call): "click here if app sn unknown...
@@ -13634,10 +13708,10 @@ async function submitCheckIn(dest) {
     if (!email) { toast('Clinic email required'); return; }
     if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
   }
-  const btns = ['ciSubmitBtn','ciBtnOoo','ciBtnRts','ciBtnSorting'].map(id => document.getElementById(id));
-  if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the 4 buttons submits the same form
+  const btns = ['ciSubmitBtn','ciBtnOoo','ciBtnRts','ciBtnSorting','ciBtnCreditHold'].map(id => document.getElementById(id));
+  if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the buttons submits the same form
   btns.forEach(b => { if (b) b.disabled = true; });
-  const clickedBtn = { ready: btns[0], ooo: btns[1], rts: btns[2], needs_sorting: btns[3] }[dest];
+  const clickedBtn = { ready: btns[0], ooo: btns[1], rts: btns[2], needs_sorting: btns[3], credit_hold: btns[4] }[dest];
   const clickedLabel = clickedBtn?.textContent;
   if (clickedBtn) clickedBtn.textContent = 'Checking in…';
   try {
@@ -13693,6 +13767,7 @@ async function doAutoLookupSwidMyWork() {
   }
   if (data.app_type && typeEl && !typeEl.value) { typeEl.value = data.app_type; applySnCap('mwCiSn', data.app_type); }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
+  prefillCheckInFromPrior('mwCi', { sn, clinic: clinicEl?.value });
   checkCreditHoldNotice(data.current_customer_swid, 'mwCiCreditHoldNotice');
   updateTrtStockFieldHints('mwCi'); // Clinic may have just been set programmatically above, not via typing
 }
@@ -13887,6 +13962,35 @@ function findOutgoingServiceJobId(replSn, excludeRequestId) {
   return candidates.sort((a,b) => (b.date||'').localeCompare(a.date||''))[0].request_id;
 }
 const trtReplPicked = {};
+// Client-requested (2026-09-10 pt 2, Isaac): fill the rest of the intake
+// form from the most recent prior record matching either the serial or
+// the clinic (serial wins -- it's the more specific match). Only touches
+// still-empty fields; everything stays editable. Reads the already-loaded
+// APP.data.service cache, no extra query.
+function prefillCheckInFromPrior(prefix, { sn, clinic } = {}) {
+  let prior = null;
+  if (sn) {
+    prior = APP.data.service
+      .filter(r => (r.app_sn||'').toUpperCase() === sn.toUpperCase())
+      .sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
+  }
+  if (!prior && clinic) {
+    prior = APP.data.service
+      .filter(r => (r.clinic||'').trim().toLowerCase() === clinic.trim().toLowerCase())
+      .sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
+  }
+  if (!prior) return;
+  const typeEl = document.getElementById(prefix+'Type'), prioEl = document.getElementById(prefix+'Prio');
+  const doctorEl = document.getElementById(prefix+'Doctor'), swidEl = document.getElementById(prefix+'Swid');
+  if (typeEl && !typeEl.value && prior.app_type && prior.app_type !== '(unknown)') { typeEl.value = prior.app_type; applySnCap(prefix+'Sn', prior.app_type); }
+  if (prioEl && (!prioEl.value || prioEl.selectedIndex === 0) && prior.priority && prior.priority !== 'Regular') {
+    if ([...prioEl.options].some(o => o.value === prior.priority || o.text === prior.priority)) prioEl.value = prior.priority;
+  }
+  if (doctorEl && !doctorEl.value && prior.doctor) doctorEl.value = prior.doctor;
+  if (swidEl && !swidEl.value && prior.swid && prior.swid !== '0') swidEl.value = prior.swid;
+  updateTrtStockFieldHints(prefix);
+}
+
 async function fillClinicSuggestion(inputId, resultsId, clinic, swid, doctor) {
   const inputEl = document.getElementById(inputId);
   if (inputEl) inputEl.value = clinic;
@@ -13907,6 +14011,13 @@ async function fillClinicSuggestion(inputId, resultsId, clinic, swid, doctor) {
     if (doctorEl && !doctorEl.value && data.doctor_name) doctorEl.value = data.doctor_name;
     if (emailEl && !emailEl.value && data.email) emailEl.value = data.email;
   }
+  // Client-requested (2026-09-10 pt 2, Isaac): "populate ALL information
+  // based off clinic name or previous filled-out info." Beyond the
+  // customer master fields above, pull the rest of the intake fields
+  // (App Type, Priority) from this clinic's most recent prior check-in in
+  // the loaded cache -- only into still-blank fields, so Taylor can always
+  // override whatever gets filled.
+  prefillCheckInFromPrior(prefix, { clinic });
   // Picking a suggestion sets .value directly, which doesn't fire the
   // Clinic field's own oninput -- update the TRT Stock hint explicitly.
   updateTrtStockFieldHints(prefix);
@@ -13941,10 +14052,10 @@ async function submitCheckInMyWork(dest) {
     if (!email) { toast('Clinic email required'); return; }
     if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
   }
-  const btns = ['mwCiSubmitBtn','mwCiBtnOoo','mwCiBtnRts','mwCiBtnSorting'].map(id => document.getElementById(id));
-  if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the 4 buttons submits the same form
+  const btns = ['mwCiSubmitBtn','mwCiBtnOoo','mwCiBtnRts','mwCiBtnSorting','mwCiBtnCreditHold'].map(id => document.getElementById(id));
+  if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the buttons submits the same form
   btns.forEach(b => { if (b) b.disabled = true; });
-  const clickedBtn = { ready: btns[0], ooo: btns[1], rts: btns[2], needs_sorting: btns[3] }[dest];
+  const clickedBtn = { ready: btns[0], ooo: btns[1], rts: btns[2], needs_sorting: btns[3], credit_hold: btns[4] }[dest];
   const clickedLabel = clickedBtn?.textContent;
   if (clickedBtn) clickedBtn.textContent = 'Checking in…';
   try {
