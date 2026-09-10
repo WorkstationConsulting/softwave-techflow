@@ -17783,16 +17783,23 @@ function appTypeRatedCapacity(appType) {
 function normalizeShockCount(raw, appType) {
   const s = (raw||'').trim();
   if (!s) return { value: '', flagged: false, reason: '' };
-  const pct = s.match(/^(\d+(?:\.\d+)?)\s*%$/);
+  // Client-reported (2026-09-10, Isaac -- false NEEDS REVIEW flags on
+  // valid numbers): techs write shock counts the human way -- "738,282",
+  // "10,866 shocks", "54,000 shots". Strip thousands-separator commas and
+  // a trailing units word before parsing so a real count isn't rejected
+  // as NEEDS CORRECTION just for its formatting. The original raw text is
+  // still shown verbatim in the reason if it genuinely can't be parsed.
+  const c = s.replace(/,/g, '').replace(/\s*(shocks?|shots?|pulses?|counts?)\s*$/i, '').trim();
+  const pct = c.match(/^(\d+(?:\.\d+)?)\s*%$/);
   if (pct) {
     const cap = appTypeRatedCapacity(appType);
     if (cap == null) return { value: 'NEEDS CORRECTION', flagged: true, reason: `Unresolved capacity for app type "${appType||'(blank)'}" -- cannot convert "${s}" to a count` };
     return { value: String(Math.round(cap * parseFloat(pct[1]) / 100)), flagged: false, reason: '' };
   }
-  const k = s.match(/^(\d+(?:\.\d+)?)\s*K$/i);
+  const k = c.match(/^(\d+(?:\.\d+)?)\s*K$/i);
   if (k) return { value: String(Math.round(parseFloat(k[1]) * 1000)), flagged: false, reason: '' };
-  if (/^\d+$/.test(s)) return { value: s, flagged: false, reason: '' };
-  // Not a recognized numeric format (e.g. "n/a", a typo) -- flagged
+  if (/^\d+$/.test(c)) return { value: c, flagged: false, reason: '' };
+  // Not a recognized numeric format (e.g. "n/a", "-", a typo) -- flagged
   // rather than silently passed through as text in a numeric column.
   return { value: 'NEEDS CORRECTION', flagged: true, reason: `"${s}" is not a recognized numeric/percent/K format` };
 }
