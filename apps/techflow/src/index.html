@@ -3368,17 +3368,14 @@ canvas { max-width: 100%; }
             <input type="date" id="acctExportFrom" title="Export from date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
             <span style="font-size:11px;color:var(--muted)">to</span>
             <input type="date" id="acctExportTo" title="Export to date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
-            <!-- Client-requested (2026-09-08 call): "the billing spreadsheet
-                 export shows too much. Allow us to filter and export just
-                 needs review, ready or in progress. And a check box to click
-                 needs review+ready for export of those too only." -->
+            <!-- Client-requested (2026-09-08): filter by Billing Status.
+                 Needs Review removed (2026-09-10, Isaac) -- only Ready vs
+                 In Progress now. -->
             <select id="acctExportStatusFilter" title="Filter which Billing Status rows to export" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
               <option value="">All statuses</option>
               <option value="READY">Ready only</option>
-              <option value="NEEDS REVIEW">Needs Review only</option>
               <option value="IN PROGRESS">In Progress only</option>
             </select>
-            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="acctExportReadyPlusReview"> Needs Review + Ready only</label>
             <button class="btn-g" onclick="exportAccountingSheet()">↓ Accounting Export</button>
             <button class="btn-g" onclick="exportBillingCSV()">↓ Full CSV</button>
           </div>
@@ -17799,9 +17796,12 @@ function normalizeShockCount(raw, appType) {
   const k = c.match(/^(\d+(?:\.\d+)?)\s*K$/i);
   if (k) return { value: String(Math.round(parseFloat(k[1]) * 1000)), flagged: false, reason: '' };
   if (/^\d+$/.test(c)) return { value: c, flagged: false, reason: '' };
-  // Not a recognized numeric format (e.g. "n/a", "-", a typo) -- flagged
-  // rather than silently passed through as text in a numeric column.
-  return { value: 'NEEDS CORRECTION', flagged: true, reason: `"${s}" is not a recognized numeric/percent/K format` };
+  // Client-requested (2026-09-10, Isaac): the export should show what the
+  // tech actually entered -- no "NEEDS REVIEW" / "NEEDS CORRECTION"
+  // substitution. If it genuinely can't be parsed as a number, the raw
+  // text passes straight through (accounting sees the bad data as-is and
+  // fixes it at the source), it's no longer replaced with a flag word.
+  return { value: s, flagged: false, reason: '' };
 }
 
 // Client-requested (2026-09-07, billing export spec): "avoid blocking
@@ -17888,12 +17888,12 @@ function accountingRowFields(r) {
   // entries record regardless of how it was created (see
   // refreshServiceData's billing_entries join).
   const isBillable = r.qc_final === 'pass' || r.status === 'Shipped' || r.status === 'Pending Tracking' || !!r.db_billing_status;
-  const needsReview = [];
-  if (isBillable) {
-    if (shockActual.flagged) needsReview.push('Actual Shock: ' + shockActual.reason);
-    if (shockOutgoing.flagged) needsReview.push('Outgoing Shock: ' + shockOutgoing.reason);
-    if (outgoingSuspicious) needsReview.push('Outgoing Shock: matches Actual/default after an electrode replacement on a ' + (r.work_done||'') + ' -- confirm this is really the post-service reading');
-  }
+  // Client-requested (2026-09-10, Isaac): the "Needs Review" column and
+  // status are removed from the export -- every row just carries its real
+  // values now. Billing Status is only READY vs IN PROGRESS (has the work
+  // reached billing yet). outgoingSuspicious / the shock-flag reasons are
+  // no longer surfaced here.
+  void outgoingSuspicious;
   return {
     date: localDateFromTs(r.work_completed_at) || r.date,
     // Client-requested (2026-09-08 call): "include it in Accounting
@@ -17951,9 +17951,8 @@ function accountingRowFields(r) {
     requested_priority: r.requested_priority || '',
     tracking: r.tracking || '',
     backup_sheets: r.provider_form_link || '',
-    needs_review: needsReview.join(' | '),
-    billing_status: !isBillable ? 'IN PROGRESS' : (needsReview.length > 0 ? 'NEEDS REVIEW' : 'READY'),
-    _needsReviewFlag: needsReview.length > 0, // internal -- diagnostics/filtering, not an export column itself
+    billing_status: isBillable ? 'READY' : 'IN PROGRESS',
+    _needsReviewFlag: false, // Needs Review removed per Isaac (2026-09-10); kept as a stable key for any old reference
   };
 }
 // Client-requested (2026-09-08): "format the billing spreadsheet
@@ -17972,7 +17971,7 @@ function accountingRowFields(r) {
 //     so this is a pure reorder + one addition, not a breaking change to
 //     what any given column means.
 const ACCOUNTING_HEADERS = [
-  'Date','Service ID','Billing Status','Needs Review','Entry Source','Technician','Clinic Name','Dr. Name','SWID',
+  'Date','Service ID','Billing Status','Entry Source','Technician','Clinic Name','Dr. Name','SWID',
   'Type of Applicator','Applicator Serial Number',
   'Customer Reported Shock Count',
   'What was done?','Work Performed','Outcome','Parts Replaced/Reason for Repair','Actual Shock Count','Outgoing Shock Count',
@@ -17981,7 +17980,7 @@ const ACCOUNTING_HEADERS = [
   'Technician Notes','Backup Sheets',
 ];
 const ACCOUNTING_KEYS = [
-  'date','service_display_id','billing_status','needs_review','entry_source','technician','clinic','doctor','swid',
+  'date','service_display_id','billing_status','entry_source','technician','clinic','doctor','swid',
   'app_type','app_sn',
   'shock_reported',
   'work_done','work_performed','outcome','parts_replaced','shock_actual','shock_outgoing',
@@ -18013,18 +18012,10 @@ function exportAccountingSheet() {
   const from = document.getElementById('acctExportFrom').value;
   const to = document.getElementById('acctExportTo').value;
   let rows = getAccountingRows(from, to);
-  // Client-requested (2026-09-08 call): filter which Billing Status rows
-  // actually get exported -- the dropdown picks one category, the
-  // checkbox is a specific "Ready + Needs Review, skip In Progress"
-  // combo Isaac asked for separately. Checkbox wins if both are set,
-  // since it's the more specific ask.
-  const readyPlusReview = document.getElementById('acctExportReadyPlusReview')?.checked;
+  // Billing Status filter -- only READY vs IN PROGRESS now (Needs Review
+  // removed per Isaac, 2026-09-10).
   const statusFilter = document.getElementById('acctExportStatusFilter')?.value;
-  if (readyPlusReview) {
-    rows = rows.filter(r => r.billing_status === 'READY' || r.billing_status === 'NEEDS REVIEW');
-  } else if (statusFilter) {
-    rows = rows.filter(r => r.billing_status === statusFilter);
-  }
+  if (statusFilter) rows = rows.filter(r => r.billing_status === statusFilter);
   if (!rows.length) { toast('No records match that date range/status filter'); return; }
   const csv = [ACCOUNTING_HEADERS.join(','),
     ...rows.map(r => ACCOUNTING_KEYS.map(k => `"${String(r[k]||'').replace(/"/g,'""')}"`).join(','))
@@ -18044,8 +18035,6 @@ function exportAccountingSheet() {
   a.href=url; a.download=`SoftWave_Accounting_${localDateStr()}${rangeSuffix}.csv`; a.click();
   URL.revokeObjectURL(url);
   toast('Accounting export downloaded');
-  const flaggedCount = rows.filter(r => r._needsReviewFlag).length;
-  if (flaggedCount) toast(`${flaggedCount} row${flaggedCount===1?'':'s'} flagged NEEDS REVIEW — check the last column`);
   // "Exported" in the diagnostics summary below reads this same table --
   // record with whatever range was actually used (today, if neither
   // from/to was picked, same fallback the filename already uses).
