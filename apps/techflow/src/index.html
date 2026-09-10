@@ -17660,7 +17660,17 @@ function accountingRowFields(r) {
     destination_doctor: r.destination_doctor || '',
     outgoing_service_job_id: r.outgoing_service_job_id || '',
     tech_notes: r.tech_notes,
+    // "Cartridges Sent" is written at Final QC pass time (fqCarts field) and
+    // only ever required for Leithan/billing -- everyone else passing Final
+    // QC leaves it blank, and on backlog units Leithan has no way to know
+    // what shipped so he types "0". The cartridge count techs actually
+    // capture is "Cartridges Received" at check-in (cartridges_received,
+    // 138 real rows on file) -- client-reported 2026-09-10 (Isaac): "the
+    // number of cartridges being added doesn't export". Both columns now
+    // export so accounting sees the real intake count regardless of whether
+    // the ship-time field got filled.
     cartridges_sent: r.cartridges_sent || '',
+    cartridges_received: r.cartridges_received || '',
     shipping_type: r.priority || '',
     requested_priority: r.requested_priority || '',
     tracking: r.tracking || '',
@@ -17691,7 +17701,7 @@ const ACCOUNTING_HEADERS = [
   'Customer Reported Shock Count',
   'What was done?','Work Performed','Outcome','Parts Replaced/Reason for Repair','Actual Shock Count','Outgoing Shock Count',
   'Replacement SN','Replacement Clinic','Replacement SWID','Replacement Doctor','Outgoing Service Job ID',
-  'Shipping Type','Requested Priority','Tracking Number','Cartridges Sent',
+  'Shipping Type','Requested Priority','Tracking Number','Cartridges Sent','Cartridges Received',
   'Technician Notes','Backup Sheets',
 ];
 const ACCOUNTING_KEYS = [
@@ -17700,7 +17710,7 @@ const ACCOUNTING_KEYS = [
   'shock_reported',
   'work_done','work_performed','outcome','parts_replaced','shock_actual','shock_outgoing',
   'replacement_sn','replacement_clinic','destination_swid','destination_doctor','outgoing_service_job_id',
-  'shipping_type','requested_priority','tracking','cartridges_sent',
+  'shipping_type','requested_priority','tracking','cartridges_sent','cartridges_received',
   'tech_notes','backup_sheets',
 ];
 
