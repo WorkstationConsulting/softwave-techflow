@@ -4610,6 +4610,21 @@ function isoNextDay(dateStr) {
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 }
+// The UTC instant range [start, end) that covers a calendar day in the
+// shop's timezone (America/New_York). "Today" on the shop floor is the
+// Eastern workday -- the UTC day starts at 7-8pm the evening before, so
+// counting by UTC folds in a chunk of the previous evening and cuts off
+// the current one (Isaac, 2026-09-10: "how the system is tracking today
+// is what's wrong"). EST/EDT resolved automatically.
+function nyDayRangeUTC(dateStr) {
+  const noonUTC = new Date(dateStr + 'T12:00:00Z');
+  const nyHour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hour12: false })
+    .formatToParts(noonUTC).find(p => p.type === 'hour').value) % 24;
+  const offsetHours = nyHour - 12; // e.g. NY shows 8am at noon UTC -> -4 (EDT); 7am -> -5 (EST)
+  const start = new Date(dateStr + 'T00:00:00Z');
+  start.setUTCHours(start.getUTCHours() - offsetHours);
+  return { start: start.toISOString(), end: new Date(start.getTime() + 86400000).toISOString() };
+}
 // Same fix, other direction: stored timestamptz columns (checked_in_at,
 // sent_out_at, work_completed_at, created_at, updated_at...) come back
 // from Supabase as UTC ISO strings, and this app was slicing the first 10
@@ -13971,7 +13986,7 @@ const trtReplPicked = {};
 // the clinic (serial wins -- it's the more specific match). Only touches
 // still-empty fields; everything stays editable. Reads the already-loaded
 // APP.data.service cache, no extra query.
-function prefillCheckInFromPrior(prefix, { sn, clinic } = {}) {
+async function prefillCheckInFromPrior(prefix, { sn, clinic } = {}) {
   let prior = null;
   if (sn) {
     prior = APP.data.service
@@ -13986,12 +14001,20 @@ function prefillCheckInFromPrior(prefix, { sn, clinic } = {}) {
   if (!prior) return;
   const typeEl = document.getElementById(prefix+'Type'), prioEl = document.getElementById(prefix+'Prio');
   const doctorEl = document.getElementById(prefix+'Doctor'), swidEl = document.getElementById(prefix+'Swid');
+  const emailEl = document.getElementById(prefix+'Email');
   if (typeEl && !typeEl.value && prior.app_type && prior.app_type !== '(unknown)') { typeEl.value = prior.app_type; applySnCap(prefix+'Sn', prior.app_type); }
   if (prioEl && (!prioEl.value || prioEl.selectedIndex === 0) && prior.priority && prior.priority !== 'Regular') {
     if ([...prioEl.options].some(o => o.value === prior.priority || o.text === prior.priority)) prioEl.value = prior.priority;
   }
   if (doctorEl && !doctorEl.value && prior.doctor) doctorEl.value = prior.doctor;
   if (swidEl && !swidEl.value && prior.swid && prior.swid !== '0') swidEl.value = prior.swid;
+  // Client-requested (2026-09-10, Taylor via Isaac): the clinic email
+  // should populate too. It's not on the cached service row -- pull it
+  // from customers by the prior record's swid.
+  if (emailEl && !emailEl.value && prior.swid && prior.swid !== '0') {
+    const { data } = await sb.from('customers').select('email').eq('swid', Number(prior.swid)).maybeSingle();
+    if (data?.email && !emailEl.value) emailEl.value = data.email;
+  }
   updateTrtStockFieldHints(prefix);
 }
 
@@ -14335,7 +14358,26 @@ async function showAppHistory(sn) {
     const date = localDateFromTs(r.work_completed_at);
     return { ...r, _kind: 'work', date, recharge_pdf_url: rcByDate[date] || null };
   });
-  const events = checkinEvents.concat(workEvents)
+  // Client-requested (2026-09-10, Isaac): "for the app let it show the
+  // history of who they used it to replace." Jobs where THIS serial was
+  // entered in the Replacement App SN field -- i.e. this physical unit
+  // was shipped out to cover another clinic's applicator. The reverse
+  // link (a clinic's own unit showing what replacement came IN for it)
+  // is already on the timeline via each job's "→ Replacement SN" line.
+  const { data: usedAsReplFor } = await sb.from('service_requests')
+    .select('request_id,clinic_name,destination_clinic_name,destination_swid,app_sn,work_completed_at,checked_in_at')
+    .eq('replacement_sn', sn).eq('voided', false);
+  const replEvents = (usedAsReplFor||[]).map(j => {
+    const toClinic = j.destination_clinic_name || j.clinic_name || 'a clinic';
+    return {
+      date: localDateFromTs(j.work_completed_at || j.checked_in_at),
+      _kind: 'repl_out', source: 'repl_out',
+      work_done: 'Used as replacement',
+      clinic: toClinic,
+      tech_notes: `This unit was sent to ${toClinic}${j.destination_swid ? ' (SWID '+j.destination_swid+')' : ''} to replace ${j.app_sn || 'their applicator'} · job ${j.request_id}`,
+    };
+  });
+  const events = checkinEvents.concat(workEvents).concat(replEvents)
     .concat((data.mts||[]).map(m => ({date:m.date, work_done:m.event, source:'mts'})));
   events.sort((a,b) => (b.date||'').localeCompare(a.date||''));
   const historyDetailHtml = `
@@ -18078,10 +18120,10 @@ async function loadBillingDiagnostics() {
   if (!el) return;
   if (!dateStr) { billingDiagCache = null; el.innerHTML = '<div style="font-size:11px;color:var(--faint)">↑ Pick a date above to see that day\'s pipeline</div>'; return; }
   el.innerHTML = '<div style="font-size:11px;color:var(--muted)">Loading…</div>';
-  // dayEnd via isoNextDay (pure ISO string math) -- the old
-  // localDateStr(new Date(dateStr)+24h) only rolled to the next day for
-  // viewers ahead of UTC, so every US viewer got `>= X AND < X` (empty).
-  const dayStart = dateStr, dayEnd = isoNextDay(dateStr);
+  // Count by the SHOP's calendar day (America/New_York), not UTC -- see
+  // nyDayRangeUTC. This is what makes the diagnostics match what the shop
+  // floor counted for "today" / a given day.
+  const { start: dayStart, end: dayEnd } = nyDayRangeUTC(dateStr);
   const [workDone, qcPassed, billed, shipped, verified, exported] = await Promise.all([
     sb.from('service_requests').select('request_id,app_sn,clinic_name').gte('work_completed_at', dayStart).lt('work_completed_at', dayEnd).eq('voided', false),
     sb.from('qc_events').select('request_id').eq('is_final_pass', true).gte('performed_at', dayStart).lt('performed_at', dayEnd),
@@ -18127,7 +18169,7 @@ function renderBillingDiagnostics() {
     </div>`;
   };
   el.innerHTML = `
-    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Pipeline for <b style="font-family:var(--mono)">${c.dateStr}</b> <span style="color:var(--faint)">· counts are by UTC calendar day · click any row to see the applicators + clinics behind it</span></div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Pipeline for <b style="font-family:var(--mono)">${c.dateStr}</b> <span style="color:var(--faint)">· counts are for the Eastern-time workday · click any row to see the applicators + clinics behind it</span></div>
     ${section('work', 'Tech Work Completed', c.workDone, 'work_completed_at that day')}
     ${section('qc', 'Final QC Passed', c.qcPassed, 'a final-QC pass event that day')}
     ${section('bill', 'Billing Entries Created', c.billed, 'billing row created that day')}
