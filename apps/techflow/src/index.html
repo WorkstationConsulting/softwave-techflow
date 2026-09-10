@@ -6421,15 +6421,20 @@ async function demoApi(action, p) {
         // (with .select() to confirm a row was actually written) until it
         // lands, and surfaces a real warning if it never does instead of
         // losing the data silently.
-        let billWritten = false, billErr = null;
+        let billWritten = false, billErr = null, billTries = 0;
+        console.log('[FQ billing] start', p.request_id, 'patch=', JSON.stringify(billPatch));
         for (let billTry = 0; billTry < 8; billTry++) {
+          billTries = billTry + 1;
           const res = await sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id).select('billing_id');
+          console.log('[FQ billing] try', billTry, 'err=', res.error?.message||null, 'rows=', res.data?.length ?? 'n/a');
           if (res.error) { billErr = res.error; break; }
           if (res.data && res.data.length) { billWritten = true; break; }
           await new Promise(r => setTimeout(r, 350));
         }
+        console.log('[FQ billing] done', p.request_id, 'written=', billWritten, 'tries=', billTries, 'err=', billErr?.message||null);
         if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
         else if (!billWritten) toast(`⚠ ${locked[0]?.app_sn || p.request_id}: QC passed, but cartridges/tracking/ship-date didn't attach to the billing record — tell Isaac so it can be added manually.`);
+        else toast(`✓ billing saved (${billTries} ${billTries===1?'try':'tries'}): carts="${billPatch.cartridges_sent||'(none)'}" trk="${billPatch.tracking_number||'(none)'}"`);
 
         // Client-requested (2026-09-03 call): a TRT Stock unit that was
         // refurbished/repaired and then used as the replacement unit on
