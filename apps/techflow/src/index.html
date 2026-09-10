@@ -17881,6 +17881,7 @@ async function loadBillingDiagnostics() {
   const row = (label, count, note) => `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px">
     <span>${label}</span><span style="font-weight:700;font-family:var(--mono)">${count}${note?` <span style="font-weight:400;color:var(--faint);font-size:10px">${note}</span>`:''}</span></div>`;
   el.innerHTML = `
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Pipeline for <b style="font-family:var(--mono)">${dateStr}</b> <span style="color:var(--faint)">(YYYY-MM-DD — if this isn't the day you meant, use the calendar picker, don't type)</span></div>
     ${row('Tech Work Completed', workDone.count ?? 0)}
     ${row('Final QC Passed', qcPassed.count ?? 0)}
     ${row('Billing Entries Created', billed.count ?? 0)}
