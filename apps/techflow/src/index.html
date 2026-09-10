@@ -6129,6 +6129,25 @@ async function demoApi(action, p) {
         toast('You can only delete a job that\'s currently in your own Active Jobs.');
         return null;
       }
+      // Client-reported (2026-09-11, Isaac): a TRT Stock unit he already
+      // serviced + billed, then used as a replacement, gets re-added to his
+      // Active Jobs -- and Delete fails (the billing row's FK blocks the
+      // DELETE, and the error message wrongly blamed a missing serial). If
+      // the job already has a billing record / completed work, it's real
+      // and can't be thrown away -- get it out of Active Jobs by marking it
+      // shipped instead, keeping it on the books.
+      if (sr.db_billing_status || sr.work_completed_at) {
+        const { error: shipErr } = await withRetry(() => sb.from('service_requests')
+          .update({ status: 'shipped', technician: null, grabbed_at: null })
+          .eq('request_id', p.request_id).eq('status', 'in_progress'), {label: 'Clear billed job from Active Jobs'});
+        if (shipErr) { toast(friendlyError(shipErr, 'Could not clear it from your Active Jobs')); return null; }
+        sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+          action:'Billed job cleared from Active Jobs', detail:`${sr.clinic||''} · ${sr.app_sn||''} -- already serviced + billed; marked shipped`,
+          request_id:p.request_id, app_sn:sr.app_sn||'', entity_type:'service_request'}).then(()=>{});
+        await refreshServiceData();
+        toast('Already serviced & billed — moved out of Active Jobs (still on the books).');
+        return true;
+      }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Active job deleted', detail:`${sr.clinic||''} · ${sr.app_type||''}${sr.work_done?' · '+sr.work_done:''}`,
         request_id:p.request_id, app_sn:sr.app_sn||'', entity_type:'service_request'}).then(()=>{});
@@ -6293,7 +6312,7 @@ async function demoApi(action, p) {
         // guard already elsewhere in this app.
         const replSnUpper = p.replacement_sn.toUpperCase();
         const { data: replMatches, error: replLookupErr } = await sb.from('service_requests')
-          .select('request_id,status,checked_in_at').eq('app_sn', replSnUpper).eq('voided', false)
+          .select('request_id,status,checked_in_at,work_completed_at').eq('app_sn', replSnUpper).eq('voided', false)
           .order('checked_in_at', {ascending:false}).limit(1);
         // Diagnostic instrumentation removed (2026-09-09) -- confirmed via
         // its own on-screen + audit_log output on a real staging test that
@@ -6305,12 +6324,28 @@ async function demoApi(action, p) {
         // block's code at all until the alias was corrected.
         if (replLookupErr) { toast(friendlyError(replLookupErr, 'Could not check for an existing replacement job -- work not saved, try again')); return null; }
         const existingReplJobRaw = replMatches && replMatches[0];
-        const existingReplJob = existingReplJobRaw ? { request_id: existingReplJobRaw.request_id, status: STATUS_FROM_DB[existingReplJobRaw.status] || existingReplJobRaw.status } : null;
+        const existingReplJob = existingReplJobRaw ? { request_id: existingReplJobRaw.request_id, status: STATUS_FROM_DB[existingReplJobRaw.status] || existingReplJobRaw.status, work_completed_at: existingReplJobRaw.work_completed_at } : null;
         const claimerId = techNameToId(p.technician || p.user) || APP.session.user_id;
         if (existingReplJob && existingReplJob.status === 'TRT Stock') {
-          await withRetry(() => sb.from('service_requests')
-            .update({technician: claimerId, status: 'in_progress', grabbed_at: new Date().toISOString()})
-            .eq('request_id', existingReplJob.request_id).eq('status', 'stocked'), {label: 'Claim replacement from stock'});
+          // Client-reported (2026-09-11, Isaac -- "all these are ones I used
+          // for replacements, I already did a TRT stock service for it...
+          // it won't let me delete"): a stocked unit that's ALREADY been
+          // serviced (work_completed_at set, and it has its own billing
+          // entry) doesn't need claiming into anyone's Active Jobs -- it's
+          // finished, it just needs to go OUT as the replacement. Claiming
+          // it created a phantom "do work on this" card the tech couldn't
+          // clear (delete is blocked by the FK from its billing row). An
+          // UNSERVICED stocked unit still gets claimed, as before, since a
+          // tech has to actually work it before it can ship.
+          if (existingReplJob.work_completed_at) {
+            await withRetry(() => sb.from('service_requests')
+              .update({status: 'shipped'})
+              .eq('request_id', existingReplJob.request_id).eq('status', 'stocked'), {label: 'Ship serviced stock as replacement'});
+          } else {
+            await withRetry(() => sb.from('service_requests')
+              .update({technician: claimerId, status: 'in_progress', grabbed_at: new Date().toISOString()})
+              .eq('request_id', existingReplJob.request_id).eq('status', 'stocked'), {label: 'Claim replacement from stock'});
+          }
         } else if (!existingReplJob) {
           await withRetry(() => sb.from('service_requests').insert({
             app_sn: p.replacement_sn, swid: replCustomerSwid ?? 1, clinic_name: origJob?.clinic || 'Unknown',
