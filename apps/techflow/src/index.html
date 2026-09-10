@@ -4559,6 +4559,18 @@ function localDateStr(d) {
   const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), day = String(d.getDate()).padStart(2,'0');
   return `${y}-${m}-${day}`;
 }
+// The day AFTER a "YYYY-MM-DD" string, as a "YYYY-MM-DD" string -- for
+// building an exclusive upper bound on a date-range query. Pure ISO
+// arithmetic (parse as UTC, +1 UTC day, slice) so the result is identical
+// in every viewer timezone. The old pattern -- localDateStr(new Date(str)
+// + 86400000) -- was broken for anyone behind UTC (new Date('YYYY-MM-DD')
+// is midnight UTC, so +24h converted back to a US-local date landed on the
+// SAME calendar day, collapsing "from X to X" ranges to an empty set).
+function isoNextDay(dateStr) {
+  const d = new Date(dateStr + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
 // Same fix, other direction: stored timestamptz columns (checked_in_at,
 // sent_out_at, work_completed_at, created_at, updated_at...) come back
 // from Supabase as UTC ISO strings, and this app was slicing the first 10
@@ -15077,7 +15089,7 @@ async function exportAuditCSV() {
 // an arbitrary range).
 async function fetchAuditEntriesForRange(from, to) {
   const { data, error } = await sb.from('audit_log').select('*')
-    .gte('created_at', from).lt('created_at', localDateStr(new Date(new Date(to).getTime() + 86400000)))
+    .gte('created_at', from).lt('created_at', isoNextDay(to))
     .order('created_at', {ascending:true}).limit(20000);
   if (error) { toast(friendlyError(error, 'Export fetch failed')); return null; }
   return (data||[]).map(e => ({
@@ -17859,7 +17871,16 @@ async function loadBillingDiagnostics() {
   if (!el) return;
   if (!dateStr) { el.innerHTML = '<div style="font-size:11px;color:var(--faint)">↑ Pick a date above to see that day\'s pipeline</div>'; return; }
   el.innerHTML = '<div style="font-size:11px;color:var(--muted)">Loading…</div>';
-  const dayStart = dateStr, dayEnd = localDateStr(new Date(new Date(dateStr).getTime() + 86400000));
+  // Bug fix (2026-09-10, real report -- "works on my laptop, not Isaac's or
+  // Alexa's"): dayEnd was `localDateStr(new Date(dateStr) + 24h)` --
+  // new Date('YYYY-MM-DD') is midnight UTC, and converting +24h back to a
+  // LOCAL date gives the next day only for viewers ahead of UTC (UK). For
+  // anyone behind UTC (all US timezones) it returned the SAME day, so every
+  // query below ran `>= X AND < X` -- an impossible range, all counts 0,
+  // indistinguishable from "nothing happened". Now pure ISO string math:
+  // dayEnd is always dateStr + 1 calendar day, identical everywhere.
+  const dayStart = dateStr;
+  const dayEnd = isoNextDay(dateStr);
   const [workDone, qcPassed, billed, shipped, verified, exported] = await Promise.all([
     sb.from('service_requests').select('request_id', {count:'exact', head:true}).gte('work_completed_at', dayStart).lt('work_completed_at', dayEnd).eq('voided', false),
     sb.from('qc_events').select('qc_event_id', {count:'exact', head:true}).eq('is_final_pass', true).gte('performed_at', dayStart).lt('performed_at', dayEnd),
