@@ -6361,6 +6361,18 @@ async function demoApi(action, p) {
       // buried in a log only admins can read.
       const isFinalPass = p.result === 'pass';
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
+      // Bug fix (2026-09-10): this was declared inside the `if (isFinalPass)`
+      // block below but referenced again further down at case scope (the
+      // advanceStockCondition guard) -- a ReferenceError that threw on
+      // EVERY Final QC pass right after the qc_events row was inserted, so
+      // the billing update (cartridges / tracking / ship date), the
+      // "Final QC passed / Shipped" audit entry, and the auto-alongside-
+      // replacement pass all silently never ran. The qc_events row + its
+      // trigger-created billing row still landed, so units looked shipped
+      // and billed -- just with cartridges_sent stuck at the trigger's '0'
+      // default and no ship date. Explains the "cartridges always 0" and
+      // "today count is wrong" reports both. Hoisted to case scope.
+      const passingWork = (D.service.find(r => r.request_id === p.request_id)?.work_done||'').toUpperCase();
       if (isFinalPass) {
         // Client-requested (2026-08-13): RETURN TO STOCK work lands in TRT
         // Stock (same sentinel swid/clinic_name the Check-In "TRT Stock"
@@ -6382,8 +6394,8 @@ async function demoApi(action, p) {
         // reroute at QC time, independent of whatever work_done the tech
         // originally set -- routes through this exact same pass pipeline
         // (qc_events insert -> billing trigger fires -> real BillingEntry)
-        // instead of a shortcut that skips it.
-        const passingWork = (D.service.find(r => r.request_id === p.request_id)?.work_done||'').toUpperCase();
+        // instead of a shortcut that skips it. (passingWork is now
+        // declared once at case scope above -- see that comment.)
         if (p.force_trt_stock || passingWork === 'RETURN TO STOCK') {
           patch.status = 'stocked'; patch.swid = 0; patch.clinic_name = 'TRT Stock';
         } else {
@@ -6464,20 +6476,15 @@ async function demoApi(action, p) {
         // (with .select() to confirm a row was actually written) until it
         // lands, and surfaces a real warning if it never does instead of
         // losing the data silently.
-        let billWritten = false, billErr = null, billTries = 0;
-        console.log('[FQ billing] start', p.request_id, 'patch=', JSON.stringify(billPatch));
+        let billWritten = false, billErr = null;
         for (let billTry = 0; billTry < 8; billTry++) {
-          billTries = billTry + 1;
           const res = await sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id).select('billing_id');
-          console.log('[FQ billing] try', billTry, 'err=', res.error?.message||null, 'rows=', res.data?.length ?? 'n/a');
           if (res.error) { billErr = res.error; break; }
           if (res.data && res.data.length) { billWritten = true; break; }
           await new Promise(r => setTimeout(r, 350));
         }
-        console.log('[FQ billing] done', p.request_id, 'written=', billWritten, 'tries=', billTries, 'err=', billErr?.message||null);
         if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
         else if (!billWritten) toast(`⚠ ${locked[0]?.app_sn || p.request_id}: QC passed, but cartridges/tracking/ship-date didn't attach to the billing record — tell Isaac so it can be added manually.`);
-        else toast(`✓ billing saved (${billTries} ${billTries===1?'try':'tries'}): carts="${billPatch.cartridges_sent||'(none)'}" trk="${billPatch.tracking_number||'(none)'}"`);
 
         // Client-requested (2026-09-03 call): a TRT Stock unit that was
         // refurbished/repaired and then used as the replacement unit on
