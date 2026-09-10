@@ -6397,8 +6397,27 @@ async function demoApi(action, p) {
           billPatch.confirmed_shipped_at = new Date().toISOString();
           billPatch.confirmed_shipped_by = APP.session.user_id;
         }
-        const { error: billErr } = await withRetry(() => sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id), {label:'Final QC billing update'});
+        // The billing_entries row is created by the auto_create_billing DB
+        // trigger firing on the qc_events insert just above -- this update
+        // then fills in the shipping details (cartridges, tracking, ship
+        // date) on top of it. Real bug (2026-09-10, Isaac: "the number of
+        // cartridges being added doesn't export" + ship date/tracking also
+        // missing): since ~09-08 only ~10 of every ~46 daily passes got
+        // these saved. This update was matching 0 rows -- the trigger's row
+        // wasn't visible to it yet -- and withRetry only catches network
+        // errors, not a silent 0-row match, so it just no-op'd. Now retries
+        // (with .select() to confirm a row was actually written) until it
+        // lands, and surfaces a real warning if it never does instead of
+        // losing the data silently.
+        let billWritten = false, billErr = null;
+        for (let billTry = 0; billTry < 8; billTry++) {
+          const res = await sb.from('billing_entries').update(billPatch).eq('request_id', p.request_id).select('billing_id');
+          if (res.error) { billErr = res.error; break; }
+          if (res.data && res.data.length) { billWritten = true; break; }
+          await new Promise(r => setTimeout(r, 350));
+        }
         if (billErr) toast(friendlyError(billErr, 'QC recorded, but saving billing details failed'));
+        else if (!billWritten) toast(`⚠ ${locked[0]?.app_sn || p.request_id}: QC passed, but cartridges/tracking/ship-date didn't attach to the billing record — tell Isaac so it can be added manually.`);
 
         // Client-requested (2026-09-03 call): a TRT Stock unit that was
         // refurbished/repaired and then used as the replacement unit on
@@ -10268,8 +10287,11 @@ function renderHeldTab() {
       <td>${r.swid||''}</td>
       <td>${isMtsBacklog(r) ? statusBadge('To MTS')+' <span style="font-size:9px;color:var(--faint)">(waiting on replacement too)</span>' : statusBadge(r.status)}</td>
       <td style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
-        ${(r.status === 'To MTS' || isMtsBacklog(r)) ? '<span style="font-size:10px;color:var(--faint)">Scan it in above once it\'s back</span>' : `
+        ${(r.status === 'To MTS' || isMtsBacklog(r)) ? `
+        <span style="font-size:10px;color:var(--faint)">Scan it in above once it's back</span>
+        <button class="tb-btn" style="padding:3px 8px;font-size:10px" title="Sent to MTS by mistake / it's back and it's yours to finish" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>` : `
         <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
@@ -12603,6 +12625,7 @@ function renderOutOfOrder() {
       <td>${r.swid||''}</td>
       <td>
         <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
@@ -12627,6 +12650,7 @@ function renderRtsPanel() {
       <td>${r.swid||''}</td>
       <td>
         <div style="display:flex;gap:5px;flex-wrap:wrap">
+          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
           <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
@@ -12675,7 +12699,19 @@ async function sortTriageRow(requestId, dest) {
   // the person doing the sort, same as if they'd clicked Grab right after.
   // RTS/OOO/CREDIT_HOLD/READY are deliberately untouched -- those aren't
   // "this needs someone to work on it now" destinations.
-  if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
+  // Client-requested (2026-09-10, Isaac): Taylor does intake/triage only,
+  // never hands-on repair -- and her My Active Jobs tab is being removed
+  // (she's not a tech). When SHE sorts a unit into a work category it must
+  // land UNCLAIMED in the Ready Queue for a tech to grab, not get stuck as
+  // an in_progress card assigned to a tab she doesn't have. Everyone else
+  // sorting (a tech pulling a returned/held unit back into their own work,
+  // the case the 2026-09-10 claim-on-sort fix directly above was built for)
+  // still claims it. TRT Stock ('RTS') is unaffected either way -- it never
+  // enters the Ready Queue, goes straight to stock.
+  const sorterIsTaylor = APP.session?.name === 'Taylor';
+  if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = sorterIsTaylor
+    ? { status: 'checked_in', work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) }
+    : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
   else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK', ...deriveWorkPerformedOutcome('RETURN TO STOCK', row.tech_notes) };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
   else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
@@ -12734,8 +12770,39 @@ async function sortTriageRow(requestId, dest) {
   renderRtsPanel();
   renderBacklogTab();
   renderHeldTab();
-  if (dest === 'READY' || dest === 'UPGRADE TO') renderReadyQueue();
-  toast(`${requestId} sorted → ${destLabel}`);
+  // Taylor's Refurb/Repair/Refurb+Repair sorts now land in the Ready Queue
+  // too (see sorterIsTaylor above), so refresh it for that case as well.
+  if (dest === 'READY' || dest === 'UPGRADE TO' || (sorterIsTaylor && ['REFURB','REPAIR','REPAIR-REFURB'].includes(dest))) renderReadyQueue();
+  renderActiveJobs();
+  toast(`${requestId} sorted → ${sorterIsTaylor && ['REFURB','REPAIR','REPAIR-REFURB','UPGRADE TO'].includes(dest) ? 'Ready Queue' : destLabel}`);
+}
+
+// Client-requested (2026-09-10, Isaac): "let the techs move apps back into
+// their active jobs that they've sent back to MTS, RTS, OOO or TRT stock."
+// A dedicated reclaim that keeps whatever work_done is already on the
+// record (unlike the → Refurb/Repair buttons, which set/overwrite it) --
+// for the "I sent this to the wrong bucket" / "it's back and it's mine to
+// finish" case. Claims it to whoever clicks, same fields grab_order sets.
+// Optimistic-locked on the status it was read at, same as sortTriageRow.
+async function reclaimToActiveJobs(requestId) {
+  const row = APP.data.service.find(r => r.request_id === requestId);
+  if (!row) return;
+  const fromStatus = row.status;
+  const { data: locked, error } = await withRetry(() => sb.from('service_requests')
+    .update({ status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString() })
+    .eq('request_id', requestId).eq('status', STATUS_TO_DB[row.status] || row.status).eq('voided', false)
+    .select(), {label:'Move back to Active Jobs'});
+  if (error) { toast(friendlyError(error, 'Could not move it back')); return; }
+  if (!locked || !locked.length) {
+    toast('That unit already moved on (or was voided) since this list last refreshed — refreshed to the current state.');
+    await refreshServiceData();
+    renderHeldTab(); renderOutOfOrder(); renderRtsPanel(); renderBacklogTab();
+    return;
+  }
+  await logAudit('system', 'Moved back to Active Jobs', `from ${fromStatus}`, requestId, row.app_sn||'', APP.session.name);
+  await refreshServiceData();
+  renderHeldTab(); renderOutOfOrder(); renderRtsPanel(); renderBacklogTab(); renderActiveJobs(); renderReadyQueue();
+  toast(`${requestId} → your Active Jobs`);
 }
 
 function logComplaintFor(requestId) {
