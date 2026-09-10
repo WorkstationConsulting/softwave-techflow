@@ -10334,7 +10334,9 @@ function renderHeldTab() {
       <td style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
         ${(r.status === 'To MTS' || isMtsBacklog(r)) ? `
         <span style="font-size:10px;color:var(--faint)">Scan it in above once it's back</span>
-        <button class="tb-btn" style="padding:3px 8px;font-size:10px" title="Sent to MTS by mistake / it's back and it's yours to finish" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>`
+        ${APP.session?.name === 'Taylor'
+          ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" title="Sent to MTS by mistake — put it back in the Ready Queue" onclick="sortTriageRow('${r.request_id}','WORK')">→ Ready Queue</button>`
+          : `<button class="tb-btn" style="padding:3px 8px;font-size:10px" title="Sent to MTS by mistake / it's back and it's yours to finish" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>`}`
         : triageActionButtons(r.request_id, {'TRT Stock':'RTS','Out of Order':'OOO','Credit Hold':'CREDIT_HOLD'}[r.status] || '')}
         ${APP.session.role === 'admin' ? `
           <button class="tb-btn" title="Edit" style="padding:3px 7px" onclick="openBacklogEditModal('${r.request_id}')">${ICONS.pencil}</button>
