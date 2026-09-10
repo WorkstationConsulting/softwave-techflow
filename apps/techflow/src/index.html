@@ -2392,6 +2392,12 @@ canvas { max-width: 100%; }
                setSub target, DB status string) is untouched, same
                display-only rename pattern as RTS -> TRT Stock earlier. -->
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Pending Replacement <span class="stab-badge" id="backlogTabCount">0</span></div>
+          <!-- Client-requested (2026-09-10 pt 2, Isaac): Taylor gets a
+               dedicated Credit Hold tab (she can technically see it via the
+               Held tab's filter, but she wanted the same standalone visual
+               view the other buckets have). Taylor-only, wired in the same
+               forEach that hides her other tabs. -->
+          <div class="stab" id="stabCreditHold" style="display:none" onclick="setSub(this,'sub-credithold')">Credit Hold <span class="stab-badge" id="creditHoldTabCount">0</span></div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -2745,6 +2751,25 @@ canvas { max-width: 100%; }
               <table>
                 <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Status</th><th></th></tr></thead>
                 <tbody id="heldTabBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="subview" id="sub-credithold">
+          <div class="panel">
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="p-title">Credit Hold</span>
+                <span class="p-meta">units parked pending a billing/credit decision</span>
+                <span class="p-meta mono" style="font-size:9px" id="creditHoldCount">—</span>
+              </div>
+              <input type="text" id="creditHoldSearch" placeholder="Search serial…" oninput="renderCreditHoldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Days In</th><th></th></tr></thead>
+                <tbody id="creditHoldBody"></tbody>
               </table>
             </div>
           </div>
@@ -7399,6 +7424,9 @@ function startSession(u, colorIdx=0) {
   // her Admin Panel form, not a general technician tool.
   const stabCheckInEl = document.getElementById('stabCheckIn');
   if (stabCheckInEl) stabCheckInEl.style.display = (u.name === 'Taylor') ? '' : 'none';
+  // Taylor-only dedicated Credit Hold tab (2026-09-10 pt 2).
+  const stabCreditHoldEl = document.getElementById('stabCreditHold');
+  if (stabCreditHoldEl) stabCreditHoldEl.style.display = (u.name === 'Taylor') ? '' : 'none';
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
@@ -9255,7 +9283,7 @@ function renderMyWork() {
   // renderMyRechargeHistory. APP.data.rechargeGenerations was previously
   // only ever populated by visiting the separate Recharge Sheet screen.
   refreshRechargeGenerations().then(renderMyRechargeHistory);
-  if (APP.session.name === 'Taylor' || APP.session.role === 'tech' || APP.session.role === 'admin') { renderBacklogTab(); renderHeldTab(); }
+  if (APP.session.name === 'Taylor' || APP.session.role === 'tech' || APP.session.role === 'admin') { renderBacklogTab(); renderHeldTab(); renderCreditHoldTab(); }
   // Same today-default as the Admin Panel's Check-In (see renderAdmin) --
   // Taylor only has to touch this to backdate an entry, and it's re-applied
   // here since submitCheckInMyWork() clears the form after every submit.
@@ -10306,16 +10334,8 @@ function renderHeldTab() {
       <td style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
         ${(r.status === 'To MTS' || isMtsBacklog(r)) ? `
         <span style="font-size:10px;color:var(--faint)">Scan it in above once it's back</span>
-        <button class="tb-btn" style="padding:3px 8px;font-size:10px" title="Sent to MTS by mistake / it's back and it's yours to finish" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>` : `
-        <div style="display:flex;gap:5px;flex-wrap:wrap">
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
-          ${r.status !== 'TRT Stock' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">→ TRT Stock</button>` : ''}
-          ${r.status !== 'Out of Order' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">→ OOO</button>` : ''}
-          ${r.status !== 'Credit Hold' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">→ Credit Hold</button>` : ''}
-        </div>`}
+        <button class="tb-btn" style="padding:3px 8px;font-size:10px" title="Sent to MTS by mistake / it's back and it's yours to finish" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>`
+        : triageActionButtons(r.request_id, {'TRT Stock':'RTS','Out of Order':'OOO','Credit Hold':'CREDIT_HOLD'}[r.status] || '')}
         ${APP.session.role === 'admin' ? `
           <button class="tb-btn" title="Edit" style="padding:3px 7px" onclick="openBacklogEditModal('${r.request_id}')">${ICONS.pencil}</button>
           <button class="tb-btn" title="Delete (voids the record -- stays in Audit Log for compliance)" style="padding:3px 7px;color:var(--danger)" onclick="openVoidModal('${r.request_id}','backlog','${escapeHtml(r.clinic||'Unknown')} · ${escapeHtml(r.app_sn||'')}')">${ICONS.trash2}</button>
@@ -12613,13 +12633,8 @@ function renderCheckedInTriage() {
                button removed from this grid. sortTriageRow('UPGRADE TO'),
                the UPG badge, and Backlog's upgrade-replacement handling are
                all untouched -- only this one triage shortcut is gone. -->
-          <div style="display:flex;gap:5px;flex-wrap:wrap">
-            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">Refurb</button>
-            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">Repair</button>
-            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">Refurb + Repair</button>
-            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">TRT Stock</button>
-            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">OOO</button>
-            <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">Credit Hold</button>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+            ${triageActionButtons(r.request_id, 'NEEDS_SORTING')}
             <button class="tb-btn dark" style="padding:3px 8px;font-size:10px" onclick="logComplaintFor('${r.request_id}')" title="Log complaint">${ICONS.alertTriangle}</button>
           </div>
         </div>
@@ -12640,18 +12655,36 @@ function renderOutOfOrder() {
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
-      <td>
-        <div style="display:flex;gap:5px;flex-wrap:wrap">
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','RTS')">→ TRT Stock</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">→ Credit Hold</button>
-        </div>
-      </td>
+      <td>${triageActionButtons(r.request_id, 'OOO')}</td>
     </tr>
   `).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing out of order</td></tr>';
+}
+
+// Client-requested (2026-09-10 pt 2, Isaac): Taylor's dedicated Credit
+// Hold tab -- same standalone bucket view the other tabs have, with the
+// full cross-nav button set (triageActionButtons) so she can move a unit
+// straight out of Credit Hold to any other bucket.
+function renderCreditHoldTab() {
+  const body = document.getElementById('creditHoldBody');
+  if (!body) return;
+  let rows = APP.data.service.filter(r => r.status === 'Credit Hold');
+  const q = (document.getElementById('creditHoldSearch')?.value || '').trim().toLowerCase();
+  if (q) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(q));
+  const countEl = document.getElementById('creditHoldCount');
+  if (countEl) countEl.textContent = `${rows.length}`;
+  const badgeEl = document.getElementById('creditHoldTabCount');
+  if (badgeEl) badgeEl.textContent = APP.data.service.filter(r => r.status === 'Credit Hold').length;
+  const now = Date.now();
+  body.innerHTML = rows.length ? rows.map(r => {
+    const daysIn = r.date ? Math.max(0, Math.round((now - new Date(r.date)) / 86400000)) : null;
+    return `<tr>
+      <td>${r.clinic||'Unknown'}</td>
+      <td class="mono">${r.app_sn||'—'}</td>
+      <td>${r.swid||''}</td>
+      <td>${daysIn == null ? '—' : daysIn + 'd'}</td>
+      <td>${triageActionButtons(r.request_id, 'CREDIT_HOLD')}</td>
+    </tr>`;
+  }).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing on Credit Hold</td></tr>';
 }
 
 function renderRtsPanel() {
@@ -12665,16 +12698,7 @@ function renderRtsPanel() {
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
-      <td>
-        <div style="display:flex;gap:5px;flex-wrap:wrap">
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REFURB')">→ Refurb</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR')">→ Repair</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','REPAIR-REFURB')">→ Refurb + Repair</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','OOO')">→ OOO</button>
-          <button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${r.request_id}','CREDIT_HOLD')">→ Credit Hold</button>
-        </div>
-      </td>
+      <td>${triageActionButtons(r.request_id, 'RTS')}</td>
     </tr>
   `).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing in TRT Stock</td></tr>';
 }
@@ -12696,6 +12720,26 @@ function renderRtsPanel() {
 // 'READY' → releases a Backlog item back into the Ready Queue (work_done is
 // left untouched -- it was already set from whatever it was sorted into
 // before landing in Backlog).
+// Client-requested (2026-09-10 pt 2, Isaac): every bucket panel shows the
+// same set of "move to another bucket" buttons, minus the one it's
+// already in. Taylor gets the full cross-nav set (Ready Queue / TRT Stock
+// / OOO / Credit Hold / Needs Sorting); everyone else gets the single
+// "Add to Active Job" claim plus the hold destinations, same as before
+// just collapsed. `here` is the dest this panel represents, so its own
+// button is omitted -- 'NEEDS_SORTING' | 'OOO' | 'RTS' | 'CREDIT_HOLD' |
+// '' (Held tab passes the row's own status-derived dest per row).
+function triageActionButtons(requestId, here) {
+  const isTaylor = APP.session?.name === 'Taylor';
+  const btn = (d, label) => d === here ? '' :
+    `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${requestId}','${d}')">${label}</button>`;
+  const claim = isTaylor
+    ? btn('WORK', '→ Ready Queue')
+    : `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="sortTriageRow('${requestId}','WORK')">→ Add to Active Job</button>`;
+  const holds = btn('RTS', '→ TRT Stock') + btn('OOO', '→ OOO') + btn('CREDIT_HOLD', '→ Credit Hold')
+    + (isTaylor ? btn('NEEDS_SORTING', '→ Needs Sorting') : '');
+  return `<div style="display:flex;gap:5px;flex-wrap:wrap">${claim}${holds}</div>`;
+}
+
 async function sortTriageRow(requestId, dest) {
   const row = APP.data.service.find(r => r.request_id === requestId);
   if (!row) return;
@@ -12726,12 +12770,25 @@ async function sortTriageRow(requestId, dest) {
   // still claims it. TRT Stock ('RTS') is unaffected either way -- it never
   // enters the Ready Queue, goes straight to stock.
   const sorterIsTaylor = APP.session?.name === 'Taylor';
-  if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = sorterIsTaylor
+  // Client-requested (2026-09-10 pt 2, Isaac): the old Refurb / Repair /
+  // Refurb+Repair three-way split at sort time is collapsed to ONE action
+  // ('WORK') -- the work-type decision moves to whoever actually does the
+  // repair (they set it on the job card / when grabbing from the Ready
+  // Queue). Taylor's 'WORK' drops it unclaimed into the Ready Queue; a
+  // tech's (or any other sorter's) 'WORK' claims it into their own Active
+  // Jobs. No work_done is written here anymore. The REFURB/REPAIR/
+  // REPAIR-REFURB/UPGRADE TO dests are kept working below for any caller
+  // that still passes them, just no longer surfaced as buttons.
+  if (dest === 'WORK') update = sorterIsTaylor
+    ? { status: 'checked_in' }
+    : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString() };
+  else if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = sorterIsTaylor
     ? { status: 'checked_in', work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) }
     : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
   else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK', ...deriveWorkPerformedOutcome('RETURN TO STOCK', row.tech_notes) };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
   else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
+  else if (dest === 'NEEDS_SORTING') update = { status: 'needs_sorting' };
   else if (dest === 'READY') update = { status: 'checked_in' };
   else return;
 
@@ -12757,7 +12814,7 @@ async function sortTriageRow(requestId, dest) {
   if (!locked || !locked.length) {
     toast('This record already moved on (or was voided) since this list last refreshed — refreshed to the current state.');
     await refreshServiceData();
-    renderCheckedInTriage(); renderOutOfOrder(); renderRtsPanel(); renderBacklogTab(); renderHeldTab();
+    renderCheckedInTriage(); renderOutOfOrder(); renderRtsPanel(); renderCreditHoldTab(); renderBacklogTab(); renderHeldTab();
     return;
   }
 
@@ -12779,19 +12836,24 @@ async function sortTriageRow(requestId, dest) {
     sb.from('stock_records').insert({app_sn: row.app_sn, condition: 'needs_work', source: 'manual', entered_by: APP.session.user_id}).then(()=>{});
   }
 
-  const destLabel = dest==='RTS' ? 'TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold' : dest==='READY' ? 'Ready Queue' : dest==='UPGRADE TO' ? 'Upgrade Work Queue' : dest==='REPAIR-REFURB' ? 'Refurb + Repair' : dest;
+  const workDest = dest === 'WORK';
+  const destLabel = workDest ? (sorterIsTaylor ? 'Ready Queue' : 'Active Jobs')
+    : dest==='RTS' ? 'TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold'
+    : dest==='NEEDS_SORTING' ? 'Needs Sorting' : dest==='READY' ? 'Ready Queue'
+    : dest==='UPGRADE TO' ? 'Upgrade Work Queue' : dest==='REPAIR-REFURB' ? 'Refurb + Repair' : dest;
   await logAudit('system', `Sorted → ${destLabel}`, '', requestId, row.app_sn||'', APP.session.name);
   await refreshServiceData();
   renderCheckedInTriage();
   renderOutOfOrder();
   renderRtsPanel();
+  renderCreditHoldTab();
   renderBacklogTab();
   renderHeldTab();
-  // Taylor's Refurb/Repair/Refurb+Repair sorts now land in the Ready Queue
-  // too (see sorterIsTaylor above), so refresh it for that case as well.
-  if (dest === 'READY' || dest === 'UPGRADE TO' || (sorterIsTaylor && ['REFURB','REPAIR','REPAIR-REFURB'].includes(dest))) renderReadyQueue();
+  // 'WORK'/'READY' can land in the Ready Queue (always for Taylor, and for
+  // READY generally); refresh it and Active Jobs so both reflect the move.
+  if (dest === 'READY' || dest === 'UPGRADE TO' || dest === 'NEEDS_SORTING' || workDest) renderReadyQueue();
   renderActiveJobs();
-  toast(`${requestId} sorted → ${sorterIsTaylor && ['REFURB','REPAIR','REPAIR-REFURB','UPGRADE TO'].includes(dest) ? 'Ready Queue' : destLabel}`);
+  toast(`${requestId} sorted → ${destLabel}`);
 }
 
 // Client-requested (2026-09-10, Isaac): "let the techs move apps back into
@@ -12813,12 +12875,12 @@ async function reclaimToActiveJobs(requestId) {
   if (!locked || !locked.length) {
     toast('That unit already moved on (or was voided) since this list last refreshed — refreshed to the current state.');
     await refreshServiceData();
-    renderHeldTab(); renderOutOfOrder(); renderRtsPanel(); renderBacklogTab();
+    renderHeldTab(); renderOutOfOrder(); renderRtsPanel(); renderCreditHoldTab(); renderBacklogTab();
     return;
   }
   await logAudit('system', 'Moved back to Active Jobs', `from ${fromStatus}`, requestId, row.app_sn||'', APP.session.name);
   await refreshServiceData();
-  renderHeldTab(); renderOutOfOrder(); renderRtsPanel(); renderBacklogTab(); renderActiveJobs(); renderReadyQueue();
+  renderHeldTab(); renderOutOfOrder(); renderRtsPanel(); renderCreditHoldTab(); renderBacklogTab(); renderActiveJobs(); renderReadyQueue();
   toast(`${requestId} → your Active Jobs`);
 }
 
@@ -13132,14 +13194,24 @@ function renderAdminTechViewJobs() {
   const wrap = document.getElementById('adminTechViewJobs');
   if (!sel || !wrap) return;
   const techName = sel.value;
-  if (!techName) { wrap.innerHTML = '<div class="empty-state compact">Pick a tech above to see their active jobs</div>'; return; }
-  const jobs = APP.data.service.filter(r => r.technician === techName && r.status === 'In Progress');
-  if (!jobs.length) { wrap.innerHTML = `<div class="empty-state compact">${escapeHtml(techName)} has no active jobs right now</div>`; return; }
-  wrap.innerHTML = jobs.map(r => `
+  if (!techName) { wrap.innerHTML = '<div class="empty-state compact">Pick a person above to see everything they\'re holding</div>'; return; }
+  // Client-requested (2026-09-10 pt 2, Isaac): show the FULL picture per
+  // worker, not just In Progress -- anything still open and attributed to
+  // them, each row labelled with its real status so an admin can see at a
+  // glance who has what stalled where (e.g. "waiting for replacement").
+  const OPEN_STATUSES = ['In Progress','Pending Final QC','Failed QC','Backlog','Waiting for Replacement','Needs Sorting','Credit Hold','Out of Order','TRT Stock','To MTS','Returned from MTS'];
+  const jobs = APP.data.service
+    .filter(r => r.technician === techName && OPEN_STATUSES.includes(r.status) && !r.voided)
+    .sort((a,b) => OPEN_STATUSES.indexOf(a.status) - OPEN_STATUSES.indexOf(b.status));
+  if (!jobs.length) { wrap.innerHTML = `<div class="empty-state compact">${escapeHtml(techName)} has nothing open right now</div>`; return; }
+  const byStatus = {};
+  jobs.forEach(r => { (byStatus[r.status] = byStatus[r.status] || []).push(r); });
+  wrap.innerHTML = `<div style="font-size:10px;color:var(--muted);margin-bottom:6px">${jobs.length} open · ${Object.entries(byStatus).map(([s,rs]) => `${rs.length} ${s}`).join(' · ')}</div>` +
+    jobs.map(r => `
     <div class="ready-row">
       <div class="rr-body">
-        <div class="rr-name">${escapeHtml(r.clinic||'Unknown')} ${workBadge(r.work_done)}</div>
-        <div class="rr-meta"><span class="mono">${escapeHtml(r.app_sn||'no SN')}</span>${r.date?` <span style="color:var(--faint)">(checked in ${escapeHtml(r.date)})</span>`:''}</div>
+        <div class="rr-name">${escapeHtml(r.clinic||'Unknown')} ${statusBadge(r.status)} ${workBadge(r.work_done)}</div>
+        <div class="rr-meta"><span class="mono">${escapeHtml(r.app_sn||'no SN')}</span>${r.date?` <span style="color:var(--faint)">(in ${escapeHtml(r.date)})</span>`:''}${r.status === 'Waiting for Replacement' && r.replacement_sn ? ` <span style="color:var(--warning)">· waiting on ${escapeHtml(r.replacement_sn)}</span>` : ''}</div>
       </div>
     </div>`).join('');
 }
