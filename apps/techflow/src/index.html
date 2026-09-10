@@ -17870,51 +17870,85 @@ function exportAccountingSheet() {
 // this -- purely a read/count, same source tables the rest of this file
 // already treats as the source of truth (billing_entries created on
 // Final QC pass, independent of Perry's confirmed_shipped_at).
+// Client-requested (2026-09-10, Isaac): "add a drop down to all of those
+// options to see the applicators and clinic it's adding up to get that
+// number -- but it should be a drop down, not auto opened." Each metric
+// row is now click-to-expand into the exact request_id / serial / clinic
+// list behind its count, so a "Final QC Passed = 36 but export only shows
+// 26" question can be reconciled by eye instead of another manual pull.
+// The queries fetch real rows now (not head:true counts) -- same numbers,
+// just with the detail available on demand.
+let billingDiagExpanded = new Set();
+let billingDiagCache = null;
+function toggleBillingDiagRow(key) {
+  billingDiagExpanded.has(key) ? billingDiagExpanded.delete(key) : billingDiagExpanded.add(key);
+  renderBillingDiagnostics();
+}
 async function loadBillingDiagnostics() {
   const dateStr = document.getElementById('billingDiagDate')?.value;
   const el = document.getElementById('billingDiagResult');
   if (!el) return;
-  if (!dateStr) { el.innerHTML = '<div style="font-size:11px;color:var(--faint)">↑ Pick a date above to see that day\'s pipeline</div>'; return; }
+  if (!dateStr) { billingDiagCache = null; el.innerHTML = '<div style="font-size:11px;color:var(--faint)">↑ Pick a date above to see that day\'s pipeline</div>'; return; }
   el.innerHTML = '<div style="font-size:11px;color:var(--muted)">Loading…</div>';
-  // Bug fix (2026-09-10, real report -- "works on my laptop, not Isaac's or
-  // Alexa's"): dayEnd was `localDateStr(new Date(dateStr) + 24h)` --
-  // new Date('YYYY-MM-DD') is midnight UTC, and converting +24h back to a
-  // LOCAL date gives the next day only for viewers ahead of UTC (UK). For
-  // anyone behind UTC (all US timezones) it returned the SAME day, so every
-  // query below ran `>= X AND < X` -- an impossible range, all counts 0,
-  // indistinguishable from "nothing happened". Now pure ISO string math:
-  // dayEnd is always dateStr + 1 calendar day, identical everywhere.
-  const dayStart = dateStr;
-  const dayEnd = isoNextDay(dateStr);
+  // dayEnd via isoNextDay (pure ISO string math) -- the old
+  // localDateStr(new Date(dateStr)+24h) only rolled to the next day for
+  // viewers ahead of UTC, so every US viewer got `>= X AND < X` (empty).
+  const dayStart = dateStr, dayEnd = isoNextDay(dateStr);
   const [workDone, qcPassed, billed, shipped, verified, exported] = await Promise.all([
-    sb.from('service_requests').select('request_id', {count:'exact', head:true}).gte('work_completed_at', dayStart).lt('work_completed_at', dayEnd).eq('voided', false),
-    sb.from('qc_events').select('qc_event_id', {count:'exact', head:true}).eq('is_final_pass', true).gte('performed_at', dayStart).lt('performed_at', dayEnd),
-    sb.from('billing_entries').select('billing_id', {count:'exact', head:true}).gte('billing_created_at', dayStart).lt('billing_created_at', dayEnd),
-    sb.from('billing_entries').select('billing_id', {count:'exact', head:true}).gte('sent_out_at', dayStart).lt('sent_out_at', dayEnd),
-    sb.from('billing_entries').select('billing_id', {count:'exact', head:true}).gte('confirmed_shipped_at', dayStart).lt('confirmed_shipped_at', dayEnd),
+    sb.from('service_requests').select('request_id,app_sn,clinic_name').gte('work_completed_at', dayStart).lt('work_completed_at', dayEnd).eq('voided', false),
+    sb.from('qc_events').select('request_id').eq('is_final_pass', true).gte('performed_at', dayStart).lt('performed_at', dayEnd),
+    sb.from('billing_entries').select('request_id,app_sn,clinic_name,billing_status').gte('billing_created_at', dayStart).lt('billing_created_at', dayEnd).eq('voided', false),
+    sb.from('billing_entries').select('request_id,app_sn,clinic_name').gte('sent_out_at', dayStart).lt('sent_out_at', dayEnd).eq('voided', false),
+    sb.from('billing_entries').select('request_id,app_sn,clinic_name').gte('confirmed_shipped_at', dayStart).lt('confirmed_shipped_at', dayEnd).eq('voided', false),
     sb.from('audit_log_exports').select('range_start,range_end').eq('export_type', 'accounting'),
   ]);
-  // Bug fix (2026-09-10, real report): none of these 6 queries were ever
-  // checked for .error -- a real failure (bad permissions, a dropped
-  // connection) silently rendered as a row of zeros, indistinguishable
-  // from "nothing happened that day" and defeating this panel's entire
-  // stated purpose ("immediately see whether a short export is caused by
-  // workflow backlog versus a data/export bug"). Surfaces the real error
-  // instead of a confident-looking wrong answer.
+  // Every query checked for .error -- a real failure (permissions, dropped
+  // connection) used to render as a silent row of zeros, defeating the
+  // panel's whole "backlog vs data bug" purpose.
   const firstError = [workDone, qcPassed, billed, shipped, verified, exported].find(r => r.error);
-  if (firstError) { el.innerHTML = `<div style="font-size:11px;color:var(--danger)">Could not load: ${escapeHtml(firstError.error.message||'unknown error')}</div>`; return; }
-  const wasExported = (exported.data||[]).some(r => dateStr >= r.range_start && dateStr <= r.range_end);
-  const row = (label, count, note) => `<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);font-size:12px">
-    <span>${label}</span><span style="font-weight:700;font-family:var(--mono)">${count}${note?` <span style="font-weight:400;color:var(--faint);font-size:10px">${note}</span>`:''}</span></div>`;
+  if (firstError) { billingDiagCache = null; el.innerHTML = `<div style="font-size:11px;color:var(--danger)">Could not load: ${escapeHtml(firstError.error.message||'unknown error')}</div>`; return; }
+  billingDiagCache = {
+    dateStr,
+    workDone: workDone.data || [], qcPassed: qcPassed.data || [], billed: billed.data || [],
+    shipped: shipped.data || [], verified: verified.data || [],
+    wasExported: (exported.data||[]).some(r => dateStr >= r.range_start && dateStr <= r.range_end),
+  };
+  renderBillingDiagnostics();
+}
+function renderBillingDiagnostics() {
+  const el = document.getElementById('billingDiagResult');
+  const c = billingDiagCache;
+  if (!el || !c) return;
+  // qc_events rows only carry request_id -- fill serial/clinic from the
+  // loaded service cache, falling back to the request_id alone.
+  const enrich = list => list.map(x => {
+    const s = APP.data.service.find(r => r.request_id === x.request_id);
+    return { request_id: x.request_id, app_sn: x.app_sn || s?.app_sn || '—', clinic: x.clinic_name || s?.clinic || '—', billing_status: x.billing_status };
+  });
+  const section = (key, label, rows, note) => {
+    const open = billingDiagExpanded.has(key);
+    const list = enrich(rows);
+    return `<div style="border-bottom:1px solid var(--border)">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:12px;cursor:pointer" onclick="toggleBillingDiagRow('${key}')">
+        <span>${open ? '▾' : '▸'} ${label}${note ? ` <span style="font-weight:400;color:var(--faint);font-size:10px">${note}</span>` : ''}</span>
+        <span style="font-weight:700;font-family:var(--mono)">${list.length}</span>
+      </div>
+      ${open ? `<div style="padding:2px 0 8px 16px;font-size:10px;font-family:var(--mono);color:var(--text2);max-height:240px;overflow:auto">
+        ${list.length ? list.map(r => `<div style="padding:1px 0">${r.request_id} · ${r.app_sn} · ${escapeHtml(r.clinic)}${r.billing_status ? ` · <span style="color:var(--faint)">${r.billing_status}</span>` : ''}</div>`).join('') : '<div style="color:var(--faint)">none</div>'}
+      </div>` : ''}
+    </div>`;
+  };
   el.innerHTML = `
-    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Pipeline for <b style="font-family:var(--mono)">${dateStr}</b> <span style="color:var(--faint)">(YYYY-MM-DD — if this isn't the day you meant, use the calendar picker, don't type)</span></div>
-    ${row('Tech Work Completed', workDone.count ?? 0)}
-    ${row('Final QC Passed', qcPassed.count ?? 0)}
-    ${row('Billing Entries Created', billed.count ?? 0)}
-    ${row('Shipped', shipped.count ?? 0)}
-    ${row('Shipment Verified (Perry)', verified.count ?? 0)}
-    ${row('Exported to Accounting', wasExported ? '✓' : '✗')}
-    <div style="margin-top:8px;font-size:10px;color:var(--faint)">Work Completed ≠ Final QC Passed is expected if jobs are still waiting in the Final QC queue — not a data bug, a real backlog. Same reasoning that answered the 9/4 "only 9 records" question.</div>
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Pipeline for <b style="font-family:var(--mono)">${c.dateStr}</b> <span style="color:var(--faint)">· counts are by UTC calendar day · click any row to see the applicators + clinics behind it</span></div>
+    ${section('work', 'Tech Work Completed', c.workDone, 'work_completed_at that day')}
+    ${section('qc', 'Final QC Passed', c.qcPassed, 'a final-QC pass event that day')}
+    ${section('bill', 'Billing Entries Created', c.billed, 'billing row created that day')}
+    ${section('ship', 'Shipped', c.shipped, 'ship date stamped that day')}
+    ${section('verified', 'Shipment Verified (Perry)', c.verified, 'Perry confirmed that day')}
+    <div style="display:flex;justify-content:space-between;padding:5px 0;font-size:12px"><span>Exported to Accounting</span><span style="font-weight:700">${c.wasExported ? '✓' : '✗'}</span></div>
+    <div style="margin-top:8px;font-size:10px;color:var(--faint);line-height:1.5">
+      <b>Why "Final QC Passed" can be bigger than the export for that day:</b> the accounting export groups each row by its <b>work-completed date</b>, not its QC-pass date. A unit that finished repair last week but only passed Final QC today counts here (today) but shows in the export under <b>last week</b>. Expand "Final QC Passed" and "Tech Work Completed" and compare the serials to see which ones.
+    </div>
   `;
 }
 
