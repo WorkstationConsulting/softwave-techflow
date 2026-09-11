@@ -4684,6 +4684,22 @@ function nyDayRangeUTC(dateStr) {
   start.setUTCHours(start.getUTCHours() - offsetHours);
   return { start: start.toISOString(), end: new Date(start.getTime() + 86400000).toISOString() };
 }
+// The reverse of nyDayRangeUTC: given a real timestamp, what shop-floor
+// (America/New_York) calendar day does it fall on -- "YYYY-MM-DD".
+// Client-requested (2026-09-11, Isaac): "on the live room units shipped
+// last 7 days data is incorrect" -- confirmed: that chart's day-bucketing
+// used localDateFromTs/localDateStr, i.e. the VIEWER'S OWN device
+// timezone, not a fixed shop timezone -- the exact same class of bug
+// already fixed everywhere else (Billing Diagnostics, the KPI RPCs), just
+// in the opposite direction (varies per viewer instead of being wrong for
+// everyone). EST/EDT resolved automatically, same as nyDayRangeUTC.
+function nyDateFromTs(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
+  const get = t => parts.find(p => p.type === t).value;
+  return `${get('year')}-${get('month')}-${get('day')}`;
+}
 // Same fix, other direction: stored timestamptz columns (checked_in_at,
 // sent_out_at, work_completed_at, created_at, updated_at...) come back
 // from Supabase as UTC ISO strings, and this app was slicing the first 10
@@ -5267,7 +5283,7 @@ async function refreshServiceData() {
     const b = billByReq[r.request_id];
     if (b) {
       row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
-      row.shipped_date = localDateFromTs(b.sent_out_at); row.cartridges_sent = b.cartridges_sent||'';
+      row.shipped_date = localDateFromTs(b.sent_out_at); row.sent_out_at_raw = b.sent_out_at || ''; row.cartridges_sent = b.cartridges_sent||'';
       // billing_created_at ≈ the moment Leithan passed Final QC (the DB
       // trigger fires on the pass) -- lets the accounting export filter by
       // "what Leithan QC'd on date X" as an alternative to work-completed
@@ -5431,6 +5447,7 @@ function applyBillingRealtimeChange(newRow) {
   existing.tracking = newRow.tracking_number || '';
   existing.credit_note = newRow.credit_note || '';
   existing.shipped_date = localDateFromTs(newRow.sent_out_at);
+  existing.sent_out_at_raw = newRow.sent_out_at || '';
   existing.cartridges_sent = newRow.cartridges_sent || '';
   existing.shipped_by = newRow.shipped_by ? techIdToName(newRow.shipped_by) : '';
   existing.confirmed_shipped_at = newRow.confirmed_shipped_at || '';
@@ -19101,17 +19118,28 @@ function renderLiveCharts() {
     const labels = [];
     const data = [];
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(Date.now() - i * 86400000);
-      const ds = localDateStr(d);
-      labels.push(d.toLocaleDateString('en-US',{weekday:'short'}));
+      const instant = new Date(Date.now() - i * 86400000);
+      // Bug fix (2026-09-11, Isaac: "units shipped last 7 days data is
+      // incorrect"): both the day this bar represents AND which units land
+      // on it used localDateStr/shipped_date -- the VIEWER'S OWN device
+      // timezone, not the shop's. Two different people looking at this
+      // chart at the same moment could see the same real shipment counted
+      // on different bars. nyDateFromTs anchors both sides to the shop's
+      // real Eastern calendar day (EST/EDT resolved automatically), same
+      // fix already applied to the KPI Dashboard's own day-bucketing.
+      const ds = nyDateFromTs(instant.toISOString());
+      // Weekday label derived from the same Eastern-anchored date string,
+      // not instant.toLocaleDateString() (viewer-local again) -- so the
+      // label always names the same day the bar actually counts.
+      labels.push(new Date(ds + 'T12:00:00Z').toLocaleDateString('en-US', {weekday:'short'}));
       // Real count only -- a day with zero shipments is zero, not a random
       // fake number (this used to fall back to Math.random() whenever the
       // real count was 0, fabricating activity that directly contradicted
       // the Shipped Today KPI card sitting right next to it). Filtered by
-      // shipped_date (billing_entries.sent_out_at, when tracking was
-      // actually added), not r.date (check-in date) -- a unit checked in
-      // Monday but shipped Thursday belongs on Thursday's bar, not Monday's.
-      data.push(APP.data.service.filter(r => r.status === 'Shipped' && r.shipped_date === ds).length);
+      // the real sent_out_at timestamp (billing_entries.sent_out_at, when
+      // tracking was actually added), not the check-in date -- a unit
+      // checked in Monday but shipped Thursday belongs on Thursday's bar.
+      data.push(APP.data.service.filter(r => r.status === 'Shipped' && nyDateFromTs(r.sent_out_at_raw) === ds).length);
     }
     try {
       window._charts.push(new Chart(trendCtx, {
