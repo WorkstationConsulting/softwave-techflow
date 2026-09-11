@@ -4266,6 +4266,7 @@ canvas { max-width: 100%; }
             <label class="fl">Tracking Number</label>
             <input class="fi" id="scanShipInput" placeholder="Scan the label or type 1Z…" autocomplete="off"
                    style="font-size:20px;font-family:var(--mono);padding:14px;text-align:center;text-transform:uppercase"
+                   oninput="scanShipFilterInput(this)"
                    onkeydown="if(event.key==='Enter'){event.preventDefault();submitScanShip();}">
           </div>
           <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text2);cursor:pointer;margin-top:10px">
@@ -9283,6 +9284,27 @@ function extractScannedTracking(raw) {
 // generic "no match found" one. Client-requested (2026-08-11 call): "if
 // it's not that long, it should give him an error... rescan it."
 const TRACKING_STRICT_PATTERN = /^1Z[0-9A-Z]{16}$/i;
+
+// Client-requested (2026-09-11, Isaac): "sometimes only picking the one
+// that starts with 4 which has like 8 characters... tighten it to only
+// accept input starting with 1Z so you can keep clicking and trying to
+// scan, but only fills when it detects 1Z." Real UPS labels often carry a
+// second, shorter reference barcode alongside the actual 1Z tracking
+// barcode -- Perry's scanner sometimes reads that one instead. Fires live
+// as each character comes in (a scanner "types" fast + auto-Enters, same
+// as a keyboard) -- the moment the value can no longer possibly become a
+// valid "1Z..." tracking number, it clears itself immediately, so a wrong
+// scan just flashes and resets instead of sitting there needing to be
+// manually noticed and cleared before the next scan attempt. "Other
+// carrier" is exempt -- that's explicitly for a non-UPS tracking number
+// that was never going to start with 1Z at all.
+function scanShipFilterInput(el) {
+  if (document.getElementById('scanShipOtherCarrier')?.checked) return;
+  const v = el.value;
+  if (!v) return;
+  if (v[0].toUpperCase() !== '1') { el.value = ''; return; }
+  if (v.length >= 2 && v[1].toUpperCase() !== 'Z') { el.value = ''; }
+}
 
 let scanShipBusy = false;
 async function submitScanShip() {
