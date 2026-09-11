@@ -18443,7 +18443,17 @@ function exportAccountingSheet() {
   const statusFilter = document.getElementById('acctExportStatusFilter')?.value;
   if (statusFilter) rows = rows.filter(r => r.billing_status === statusFilter);
   if (!rows.length) { toast('No records match that date range/status filter'); return; }
-  const csv = [ACCOUNTING_HEADERS.join(','),
+  // Client-requested (2026-09-11, Isaac): "a column that says date
+  // completed and date qc'd" -- the "Date" column already IS the QC-pass
+  // date by default (Date Completed is the separate, always-present
+  // column right next to it), but the plain header "Date" doesn't say
+  // that outright, and it becomes the work-completed date instead if
+  // someone switches the basis dropdown. Header now spells out exactly
+  // which one it is, every time, so there's never ambiguity reading the
+  // sheet without the context of which dropdown option was picked.
+  const dateHeaders = [...ACCOUNTING_HEADERS];
+  dateHeaders[0] = basis === 'qc' ? 'Date (QC’d)' : 'Date (Work Completed)';
+  const csv = [dateHeaders.join(','),
     ...rows.map(r => ACCOUNTING_KEYS.map(k => `"${String(r[k]||'').replace(/"/g,'""')}"`).join(','))
   ].join('\n');
   // Real live bug (2026-09-08, reported: "let's fix wtv that extra ǎË
