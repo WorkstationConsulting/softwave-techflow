@@ -9313,7 +9313,12 @@ async function submitScanShip() {
   const otherCarrier = document.getElementById('scanShipOtherCarrier')?.checked;
   const trk = extractScannedTracking(input.value);
   const resultEl = document.getElementById('scanShipResult');
-  if (!trk) { resultEl.innerHTML = '<span style="color:var(--danger)">Enter or scan a UPS tracking number</span>'; return; }
+  // Always leave the field empty on a dead-end submit (nothing usable was
+  // scanned/typed) -- otherwise a leftover fragment from scanShipFilterInput
+  // (e.g. a lone "1" surviving because a bad scan's last character
+  // coincidentally passed the live 1Z-prefix check) can misalign the very
+  // next scan's characters and corrupt an otherwise-good read.
+  if (!trk) { resultEl.innerHTML = '<span style="color:var(--danger)">Enter or scan a UPS tracking number</span>'; input.value = ''; return; }
   // "Other" carrier bypasses UPS's strict 1Z+16 format -- a real tracking #
   // from a different courier won't match it and shouldn't be rejected for
   // that alone, same reasoning as the Other checkbox on Final QC.
