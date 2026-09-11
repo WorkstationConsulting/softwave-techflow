@@ -3413,9 +3413,16 @@ canvas { max-width: 100%; }
             <!-- Client-requested (2026-09-10, Isaac): date range can filter
                  by when Leithan passed Final QC, not just when the work
                  finished. -->
+            <!-- Client-requested (2026-09-11, Isaac): "it should show for the
+                 day it was QC'd... the export should be based off the date
+                 it passed final QC" -- now the default (was 'by Work
+                 Completed'). Work-completed date is still on every row, as
+                 its own separate "Date Completed" column (see
+                 accountingRowFields) -- nothing lost, just no longer the
+                 thing the date range filters/sorts on by default. -->
             <select id="acctExportDateBasis" title="Which date the range filters on" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+              <option value="qc" selected>by Final QC Pass</option>
               <option value="completed">by Work Completed</option>
-              <option value="qc">by Final QC Pass</option>
             </select>
             <input type="date" id="acctExportFrom" title="Export from date" style="padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
             <span style="font-size:11px;color:var(--muted)">to</span>
@@ -18298,6 +18305,14 @@ function accountingRowFields(r) {
   void outgoingSuspicious;
   return {
     date: localDateFromTs(r.work_completed_at) || r.date,
+    // Client-requested (2026-09-11, Isaac): a real, separate "Date
+    // Completed" column, always the work-completed date regardless of
+    // which basis the "Date" column/date-range filter is set to (default
+    // is now Final QC Pass -- see acctExportDateBasis). getAccountingRows
+    // overwrites `date` above to the QC-pass date when that basis is
+    // selected; this field is untouched either way, so both dates are
+    // always visible on export.
+    date_completed: localDateFromTs(r.work_completed_at) || '',
     // Client-requested (2026-09-08 call): "include it in Accounting
     // exports for reconciliation" (migration 66/67).
     service_display_id: r.service_display_id || '',
@@ -18373,7 +18388,7 @@ function accountingRowFields(r) {
 //     so this is a pure reorder + one addition, not a breaking change to
 //     what any given column means.
 const ACCOUNTING_HEADERS = [
-  'Date','Service ID','Billing Status','Entry Source','Technician','Clinic Name','Dr. Name','SWID',
+  'Date','Date Completed','Service ID','Billing Status','Entry Source','Technician','Clinic Name','Dr. Name','SWID',
   'Type of Applicator','Applicator Serial Number',
   'Customer Reported Shock Count',
   'What was done?','Work Performed','Outcome','Parts Replaced/Reason for Repair','Actual Shock Count','Outgoing Shock Count',
@@ -18382,7 +18397,7 @@ const ACCOUNTING_HEADERS = [
   'Technician Notes','Backup Sheets',
 ];
 const ACCOUNTING_KEYS = [
-  'date','service_display_id','billing_status','entry_source','technician','clinic','doctor','swid',
+  'date','date_completed','service_display_id','billing_status','entry_source','technician','clinic','doctor','swid',
   'app_type','app_sn',
   'shock_reported',
   'work_done','work_performed','outcome','parts_replaced','shock_actual','shock_outgoing',
@@ -18421,7 +18436,7 @@ function getAccountingRows(from, to, basis) {
 function exportAccountingSheet() {
   const from = document.getElementById('acctExportFrom').value;
   const to = document.getElementById('acctExportTo').value;
-  const basis = document.getElementById('acctExportDateBasis')?.value || 'completed';
+  const basis = document.getElementById('acctExportDateBasis')?.value || 'qc';
   let rows = getAccountingRows(from, to, basis);
   // Billing Status filter -- only READY vs IN PROGRESS now (Needs Review
   // removed per Isaac, 2026-09-10).
