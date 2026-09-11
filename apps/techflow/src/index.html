@@ -6455,6 +6455,13 @@ async function demoApi(action, p) {
       // default and no ship date. Explains the "cartridges always 0" and
       // "today count is wrong" reports both. Hoisted to case scope.
       const passingWork = (D.service.find(r => r.request_id === p.request_id)?.work_done||'').toUpperCase();
+      // Client-requested (2026-09-11, Isaac): REFURB/REPAIR-REFURB TRT
+      // Stock work now reaches Final QC too (see case
+      // 'complete_internal_stock') instead of completing straight to
+      // stocked -- needs its own clinic check here so passing it lands
+      // back in TRT Stock, not 'shipped' (a real customer-facing status;
+      // nothing actually left the building).
+      const passingClinic = D.service.find(r => r.request_id === p.request_id)?.clinic || '';
       if (isFinalPass) {
         // Client-requested (2026-08-13): RETURN TO STOCK work lands in TRT
         // Stock (same sentinel swid/clinic_name the Check-In "TRT Stock"
@@ -6478,7 +6485,7 @@ async function demoApi(action, p) {
         // (qc_events insert -> billing trigger fires -> real BillingEntry)
         // instead of a shortcut that skips it. (passingWork is now
         // declared once at case scope above -- see that comment.)
-        if (p.force_trt_stock || passingWork === 'RETURN TO STOCK') {
+        if (p.force_trt_stock || passingWork === 'RETURN TO STOCK' || clinicIsTrtStock(passingClinic)) {
           patch.status = 'stocked'; patch.swid = 0; patch.clinic_name = 'TRT Stock';
         } else {
           patch.status = 'shipped';
@@ -6525,7 +6532,7 @@ async function demoApi(action, p) {
       // stint on the fly if it never went through sortTriageRow's RTS
       // path, e.g. checked straight in as RETURN TO STOCK, or routed here
       // via force_trt_stock -- see below).
-      if (isFinalPass && (passingWork === 'RETURN TO STOCK' || p.force_trt_stock)) {
+      if (isFinalPass && (passingWork === 'RETURN TO STOCK' || p.force_trt_stock || clinicIsTrtStock(passingClinic))) {
         advanceStockCondition(locked[0].app_sn, 'ready');
         // Bug fix (2026-09-08): sortTriageRow's RTS branch is the only
         // other place that syncs the applicators table to trt_stock --
@@ -6536,6 +6543,19 @@ async function demoApi(action, p) {
         if (locked[0].app_sn) {
           sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', locked[0].app_sn).then(()=>{});
         }
+      }
+      // Client-requested (2026-09-11, Isaac): a TRT Stock REFURB/REPAIR-
+      // REFURB job now reaches Final QC instead of billing instantly (see
+      // case 'complete_internal_stock') -- it still needs the SAME
+      // TRT_STOCK_SERVICE billing case 'complete_internal_stock' used to
+      // create immediately, now created here at the real pass instead.
+      // clinicIsTrtStock(passingClinic) alone (not RETURN TO STOCK/
+      // force_trt_stock, both already billed via the normal trigger path
+      // above/below) singles out exactly this case.
+      if (isFinalPass && clinicIsTrtStock(passingClinic) && passingWork !== 'RETURN TO STOCK' && !p.force_trt_stock) {
+        sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+          action:'TRT Stock service complete via Final QC (Electrical Safety confirmed)', request_id:p.request_id,
+          app_sn:locked[0].app_sn, entity_type:'service_request'}).then(()=>{});
       }
       if (isFinalPass) {
         // sent_out_at is always stamped now -- a pass always ships (for
@@ -6693,7 +6713,32 @@ async function demoApi(action, p) {
       // exactly, just with the real work_performed value instead of null
       // (unlike a plain RETURN TO STOCK check-in, real work IS known here).
       const WP_FROM_WORK_DONE = { REFURB:'refurb', REPAIR:'repair', 'REPAIR-REFURB':'repair_refurb', 'CHECKED/CLEANED':'checked_cleaned' };
-      const patch = {
+      // Client-requested (2026-09-11, Isaac): "anytime a TRT stock that was
+      // refurbed or refurb+repair is done and reaches final qc... all final
+      // qc should require electrical safety test." Confirmed against real
+      // data first -- every TRT Stock recharge sheet on file has empty
+      // electrical safety readings, even ones with a device serial typed
+      // in, because techs generated them directly with no device in the
+      // tech room to actually run the test. REFURB/REPAIR-REFURB (the two
+      // work types that ever needed Electrical Safety for a customer job,
+      // see needsElecSafety elsewhere) now route through Final QC here too,
+      // same as a customer job, instead of completing straight to stocked.
+      // REPAIR and CHECKED/CLEANED (no elec safety requirement even for
+      // customer jobs) are unchanged -- straight to stocked, billed
+      // immediately, exactly as before.
+      const needsElecSafetyInternal = ['REFURB','REPAIR-REFURB'].includes(wuInternal);
+      const patch = needsElecSafetyInternal ? {
+        status: 'pending_final_qc', qc_status: 'pending',
+        app_type: p.app_type, work_done: p.work_done,
+        actual_shock_count: p.shock_actual, outgoing_shock_count: p.shock_outgoing,
+        el_pos: p.el_pos || null, electrode_serial: p.electrode_serial || null,
+        ref_drive_110: p.ref_drive_110 || null, ref_drive_1116: p.ref_drive_1116 || null,
+        parts_replaced: p.parts_replaced, tech_notes: p.tech_notes,
+        work_completed_at: new Date().toISOString(),
+        work_performed: WP_FROM_WORK_DONE[p.work_done] || null,
+        outcome: 'to_stock', shipment_context: 'HERE', replacement_source: null,
+        unit_disposition: 'RETURN_TO_TRT_STOCK', customer_fulfillment: 'NONE',
+      } : {
         status: 'stocked', swid: 0, clinic_name: 'TRT Stock',
         app_type: p.app_type, work_done: p.work_done,
         actual_shock_count: p.shock_actual, outgoing_shock_count: p.shock_outgoing,
@@ -6712,6 +6757,16 @@ async function demoApi(action, p) {
       if (error) { toast(friendlyError(error, 'Complete failed')); return null; }
       if (!locked || !locked.length) {
         toast('This job already moved on -- refreshed to the current state.');
+        await refreshServiceData();
+        return D.service.find(r=>r.request_id===p.request_id);
+      }
+      if (needsElecSafetyInternal) {
+        // Billing/stock-condition/applicator-status all wait for the real
+        // Final QC pass now (see case 'final_qc''s TRT Stock branch) --
+        // this unit isn't done yet, it's just waiting on Electrical Safety.
+        sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+          action:'TRT Stock work saved -- sent to Final QC for Electrical Safety', request_id:p.request_id,
+          app_sn:locked[0].app_sn, entity_type:'service_request'}).then(()=>{});
         await refreshServiceData();
         return D.service.find(r=>r.request_id===p.request_id);
       }
@@ -7641,6 +7696,19 @@ function renderWorkDoneSelects() {
 }
 
 function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && u.name!=='Perry' && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
+// Client-corrected (2026-09-11, real-time call): "not Taylor -- anyone who
+// has final QC [access to the electrical safety device], Taylor doesn't."
+// canFinalQC() alone gives every admin (Isaac, Allexa, Terrance, Taylor)
+// Electrical Safety/Secutest access just for being role:'admin' -- correct
+// for seeing the Final QC Queue itself, wrong for physical device
+// authority Taylor was never meant to have (her job is intake/triage, per
+// every earlier call this session). Same exclusion pattern as Perry
+// above, just for the one narrower capability. Everywhere canFinalQC()
+// gates the Electrical Safety panel, the Recharge Sheet's elec-safety
+// validation/sign-off, or the "Fill Electrical Safety & Generate" button
+// now calls this instead; canFinalQC() itself is untouched everywhere
+// else (Final QC Queue visibility, cartridges/tracking requirement).
+function hasElecSafetyAccess() { return canFinalQC() && APP.session?.name !== 'Taylor'; }
 // Was byte-identical to canFinalQC(), so delegating Final QC capability to
 // a tech (a real, distinct permission granted via Team management) also
 // silently gave them revenue visibility -- two conceptually different
@@ -8590,7 +8658,7 @@ function renderFinalQcList() {
         // same "can this person pass Final QC" test already used to gate
         // the Final QC Queue itself) -- Leithan (role 'billing') is still
         // covered, and so is Alex or anyone else granted can_final_qc.
-        const isLeithan = canFinalQC();
+        const isLeithan = hasElecSafetyAccess();
         const needsElecSafety = isLeithan && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase());
         const elecDone = leithanElecComplete.has(r.request_id);
         const finalBtnLocked = needsElecSafety && !elecDone;
@@ -8836,7 +8904,7 @@ function buildFinalQcDetailHtml(r) {
   // rather than shown as a fake placeholder.
   const dhrRequired = ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase());
   const dhrComplete = !!(r.el_pos && r.ref_drive_110 && r.ref_drive_1116);
-  const isLeithan = canFinalQC();
+  const isLeithan = hasElecSafetyAccess();
   const elecStatus = !dhrRequired ? '' : (leithanElecComplete.has(r.request_id) ? 'Complete' : (isLeithan ? 'Required — not yet done' : 'Required (status only tracked for Leithan\'s own session)'));
   const dhrRows = [
     jiField('Recharge/DHR Required?', dhrRequired ? 'Yes (REFURB/REPAIR-REFURB)' : 'No'),
@@ -10171,7 +10239,7 @@ async function rcFillFromDraft(requestId) {
     if (r.el_pos) document.getElementById('rcElPos').value = r.el_pos;
     rcCheckRefDrive();
     rcValidate();
-    toast(canFinalQC()
+    toast(hasElecSafetyAccess()
       ? `Recharge Sheet prefilled from ${r.app_sn||requestId} — fill Electrical Safety (§10) and sign off`
       : `Recharge Sheet prefilled from ${r.app_sn||requestId} — finish Function Check + Full Reference Drive`);
   } finally {
@@ -13663,7 +13731,7 @@ function openFinalQc(id) {
       <div><div class="fl">Tech</div><div style="font-size:13px">${r.technician}</div></div>
     </div>
     ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
-    ${canFinalQC() && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase())
+    ${hasElecSafetyAccess() && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase())
       ? `<button type="button" class="tb-btn" style="width:100%;margin-bottom:14px;font-weight:600" onclick="closeModal('finalQcModal'); rcFillFromDraft('${r.request_id}')">Fill Electrical Safety &amp; Generate Recharge Sheet →</button>`
       : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -13729,7 +13797,7 @@ async function confirmFinalQc() {
   // button already enforces (renderFinalQcList) -- belt and suspenders,
   // same reasoning as rcConfirmGenerate's own sign-off re-check, in case
   // this ever gets called some way other than that specific button.
-  if (canFinalQC() && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase()) && !leithanElecComplete.has(r.request_id)) {
+  if (hasElecSafetyAccess() && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase()) && !leithanElecComplete.has(r.request_id)) {
     toast('Complete Electrical Safety (§10) and sign off before shipping this refurbished unit.');
     return;
   }
@@ -16066,7 +16134,7 @@ function rcApplyPreset(name) {
 // storage pipeline (rcConfirmGenerate) is reused exactly as-is -- only
 // which fields are required, and the extra sign-off gate, differ.
 function rcValidate() {
-  const isLeithan = canFinalQC();
+  const isLeithan = hasElecSafetyAccess();
   const identityOk = document.getElementById('rcAppSerial').value.trim() &&
              document.getElementById('rcAppType').value &&
              document.getElementById('rcDate').value;
@@ -16098,7 +16166,13 @@ function rcValidate() {
 // PREVIOUS generation must never silently carry over and unlock a NEW one.
 let rcSignedAt = null;
 function rcSignOff() {
-  if (APP.session?.name !== 'Leithan') return;
+  // Bug fix (2026-09-11): this silently no-op'd for anyone who wasn't
+  // literally named "Leithan" -- broadening Electrical Safety access to
+  // everyone with Final QC access (canFinalQC(), 2026-09-11) let Alex/
+  // Taylor/etc. see the Click to Sign button, but clicking it did nothing
+  // and rcSignedAt never got set, so Generate stayed permanently disabled
+  // for them. Same canFinalQC() check as everywhere else in this flow now.
+  if (!hasElecSafetyAccess()) return;
   rcSignedAt = new Date().toISOString();
   const box = document.getElementById('rcSignOffBox');
   if (box) box.innerHTML = `<span style="color:var(--success);font-weight:700">✓ Signed by ${APP.session.name} · ${new Date(rcSignedAt).toLocaleString()}</span>`;
@@ -16131,13 +16205,13 @@ function rcOpenConfirm() {
   rcFilenameFor(input.applicatorType, input.applicatorSerial).then(fn => {
     document.getElementById('rcConfirmFilename').textContent = fn;
   });
-  // Client-requested (2026-08-27, call): techs no longer generate directly
-  // except for TRT Stock -- everything else hands off to Leithan instead
+  // Client-requested (2026-08-27, call): techs don't generate directly --
+  // it hands off to whoever has real Final QC access instead
   // (rcSaveForLeithan). Button label reflects which one this click will
   // actually do, decided before the click, not just at generate-time.
-  const isTrtStock = clinicIsTrtStock(input.customerName);
+  // TRT Stock exception removed (2026-09-11, Isaac) -- see rcConfirmGenerate.
   const confirmBtnEl = document.getElementById('rcConfirmBtn');
-  if (confirmBtnEl) confirmBtnEl.textContent = isTrtStock ? 'Confirm + Generate PDF' : 'Send to Leithan for Sign-Off →';
+  if (confirmBtnEl) confirmBtnEl.textContent = hasElecSafetyAccess() ? 'Confirm + Generate PDF' : 'Send to Leithan for Sign-Off →';
   document.getElementById('rcConfirmModal').classList.add('show');
 }
 
@@ -16197,9 +16271,18 @@ async function rcSaveForLeithan() {
 async function rcConfirmGenerate() {
   if (rcGenerating) return;
   if (APP.session?.name === 'Perry') { toast('Recharge Sheet generator is restricted for this user.'); return; }
-  // Non-Leithan, non-TRT-Stock: hand off instead of generating directly
-  // (see rcSaveForLeithan above).
-  if (APP.session?.name !== 'Leithan' && !clinicIsTrtStock(document.getElementById('rcCustomerName')?.value)) {
+  // Client-requested (2026-09-11, Isaac): "techs don't have the device to
+  // do the electrical safety tests in the tech room so they can't input
+  // that but fill out the sheet" -- confirmed against real data every TRT
+  // Stock recharge sheet on file has blank electrical safety readings,
+  // even ones with a device serial typed in (someone filled in the label
+  // fields without ever running the actual test). The TRT-Stock exception
+  // that let a tech generate a "complete" sheet directly is removed --
+  // anyone without real Final QC access (no device) always hands off now,
+  // TRT Stock included, same as every other job. Only someone with real
+  // access (canFinalQC()) can generate directly -- broadened from the
+  // literal name 'Leithan', same as every other check in this flow.
+  if (!hasElecSafetyAccess()) {
     return rcSaveForLeithan();
   }
   rcGenerating = true;
@@ -16220,7 +16303,7 @@ async function rcConfirmGenerate() {
     // rcFillPdf scopes Leithan's own stamp to just that one widget --
     // identical behavior to the Final QC panel now, from either entry
     // point.
-    if (canFinalQC()) {
+    if (hasElecSafetyAccess()) {
       const { data: pendingRows } = await sb.from('recharge_generations')
         .select('*').eq('app_sn', input.appSn || '').eq('status', 'pending_electrical_safety')
         .order('generated_at', {ascending:false}).limit(1);
@@ -16370,7 +16453,7 @@ function renderRechargeSheet() {
     toast('Recharge Sheet generator is restricted for this user.');
     return;
   }
-  const isLeithan = canFinalQC();
+  const isLeithan = hasElecSafetyAccess();
   document.body.classList.toggle('leithan-recharge-mode', isLeithan);
   // A stale sign-off from a previous visit/generation must never carry
   // over and silently unlock a new one -- always re-armed on open.
