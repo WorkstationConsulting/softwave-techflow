@@ -3030,6 +3030,26 @@ canvas { max-width: 100%; }
         </div>
 
         <div style="display:grid;grid-template-columns:1fr;gap:11px;margin-bottom:11px" id="adminTriageGrid">
+          <!-- Client-requested (2026-09-11, Isaac/Taylor): "how can Taylor
+               see what she checked in for the day... add a list of all she
+               checks in for the day also for her." Own check-ins, one date
+               at a time (defaults to today), each row showing real date +
+               time (not just time -- her own complaint: "shouldn't just
+               have the time, but date and time"), same oldest/latest sort
+               toggle pattern as the Needs Sorting panel right below.
+               Works for anyone checking units in, not just Taylor -- scoped
+               to the logged-in user's own checked_in_by. -->
+          <div class="panel">
+            <div class="p-hd">
+              <span class="p-title">My Check-Ins</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <input type="date" id="myCheckInsDate" onchange="renderMyCheckIns()" style="padding:4px 7px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+                <span class="p-meta" id="myCheckInsCount">—</span>
+                <button class="tb-btn" id="myCheckInsSortToggle" title="Flip sort order" onclick="toggleMyCheckInsSort()" style="padding:3px 7px;font-size:11px">↑ Oldest first</button>
+              </div>
+            </div>
+            <div id="myCheckInsBody" style="max-height:280px;overflow-y:auto"></div>
+          </div>
           <!-- Needs Sorting -- cascaded: grouped by Clinic, then App SN,
                matching the master tracking sheet's organization instead of
                a flat one-row-per-unit table -->
@@ -8562,7 +8582,15 @@ function renderFinalQcList() {
   finalQcListEl.innerHTML = filtered.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'No pending Final QC'}</div>`
     : filtered.map(r => {
-        const isLeithan = APP.session?.name === 'Leithan';
+        // Client-requested (2026-09-11, Isaac): "make sure everyone who has
+        // access to final QC can do the electrical safety test... add all
+        // abilities Leithan's currently has for anyone that's switched to
+        // final QC." Every Leithan-name check across this Electrical
+        // Safety / Recharge Sheet flow now reads canFinalQC() instead (the
+        // same "can this person pass Final QC" test already used to gate
+        // the Final QC Queue itself) -- Leithan (role 'billing') is still
+        // covered, and so is Alex or anyone else granted can_final_qc.
+        const isLeithan = canFinalQC();
         const needsElecSafety = isLeithan && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase());
         const elecDone = leithanElecComplete.has(r.request_id);
         const finalBtnLocked = needsElecSafety && !elecDone;
@@ -8808,7 +8836,7 @@ function buildFinalQcDetailHtml(r) {
   // rather than shown as a fake placeholder.
   const dhrRequired = ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase());
   const dhrComplete = !!(r.el_pos && r.ref_drive_110 && r.ref_drive_1116);
-  const isLeithan = APP.session?.name === 'Leithan';
+  const isLeithan = canFinalQC();
   const elecStatus = !dhrRequired ? '' : (leithanElecComplete.has(r.request_id) ? 'Complete' : (isLeithan ? 'Required — not yet done' : 'Required (status only tracked for Leithan\'s own session)'));
   const dhrRows = [
     jiField('Recharge/DHR Required?', dhrRequired ? 'Yes (REFURB/REPAIR-REFURB)' : 'No'),
@@ -10143,7 +10171,7 @@ async function rcFillFromDraft(requestId) {
     if (r.el_pos) document.getElementById('rcElPos').value = r.el_pos;
     rcCheckRefDrive();
     rcValidate();
-    toast(APP.session?.name === 'Leithan'
+    toast(canFinalQC()
       ? `Recharge Sheet prefilled from ${r.app_sn||requestId} — fill Electrical Safety (§10) and sign off`
       : `Recharge Sheet prefilled from ${r.app_sn||requestId} — finish Function Check + Full Reference Drive`);
   } finally {
@@ -12743,6 +12771,45 @@ async function runImport() {
 // Each row now also shows its real check-in time (checked_in_at), not
 // just which date bucket it's under -- same ask, same fix as the Client
 // History timestamp addition from earlier this same batch of requests.
+// Client-requested (2026-09-11, Isaac/Taylor): "add a list of all she
+// checks in for the day also for her" + "shouldn't just have the time,
+// but date and time" + "let her be able to filter by date and time...
+// where it says oldest first." Own check-ins only (checked_in_by ===
+// session.user_id), one date at a time via the date picker (defaults to
+// today), same oldest/latest toggle pattern as triageSortAscending above.
+let myCheckInsAscending = true;
+function toggleMyCheckInsSort() {
+  myCheckInsAscending = !myCheckInsAscending;
+  const btn = document.getElementById('myCheckInsSortToggle');
+  if (btn) btn.textContent = myCheckInsAscending ? '↑ Oldest first' : '↓ Latest first';
+  renderMyCheckIns();
+}
+function renderMyCheckIns() {
+  const body = document.getElementById('myCheckInsBody');
+  const countEl = document.getElementById('myCheckInsCount');
+  const dateEl = document.getElementById('myCheckInsDate');
+  if (!body || !dateEl) return;
+  if (!dateEl.value) dateEl.value = localDateStr();
+  const dateStr = dateEl.value;
+  const myId = APP.session?.user_id;
+  const rows = APP.data.service
+    .filter(r => r.checked_in_by === myId && r.status !== 'Voided' && localDateFromTs(r.checked_in_at) === dateStr)
+    .sort((a,b) => myCheckInsAscending
+      ? (a.checked_in_at||'').localeCompare(b.checked_in_at||'')
+      : (b.checked_in_at||'').localeCompare(a.checked_in_at||''));
+  if (countEl) countEl.textContent = rows.length + (rows.length === 1 ? ' check-in' : ' check-ins');
+  body.innerHTML = rows.length ? rows.map(r => `
+    <div class="ready-row">
+      <div class="rr-body">
+        <div class="rr-name">${escapeHtml(r.clinic||'Unknown')} ${statusBadge(r.status)}</div>
+        <div class="rr-meta">
+          <span class="mono">${escapeHtml(r.app_sn||'no SN')}</span>
+          <span style="color:var(--faint)">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined,{month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</span>
+        </div>
+      </div>
+    </div>`).join('') : `<div class="empty-state compact">No check-ins by you on ${dateStr}</div>`;
+}
+
 let triageSortAscending = true; // oldest first by default
 function toggleTriageSortOrder() {
   triageSortAscending = !triageSortAscending;
@@ -13411,6 +13478,9 @@ async function renderAdmin() {
   // on load) since submitCheckIn() clears the form after every submit.
   const dateArrivalEl = document.getElementById('ciDateArrival');
   if (dateArrivalEl && !dateArrivalEl.value) dateArrivalEl.value = localDateStr();
+  const myCheckInsDateEl = document.getElementById('myCheckInsDate');
+  if (myCheckInsDateEl && !myCheckInsDateEl.value) myCheckInsDateEl.value = localDateStr();
+  renderMyCheckIns();
 
   finalQcCache = canFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
   finalQcCanFinalHere = canFinalHere;
@@ -13500,7 +13570,7 @@ function updateFinalQcButtonState() {
   // wired to anything server-side, and the Fail flow already has its own
   // separate, real category radio (fqFailCategory/fail_category on
   // qc_events) -- removed from this modal entirely per client request.
-  const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
+  const isLeithanOrBilling = canFinalQC();
   const prioEl = document.getElementById('fqPrio');
   const cartsEl = document.getElementById('fqCarts');
   const trkEl = document.getElementById('fqTracking');
@@ -13578,12 +13648,12 @@ function openFinalQc(id) {
   const r = APP.data.service.find(s => s.request_id===id);
   if (!r) return;
   pendingFinalQc = r;
-  const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
+  const isLeithanOrBilling = canFinalQC();
   const reqMark = isLeithanOrBilling
     ? '<span style="color:#dc2626;font-weight:700;margin-left:2px;">✻</span>'
     : '<span style="color:#dc2626;margin-left:2px;">*</span>';
   document.getElementById('finalQcBody').innerHTML = `
-    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Leithan — Required before billing:</b> Cartridges, Priority Override, and Tracking # (unless Pickup) must all be filled to enable the confirm button.</div>' : ''}
+    ${isLeithanOrBilling ? '<div class="alert-strip" style="background:#FEF2F2;color:#991B1B;border:1px solid #FECACA;margin-bottom:12px;padding:8px 10px;font-size:12px;border-radius:var(--r-sm)"><b>Required before billing:</b> Cartridges, Priority Override, and Tracking # (unless Pickup) must all be filled to enable the confirm button.</div>' : ''}
     <div class="confirm-strip">✓ Room QC passed. Final QC pass will auto-create the billing entry and mark the unit Shipped immediately. Perry separately scans the shipping label to mark it Shipment Verified — the tracking # entered below is what ties his scan back to this unit.</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px">
       <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${r.app_sn}</div></div>
@@ -13593,7 +13663,7 @@ function openFinalQc(id) {
       <div><div class="fl">Tech</div><div style="font-size:13px">${r.technician}</div></div>
     </div>
     ${r.parts_replaced?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-bottom:14px"><b>Parts:</b> ${r.parts_replaced}</div>`:''}
-    ${APP.session?.name === 'Leithan' && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase())
+    ${canFinalQC() && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase())
       ? `<button type="button" class="tb-btn" style="width:100%;margin-bottom:14px;font-weight:600" onclick="closeModal('finalQcModal'); rcFillFromDraft('${r.request_id}')">Fill Electrical Safety &amp; Generate Recharge Sheet →</button>`
       : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -13659,11 +13729,11 @@ async function confirmFinalQc() {
   // button already enforces (renderFinalQcList) -- belt and suspenders,
   // same reasoning as rcConfirmGenerate's own sign-off re-check, in case
   // this ever gets called some way other than that specific button.
-  if (APP.session?.name === 'Leithan' && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase()) && !leithanElecComplete.has(r.request_id)) {
+  if (canFinalQC() && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase()) && !leithanElecComplete.has(r.request_id)) {
     toast('Complete Electrical Safety (§10) and sign off before shipping this refurbished unit.');
     return;
   }
-  const isLeithanOrBilling = APP.session?.name === 'Leithan' || APP.session?.role === 'billing';
+  const isLeithanOrBilling = canFinalQC();
   const priority = document.getElementById('fqPrio')?.value;
   const carts = document.getElementById('fqCarts')?.value.trim();
   const tracking = document.getElementById('fqTracking')?.value.trim();
@@ -15996,7 +16066,7 @@ function rcApplyPreset(name) {
 // storage pipeline (rcConfirmGenerate) is reused exactly as-is -- only
 // which fields are required, and the extra sign-off gate, differ.
 function rcValidate() {
-  const isLeithan = APP.session?.name === 'Leithan';
+  const isLeithan = canFinalQC();
   const identityOk = document.getElementById('rcAppSerial').value.trim() &&
              document.getElementById('rcAppType').value &&
              document.getElementById('rcDate').value;
@@ -16150,7 +16220,7 @@ async function rcConfirmGenerate() {
     // rcFillPdf scopes Leithan's own stamp to just that one widget --
     // identical behavior to the Final QC panel now, from either entry
     // point.
-    if (APP.session?.name === 'Leithan') {
+    if (canFinalQC()) {
       const { data: pendingRows } = await sb.from('recharge_generations')
         .select('*').eq('app_sn', input.appSn || '').eq('status', 'pending_electrical_safety')
         .order('generated_at', {ascending:false}).limit(1);
@@ -16300,7 +16370,7 @@ function renderRechargeSheet() {
     toast('Recharge Sheet generator is restricted for this user.');
     return;
   }
-  const isLeithan = APP.session?.name === 'Leithan';
+  const isLeithan = canFinalQC();
   document.body.classList.toggle('leithan-recharge-mode', isLeithan);
   // A stale sign-off from a previous visit/generation must never carry
   // over and silently unlock a new one -- always re-armed on open.
