@@ -3056,7 +3056,16 @@ canvas { max-width: 100%; }
           <div class="panel">
             <div class="p-hd">
               <span class="p-title">Checked In · Needs Sorting</span>
-              <div style="display:flex;align-items:center;gap:10px">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <!-- Client-requested (2026-09-11, Isaac): "add the filter for
+                     all the other sections too, with date and time just like
+                     the My Check-Ins tab... make sure they all have the
+                     app/clinic search fields." Same pattern as My Check-Ins:
+                     serial+clinic search, a date picker (blank = show
+                     everything, this is a backlog not a daily log), and the
+                     existing oldest/latest toggle. -->
+                <input type="text" id="triageSearch" placeholder="Search serial or clinic…" oninput="renderCheckedInTriage()" style="padding:4px 7px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
+                <input type="date" id="triageDateFilter" onchange="renderCheckedInTriage()" style="padding:4px 7px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
                 <span class="p-meta" id="needsSortingCount">—</span>
                 <!-- Client-requested (2026-09-03, Isaac): "add a small arrow
                      next to 32 waiting... that when clicked it inverts it
@@ -3069,20 +3078,36 @@ canvas { max-width: 100%; }
           </div>
           <!-- Out of Order -->
           <div class="panel">
-            <div class="p-hd"><span class="p-title">Out of Order</span><span class="p-meta" id="outOfOrderCount">—</span></div>
+            <div class="p-hd">
+              <span class="p-title">Out of Order</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <input type="text" id="oooSearch" placeholder="Search serial or clinic…" oninput="renderOutOfOrder()" style="padding:4px 7px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
+                <input type="date" id="oooDateFilter" onchange="renderOutOfOrder()" style="padding:4px 7px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+                <span class="p-meta" id="outOfOrderCount">—</span>
+                <button class="tb-btn" id="oooSortToggle" title="Flip sort order" onclick="toggleOooSort()" style="padding:3px 7px;font-size:11px">↑ Oldest first</button>
+              </div>
+            </div>
             <div class="tbl-wrap" style="max-height:320px">
               <table>
-                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Re-sort Into</th></tr></thead>
+                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Checked In</th><th>Re-sort Into</th></tr></thead>
                 <tbody id="outOfOrderBody"></tbody>
               </table>
             </div>
           </div>
           <!-- TRT Stock (renamed from RTS/Returned to Stock, 2026-08-16) -->
           <div class="panel">
-            <div class="p-hd"><span class="p-title">TRT Stock</span><span class="p-meta" id="rtsCount">—</span></div>
+            <div class="p-hd">
+              <span class="p-title">TRT Stock</span>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <input type="text" id="rtsSearch" placeholder="Search serial or clinic…" oninput="renderRtsPanel()" style="padding:4px 7px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
+                <input type="date" id="rtsDateFilter" onchange="renderRtsPanel()" style="padding:4px 7px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+                <span class="p-meta" id="rtsCount">—</span>
+                <button class="tb-btn" id="rtsSortToggle" title="Flip sort order" onclick="toggleRtsSort()" style="padding:3px 7px;font-size:11px">↑ Oldest first</button>
+              </div>
+            </div>
             <div class="tbl-wrap" style="max-height:320px">
               <table>
-                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Re-sort Into</th></tr></thead>
+                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Checked In</th><th>Re-sort Into</th></tr></thead>
                 <tbody id="rtsBody"></tbody>
               </table>
             </div>
@@ -3495,7 +3520,7 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0"><label class="fl">Electrode Serial</label>
                 <div style="display:flex;align-items:center;gap:6px">
                   <span style="font-family:var(--mono);font-size:11px;color:var(--muted);background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:6px 8px">SN-</span>
-                  <input class="fi" id="rcElectrodeSerial" placeholder="Digits only, max 5 (blank = N/A)" maxlength="5" inputmode="numeric" oninput="this.value=this.value.replace(/\D/g,'').slice(0,5); rcValidate()">
+                  <input class="fi" id="rcElectrodeSerial" placeholder="Digits, or N/A" maxlength="5" oninput="rcFilterElectrodeSerial(this); rcValidate()">
                 </div>
               </div>
               <div class="fg" style="margin:0"><label class="fl">Remaining Shots — Level 10</label><input class="fi" id="rcShots10" placeholder="Value" oninput="rcClampShots(this)"></div>
@@ -6622,12 +6647,48 @@ async function demoApi(action, p) {
         // TRT Stock billing-routing fix) and bills itself independently,
         // exactly as before.
         if (locked[0].replacement_sn) {
+          // Bug fix (2026-09-11, found while verifying the Electrical Safety
+          // gate below): D.service stores status as the DISPLAY string
+          // ('Pending Final QC', confirmed against this file's own
+          // D.service.filter(r=>r.status==='Pending Final QC') pattern
+          // elsewhere), never the raw DB enum ('pending_final_qc') this
+          // comparison was actually checking against -- the two never
+          // matched, so trtJob was always undefined and this entire
+          // auto-pass-alongside-a-same-day-replacement block has never
+          // actually fired, this whole time. Pre-existing, not introduced
+          // by the Electrical Safety work just done, but found the same way
+          // -- verified via direct code execution, not by reading it.
           const trtJob = D.service.find(r =>
             r.app_sn === locked[0].replacement_sn &&
-            clinicIsTrtStock(r.clinic_name) &&
+            clinicIsTrtStock(r.clinic) && // D.service rows use .clinic, not .clinic_name (that's the raw DB column name) -- second bug in this same lookup, found the same way
             ['REFURB','REPAIR','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase()) &&
-            r.status === 'pending_final_qc' && !r.voided);
-          if (trtJob && trtJob.work_completed_at && localDateFromTs(trtJob.work_completed_at) === localDateStr()) {
+            r.status === 'Pending Final QC' && !r.voided);
+          // Bug fix (2026-09-11, real gap found -- "have you done the
+          // electrical safety fix for TRT stock used as replacements?"):
+          // this whole block auto-passes the TRT Stock unit the instant its
+          // REPLACEMENT job passes, with no check at all that Electrical
+          // Safety was ever actually done on it -- the exact requirement
+          // Isaac asked for ("most times it's going out as a replacement"
+          // was his own words for why this needed covering too). REPAIR
+          // never needed Electrical Safety (same rule as everywhere else in
+          // this app); REFURB/REPAIR-REFURB now need a real, complete
+          // recharge_generations row with at least one non-blank Electrical
+          // Safety reading -- checked against the database, not a
+          // client-side session flag (leithanElecComplete only reflects
+          // what happened in THIS browser tab, not real persisted proof).
+          const trtNeedsElecCheck = trtJob && ['REFURB','REPAIR-REFURB'].includes((trtJob.work_done||'').toUpperCase());
+          let trtElecSafetyOk = !trtNeedsElecCheck;
+          if (trtNeedsElecCheck) {
+            const { data: trtRcRows } = await sb.from('recharge_generations')
+              .select('form_snapshot').eq('app_sn', trtJob.app_sn).eq('status', 'complete')
+              .order('generated_at', {ascending:false}).limit(1);
+            const trtElecTest = trtRcRows?.[0]?.form_snapshot?.elecTest || [];
+            trtElecSafetyOk = trtElecTest.some(v => (v||'').toString().trim());
+          }
+          if (trtJob && !trtElecSafetyOk) {
+            toast(`${trtJob.app_sn} still needs Electrical Safety before it can ship as this replacement — pass it separately in the Final QC Queue first.`);
+          }
+          if (trtJob && trtElecSafetyOk && trtJob.work_completed_at && localDateFromTs(trtJob.work_completed_at) === localDateStr()) {
             const { data: trtLocked } = await withRetry(() => sb.from('service_requests')
               .update({ status:'shipped', qc_status:'pass', qc_by:APP.session.user_id, qc_at:new Date().toISOString() })
               .eq('request_id', trtJob.request_id).eq('status','pending_final_qc').eq('voided', false)
@@ -12886,7 +12947,11 @@ function toggleTriageSortOrder() {
   renderCheckedInTriage();
 }
 function renderCheckedInTriage() {
-  const rows = APP.data.service.filter(r => r.status === 'Needs Sorting');
+  let rows = APP.data.service.filter(r => r.status === 'Needs Sorting');
+  const triageQ = (document.getElementById('triageSearch')?.value || '').trim().toLowerCase();
+  if (triageQ) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(triageQ) || (r.clinic||'').toLowerCase().includes(triageQ));
+  const triageDate = document.getElementById('triageDateFilter')?.value;
+  if (triageDate) rows = rows.filter(r => r.date === triageDate);
   const countEl = document.getElementById('needsSortingCount');
   if (countEl) countEl.textContent = `${rows.length} waiting`;
   const body = document.getElementById('triageBody');
@@ -12935,8 +13000,24 @@ function renderCheckedInTriage() {
   }).join('');
 }
 
+// Client-requested (2026-09-11, Isaac): same search/date/oldest-latest
+// pattern as Needs Sorting and My Check-Ins, now on Out of Order too.
+let oooSortAscending = true;
+function toggleOooSort() {
+  oooSortAscending = !oooSortAscending;
+  const btn = document.getElementById('oooSortToggle');
+  if (btn) btn.textContent = oooSortAscending ? '↑ Oldest first' : '↓ Latest first';
+  renderOutOfOrder();
+}
 function renderOutOfOrder() {
-  const rows = APP.data.service.filter(r => r.status === 'Out of Order');
+  let rows = APP.data.service.filter(r => r.status === 'Out of Order');
+  const oooQ = (document.getElementById('oooSearch')?.value || '').trim().toLowerCase();
+  if (oooQ) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(oooQ) || (r.clinic||'').toLowerCase().includes(oooQ));
+  const oooDate = document.getElementById('oooDateFilter')?.value;
+  if (oooDate) rows = rows.filter(r => r.date === oooDate);
+  rows = rows.slice().sort((a,b) => oooSortAscending
+    ? (a.checked_in_at||'').localeCompare(b.checked_in_at||'')
+    : (b.checked_in_at||'').localeCompare(a.checked_in_at||''));
   const countEl = document.getElementById('outOfOrderCount');
   if (countEl) countEl.textContent = `${rows.length} waiting`;
   const body = document.getElementById('outOfOrderBody');
@@ -12946,9 +13027,10 @@ function renderOutOfOrder() {
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
+      <td style="font-size:10px;color:var(--muted);white-space:nowrap">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined,{month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td>${triageActionButtons(r.request_id, 'OOO')}</td>
     </tr>
-  `).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing out of order</td></tr>';
+  `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing out of order</td></tr>';
 }
 
 // Client-requested (2026-09-10 pt 2, Isaac): Taylor's dedicated Credit
@@ -12978,8 +13060,24 @@ function renderCreditHoldTab() {
   }).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing on Credit Hold</td></tr>';
 }
 
+// Client-requested (2026-09-11, Isaac): same search/date/oldest-latest
+// pattern as Needs Sorting and My Check-Ins, now on TRT Stock too.
+let rtsSortAscending = true;
+function toggleRtsSort() {
+  rtsSortAscending = !rtsSortAscending;
+  const btn = document.getElementById('rtsSortToggle');
+  if (btn) btn.textContent = rtsSortAscending ? '↑ Oldest first' : '↓ Latest first';
+  renderRtsPanel();
+}
 function renderRtsPanel() {
-  const rows = APP.data.service.filter(r => r.status === 'TRT Stock');
+  let rows = APP.data.service.filter(r => r.status === 'TRT Stock');
+  const rtsQ = (document.getElementById('rtsSearch')?.value || '').trim().toLowerCase();
+  if (rtsQ) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(rtsQ) || (r.clinic||'').toLowerCase().includes(rtsQ));
+  const rtsDate = document.getElementById('rtsDateFilter')?.value;
+  if (rtsDate) rows = rows.filter(r => r.date === rtsDate);
+  rows = rows.slice().sort((a,b) => rtsSortAscending
+    ? (a.checked_in_at||'').localeCompare(b.checked_in_at||'')
+    : (b.checked_in_at||'').localeCompare(a.checked_in_at||''));
   const countEl = document.getElementById('rtsCount');
   if (countEl) countEl.textContent = `${rows.length} in stock`;
   const body = document.getElementById('rtsBody');
@@ -12989,9 +13087,10 @@ function renderRtsPanel() {
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
+      <td style="font-size:10px;color:var(--muted);white-space:nowrap">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined,{month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td>${triageActionButtons(r.request_id, 'RTS')}</td>
     </tr>
-  `).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing in TRT Stock</td></tr>';
+  `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing in TRT Stock</td></tr>';
 }
 
 // Client-requested (2026-08-15 call): a "Refurb + Repair" quick-sort
@@ -15788,6 +15887,17 @@ async function rcFillPdf(templateBytes, input) {
   const appDef = RC_APPLICATOR_FIELDS[input.applicatorType];
   if (appDef.kidIndex != null) rcSetKidExclusive(pdfDoc, form, appDef.checkbox, appDef.kidIndex);
   else rcSetSingle(form, appDef.checkbox, true);
+  // Client-reported (2026-09-11, real-time call): "download one of the
+  // recharge sheets, it doesn't show all four numbers in the field... for
+  // like 34401, it's only showing 3441." The template's serial field has a
+  // fixed font size too large for a 5-6 digit serial to fit its box, so
+  // the last character renders clipped/invisible. setFontSize(0) is the
+  // real PDF AcroForm convention for "auto-size to fit the field" -- every
+  // major viewer (Adobe, Chrome, etc.) shrinks the text just enough to fit
+  // instead of clipping it, whether the serial is 4 digits or 6. Must be
+  // set before setText() so the appearance pdf-lib generates right away
+  // already honors it.
+  try { form.getField(appDef.text).setFontSize(0); } catch {}
   rcSetText(form, appDef.text, input.applicatorSerial);
 
   // 3. Customer / Electrode / Cartridge
@@ -15960,8 +16070,11 @@ function rcReadInput() {
     swid: document.getElementById('rcSwid').value.trim(),
     customerName: document.getElementById('rcCustomerName').value.trim(),
     // Not required (see rcValidate) -- defaults to N/A on the generated PDF
-    // rather than being left blank when a tech skips it.
-    electrodeSerial: document.getElementById('rcElectrodeSerial').value.trim() || 'N/A',
+    // rather than being left blank when a tech skips it. Normalized to
+    // 'N/A' regardless of what case was actually typed (n/a, N/a, N/A --
+    // see rcFilterElectrodeSerial), so the PDF always shows one consistent
+    // form no matter how someone typed it.
+    electrodeSerial: (() => { const v = document.getElementById('rcElectrodeSerial').value.trim(); return (!v || /^n\/a$/i.test(v)) ? 'N/A' : v; })(),
     shotsLevel10: document.getElementById('rcShots10').value.trim(),
     shotsLevel16: document.getElementById('rcShots16').value.trim(),
     cartridgeSerial: document.getElementById('rcCartSerial').value.trim(),
@@ -16133,6 +16246,21 @@ function rcApplyPreset(name) {
 // than a separate screen so the real, already-working generate/PDF/
 // storage pipeline (rcConfirmGenerate) is reused exactly as-is -- only
 // which fields are required, and the extra sign-off gate, differ.
+// Client-reported (2026-09-11, Alex/Isaac): "it doesn't let us type N/a in
+// the electrode sn field... should be sensitive to only n/a or N/a or
+// N/A... I had to put 00000 to be able to generate." The field's own
+// design already treats a BLANK value as N/A (see rcReadInput below), but
+// the old digit-only filter silently ate every keystroke of "N/A" as
+// someone typed it (N and / and A are all non-digits) with no feedback --
+// indistinguishable from the field being broken, so Alex typed a fake
+// serial just to get past it. Now accepts N/A case-insensitively (typed
+// in full, or mid-typing -- "n", "n/", "n/a" all allowed so it doesn't
+// vanish keystroke by keystroke), otherwise still digits-only, max 5.
+function rcFilterElectrodeSerial(el) {
+  const v = el.value;
+  if (/^n(\/a?)?$/i.test(v)) return; // "n", "n/", or "n/a" (any case) -- leave as typed
+  el.value = v.replace(/\D/g,'').slice(0,5);
+}
 function rcValidate() {
   const isLeithan = hasElecSafetyAccess();
   const identityOk = document.getElementById('rcAppSerial').value.trim() &&
