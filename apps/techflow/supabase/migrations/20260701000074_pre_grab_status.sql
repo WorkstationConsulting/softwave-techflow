@@ -1,0 +1,14 @@
+-- Client-requested (2026-09-13 call, in-person): "Add a put back button
+-- next to save update / send to final qc / where it just sends the app
+-- back to where you just grabbed it from." The existing "Return to Ready
+-- Queue" button always sends a job to the Ready Queue regardless of where
+-- it actually came from (Backlog, TRT Stock, Credit Hold, Out of Order,
+-- Needs Sorting) -- this column records the real prior status at the
+-- moment of claim so a new "Put Back" button can revert to exactly that.
+--
+-- Nullable, no backfill: a job already in_progress before this migration
+-- (or one grabbed by a claim path this doesn't cover yet) simply has no
+-- recorded value, and the app-side Put Back falls back to the Ready Queue
+-- in that case -- same safe default the existing button already uses,
+-- never a dead end.
+ALTER TABLE public.service_requests ADD COLUMN IF NOT EXISTS pre_grab_status text;

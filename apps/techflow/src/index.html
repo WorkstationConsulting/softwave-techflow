@@ -1972,6 +1972,23 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<!-- Client-requested (2026-09-13 call, in-person): "if someone grabs an
+     app from TRT stock that's already been checked in... it should have a
+     modal view of most recent update, who worked on it last and what they
+     did to it." Purely informational, same treatment as alreadyReadyModal
+     above -- pops right after a successful Grab From Stock so the tech
+     sees this unit's real history before diving in, no extra click added
+     to the grab itself. -->
+<div class="modal-bg" id="trtLastActivityModal">
+  <div class="modal-card" style="width:440px">
+    <div class="modal-hd"><div class="modal-title">Last Activity on This Unit</div><button class="close-btn" onclick="closeModal('trtLastActivityModal')">✕</button></div>
+    <div class="modal-body" id="trtLastActivityBody"></div>
+    <div class="modal-foot">
+      <button class="btn-p" style="margin:0;flex:1" onclick="closeModal('trtLastActivityModal')">Got it</button>
+    </div>
+  </div>
+</div>
+
 <!-- Delete Active Job -- typed confirmation (client-requested 2026-08-27:
      a bare "Delete this job" link next to Return to Ready Queue was a
      misclick risk on a permanent, unrecoverable action). Replaces the old
@@ -5175,6 +5192,11 @@ function mapServiceRow(r, qc) {
     // "First Worked On" for the Wait Time / Repair Time turnaround split
     // (client-requested 2026-08-15).
     grabbed_at: r.grabbed_at||'',
+    // Client-requested (2026-09-13 call): the raw DB status this job was
+    // in immediately before its most recent claim -- written by every
+    // claim path (migration 74) -- so "Put Back" can send it back to
+    // wherever it actually came from instead of always the Ready Queue.
+    pre_grab_status: r.pre_grab_status||'',
     // Client-requested (2026-08-24): "Received Today" scoped to Taylor's
     // own check-ins -- checked_in_by is already selected (select('*')) but
     // was never carried through this mapping before.
@@ -6087,7 +6109,7 @@ async function demoApi(action, p) {
       // the same job within the same few seconds both "succeed" and the
       // second silently overwrites the first with no warning to either.
       const { data: claimed, error } = await withRetry(() => sb.from('service_requests')
-        .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString()})
+        .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'checked_in'})
         .eq('request_id', p.request_id).eq('status', 'checked_in')
         .select(), {label:'Claim'});
       if (error) { toast(friendlyError(error, 'Claim failed')); return null; }
@@ -6111,7 +6133,7 @@ async function demoApi(action, p) {
     case 'grab_from_stock': {
       const techId = techNameToId(p.technician) || APP.session.user_id;
       const { data: claimed, error } = await withRetry(() => sb.from('service_requests')
-        .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString()})
+        .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'stocked'})
         .eq('request_id', p.request_id).eq('status', 'stocked')
         .select(), {label:'Claim from stock'});
       if (error) { toast(friendlyError(error, 'Claim failed')); return null; }
@@ -6413,7 +6435,7 @@ async function demoApi(action, p) {
               .eq('request_id', existingReplJob.request_id).eq('status', 'stocked'), {label: 'Ship serviced stock as replacement'});
           } else {
             await withRetry(() => sb.from('service_requests')
-              .update({technician: claimerId, status: 'in_progress', grabbed_at: new Date().toISOString()})
+              .update({technician: claimerId, status: 'in_progress', grabbed_at: new Date().toISOString(), pre_grab_status: 'stocked'})
               .eq('request_id', existingReplJob.request_id).eq('status', 'stocked'), {label: 'Claim replacement from stock'});
           }
         } else if (!existingReplJob) {
@@ -7037,7 +7059,7 @@ async function demoApi(action, p) {
       // succeeded above, just silently skip the job-claim part).
       if (claimed[0].app_sn) {
         const { data: jobClaimed } = await withRetry(() => sb.from('service_requests')
-          .update({technician:APP.session.user_id, status:'in_progress', grabbed_at:new Date().toISOString()})
+          .update({technician:APP.session.user_id, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'checked_in'})
           .eq('app_sn', claimed[0].app_sn).eq('status', 'checked_in')
           .select(), {label:'Claim job from alert'});
         if (jobClaimed && jobClaimed.length) {
@@ -8707,6 +8729,15 @@ function toggleFinalQcDetailRow(requestId) {
   else finalQcDetailExpanded.add(requestId);
   renderFinalQcList();
   renderFinalQcHistoryList();
+  // Bug fix (2026-09-13 call, Isaac: "laggy details button for admin
+  // panel overnight shipments qc... have to spam it to open it"): this
+  // Set is shared by a THIRD list -- the Overnight Shipments panel
+  // (renderLeithanOvernightListBody) -- that was never re-rendered here,
+  // so a click did nothing until some unrelated background refresh
+  // happened to redraw that panel and finally pick up the toggled state.
+  // renderLeithanOvernightListBody (not the async renderLeithanOvernightList)
+  // -- it just redraws from the already-fetched rows, instant, no refetch.
+  renderLeithanOvernightListBody();
 }
 function renderFinalQcList() {
   const finalQcCountEl = document.getElementById('finalQcCount');
@@ -10522,6 +10553,11 @@ function renderConfirmedShippedTab() {
     </tr>`).join('') : `<tr><td colspan="6" class="empty-state compact">${q?'No matching serial or clinic':'Nothing confirmed shipped yet'}</td></tr>`;
 }
 async function grabFromStock(id) {
+  // Client-requested (2026-09-13 call): snapshot this unit's most recent
+  // activity BEFORE grabbing it -- taken pre-grab so the modal shown after
+  // reflects real prior history, not the "grabbed by you" entry the grab
+  // itself is about to create.
+  const appSn = APP.data.service.find(r => r.request_id === id)?.app_sn || '';
   const result = await api('grab_from_stock', {request_id:id, technician:APP.session.name});
   // Same claim-lock race handling as grabOrder -- only a technician match
   // confirms this device's claim actually went through.
@@ -10529,6 +10565,32 @@ async function grabFromStock(id) {
   toast(id+' added to your active jobs');
   renderTrtStockTab();
   renderActiveJobs();
+  if (appSn) showTrtLastActivityModal(appSn);
+}
+// Client-requested (2026-09-13 call, in-person): "if someone grabs an app
+// from TRT stock that's already been checked in... modal view of most
+// recent update, who worked on it last and what they did to it." Reads
+// straight from audit_log -- the append-only record every real action in
+// this app already writes to (see the many audit_log inserts throughout),
+// same actor/action/detail shape the real Audit Log screen renders.
+async function showTrtLastActivityModal(appSn) {
+  const body = document.getElementById('trtLastActivityBody');
+  if (!body) return;
+  body.innerHTML = `<div class="empty-state">Loading…</div>`;
+  document.getElementById('trtLastActivityModal').classList.add('show');
+  const { data, error } = await sb.from('audit_log').select('*')
+    .eq('app_sn', appSn).order('created_at', {ascending:false}).limit(1);
+  if (error) { body.innerHTML = `<div class="empty-state">Couldn't load activity history.</div>`; return; }
+  const e = (data||[])[0];
+  if (!e) { body.innerHTML = `<div class="empty-state">No prior activity on file for ${escapeHtml(appSn)}.</div>`; return; }
+  const ts = new Date(e.created_at).toLocaleString('en-US', {month:'numeric', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'});
+  body.innerHTML = `
+    <div class="alert-strip" style="background:var(--panel);color:var(--text)">
+      <div style="font-weight:700;margin-bottom:4px">${escapeHtml(appSn)}</div>
+      <div><b>${techIdToName(e.actor) || 'Unknown'}</b> — ${escapeHtml(e.action || 'Activity logged')}</div>
+      ${e.detail ? `<div style="color:var(--muted);font-size:11px;margin-top:4px;font-family:var(--mono)">${escapeHtml(e.detail)}</div>` : ''}
+      <div style="color:var(--faint);font-size:10px;margin-top:6px">${ts}</div>
+    </div>`;
 }
 
 function renderBacklogTab() {
@@ -10876,7 +10938,7 @@ async function renderActiveJobs() {
     const flagReason = isFlagged ? (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === r.app_sn.toUpperCase())?.reason : '';
     const workOptions = APP.data.workTypes || [];
     const currentWork = (r.work_done||'').toUpperCase();
-    const needsReplSn = NEEDS_REPLACEMENT_SN.has(currentWork);
+    const needsReplSn = replacementSnApplies(currentWork, r.clinic);
     const needsMts = NEEDS_MTS.has(currentWork);
     // El_Pos (Recharge Sheet §12) captured here for REFURB work, carried
     // through automatically when this job's Recharge Draft gets filled
@@ -10978,27 +11040,17 @@ async function renderActiveJobs() {
             </select>
           </div>
         </div>
-        <!-- Client-reported (2026-08-27, screenshot): fields looked
-             misaligned -- this 3-item row in a 2-column grid left an empty
-             gap next to whichever field landed alone on the second grid
-             row. Priority spans the full width on its own row now, so
-             Tech Notes/Provider Form Link form a clean, complete pair on
-             the row below instead of one of the three floating with a
-             blank cell beside it. -->
+        <!-- Client-requested (2026-09-13 call, in-person): Tech Notes and
+             Provider Form Link moved to the bottom of the card (see the
+             matching fields just above Save Update/Transfer below) --
+             Priority now sits alone on its own full-width row here, no
+             orphaned-cell issue since it already spanned the full width. -->
         <div class="inline-grid">
           <div class="wip-field" style="grid-column:1/-1">
             <div class="wip-label">Shipment Priority</div>
             <select class="wip-val" id="jprio-${r.request_id}">
               ${['Regular','2-Day','Overnight','Early AM Overnight','Pickup','N/A'].map(o=>`<option value="${o}" ${r.priority===o?'selected':''}>${o}</option>`).join('')}
             </select>
-          </div>
-          <div class="wip-field">
-            <div class="wip-label">Tech Notes</div>
-            <input class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." value="${r.tech_notes||''}">
-          </div>
-          <div class="wip-field">
-            <div class="wip-label">Provider Form Link</div>
-            <input class="wip-val" id="jpl-${r.request_id}" placeholder="Paste the provider form URL..." value="${r.provider_form_link||''}">
           </div>
         </div>
         <!-- Client-requested (2026-08-27): two-column treatment for the
@@ -11153,6 +11205,18 @@ async function renderActiveJobs() {
             <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompPackaging-${r.request_id}" ${r.compliance_packaging?'checked':''}> Packaging / Shipping</label>
           </div>
         </div>
+        <!-- Client-requested (2026-09-13 call, in-person): moved down here
+             from up near Shipment Priority -- "where it was initially." -->
+        <div class="inline-grid">
+          <div class="wip-field">
+            <div class="wip-label">Tech Notes</div>
+            <input class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." value="${r.tech_notes||''}">
+          </div>
+          <div class="wip-field">
+            <div class="wip-label">Provider Form Link</div>
+            <input class="wip-val" id="jpl-${r.request_id}" placeholder="Paste the provider form URL..." value="${r.provider_form_link||''}">
+          </div>
+        </div>
         <div class="inline-actions">
           <div class="inline-save-wrap">
             <button class="inline-save" id="jsave-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',false)">Save Update</button>
@@ -11178,7 +11242,10 @@ async function renderActiveJobs() {
               // QC/Billing like any other job.
               const wu = (r.work_done||'').toUpperCase();
               const isTrtStockRow = clinicIsTrtStock(r.clinic);
-              const toBacklog = isTrtStockRow && NEEDS_REPLACEMENT_SN.has(wu) && !r.replacement_sn;
+              // replacementSnApplies (not raw NEEDS_REPLACEMENT_SN) -- TRT
+              // Stock -> MTS never needs one, so its button should never
+              // claim "Send to Backlog" over a field that no longer exists.
+              const toBacklog = isTrtStockRow && replacementSnApplies(wu, r.clinic) && !r.replacement_sn;
               // Phase 5 (2026-09-08 call, §4): a TRT Stock unit NOT being
               // marked as going out to a specific clinic (isReplacementOut)
               // is pure internal service -- completes via
@@ -11202,6 +11269,18 @@ async function renderActiveJobs() {
             <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>`;
             })()}
           </div>
+          <!-- Client-requested (2026-09-13 call, in-person): "Add a put
+               back button next to save update / send to final qc / where
+               it just sends the app back to where you just grabbed it
+               from" -- distinct from "Return to Ready Queue" below, which
+               always goes to the Ready Queue regardless of origin; this
+               reverts to the job's real pre_grab_status (Backlog, TRT
+               Stock, Credit Hold, Out of Order, Needs Sorting, or Ready
+               Queue -- see putBackActiveJob). align-self:center so
+               .inline-actions' align-items:stretch doesn't stretch this
+               lone button to match its taller siblings' full wrapper+
+               caption height. -->
+          <button type="button" class="tb-btn" style="align-self:center;flex:0 0 auto;padding:0 12px" onclick="putBackActiveJob('${r.request_id}')" title="Send this job back to wherever it was grabbed from">↩ Put Back</button>
         </div>
         <div style="display:flex;justify-content:center">
           <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
@@ -11375,7 +11454,11 @@ function onInlineWorkChange(id) {
   const snLabel = document.querySelectorAll(`#jr-${id} .wip-label`)[1];
   const snEl = document.getElementById('jrsn-'+id);
   const hintEl = document.querySelector(`#jr-${id} div[style*="font-size:10px"]`);
-  if (replGroup) replGroup.style.display = NEEDS_REPLACEMENT_SN.has(w) ? 'block' : 'none';
+  // Client-requested (2026-09-13 call): TRT Stock -> MTS doesn't need
+  // Replacement SN at all -- see replacementSnApplies.
+  const rowClinicForRepl = APP.data.service.find(r=>r.request_id===id)?.clinic;
+  const replApplies = replacementSnApplies(w, rowClinicForRepl);
+  if (replGroup) replGroup.style.display = replApplies ? 'block' : 'none';
   if (mtsGroup) mtsGroup.style.display = NEEDS_MTS.has(w) ? 'block' : 'none';
   // REVERTED (2026-09-08, same day): restored to the narrower 2026-09-02
   // gate -- see saveInlineUpdate's matching comment for why. Button label
@@ -11388,7 +11471,10 @@ function onInlineWorkChange(id) {
     const liveReplSn = document.getElementById('jrsn-'+id)?.value.trim() || '';
     const liveReplSnUnknown = document.getElementById('jrsnUnknown-'+id)?.checked || false;
     const isTrtStockRow = clinicIsTrtStock(rowClinic);
-    const toBacklog = isTrtStockRow && NEEDS_REPLACEMENT_SN.has(w) && !liveReplSn && !liveReplSnUnknown;
+    // replApplies (not raw NEEDS_REPLACEMENT_SN) -- TRT Stock -> MTS
+    // never needs one, so its button should never claim "Send to
+    // Backlog" over a missing field that no longer exists for it.
+    const toBacklog = isTrtStockRow && replApplies && !liveReplSn && !liveReplSnUnknown;
     // Phase 5 (2026-09-08 call, §4): same isInternalComplete split as
     // the initial render -- see that block's fuller comment.
     const isReplacementOut = w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE';
@@ -11407,7 +11493,7 @@ function onInlineWorkChange(id) {
   // already uses, not a new rule.
   const outgoingCol = document.getElementById('jcol-outgoing-'+id);
   const colsWrap = document.getElementById('jcols-'+id);
-  const showOutgoingCol = NEEDS_REPLACEMENT_SN.has(w);
+  const showOutgoingCol = replApplies;
   if (outgoingCol) outgoingCol.style.display = showOutgoingCol ? 'block' : 'none';
   if (colsWrap) colsWrap.classList.toggle('single-col', !showOutgoingCol);
   // Client-requested (2026-08-25): reset the "SN unknown" checkbox on every
@@ -11595,6 +11681,9 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   const wu = w.toUpperCase();
   const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
   const replType = document.getElementById('jrat-'+id)?.value||'';
+  // Client-requested (2026-09-13 call): TRT Stock -> MTS doesn't need
+  // Replacement SN at all -- see replacementSnApplies.
+  const replApplies = replacementSnApplies(wu, APP.data.service.find(r=>r.request_id===id)?.clinic);
   // Client-requested (2026-08-15 call): can't transfer to Final QC until
   // the App SN is actually filled in -- jobs can exist without one (see
   // snEdit-${id}, the dedicated fix-it-later row), so this was previously
@@ -11617,7 +11706,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // Client-requested (2026-08-25): "click here if App SN unknown" -- see
   // saveQuickUpdate's identical field for the full rationale.
   const replSnUnknown = document.getElementById('jrsnUnknown-'+id)?.checked || false;
-  if (NEEDS_REPLACEMENT_SN.has(wu) && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replSn && !replSnUnknown) {
+  if (replApplies && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replSn && !replSnUnknown) {
     toast(wu === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + w); return;
   }
   // Client-requested (2026-08-24): same real-serial-format check as every
@@ -11629,7 +11718,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   if (wu !== 'UPGRADE TO' && replSn && !appSnLooksValid(replSn, replType, existingReplSn)) {
     toast('That doesn\'t look like a real Replacement SN — check it starts with a real type prefix and isn\'t just a fragment.'); return;
   }
-  if (NEEDS_REPLACEMENT_SN.has(wu) && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replType) {
+  if (replApplies && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replType) {
     toast(wu === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + w); return;
   }
   // Client-requested (2026-08-15 call): Scrap requires a note (no separate
@@ -12000,6 +12089,21 @@ const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT FOR APP NOT HERE', 'RETURN
 const NEEDS_WAITING_REPLACEMENT_OPTION = new Set(['REPLACEMENT', 'REPAIR-SENT TO MTS']);
 const NEEDS_MTS = new Set(['REPAIR-SENT TO MTS']);
 const NEEDS_SCRAP = new Set(['SCRAP']);
+// Client-requested (2026-09-13 call, in-person): "TRT stock being sent to
+// MTS shouldn't require replacement SN (remove that field all together)."
+// A TRT Stock unit going to MTS for repair isn't a real replacement
+// transaction -- it's coming back to stock itself, no outgoing unit is
+// going out to a customer -- so unlike every OTHER clinic's Sent to MTS
+// (a real customer replacement, still required), the whole Outgoing
+// Unit/Replacement SN section doesn't apply and should be hidden, not
+// just optional. Every call site that used to gate the field's
+// visibility/requirement on NEEDS_REPLACEMENT_SN.has(w) alone now goes
+// through this instead, scoped to this one work-type+clinic combination.
+function replacementSnApplies(workDone, clinic) {
+  const wu = (workDone||'').toUpperCase();
+  if (wu === 'REPAIR-SENT TO MTS' && clinicIsTrtStock(clinic)) return false;
+  return NEEDS_REPLACEMENT_SN.has(wu);
+}
 
 // Client-requested (2026-09-07): Phase 2 (dual-write) of the ALREADY-
 // DECIDED Work Done schema split -- see docs/WORK_DONE_MIGRATION_PLAN.md,
@@ -12302,7 +12406,10 @@ function toggleWorkFields() {
   const snEl = document.getElementById('quReplacementSn');
   const hintEl = document.getElementById('quReplacementHint');
   const isUpgrade = w === 'UPGRADE TO';
-  if (rg) rg.style.display = NEEDS_REPLACEMENT_SN.has(w) ? '' : 'none';
+  // Client-requested (2026-09-13 call): TRT Stock -> MTS doesn't need
+  // Replacement SN at all -- see replacementSnApplies.
+  const replApplies = replacementSnApplies(w, document.getElementById('ahClinic')?.value);
+  if (rg) rg.style.display = replApplies ? '' : 'none';
   if (mg) mg.style.display = NEEDS_MTS.has(w) ? '' : 'none';
   if (sg) sg.style.display = NEEDS_SCRAP.has(w) ? '' : 'none';
   const waitingBtn = document.getElementById('quWaitingReplBtn');
@@ -12312,7 +12419,7 @@ function toggleWorkFields() {
   // comment.
   const outgoingCol = document.getElementById('quCol-outgoing');
   const colsWrap = document.getElementById('quReplacementCols');
-  const showOutgoingCol = NEEDS_REPLACEMENT_SN.has(w);
+  const showOutgoingCol = replApplies;
   if (outgoingCol) outgoingCol.style.display = showOutgoingCol ? 'block' : 'none';
   if (colsWrap) colsWrap.classList.toggle('single-col', !showOutgoingCol);
   if (typeEl) applyReplacementTypeOptions(typeEl, w);
@@ -12328,7 +12435,7 @@ function toggleWorkFields() {
   if (snEl) { snEl.placeholder = isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… (unit going out to customer)'); snEl.maxLength = 120; }
   if (hintEl) hintEl.textContent = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
   // Clear fields when switching types
-  if (!NEEDS_REPLACEMENT_SN.has(w) && snEl) {
+  if (!replApplies && snEl) {
     snEl.value = '';
   }
   // Client-requested (2026-08-25): "SN unknown" checkbox doesn't apply to
@@ -12526,11 +12633,14 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // logged into Client History instead (below) so there's still a record.
   const replSnUnknown = document.getElementById('quReplacementSnUnknown')?.checked || false;
   const w = workDone.toUpperCase();
+  // Client-requested (2026-09-13 call): TRT Stock -> MTS doesn't need
+  // Replacement SN at all -- see replacementSnApplies.
+  const replApplies = replacementSnApplies(w, sr?.clinic);
 
   // Validate replacement SN + type when required -- skipped when "Don't
   // Have It Yet" was clicked (only offered for the two work types in
   // NEEDS_WAITING_REPLACEMENT_OPTION to begin with).
-  if (!waitingForReplacement && NEEDS_REPLACEMENT_SN.has(w) && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementSn && !replSnUnknown) {
+  if (!waitingForReplacement && replApplies && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementSn && !replSnUnknown) {
     toast(w === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + workDone);
     document.getElementById('quReplacementSn')?.focus();
     return;
@@ -12551,7 +12661,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // firing, silently blocking the one button that exists specifically
   // for "I don't have any details on the replacement yet" with a
   // "Replacement App Type required" toast.
-  if (!waitingForReplacement && NEEDS_REPLACEMENT_SN.has(w) && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementType) {
+  if (!waitingForReplacement && replApplies && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementType) {
     toast(w === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + workDone);
     return;
   }
@@ -13220,12 +13330,17 @@ async function sortTriageRow(requestId, dest) {
   // Jobs. No work_done is written here anymore. The REFURB/REPAIR/
   // REPAIR-REFURB/UPGRADE TO dests are kept working below for any caller
   // that still passes them, just no longer surfaced as buttons.
+  // pre_grab_status (2026-09-13 call): the raw DB status being claimed
+  // FROM, same value used as this save's own optimistic-lock condition
+  // below -- lets "Put Back" later send it here instead of always the
+  // Ready Queue.
+  const claimFromStatus = STATUS_TO_DB[row.status] || row.status;
   if (dest === 'WORK') update = sorterIsTaylor
     ? { status: 'checked_in' }
-    : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString() };
+    : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), pre_grab_status: claimFromStatus };
   else if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = sorterIsTaylor
     ? { status: 'checked_in', work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) }
-    : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
+    : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), pre_grab_status: claimFromStatus, work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
   else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK', ...deriveWorkPerformedOutcome('RETURN TO STOCK', row.tech_notes) };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
   else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
@@ -13309,7 +13424,7 @@ async function reclaimToActiveJobs(requestId) {
   if (!row) return;
   const fromStatus = row.status;
   const { data: locked, error } = await withRetry(() => sb.from('service_requests')
-    .update({ status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString() })
+    .update({ status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), pre_grab_status: STATUS_TO_DB[row.status] || row.status })
     .eq('request_id', requestId).eq('status', STATUS_TO_DB[row.status] || row.status).eq('voided', false)
     .select(), {label:'Move back to Active Jobs'});
   if (error) { toast(friendlyError(error, 'Could not move it back')); return; }
@@ -13323,6 +13438,40 @@ async function reclaimToActiveJobs(requestId) {
   await refreshServiceData();
   renderHeldTab(); renderOutOfOrder(); renderRtsPanel(); renderCreditHoldTab(); renderBacklogTab(); renderActiveJobs(); renderReadyQueue();
   toast(`${requestId} → your Active Jobs`);
+}
+
+// Client-requested (2026-09-13 call, in-person): "Add a put back button
+// next to save update / send to final qc / where it just sends the app
+// back to where you just grabbed it from." The mirror image of
+// reclaimToActiveJobs above -- this UNDOES a claim instead of making one.
+// pre_grab_status (migration 74) is written by every claim path (grab_order,
+// grab_from_stock, the Priority Alert pickup, the replacement-from-stock
+// auto-claim, sortTriageRow, and reclaimToActiveJobs itself), so this
+// reverts to wherever the job genuinely came from, unlike the existing
+// "Return to Ready Queue" button below it, which always goes to the Ready
+// Queue regardless. Falls back to the Ready Queue ('checked_in') when
+// there's no recorded value -- a job claimed before this feature existed,
+// or via some other path -- same safe default the existing button uses,
+// never a dead end.
+async function putBackActiveJob(id) {
+  const row = APP.data.service.find(r => r.request_id === id);
+  if (!row) return;
+  const target = row.pre_grab_status || 'checked_in';
+  const { data: moved, error } = await withRetry(() => sb.from('service_requests')
+    .update({ status: target, technician: null, grabbed_at: null, pre_grab_status: null })
+    .eq('request_id', id).eq('status', 'in_progress')
+    .select(), {label:'Put back'});
+  if (error) { toast(friendlyError(error, 'Could not put this back')); return; }
+  if (!moved || !moved.length) {
+    toast('This job already moved on since this card last refreshed.');
+    await refreshServiceData();
+    renderActiveJobs();
+    return;
+  }
+  await logAudit('system', 'Put back', `to ${target}`, id, row.app_sn||'', APP.session.name);
+  await refreshServiceData();
+  renderActiveJobs(); renderReadyQueue(); renderOutOfOrder(); renderRtsPanel(); renderCreditHoldTab(); renderBacklogTab(); renderHeldTab();
+  toast(`${id} put back`);
 }
 
 function logComplaintFor(requestId) {
