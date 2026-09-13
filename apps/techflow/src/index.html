@@ -12777,7 +12777,16 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // same fix as saveInlineUpdate's copy of this override, see its comment.
   // w !== 'RETURN TO STOCK' excluded -- same reasoning as saveInlineUpdate's
   // identical gate, see its comment.
-  if (markDone && clinicIsTrtStock(sr?.clinic) && w !== 'RETURN TO STOCK' && NEEDS_REPLACEMENT_SN.has(w) && !replacementSn && !replSnUnknown) params.status = 'Backlog';
+  // Real bug caught in review (2026-09-13, before this ever shipped): this
+  // ran unconditionally AFTER the NEEDS_MTS override two lines above (no
+  // statusOverridden guard here, unlike saveInlineUpdate's copy) -- once
+  // TRT Stock -> MTS stopped requiring/showing a Replacement SN at all,
+  // replacementSn and replSnUnknown are now PERMANENTLY blank for that
+  // combo, so raw NEEDS_REPLACEMENT_SN.has(w) (still true for MTS) would
+  // silently clobber params.status from 'To MTS' back to 'Backlog' on
+  // every single TRT Stock -> MTS save. replApplies (already false for
+  // this exact combo) closes it.
+  if (markDone && clinicIsTrtStock(sr?.clinic) && w !== 'RETURN TO STOCK' && replApplies && !replacementSn && !replSnUnknown) params.status = 'Backlog';
   // Client-requested (2026-09-08, later call): "Don't Have It Yet" wins
   // over every override above (including the MTS route -- REPAIR-SENT TO
   // MTS is one of the two work types this applies to) since it's the
