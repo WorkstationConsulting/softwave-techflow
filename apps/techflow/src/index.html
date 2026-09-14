@@ -14698,13 +14698,21 @@ async function prefillCheckInFromPrior(prefix, { sn, clinic } = {}) {
   if (!prior) return;
   const typeEl = document.getElementById(prefix+'Type'), prioEl = document.getElementById(prefix+'Prio');
   const doctorEl = document.getElementById(prefix+'Doctor'), swidEl = document.getElementById(prefix+'Swid');
-  const emailEl = document.getElementById(prefix+'Email');
+  const emailEl = document.getElementById(prefix+'Email'), clinicEl = document.getElementById(prefix+'Clinic');
   if (typeEl && !typeEl.value && prior.app_type && prior.app_type !== '(unknown)') { typeEl.value = prior.app_type; applySnCap(prefix+'Sn', prior.app_type); }
   if (prioEl && (!prioEl.value || prioEl.selectedIndex === 0) && prior.priority && prior.priority !== 'Regular') {
     if ([...prioEl.options].some(o => o.value === prior.priority || o.text === prior.priority)) prioEl.value = prior.priority;
   }
   if (doctorEl && !doctorEl.value && prior.doctor) doctorEl.value = prior.doctor;
   if (swidEl && !swidEl.value && prior.swid && prior.swid !== '0') swidEl.value = prior.swid;
+  // Real bug (2026-09-14, Isaac/Taylor -- real serial tested live: Doctor
+  // Name and Clinic Email auto-filled correctly, Clinic Name never did).
+  // This function's own comment lists "App Type / Priority / Doctor /
+  // SWID" as what it fills -- Clinic Name was simply never included
+  // despite being the most directly relevant field of all (you can't
+  // usefully auto-fill a clinic's doctor/email without also filling
+  // which clinic it is). Same empty-field guard as every other line here.
+  if (clinicEl && !clinicEl.value && prior.clinic) clinicEl.value = prior.clinic;
   // Client-requested (2026-09-10, Taylor via Isaac): the clinic email
   // should populate too. It's not on the cached service row -- pull it
   // from customers by the prior record's swid.
