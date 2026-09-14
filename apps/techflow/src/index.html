@@ -6300,10 +6300,9 @@ async function demoApi(action, p) {
     // in submitAdHoc existed, adding the same SN several times) -- scoped
     // tight on purpose: only a job that's still sitting in the requesting
     // tech's own Active Jobs (status in_progress, technician === them) can
-    // be deleted here. Once a job has gone through any QC/billing step,
-    // this isn't the tool for that -- Voids & Corrections is. The row is
-    // gone afterward, but the audit_log entry (written first, capturing
-    // what it was) is the permanent record that it existed and was removed.
+    // be removed here. Always a soft void now, never a true delete (see
+    // the real 2026-09-14 incident below) -- the record itself, and
+    // everything on it, is always still there for an admin to recover.
     case 'delete_active_job': {
       const sr = D.service.find(r => r.request_id === p.request_id);
       if (!sr) { toast('That job is no longer in your Active Jobs.'); return null; }
@@ -6330,13 +6329,29 @@ async function demoApi(action, p) {
         toast('Already serviced & billed — moved out of Active Jobs (still on the books).');
         return true;
       }
-      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action:'Active job deleted', detail:`${sr.clinic||''} · ${sr.app_type||''}${sr.work_done?' · '+sr.work_done:''}`,
+      // REVISED (2026-09-14, real incident): a genuine already-shipped,
+      // already-tracked job (SW-2350) was permanently, unrecoverably
+      // deleted through this exact path -- the billing-safe guard above
+      // only protects a job the SYSTEM already recognizes as billed or
+      // completed, and this one had neither, despite the tech's own
+      // belief he'd already finished and QC'd it. This app's whole
+      // compliance model says records are never deleted (see Voids &
+      // Corrections) -- this was the one remaining path that still
+      // could. Always soft-voids now, exactly like every other void in
+      // this app: voided flag + a real void_records row + Audit Log,
+      // reversible by an admin -- never a true SQL DELETE again,
+      // regardless of what the system does or doesn't already know
+      // about this job. technician/grabbed_at cleared so it correctly
+      // drops out of the tech's own Active Jobs list either way.
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'void', // fire-and-forget, see check_in
+        action:'Active job removed (voided)', detail:`${sr.clinic||''} · ${sr.app_type||''}${sr.work_done?' · '+sr.work_done:''} -- removed from Active Jobs by the tech`,
         request_id:p.request_id, app_sn:sr.app_sn||'', entity_type:'service_request'}).then(()=>{});
       const { error } = await withRetry(() => sb.from('service_requests')
-        .delete().eq('request_id', p.request_id).eq('status', 'in_progress'),
-        {label:'Delete active job'});
-      if (error) { toast(friendlyError(error, 'Delete failed')); return null; }
+        .update({ voided:true, voided_at:new Date().toISOString(), voided_by:APP.session.user_id, void_reason:'Removed from Active Jobs by tech', technician:null, grabbed_at:null })
+        .eq('request_id', p.request_id).eq('status', 'in_progress'),
+        {label:'Void active job'});
+      if (error) { toast(friendlyError(error, 'Could not remove this job')); return null; }
+      sb.from('void_records').insert({voided_by:APP.session.user_id, entity_type:'service_request', entity_id:p.request_id, reason_code:'Removed from Active Jobs by tech', notes:`${sr.clinic||''} · ${sr.app_sn||''}`}).then(()=>{});
       await refreshServiceData();
       return true;
     }
