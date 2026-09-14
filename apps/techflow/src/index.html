@@ -667,8 +667,11 @@ input, select, textarea { font-family: var(--font); }
      nav items rather than permanently eating vertical space. */
   overflow-y: auto; transition: width .18s ease;
 }
-.sidebar::-webkit-scrollbar { width: 3px; }
-.sidebar::-webkit-scrollbar-thumb { background: var(--sb-border); }
+/* Widened/darkened -- see the shared .page/.sidebar/.tbl-wrap rule further
+   down (client-requested 2026-09-13/14, "scroll button... almost
+   invisible"). This narrower/dimmer version stays removed, not just
+   overridden, so there's no dead duplicate rule for a later edit to
+   silently reintroduce by winning the cascade. */
 .sidebar.collapsed { width: 0; }
 .sb-logo {
   padding: 20px 18px 16px; flex-shrink: 0;
@@ -804,8 +807,30 @@ input, select, textarea { font-family: var(--font); }
   opacity: .5;
   cursor: not-allowed;
 }
-.page::-webkit-scrollbar { width: 4px; }
-.page::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+/* Client-requested (2026-09-13 call, in-person, clarified 2026-09-14):
+   "the scroll button is almost invisible in some pages... they should all
+   be visible and large." Real, measurable bug -- .page/.sidebar/.tbl-wrap
+   were 3-4px wide with a thumb at just var(--border2), 13-16% opacity --
+   genuinely hard to even notice as a scrollbar, let alone grab. Widened
+   and darkened all three real content-scroll areas (not .subtabs/.ptabs,
+   the horizontal tab-strip scrollers, or the login screen's decorative
+   .ls-tech-grid -- those are a different, intentionally minimal touch,
+   not what was flagged). A visible track (previously none at all) plus a
+   hover-darken on the thumb so it reads as an obvious, grabbable control
+   instead of a hairline. Firefox gets the same treatment via
+   scrollbar-width/scrollbar-color, not just the -webkit- track/thumb
+   pseudo-elements.
+*/
+.page, .sidebar, .tbl-wrap {
+  scrollbar-width: auto;
+  scrollbar-color: var(--muted) var(--panel);
+}
+.page::-webkit-scrollbar, .sidebar::-webkit-scrollbar, .tbl-wrap::-webkit-scrollbar { width: 12px; }
+.page::-webkit-scrollbar-track, .sidebar::-webkit-scrollbar-track, .tbl-wrap::-webkit-scrollbar-track { background: var(--panel); }
+.page::-webkit-scrollbar-thumb, .sidebar::-webkit-scrollbar-thumb, .tbl-wrap::-webkit-scrollbar-thumb {
+  background: var(--muted); border-radius: 6px; border: 3px solid var(--panel);
+}
+.page::-webkit-scrollbar-thumb:hover, .sidebar::-webkit-scrollbar-thumb:hover, .tbl-wrap::-webkit-scrollbar-thumb:hover { background: var(--text2); }
 .view { padding: 28px 32px; display: none; }
 .view.on { display: block; }
 
@@ -917,8 +942,8 @@ input, select, textarea { font-family: var(--font); }
 
 /* ── TABLES ── generously spaced, clean modern look ─────────────── */
 .tbl-wrap { overflow-y: auto; max-height: 420px; }
-.tbl-wrap::-webkit-scrollbar { width: 3px; }
-.tbl-wrap::-webkit-scrollbar-thumb { background: var(--border); }
+/* Widened/darkened -- see the shared .page/.sidebar/.tbl-wrap rule near
+   the top of the stylesheet (client-requested 2026-09-13/14). */
 table { width: 100%; border-collapse: collapse; }
 thead tr { position: sticky; top: 0; z-index: 2; }
 th {
@@ -2748,7 +2773,16 @@ canvas { max-width: 100%; }
               <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="setDateFilterToday('heldDateFilter','renderHeldTab')">Today</button>
               <button class="tb-btn" style="padding:5px 8px;font-size:10px" onclick="clearDateFilter('heldDateFilter','renderHeldTab')">Clear</button>
             </div>
-            <div style="padding:10px 16px 0">
+            <!-- Client-requested (2026-09-13 call, in-person, screenshot):
+                 the scan/Check In from MTS row used to sit on its own row
+                 below the tabs, at the LEFT edge -- "looks like a search
+                 button" there, easy to mistake for the panel's real
+                 search box above. Merged onto the same row as the tabs
+                 now, right-aligned, so tabs and this action read as two
+                 distinct groups on one row instead of an ambiguous extra
+                 row. flex-wrap so it drops to its own line rather than
+                 overflowing on a narrow screen. -->
+            <div style="padding:10px 16px 0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
               <div class="ptabs">
                 <button class="ptab on" onclick="setHeldFilter(this,'TRT Stock')">TRT Stock</button>
                 <button class="ptab" onclick="setHeldFilter(this,'To MTS')">To MTS</button>
@@ -2756,13 +2790,13 @@ canvas { max-width: 100%; }
                 <button class="ptab" onclick="setHeldFilter(this,'Credit Hold')">Credit Hold</button>
                 <button class="ptab" onclick="setHeldFilter(this,'Out of Order')">OOO</button>
               </div>
-            </div>
-            <!-- Client-requested (2026-08-16): scan-based check-in for
-                 units physically back from MTS -- looks up an open "To
-                 MTS" record by serial and flips it to Returned from MTS. -->
-            <div style="padding:10px 16px 0;display:flex;gap:8px;align-items:center">
-              <input class="fi" id="mtsReturnSn" placeholder="Scan or type serial to check in from MTS…" style="max-width:260px" onkeydown="if(event.key==='Enter')checkInReturnedFromMts()">
-              <button class="tb-btn dark" onclick="checkInReturnedFromMts()">Check In from MTS →</button>
+              <!-- Client-requested (2026-08-16): scan-based check-in for
+                   units physically back from MTS -- looks up an open "To
+                   MTS" record by serial and flips it to Returned from MTS. -->
+              <div style="display:flex;gap:8px;align-items:center">
+                <input class="fi" id="mtsReturnSn" placeholder="Scan or type serial to check in from MTS…" style="max-width:260px" onkeydown="if(event.key==='Enter')checkInReturnedFromMts()">
+                <button class="tb-btn dark" onclick="checkInReturnedFromMts()">Check In from MTS →</button>
+              </div>
             </div>
             <div class="tbl-wrap">
               <table>
@@ -3060,6 +3094,7 @@ canvas { max-width: 100%; }
             <div class="p-hd">
               <span class="p-title">My Check-Ins</span>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <input type="text" id="myCheckInsSearch" placeholder="Search serial or clinic…" oninput="renderMyCheckIns()" style="padding:4px 7px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
                 <input type="date" id="myCheckInsDate" onchange="renderMyCheckIns()" style="padding:4px 7px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
                 <span class="p-meta" id="myCheckInsCount">—</span>
                 <button class="tb-btn" id="myCheckInsSortToggle" title="Flip sort order" onclick="toggleMyCheckInsSort()" style="padding:3px 7px;font-size:11px">↑ Oldest first</button>
@@ -5244,6 +5279,7 @@ function mapServiceRow(r, qc) {
     outgoing_service_job_id: r.outgoing_service_job_id||'',
     provider_form_link: escapeHtml(r.provider_form_link), shipping_address: escapeHtml(r.shipping_address),
     qc_room: qc.room||'', qc_final: qc.final||'', qc_final_ever_failed: !!qc.final_ever_failed,
+    qc_final_failed_today: !!qc.final_failed_today,
     status: r.voided ? 'Voided' : (STATUS_FROM_DB[r.status] || r.status),
     _rawStatus: STATUS_FROM_DB[r.status] || r.status, // status ignoring the voided flag — used by the Voids screen
   };
@@ -5276,7 +5312,13 @@ async function refreshServiceData() {
   // it rides in the same Promise.all rather than adding a fourth
   // sequential round trip on every refresh.
   const [{ data: qcRows }, { data: billRows }, { data: stockRows }] = await Promise.all([
-    sb.from('qc_events').select('request_id,qc_stage,result').in('request_id', requestIds),
+    // performed_at added (2026-09-13 call, Isaac): needed to tell "failed
+    // final QC today" apart from "ever failed final QC" -- see
+    // qc_final_failed_today below, feeding "First-Pass Yield · Today"'s
+    // real day-scoped numbers (it was silently showing lifetime totals
+    // that never reset -- same Eastern-day bug class as the KPI/chart
+    // fixes earlier this week, see nyDateFromTs).
+    sb.from('qc_events').select('request_id,qc_stage,result,performed_at').in('request_id', requestIds),
     // billing_status/final_qc_status/billing_type (Phase 1 of Isaac's
     // 2026-09-08 Final Service Event/Billing redesign, migration 63): now
     // real, stored, queryable columns on billing_entries itself instead
@@ -5299,6 +5341,16 @@ async function refreshServiceData() {
     // failed, not just its latest outcome -- tracked separately so a later
     // pass doesn't erase the fail from FTQ math.
     if (e.qc_stage === 'final' && e.result === 'fail') qcByReq[e.request_id].final_ever_failed = true;
+    // Client-reported (2026-09-13 call, Isaac): "First-Pass Yield Today"
+    // showed old fails that never reset -- this is the real "did a Final
+    // QC fail happen on THIS shop's real Eastern calendar day" signal,
+    // separate from the lifetime final_ever_failed above. nyDateFromTs
+    // (not localDateFromTs) -- shop-floor "today" is always Eastern,
+    // never the viewer's own browser timezone, same rule as every other
+    // "today" fix this app has needed.
+    if (e.qc_stage === 'final' && e.result === 'fail' && nyDateFromTs(e.performed_at) === nyDateFromTs(new Date().toISOString())) {
+      qcByReq[e.request_id].final_failed_today = true;
+    }
   });
   const billByReq = {}; (billRows||[]).forEach(b => billByReq[b.request_id]=b);
   APP.data.service = rows.map(r => {
@@ -5423,12 +5475,18 @@ function applyServiceRealtimeChange(eventType, newRow, oldRow) {
   // back to blank on every single change to an unrelated column. A
   // genuinely new row (no `existing`) correctly gets blank qc/billing
   // fields, same as a freshly checked-in job always has.
-  const qc = existing ? { room: existing.qc_room||'', final: existing.qc_final||'', final_ever_failed: existing.qc_final_ever_failed } : {};
+  const qc = existing ? { room: existing.qc_room||'', final: existing.qc_final||'', final_ever_failed: existing.qc_final_ever_failed, final_failed_today: existing.qc_final_failed_today } : {};
   const mapped = mapServiceRow(newRow, qc);
   if (existing) {
     mapped.refurb_cost = existing.refurb_cost; mapped.shipping_cost = existing.shipping_cost;
     mapped.tracking = existing.tracking; mapped.credit_note = existing.credit_note;
-    mapped.shipped_date = existing.shipped_date; mapped.cartridges_sent = existing.cartridges_sent;
+    // Bug fix (2026-09-13, caught investigating the First-Pass-Yield-Today
+    // fix): sent_out_at_raw was missing from this re-apply list entirely --
+    // a billing-join-only field (see refreshServiceData), so any realtime
+    // update to this row's OWN service_requests columns silently wiped it
+    // back to blank, breaking the Shipped-Last-7-Days chart and this same
+    // First-Pass-Yield fix for any row touched by realtime mid-session.
+    mapped.shipped_date = existing.shipped_date; mapped.sent_out_at_raw = existing.sent_out_at_raw; mapped.cartridges_sent = existing.cartridges_sent;
     mapped.shipped_by = existing.shipped_by; mapped.confirmed_shipped_at = existing.confirmed_shipped_at;
     mapped.confirmed_shipped_by = existing.confirmed_shipped_by;
     Object.assign(existing, mapped); // update in place -- keeps array identity/order stable
@@ -5452,7 +5510,12 @@ function applyQcEventRealtimeChange(newRow) {
   if (newRow.qc_stage === 'room') existing.qc_room = newRow.result || '';
   if (newRow.qc_stage === 'final') {
     existing.qc_final = newRow.result || '';
-    if (newRow.result === 'fail') existing.qc_final_ever_failed = true;
+    if (newRow.result === 'fail') {
+      existing.qc_final_ever_failed = true;
+      // Same real-time-arrives-today signal as refreshServiceData's own
+      // aggregation -- a fail landing right now is, by definition, today.
+      existing.qc_final_failed_today = true;
+    }
   }
   scheduleRealtimeRerender();
 }
@@ -10472,14 +10535,21 @@ function renderTrtStockTab() {
   }
   const listEl = document.getElementById('trtStockList');
   if (!listEl) return;
+  // Client-requested (2026-09-13 call, in-person, follow-up): "add a modal
+  // for the TRT stock when you click it, it should show you who touched
+  // it last, like the last two techs." Originally only reachable via Grab
+  // -- now also opens from clicking the row itself (the "or they do
+  // anything to it" case), same modal, same real audit_log data. Clicking
+  // the row is non-destructive/read-only (unlike Grab), so no snapshot-
+  // before-acting is needed here -- it can just query live.
   listEl.innerHTML = rows.length ? rows.map(r => `
-    <div class="ready-row">
+    <div class="ready-row" style="cursor:pointer" onclick="showTrtLastActivityModal('${(r.app_sn||'').replace(/'/g,"\\'")}')">
       <div class="rr-body">
         <div class="rr-name">${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${r.date})</span>`:''}</div>
-        ${trtStockShockEditHtml(r)}
+        <div onclick="event.stopPropagation()">${trtStockShockEditHtml(r)}</div>
       </div>
-      <button class="grab-btn" onclick="grabFromStock('${r.request_id}')">Grab →</button>
+      <button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button>
     </div>`).join('') : '<div class="empty-state">Nothing in TRT Stock right now</div>';
 }
 // Client-reported (2026-09-10, Taylor via email): "trying to go back and
@@ -10578,19 +10648,32 @@ async function showTrtLastActivityModal(appSn) {
   if (!body) return;
   body.innerHTML = `<div class="empty-state">Loading…</div>`;
   document.getElementById('trtLastActivityModal').classList.add('show');
+  // Client-requested (2026-09-13 call, follow-up): "show you who touched
+  // it last, like the last two techs that touched it." Fetches a real
+  // batch (not just 1-2 rows) and dedupes down to the two most recent
+  // DISTINCT people, each shown with their own most recent action -- not
+  // just the two most recent log rows, which could both be the same
+  // person acting twice in a row.
   const { data, error } = await sb.from('audit_log').select('*')
-    .eq('app_sn', appSn).order('created_at', {ascending:false}).limit(1);
+    .eq('app_sn', appSn).order('created_at', {ascending:false}).limit(20);
   if (error) { body.innerHTML = `<div class="empty-state">Couldn't load activity history.</div>`; return; }
-  const e = (data||[])[0];
-  if (!e) { body.innerHTML = `<div class="empty-state">No prior activity on file for ${escapeHtml(appSn)}.</div>`; return; }
-  const ts = new Date(e.created_at).toLocaleString('en-US', {month:'numeric', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'});
-  body.innerHTML = `
-    <div class="alert-strip" style="background:var(--panel);color:var(--text)">
-      <div style="font-weight:700;margin-bottom:4px">${escapeHtml(appSn)}</div>
+  const seenActors = new Set();
+  const lastTwo = [];
+  for (const e of (data||[])) {
+    if (seenActors.has(e.actor)) continue;
+    seenActors.add(e.actor);
+    lastTwo.push(e);
+    if (lastTwo.length === 2) break;
+  }
+  if (!lastTwo.length) { body.innerHTML = `<div class="empty-state">No prior activity on file for ${escapeHtml(appSn)}.</div>`; return; }
+  body.innerHTML = `<div style="font-weight:700;margin-bottom:8px">${escapeHtml(appSn)}</div>` + lastTwo.map(e => {
+    const ts = new Date(e.created_at).toLocaleString('en-US', {month:'numeric', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'});
+    return `<div class="alert-strip" style="background:var(--panel);color:var(--text);margin-bottom:8px">
       <div><b>${techIdToName(e.actor) || 'Unknown'}</b> — ${escapeHtml(e.action || 'Activity logged')}</div>
       ${e.detail ? `<div style="color:var(--muted);font-size:11px;margin-top:4px;font-family:var(--mono)">${escapeHtml(e.detail)}</div>` : ''}
       <div style="color:var(--faint);font-size:10px;margin-top:6px">${ts}</div>
     </div>`;
+  }).join('');
 }
 
 function renderBacklogTab() {
@@ -10874,15 +10957,27 @@ async function renderActiveJobs() {
     <div class="smc"><div class="smc-v" style="color:var(--navy)">${stats.pending}</div><div class="smc-l">Pending QC</div></div>
     <div class="smc"><div class="smc-v" style="color:var(--danger)">${stats.failed}</div><div class="smc-l">Failed</div></div>`;
 
-  // First Pass Yield: of every job that's completed Final QC at least once
-  // (shipped, or currently stuck in rework after a fail), what fraction
-  // passed clean with no fail at all -- deduped via request_id since a job
-  // that failed then later shipped must only count once in the total.
-  const qcCompletedIds = new Set([...shippedJobs, ...everFailedJobs].map(r => r.request_id));
-  const firstPassClean = shippedJobs.filter(r => !r.qc_final_ever_failed).length;
-  const ftq = qcCompletedIds.size > 0 ? Math.round((firstPassClean/qcCompletedIds.size)*100) : 100;
-  document.getElementById('myFtqValue').textContent = ftq+'%';
-  document.getElementById('myFtqDetail').textContent = `${stats.done} done · ${stats.failed} failed`;
+  // First Pass Yield · TODAY (bug fix, 2026-09-13 call -- Isaac: "showing
+  // checks and 2 failed when it's supposed to be 0... should reset per day
+  // and work with EST"): this tile's own label says TODAY, but it was
+  // reusing shippedJobs/everFailedJobs above -- legitimately ALL-TIME
+  // totals (correct for the 4 KPI tiles just above, whose labels don't
+  // claim "today") -- so it never reset and ignored the shop's real
+  // workday entirely. Real day-scoped versions here instead: "shipped
+  // today" from sent_out_at_raw (same nyDateFromTs Eastern-day helper as
+  // the Shipped Last 7 Days chart fix), "failed today" from
+  // qc_final_failed_today (a real Final QC fail event today, set at
+  // aggregation time in refreshServiceData -- see qcByReq) -- NOT the
+  // same as qc_final_ever_failed, which is deliberately lifetime and
+  // still correct for the "Failed" KPI tile above.
+  const todayNY = nyDateFromTs(new Date().toISOString());
+  const shippedTodayJobs = myAllJobs.filter(r => r.status === 'Shipped' && r.sent_out_at_raw && nyDateFromTs(r.sent_out_at_raw) === todayNY);
+  const failedTodayJobs = myAllJobs.filter(r => r.qc_final_failed_today);
+  const qcCompletedTodayIds = new Set([...shippedTodayJobs, ...failedTodayJobs].map(r => r.request_id));
+  const firstPassCleanToday = shippedTodayJobs.filter(r => !r.qc_final_ever_failed).length;
+  const ftqToday = qcCompletedTodayIds.size > 0 ? Math.round((firstPassCleanToday/qcCompletedTodayIds.size)*100) : 100;
+  document.getElementById('myFtqValue').textContent = ftqToday+'%';
+  document.getElementById('myFtqDetail').textContent = `${shippedTodayJobs.length} done · ${failedTodayJobs.length} failed`;
 
   // Client-requested (2026-09-08, later call): render this before the
   // early-return below (Waiting for Replacement must still show even
@@ -11280,7 +11375,15 @@ async function renderActiveJobs() {
                .inline-actions' align-items:stretch doesn't stretch this
                lone button to match its taller siblings' full wrapper+
                caption height. -->
-          <button type="button" class="tb-btn" style="align-self:center;flex:0 0 auto;padding:0 12px" onclick="putBackActiveJob('${r.request_id}')" title="Send this job back to wherever it was grabbed from">↩ Put Back</button>
+          <!-- Client-requested (2026-09-13 call, in-person, follow-up):
+               "the put back button is too small... make it taller, like
+               how the [other buttons are]... but keep the size [width],
+               and make it blue." Same 7px vertical padding as
+               .inline-save/.inline-done (their real height driver, no
+               fixed height set) so it visually matches; align-self:center
+               (unchanged) keeps .inline-actions' align-items:stretch from
+               forcing it to the full stretched row height instead. -->
+          <button type="button" class="tb-btn" style="align-self:center;flex:0 0 auto;padding:7px 14px;background:var(--navy);color:#fff;border-color:transparent" onclick="putBackActiveJob('${r.request_id}')" title="Send this job back to wherever it was grabbed from">↩ Put Back</button>
         </div>
         <div style="display:flex;justify-content:center">
           <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
@@ -13091,8 +13194,13 @@ function renderMyCheckIns() {
   if (!dateEl.value) dateEl.value = localDateStr();
   const dateStr = dateEl.value;
   const myId = APP.session?.user_id;
+  // Client-requested (2026-09-13 call): "the search for each tab... you
+  // added it, but not for the My Check-ins tab" -- same substring
+  // match-on-serial-or-clinic pattern as every other tab's search box.
+  const myCheckInsQ = (document.getElementById('myCheckInsSearch')?.value || '').trim().toLowerCase();
   const rows = APP.data.service
     .filter(r => r.checked_in_by === myId && r.status !== 'Voided' && localDateFromTs(r.checked_in_at) === dateStr)
+    .filter(r => !myCheckInsQ || (r.app_sn||'').toLowerCase().includes(myCheckInsQ) || (r.clinic||'').toLowerCase().includes(myCheckInsQ))
     .sort((a,b) => myCheckInsAscending
       ? (a.checked_in_at||'').localeCompare(b.checked_in_at||'')
       : (b.checked_in_at||'').localeCompare(a.checked_in_at||''));
