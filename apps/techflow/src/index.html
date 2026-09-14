@@ -2794,8 +2794,18 @@ canvas { max-width: 100%; }
                    units physically back from MTS -- looks up an open "To
                    MTS" record by serial and flips it to Returned from MTS. -->
               <div style="display:flex;gap:8px;align-items:center">
-                <input class="fi" id="mtsReturnSn" placeholder="Scan or type serial to check in from MTS…" style="max-width:260px" onkeydown="if(event.key==='Enter')checkInReturnedFromMts()">
-                <button class="tb-btn dark" onclick="checkInReturnedFromMts()">Check In from MTS →</button>
+                <!-- Client-requested (2026-09-14, quick follow-up): "too
+                     big, should sit in 1 line... button shouldn't be
+                     small." .fi defaults to width:100%, growing to fill
+                     whatever space was left after the tab strip -- wide
+                     enough on some window sizes to force the button onto
+                     its own wrapped line. min-width:0 lets the input
+                     actually shrink (flex-shrink alone can't override a
+                     100% width basis); flex-shrink:0 + white-space:nowrap
+                     on the button keeps IT full-size and on one line no
+                     matter how much the input compresses. -->
+                <input class="fi" id="mtsReturnSn" placeholder="Scan or type serial to check in from MTS…" style="max-width:150px;min-width:0;flex:1" onkeydown="if(event.key==='Enter')checkInReturnedFromMts()">
+                <button class="tb-btn dark" style="flex-shrink:0;white-space:nowrap" onclick="checkInReturnedFromMts()">Check In from MTS →</button>
               </div>
             </div>
             <div class="tbl-wrap">
@@ -8503,7 +8513,7 @@ function leithanElecFieldsHtml(r) {
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
         <button type="button" style="font-size:9px;padding:3px 7px;border-radius:4px;border:1px solid var(--border);background:var(--surface);cursor:pointer" onclick="leithanElecSignOff('${id}')">Click to Sign</button>
-        <span id="lesign-${id}" style="font-size:9px">${signed ? `<span style="color:var(--success);font-weight:700">✓ ${signed.byName} · ${new Date(signed.at).toLocaleString()}</span>` : ''}</span>
+        <span id="lesign-${id}" style="font-size:9px">${signed ? `<span style="color:var(--success);font-weight:700">✓ ${signed.byName} · ${new Date(signed.at).toLocaleString('en-US', {timeZone:'America/New_York'})}</span>` : ''}</span>
       </div>
       <button type="button" id="legen-${id}" disabled style="font-size:9px;font-weight:700;padding:4px 8px;border-radius:4px;border:none;background:var(--navy);color:#fff;cursor:pointer" onclick="leithanElecGenerate('${id}')">Generate Recharge Sheet →</button>
     </div>`;
@@ -8512,7 +8522,7 @@ function leithanElecFieldsHtml(r) {
 function leithanElecSignOff(id) {
   leithanElecSigned[id] = { at: new Date().toISOString(), by: APP.session.user_id, byName: APP.session.name };
   const box = document.getElementById('lesign-'+id);
-  if (box) box.innerHTML = `<span style="color:var(--success);font-weight:700">✓ Signed by ${APP.session.name} · ${new Date(leithanElecSigned[id].at).toLocaleString()}</span>`;
+  if (box) box.innerHTML = `<span style="color:var(--success);font-weight:700">✓ Signed by ${APP.session.name} · ${new Date(leithanElecSigned[id].at).toLocaleString('en-US', {timeZone:'America/New_York'})}</span>`;
   leithanElecValidate(id);
 }
 
@@ -8867,7 +8877,7 @@ function renderFinalQcList() {
                check-in or grab time. toLocaleString already renders in
                each viewer's own local timezone, same fix as the rest of
                the app's date/time display. -->
-          ${r.work_completed_at ? `<span style="font-size:9px;color:var(--muted);white-space:nowrap" title="Sent to Final QC">${new Date(r.work_completed_at).toLocaleString(undefined,{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>` : ''}
+          ${r.work_completed_at ? `<span style="font-size:9px;color:var(--muted);white-space:nowrap" title="Sent to Final QC">${new Date(r.work_completed_at).toLocaleString(undefined, {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>` : ''}
           <button class="qc-btn qc-final-pass" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
           <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
           <!-- Client-requested (2026-09-08, later call): Leithan
@@ -8937,7 +8947,7 @@ function renderFinalQcHistoryList() {
             <div class="qi-id">${displaySn} <span style="font-size:8px;font-weight:700;color:${r.qc_result==='pass'?'var(--success)':'var(--danger)'}">${r.qc_result==='pass'?'✓ PASSED':'✗ FAILED'}</span></div>
             <div class="qi-nm">${r.clinic} · ${r.technician} ${r.swid?`· SWID ${r.swid}`:''}</div>
           </div>
-          <span style="font-size:9px;color:var(--muted);white-space:nowrap">${new Date(r.qc_performed_at).toLocaleString(undefined,{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>
+          <span style="font-size:9px;color:var(--muted);white-space:nowrap">${new Date(r.qc_performed_at).toLocaleString(undefined, {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>
           <button class="qc-btn" style="background:var(--panel)" onclick="toggleFinalQcDetailRow('${r.request_id}')">${finalQcDetailExpanded.has(r.request_id)?'▴ Hide Details':'▾ View Details'}</button>
         </div>
         ${finalQcDetailExpanded.has(r.request_id) ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">${buildFinalQcDetailHtml(r)}</div>` : ''}
@@ -8985,7 +8995,7 @@ function renderLeithanOvernightListBody() {
             <div class="qi-id">${r.replacement_sn || r.app_sn} <span class="badge" style="background:var(--warning-s);color:var(--warning);font-weight:700;font-size:8px">OVERNIGHT</span></div>
             <div class="qi-nm">${escapeHtml(r.clinic)} · ${escapeHtml(r.technician||'')} ${r.swid?`· SWID ${r.swid}`:''}${r.tracking?` · ${escapeHtml(r.tracking)}`:''}</div>
           </div>
-          <span style="font-size:9px;color:var(--muted);white-space:nowrap">${new Date(r.qc_performed_at).toLocaleString(undefined,{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>
+          <span style="font-size:9px;color:var(--muted);white-space:nowrap">${new Date(r.qc_performed_at).toLocaleString(undefined, {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>
           <button class="qc-btn" style="background:var(--panel)" onclick="toggleFinalQcDetailRow('${r.request_id}')">${finalQcDetailExpanded.has(r.request_id)?'▴ Hide':'▾ Details'}</button>
         </div>
         ${finalQcDetailExpanded.has(r.request_id) ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">${buildFinalQcDetailHtml(r)}</div>` : ''}
@@ -9050,7 +9060,7 @@ function buildFinalQcDetailHtml(r) {
     jiField('Clinic', r.clinic),
     jiField('SWID', r.swid && r.swid !== '0' ? escapeHtml(r.swid) : ''),
     jiField('Doctor', r.doctor),
-    jiField('Date Received', r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : ''),
+    jiField('Date Received', r.checked_in_at ? new Date(r.checked_in_at).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
     jiField('Requested Priority', r.requested_priority ? priorityBadge(r.requested_priority) : ''),
     jiField('Customer Reported Shock Count', r.shock_reported),
     jiField('Cartridges', r.cartridges_received),
@@ -9134,7 +9144,7 @@ function buildFinalQcDetailHtml(r) {
 
 async function renderLiveRoom() {
   const k = await api('live_kpis');
-  const today = new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+  const today = new Date().toLocaleDateString('en-US', {timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric'});
   document.getElementById('liveDate').textContent = `SoftWave TRT · Applicator Refurbishment Operations · ${today}`;
   // Client-requested (2026-08-15 call): the original 4 KPIs kept together
   // on the left (In Progress/Pending Final QC/Ready Queue first, matching
@@ -9891,7 +9901,7 @@ function buildJobIntakeHtml(r) {
   const serviceRows = [
     jiField('Work / Service Type', r.work_done ? workBadge(r.work_done) : ''),
     jiField('Priority', priorityBadge(r.priority)),
-    jiField('Checked In', r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : ''),
+    jiField('Checked In', r.checked_in_at ? new Date(r.checked_in_at).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
     jiField('Work Order ID', `<span class="mono">${escapeHtml(r.request_id)}</span>`),
     jiField('Special Handling', disposition.join(' · ')),
   ].join('');
@@ -9957,7 +9967,7 @@ function buildWorkDoneHtml(r) {
     .map(k => ({compliance_cleaning:'Cleaning', compliance_function_check:'Function Check', compliance_cartridge:'Cartridge', compliance_testing:'Testing/Calibration', compliance_packaging:'Packaging/Shipping'})[k]);
   const statusRows = [
     jiField('Status', statusBadge(r.status)),
-    jiField('Sent to Final QC', r.work_completed_at ? new Date(r.work_completed_at).toLocaleString() : ''),
+    jiField('Sent to Final QC', r.work_completed_at ? new Date(r.work_completed_at).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
     jiField('Compliance Items Checked', compliance.length ? compliance.join(', ') : ''),
     jiField('Work Order ID', `<span class="mono">${escapeHtml(r.request_id)}</span>`),
   ].join('');
@@ -10062,7 +10072,7 @@ function renderImportantSpreadsheetBody(t) {
       ? `<input class="fi" type="date" style="padding:3px 6px;font-size:11px;width:130px" value="${a.scheduled_date||''}" onchange="saveImportantSpreadsheetDate('${a.alert_id}', this.value)">`
       : `<span style="font-size:11px;color:var(--text2)">${a.scheduled_date||'—'}</span>`;
     return `<tr>
-      <td class="mono" style="font-size:10px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td class="mono" style="font-size:10px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td>${dateCell}</td>
       <td style="font-size:11px">${a.app_type||'—'}</td>
       <td class="mono">${a.app_sn||'—'}</td>
@@ -10127,12 +10137,12 @@ function renderImportantSpreadsheetHistoryBody(t) {
   const countEl = document.getElementById(t.count);
   if (countEl) countEl.textContent = `${rows.length} handled`;
   bodyEl.innerHTML = rows.length ? rows.map(a => `<tr>
-      <td class="mono" style="font-size:10px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td class="mono" style="font-size:10px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td style="font-size:11px">${a.app_type||'—'}</td>
       <td class="mono">${a.app_sn||'—'}</td>
       <td>${a.clinic||'Unknown'}</td>
       <td>${a.resolved_by||'<span style="color:var(--faint)">—</span>'}</td>
-      <td class="mono" style="font-size:10px;color:var(--faint)">${a.resolved_at ? new Date(a.resolved_at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td class="mono" style="font-size:10px;color:var(--faint)">${a.resolved_at ? new Date(a.resolved_at).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
     </tr>`).join('') : `<tr><td colspan="6" class="empty-state compact">${q?'No matching serial or clinic':'Nothing handled yet'}</td></tr>`;
 }
 // Recharge Sheet Drafts -- every REFURB job this tech has done is a
@@ -10618,7 +10628,7 @@ function renderConfirmedShippedTab() {
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td class="mono">${r.tracking||'—'}</td>
-      <td class="mono" style="font-size:10px;color:var(--faint)">${r.confirmed_shipped_at ? new Date(r.confirmed_shipped_at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td class="mono" style="font-size:10px;color:var(--faint)">${r.confirmed_shipped_at ? new Date(r.confirmed_shipped_at).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td>${r.confirmed_shipped_by||'—'}</td>
     </tr>`).join('') : `<tr><td colspan="6" class="empty-state compact">${q?'No matching serial or clinic':'Nothing confirmed shipped yet'}</td></tr>`;
 }
@@ -10667,7 +10677,7 @@ async function showTrtLastActivityModal(appSn) {
   }
   if (!lastTwo.length) { body.innerHTML = `<div class="empty-state">No prior activity on file for ${escapeHtml(appSn)}.</div>`; return; }
   body.innerHTML = `<div style="font-weight:700;margin-bottom:8px">${escapeHtml(appSn)}</div>` + lastTwo.map(e => {
-    const ts = new Date(e.created_at).toLocaleString('en-US', {month:'numeric', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'});
+    const ts = new Date(e.created_at).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit'});
     return `<div class="alert-strip" style="background:var(--panel);color:var(--text);margin-bottom:8px">
       <div><b>${techIdToName(e.actor) || 'Unknown'}</b> — ${escapeHtml(e.action || 'Activity logged')}</div>
       ${e.detail ? `<div style="color:var(--muted);font-size:11px;margin-top:4px;font-family:var(--mono)">${escapeHtml(e.detail)}</div>` : ''}
@@ -11383,7 +11393,14 @@ async function renderActiveJobs() {
                fixed height set) so it visually matches; align-self:center
                (unchanged) keeps .inline-actions' align-items:stretch from
                forcing it to the full stretched row height instead. -->
-          <button type="button" class="tb-btn" style="align-self:center;flex:0 0 auto;padding:7px 14px;background:var(--navy);color:#fff;border-color:transparent" onclick="putBackActiveJob('${r.request_id}')" title="Send this job back to wherever it was grabbed from">↩ Put Back</button>
+          <!-- Client-requested (2026-09-14, quick follow-up): "let the put
+               back button sit with the other button" -- .tb-btn's own
+               border-radius is var(--r-pill) (fully rounded), while its
+               siblings (.inline-save/.inline-done) use var(--r-sm) --
+               that mismatch, not spacing, is what made it read as a
+               separate floating element instead of part of the same
+               button row. Matched now. -->
+          <button type="button" class="tb-btn" style="align-self:center;flex:0 0 auto;padding:7px 14px;background:var(--navy);color:#fff;border-color:transparent;border-radius:var(--r-sm)" onclick="putBackActiveJob('${r.request_id}')" title="Send this job back to wherever it was grabbed from">↩ Put Back</button>
         </div>
         <div style="display:flex;justify-content:center">
           <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
@@ -13211,7 +13228,7 @@ function renderMyCheckIns() {
         <div class="rr-name">${escapeHtml(r.clinic||'Unknown')} ${statusBadge(r.status)}</div>
         <div class="rr-meta">
           <span class="mono">${escapeHtml(r.app_sn||'no SN')}</span>
-          <span style="color:var(--faint)">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined,{month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</span>
+          <span style="color:var(--faint)">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined, {timeZone:'America/New_York',month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</span>
         </div>
       </div>
     </div>`).join('') : `<div class="empty-state compact">No check-ins by you on ${dateStr}</div>`;
@@ -13248,7 +13265,7 @@ function renderCheckedInTriage() {
     return triageSortAscending ? new Date(a) - new Date(b) : new Date(b) - new Date(a);
   });
   const timeOf = r => r.checked_in_at
-    ? new Date(r.checked_in_at).toLocaleString('en-US', {hour:'numeric', minute:'2-digit'})
+    ? new Date(r.checked_in_at).toLocaleString('en-US', {timeZone:'America/New_York',hour:'numeric', minute:'2-digit'})
     : '';
 
   body.innerHTML = sortedDates.map(date => {
@@ -13305,7 +13322,7 @@ function renderOutOfOrder() {
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
-      <td style="font-size:10px;color:var(--muted);white-space:nowrap">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined,{month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td style="font-size:10px;color:var(--muted);white-space:nowrap">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined, {timeZone:'America/New_York',month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td>${triageActionButtons(r.request_id, 'OOO')}</td>
     </tr>
   `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing out of order</td></tr>';
@@ -13365,7 +13382,7 @@ function renderRtsPanel() {
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
-      <td style="font-size:10px;color:var(--muted);white-space:nowrap">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined,{month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
+      <td style="font-size:10px;color:var(--muted);white-space:nowrap">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined, {timeZone:'America/New_York',month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td>${triageActionButtons(r.request_id, 'RTS')}</td>
     </tr>
   `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing in TRT Stock</td></tr>';
@@ -15078,7 +15095,7 @@ function renderTimelineEvent(e) {
   // what was actually asked for; other event kinds (work-completed, MTS)
   // keep the plain date they've always shown.
   const dateDisplay = (isCheckin && e.checked_in_at)
-    ? new Date(e.checked_in_at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})
+    ? new Date(e.checked_in_at).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})
     : (e.date||'—');
   return `<div class="tl-item">
     <div class="tl-dot" style="background:${dc}"></div>
@@ -15122,7 +15139,7 @@ async function renderBilling() {
     if (secretInput && document.activeElement !== secretInput) secretInput.value = cfg?.shared_secret || '';
     const statusEl = document.getElementById('billingSyncStatus');
     if (statusEl) statusEl.textContent = cfg?.webhook_url
-      ? `Connected · last saved ${cfg.updated_at ? new Date(cfg.updated_at).toLocaleString() : '—'}`
+      ? `Connected · last saved ${cfg.updated_at ? new Date(cfg.updated_at).toLocaleString('en-US', {timeZone:'America/New_York'}) : '—'}`
       : 'Not connected — every Final QC Pass will skip the sheet push until this is set up';
   });
   const data = await api('list_billing');
@@ -15726,12 +15743,12 @@ function toast(msg, durationMs) {
   t.classList.add('show'); setTimeout(() => t.classList.remove('show'), durationMs || 2800);
 }
 function tickClock() {
-  document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+  document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-US', {timeZone:'America/New_York',hour:'numeric',minute:'2-digit'});
   setTimeout(tickClock, 15000);
 }
 function setLiveDate() {
   const el = document.getElementById('liveDate');
-  if (el) el.textContent = new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+  if (el) el.textContent = new Date().toLocaleDateString('en-US', {timeZone:'America/New_York',weekday:'long',month:'long',day:'numeric',year:'numeric'});
 }
 function setPt(btn) {
   btn.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
@@ -15870,7 +15887,7 @@ async function renderAuditLog(append=false) {
     ? '<div class="empty-state">No entries matching filters</div>'
     : entries.map(e => {
         const cat = AUDIT_CATEGORIES[e.category] || {label:e.category, cls:'cat-system'};
-        const ts = new Date(e.timestamp).toLocaleString('en-US',{
+        const ts = new Date(e.timestamp).toLocaleString('en-US', {timeZone:'America/New_York',
           month:'2-digit', day:'2-digit', year:'numeric',
           hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false
         }).replace(',','');
@@ -16024,7 +16041,7 @@ async function exportAuditReport() {
     .footer{margin-top:20px;font-size:9px;color:#999;border-top:1px solid #eee;padding-top:10px}
   </style></head><body>
   <h1>SoftWave TRT — TechFlow Audit Report</h1>
-  <div class="sub">Period: ${monthVal} · Generated: ${new Date().toLocaleString()} · Records: ${entries.length} entries · <b>Device History Record (DHR) — FDA 21 CFR Part 820 / ISO 13485</b></div>
+  <div class="sub">Period: ${monthVal} · Generated: ${new Date().toLocaleString('en-US', {timeZone:'America/New_York'})} · Records: ${entries.length} entries · <b>Device History Record (DHR) — FDA 21 CFR Part 820 / ISO 13485</b></div>
   <div class="kpi-grid">
     <div class="kpi-box"><div class="kpi-v">${entries.length}</div><div class="kpi-l">Total Events</div></div>
     <div class="kpi-box"><div class="kpi-v">${shipped}</div><div class="kpi-l">Units Shipped</div></div>
@@ -16037,7 +16054,7 @@ async function exportAuditReport() {
     <thead><tr><th>Timestamp</th><th>Category</th><th>Action</th><th>App SN</th><th>Order ID</th><th>Detail</th><th>Performed by</th></tr></thead>
     <tbody>
     ${entries.map(e => `<tr>
-      <td style="white-space:nowrap">${new Date(e.timestamp).toLocaleString()}</td>
+      <td style="white-space:nowrap">${new Date(e.timestamp).toLocaleString('en-US', {timeZone:'America/New_York'})}</td>
       <td><span class="cat">${e.category.toUpperCase()}</span></td>
       <td>${e.action}</td>
       <td style="font-family:monospace">${e.app_sn||'—'}</td>
@@ -16620,7 +16637,7 @@ function rcSignOff() {
   if (!hasElecSafetyAccess()) return;
   rcSignedAt = new Date().toISOString();
   const box = document.getElementById('rcSignOffBox');
-  if (box) box.innerHTML = `<span style="color:var(--success);font-weight:700">✓ Signed by ${APP.session.name} · ${new Date(rcSignedAt).toLocaleString()}</span>`;
+  if (box) box.innerHTML = `<span style="color:var(--success);font-weight:700">✓ Signed by ${APP.session.name} · ${new Date(rcSignedAt).toLocaleString('en-US', {timeZone:'America/New_York'})}</span>`;
   rcValidate();
 }
 
@@ -16964,7 +16981,7 @@ function renderRechargeHistory() {
     const s = r.form_snapshot || {};
     return `<tr style="cursor:pointer" onclick="rcOpenGenerationDetail(${r.id})">
       <td class="mono">${r.applicator_type}-${r.applicator_serial}${r.edited_from_id?`<span title="Edited from generation #${r.edited_from_id}" style="color:var(--warn);font-size:9px;margin-left:4px">✎ Edited</span>`:''}</td>
-      <td>${new Date(r.generated_at).toLocaleDateString()}</td>
+      <td>${new Date(r.generated_at).toLocaleDateString('en-US', {timeZone:'America/New_York'})}</td>
       <td>${escapeHtml(s.customerName||'—')}</td>
       <td class="mono">${escapeHtml(s.electrodeSerial||'—')}</td>
       <td class="mono">${s.elPos!=null&&s.elPos!==''?'-'+Math.abs(s.elPos):'—'}</td>
@@ -16996,7 +17013,7 @@ function renderMyRechargeHistory() {
     const s = r.form_snapshot || {};
     return `<tr style="cursor:pointer" onclick="rcOpenGenerationDetail(${r.id})">
       <td class="mono">${r.applicator_type}-${r.applicator_serial}${r.edited_from_id?`<span title="Edited from generation #${r.edited_from_id}" style="color:var(--warn);font-size:9px;margin-left:4px">✎ Edited</span>`:''}</td>
-      <td>${new Date(r.generated_at).toLocaleDateString()}</td>
+      <td>${new Date(r.generated_at).toLocaleDateString('en-US', {timeZone:'America/New_York'})}</td>
       <td>${escapeHtml(s.customerName||'—')}</td>
       <td class="mono">${escapeHtml(s.electrodeSerial||'—')}</td>
       <td class="mono">${s.elPos!=null&&s.elPos!==''?'-'+Math.abs(s.elPos):'—'}</td>
@@ -17022,7 +17039,7 @@ function rcOpenGenerationDetail(id) {
       ${rcDetailRow('Applicator', `${r.applicator_type}-${r.applicator_serial}`)}
       ${r.edited_from_id ? rcDetailRow('Edited From', 'Generation #'+r.edited_from_id) : ''}
       ${rcDetailRow('Refurb Count', '#'+r.refurb_count)}
-      ${rcDetailRow('Generated', new Date(r.generated_at).toLocaleString())}
+      ${rcDetailRow('Generated', new Date(r.generated_at).toLocaleString('en-US', {timeZone:'America/New_York'}))}
       ${rcDetailRow('Technician', techIdToName(r.technician))}
       ${rcDetailRow('SWID', s.swid)}
       ${rcDetailRow('Customer', s.customerName)}
@@ -17349,7 +17366,7 @@ function generateRepairPdf() {
   .footer{margin-top:14px;font-size:8px;color:#999;border-top:1px solid #eee;padding-top:8px}
   @media print{.header{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
   </style></head><body>
-  <div class="header"><h2>Distributor Complaint Form — SoftWave TRT</h2><div class="sub">Employee SWRT · ${date} · Generated ${new Date().toLocaleString()}</div></div>
+  <div class="header"><h2>Distributor Complaint Form — SoftWave TRT</h2><div class="sub">Employee SWRT · ${date} · Generated ${new Date().toLocaleString('en-US', {timeZone:'America/New_York'})}</div></div>
   <div class="grid">
     <div class="field"><div class="fl">App S/N</div><div class="fv">${sn}</div></div>
     <div class="field"><div class="fl">Device S/N</div><div class="fv">${document.getElementById('rfDeviceSn')?.value||'—'}</div></div>
@@ -17388,8 +17405,8 @@ function generateRepairPdf() {
     </div>
   </div></div>
   <div class="section"><div class="sec-hd">5 · Tech Notes</div><div class="sec-body"><div class="fv">${document.getElementById('rfNotes')?.value||'—'}</div></div></div>
-  <div class="footer">SoftWave TRT · Distributor Complaint Form · App S/N: ${sn} · Tech: ${tech} · ${new Date().toLocaleString()}<br>
-  Device History Record per FDA 21 CFR §820.184 / ISO 13485:2016. Retain minimum 2 years. Archive to Drive: App Refurbs/Repairs → REPAIR SHEETS → ${new Date().toLocaleString('en-US',{month:'long',year:'numeric'})}</div>
+  <div class="footer">SoftWave TRT · Distributor Complaint Form · App S/N: ${sn} · Tech: ${tech} · ${new Date().toLocaleString('en-US', {timeZone:'America/New_York'})}<br>
+  Device History Record per FDA 21 CFR §820.184 / ISO 13485:2016. Retain minimum 2 years. Archive to Drive: App Refurbs/Repairs → REPAIR SHEETS → ${new Date().toLocaleString('en-US', {timeZone:'America/New_York',month:'long',year:'numeric'})}</div>
   </body></html>`;
 
   const blob=new Blob([html],{type:'text/html'});
@@ -17595,7 +17612,7 @@ function viewTicket(id) {
     </div>
     <div style="padding:10px 18px;display:flex;gap:8px">
       <button class="btn-g" style="font-size:10px" onclick="exportTicketPdf('${id}')">↓ Export Ticket PDF</button>
-      <span style="font-size:10px;color:var(--faint);align-self:center">Created ${new Date(t.created_at).toLocaleString()} by ${t.created_by}</span>
+      <span style="font-size:10px;color:var(--faint);align-self:center">Created ${new Date(t.created_at).toLocaleString('en-US', {timeZone:'America/New_York'})} by ${t.created_by}</span>
     </div>`;
 }
 
@@ -17693,11 +17710,11 @@ function exportTicketPdf(id) {
   .footer{margin-top:14px;font-size:8px;color:#999;border-top:1px solid #eee;padding-top:8px}
   @media print{.hdr{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
   </style></head><body>
-  <div class="hdr"><h2>${typ.icon} Ticket ${t.id} — ${typ.label}</h2><div class="sub">SoftWave TRT · Generated ${new Date().toLocaleString()}</div></div>
+  <div class="hdr"><h2>${typ.icon} Ticket ${t.id} — ${typ.label}</h2><div class="sub">SoftWave TRT · Generated ${new Date().toLocaleString('en-US', {timeZone:'America/New_York'})}</div></div>
   <div class="grid">
     <div class="field"><div class="fl">Status</div><div class="fv">${TICKET_STATUS[t.status]?.label}</div></div>
     <div class="field"><div class="fl">Priority</div><div class="fv">${TICKET_PRIORITY[t.priority]?.label}</div></div>
-    <div class="field"><div class="fl">Created by</div><div class="fv">${t.created_by} · ${new Date(t.created_at).toLocaleString()}</div></div>
+    <div class="field"><div class="fl">Created by</div><div class="fv">${t.created_by} · ${new Date(t.created_at).toLocaleString('en-US', {timeZone:'America/New_York'})}</div></div>
     <div class="field"><div class="fl">Linked Order</div><div class="fv">${t.order_id||'—'}</div></div>
     <div class="field"><div class="fl">App SN</div><div class="fv">${t.app_sn||'—'}</div></div>
     <div class="field"><div class="fl">Assigned To</div><div class="fv">${t.assigned_to||'Unassigned'}</div></div>
@@ -17708,9 +17725,9 @@ function exportTicketPdf(id) {
   ${t.deviation_step?`<div class="dev-box"><div style="font-size:9px;font-weight:700;color:#e67700;text-transform:uppercase;margin-bottom:4px">${ICONS.alertTriangle} DEVIATION — DHR DOCUMENTATION</div>
   <div style="font-weight:700;margin-bottom:4px">${t.deviation_step}</div><div style="font-size:11px;line-height:1.5">${escapeHtml(t.deviation_reason)}</div></div>`:''}
   ${(t.comments||[]).length>0?`<div style="margin-top:10px"><div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#999;margin-bottom:6px">Comments / Updates</div>
-  ${t.comments.map(c=>`<div class="comment"><div style="font-size:9px;color:#666;margin-bottom:2px">${escapeHtml(c.by)} · ${new Date(c.ts).toLocaleString()}</div><div>${escapeHtml(c.text)}</div></div>`).join('')}</div>`:''}
+  ${t.comments.map(c=>`<div class="comment"><div style="font-size:9px;color:#666;margin-bottom:2px">${escapeHtml(c.by)} · ${new Date(c.ts).toLocaleString('en-US', {timeZone:'America/New_York'})}</div><div>${escapeHtml(c.text)}</div></div>`).join('')}</div>`:''}
   <div class="footer">SoftWave TRT · TechFlow Ticket System · ${t.type==='deviation'?'This ticket serves as a Deviation Record and must be retained in the DHR per FDA 21 CFR Part 820.':'Retain for operational records.'}
-  Ticket ID: ${t.id} · Generated by: ${APP.session?.name} · ${new Date().toLocaleString()}</div>
+  Ticket ID: ${t.id} · Generated by: ${APP.session?.name} · ${new Date().toLocaleString('en-US', {timeZone:'America/New_York'})}</div>
   </body></html>`;
   const blob=new Blob([html],{type:'text/html'});
   const url=URL.createObjectURL(blob);
@@ -17730,14 +17747,14 @@ function generateMtsPdf(sheet) {
   const steps = s.steps||{};
   const isS = (s.series||'OW100S') === 'OW100S';
   const tech = s.tech || APP.session?.name || '—';
-  const today = new Date().toLocaleDateString('en-US',{month:'numeric',day:'numeric',year:'numeric'});
+  const today = new Date().toLocaleDateString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',year:'numeric'});
 
   // Signature cell — matches original "Date/Signature" label + green name/date
   function sig(stepNum) {
     const st = steps[stepNum];
     const label = `<div style="font-size:6.5px;color:#555;font-weight:600;text-align:right;margin-bottom:2px">Date/Signature</div>`;
     if (!st?.complete) return `<td class="sc">${label}<div style="color:#aaa;font-size:7px;text-align:right">—</div></td>`;
-    return `<td class="sc">${label}<div class="sv">${st.by}<br>${new Date(st.ts).toLocaleDateString()}</div></td>`;
+    return `<td class="sc">${label}<div class="sv">${st.by}<br>${new Date(st.ts).toLocaleDateString('en-US', {timeZone:'America/New_York'})}</div></td>`;
   }
   // Signature cell — shipment variant (page 4)
   function sigShip(label) {
@@ -17898,7 +17915,7 @@ function generateMtsPdf(sheet) {
     <table class="st">
       <!-- Step 1 -->
       <tr>
-        <td><b>1.&nbsp;&nbsp;Date incoming good:</b> &nbsp; <b>${d.rsDateIncoming || new Date(s.started_at).toLocaleDateString()}</b></td>
+        <td><b>1.&nbsp;&nbsp;Date incoming good:</b> &nbsp; <b>${d.rsDateIncoming || new Date(s.started_at).toLocaleDateString('en-US', {timeZone:'America/New_York'})}</b></td>
         ${sig(1)}
       </tr>
 
@@ -18089,7 +18106,7 @@ function generateMtsPdf(sheet) {
           <table class="tbl" style="margin-top:5px">
             <thead><tr><th>Energy</th><th>Frequency</th><th>No. of shots</th><th>Total shots</th><th style="min-width:30px">OK</th><th>Date/Signature</th></tr></thead>
             <tbody>
-              <tr><td>16</td><td>8</td><td>700</td><td>700</td><td>${chk(11,0)}</td><td style="min-width:80px;font-size:7px;font-weight:700;color:#2f9e44">${steps[11]?.complete?steps[11].by+' '+new Date(steps[11].ts).toLocaleDateString():''}</td></tr>
+              <tr><td>16</td><td>8</td><td>700</td><td>700</td><td>${chk(11,0)}</td><td style="min-width:80px;font-size:7px;font-weight:700;color:#2f9e44">${steps[11]?.complete?steps[11].by+' '+new Date(steps[11].ts).toLocaleDateString('en-US', {timeZone:'America/New_York'}):''}</td></tr>
               <tr><td>9</td><td>8</td><td>700</td><td>1400</td><td>${chk(11,1)}</td><td></td></tr>
               <tr><td>1</td><td>8</td><td>600</td><td>2000</td><td>${chk(11,2)}</td><td></td></tr>
             </tbody>
@@ -18264,9 +18281,9 @@ function generateMtsPdf(sheet) {
     <!-- TechFlow digital record box -->
     <div style="margin-top:8px;border:1px solid #ccc;border-radius:3px;padding:6px 8px;background:#f9f9f9;font-size:7px;color:#444">
       <b style="color:#0f172a">TechFlow Electronic DHR Record</b> — SoftWave TRT<br>
-      App S/N: <b>${s.app_sn||'—'}</b> · Order: <b>${s.order_id||'—'}</b> · Tech: <b>${tech}</b> · Started: ${new Date(s.started_at).toLocaleString()} · Generated: ${new Date().toLocaleString()}<br>
+      App S/N: <b>${s.app_sn||'—'}</b> · Order: <b>${s.order_id||'—'}</b> · Tech: <b>${tech}</b> · Started: ${new Date(s.started_at).toLocaleString('en-US', {timeZone:'America/New_York'})} · Generated: ${new Date().toLocaleString('en-US', {timeZone:'America/New_York'})}<br>
       Electronic sign-offs recorded in TechFlow. Per SoftWave TRT Electronic Records Policy, this document is equivalent to the hand-signed original for DHR purposes.<br>
-      <b>Archive → Drive: App Refurbs/Repairs → APPLICATOR RECHARGE SHEETS → ${new Date().toLocaleString('en-US',{month:'long',year:'numeric'})}</b>
+      <b>Archive → Drive: App Refurbs/Repairs → APPLICATOR RECHARGE SHEETS → ${new Date().toLocaleString('en-US', {timeZone:'America/New_York',month:'long',year:'numeric'})}</b>
     </div>
 
     <div style="flex:1"></div>
@@ -19053,7 +19070,7 @@ async function renderCS() {
   document.getElementById('csTableBody').innerHTML = filtered.map(c => {
     const sevColor = c.severity==='critical'?'var(--danger)':c.severity==='high'?'var(--warning)':c.severity==='medium'?'var(--blue)':'var(--faint)';
     return `<tr>
-      <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${new Date(c.date).toLocaleDateString()}</td>
+      <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${new Date(c.date).toLocaleDateString('en-US', {timeZone:'America/New_York'})}</td>
       <td style="font-size:12px">${c.logged_by}</td>
       <td style="font-size:12px;font-weight:500">${c.clinic}</td>
       <td class="sn">${c.app_sn||'—'}</td>
@@ -19224,7 +19241,7 @@ async function renderVoids() {
   document.getElementById('voidTableBody').innerHTML = (D.voids||[]).length === 0
     ? '<tr><td colspan="5" class="empty-state compact">No voided records</td></tr>'
     : (D.voids||[]).map(v => `<tr>
-        <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${new Date(v.date).toLocaleDateString()}</td>
+        <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${new Date(v.date).toLocaleDateString('en-US', {timeZone:'America/New_York'})}</td>
         <td class="sn">${v.app_sn||'—'}</td>
         <td style="font-size:12px">${v.voided_by}</td>
         <td style="font-size:11px;color:var(--text2)">${v.reason}</td>
@@ -19234,7 +19251,7 @@ async function renderVoids() {
   document.getElementById('correctionTableBody').innerHTML = (D.corrections||[]).length === 0
     ? '<tr><td colspan="6" class="empty-state compact">No corrections yet</td></tr>'
     : (D.corrections||[]).map(c => `<tr>
-        <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${new Date(c.date).toLocaleDateString()}</td>
+        <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${new Date(c.date).toLocaleDateString('en-US', {timeZone:'America/New_York'})}</td>
         <td class="oid">${c.order_id}</td>
         <td style="font-family:var(--mono);font-size:10px;color:var(--muted)">${c.field}</td>
         <td style="font-size:11px;color:var(--danger);text-decoration:line-through">${c.original||'—'}</td>
@@ -19422,9 +19439,13 @@ function renderLiveCharts() {
       // fix already applied to the KPI Dashboard's own day-bucketing.
       const ds = nyDateFromTs(instant.toISOString());
       // Weekday label derived from the same Eastern-anchored date string,
-      // not instant.toLocaleDateString() (viewer-local again) -- so the
-      // label always names the same day the bar actually counts.
-      labels.push(new Date(ds + 'T12:00:00Z').toLocaleDateString('en-US', {weekday:'short'}));
+      // not instant.toLocaleDateString() with no timeZone (viewer-local
+      // again) -- so the label always names the same day the bar actually
+      // counts. Belt-and-suspenders now: T12:00:00Z always falls on the
+      // same Eastern calendar day as ds by construction, and the explicit
+      // timeZone below removes any remaining dependence on the viewer's
+      // own default timezone.
+      labels.push(new Date(ds + 'T12:00:00Z').toLocaleDateString('en-US', {timeZone:'America/New_York',weekday:'short'}));
       // Real count only -- a day with zero shipments is zero, not a random
       // fake number (this used to fall back to Math.random() whenever the
       // real count was 0, fabricating activity that directly contradicted
@@ -19490,10 +19511,19 @@ function setKpiHistoryBucket(el, bucket) {
 }
 
 function kpiHistoryFormatPeriod(bucket, dateStr) {
-  const d = new Date(dateStr + 'T00:00:00');
+  // Bug fix (2026-09-14, caught while making every timestamp display
+  // Eastern): 'T00:00:00' (no Z) parses as the VIEWER's own local
+  // midnight -- fine on its own, but now that the two toLocaleDateString
+  // calls below are explicitly pinned to America/New_York, a viewer in
+  // any other US timezone would parse-local then format-Eastern, a real
+  // mismatch. 'T12:00:00Z' (noon UTC) is the same safe padding this app
+  // already uses elsewhere (nyDateFromTs's callers) -- noon UTC is
+  // always daytime in every US timezone, so it can never land on the
+  // wrong calendar day no matter who's viewing or how it's formatted.
+  const d = new Date(dateStr + 'T12:00:00Z');
   if (bucket === 'quarter') return `Q${Math.floor(d.getMonth()/3)+1} ${d.getFullYear()}`;
-  if (bucket === 'month') return d.toLocaleDateString('en-US', {month:'long', year:'numeric'});
-  return `Week of ${d.toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'})}`;
+  if (bucket === 'month') return d.toLocaleDateString('en-US', {timeZone:'America/New_York',month:'long', year:'numeric'});
+  return `Week of ${d.toLocaleDateString('en-US', {timeZone:'America/New_York',month:'short', day:'numeric', year:'numeric'})}`;
 }
 
 function kpiHistoryRow(bucket, r, depth) {
@@ -19612,7 +19642,14 @@ async function renderKpiDashboard() {
   Chart.defaults.font.family = "'Inter', sans-serif";
   Chart.defaults.font.size = 11;
   const palette = ['#1D4ED8','#0B1F3A','#4C1D95','#B45309','#B91C1C','#166534','#0891B2'];
-  const wk = d => new Date(d).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+  // Bug fix (2026-09-14, caught while making every timestamp display
+  // Eastern): every caller below passes a bare date-only string
+  // (period_start/snapshot_date/week_start/day_date, all real SQL date
+  // columns) -- new Date("2026-09-14") parses as UTC MIDNIGHT per spec,
+  // which now-explicit America/New_York formatting would show as ~7-8pm
+  // the day BEFORE. Same safe noon-UTC padding as nyDateFromTs's callers
+  // fixes it for every US timezone, not just Eastern.
+  const wk = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', {timeZone:'America/New_York',month:'short',day:'numeric'});
 
   // 1a. Weekly throughput by work type -- stacked bar
   const thCtx = document.getElementById('kpiThroughputChart');
@@ -19701,7 +19738,9 @@ async function renderKpiDashboard() {
     try {
       window._kpiCharts.push(new Chart(utCtx, {
         type:'bar',
-        data:{ labels: rows.map(r=>new Date(r.test_date).toLocaleDateString('en-US',{weekday:'short'})),
+        // Bug fix (2026-09-14): test_date is a bare SQL date column --
+        // same UTC-midnight parsing risk as wk() above, same fix.
+        data:{ labels: rows.map(r=>new Date(r.test_date + 'T12:00:00Z').toLocaleDateString('en-US', {timeZone:'America/New_York',weekday:'short'})),
           datasets:[{ data: rows.map(r=>r.unit_count), backgroundColor:'#1D4ED8', borderRadius:4 }] },
         options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
           scales:{ y:{beginAtZero:true, grid:{color:gridColor}, ticks:{color:textColor, stepSize:1}}, x:{grid:{display:false}, ticks:{color:textColor}} } }
@@ -19754,7 +19793,9 @@ async function renderKpiDashboard() {
   const { data: calRows } = await sb.rpc('kpi_daily_calendar', { p_week_start: weekStartStr });
   document.getElementById('kpiCalendarWeekLabel').textContent = `Week of ${wk(weekStartStr)}`;
   document.getElementById('kpiCalendarGrid').innerHTML = (calRows||[]).map(r => `<div class="calendar-tile">
-      <div class="calendar-tile-hd">${new Date(r.day_date).toLocaleDateString('en-US',{weekday:'short'})} · ${wk(r.day_date)}</div>
+      <!-- Bug fix (2026-09-14): day_date is a bare SQL date column -- same
+           UTC-midnight parsing risk as wk() above, same fix. -->
+      <div class="calendar-tile-hd">${new Date(r.day_date + 'T12:00:00Z').toLocaleDateString('en-US', {timeZone:'America/New_York',weekday:'short'})} · ${wk(r.day_date)}</div>
       <div class="calendar-tile-row">Intake <b>${r.intake}</b></div>
       <div class="calendar-tile-row">Completed <b>${r.completed}</b></div>
       <div class="calendar-tile-row">QC Pass <b>${r.qc_pass}</b></div>
