@@ -14738,10 +14738,28 @@ async function fillClinicSuggestion(inputId, resultsId, clinic, swid, doctor) {
   const prefix = inputId.startsWith('mw') ? 'mwCi' : 'ci';
   const swidEl = document.getElementById(prefix+'Swid'), doctorEl = document.getElementById(prefix+'Doctor'), emailEl = document.getElementById(prefix+'Email');
   const { data } = await sb.from('customers').select('swid,doctor_name,email').eq('clinic_name', clinic).maybeSingle();
+  // Real bug (2026-09-14, Isaac/Taylor real live test): clicking a clinic
+  // suggestion is a deliberate, confident pick -- the tech has just told
+  // the app "yes, this is definitely the clinic" -- but these guards only
+  // ever filled an EMPTY field, so a stale Doctor/Email/SWID left over
+  // from an earlier, unrelated serial lookup (e.g. a different unit typed
+  // moments before) never got corrected, producing a real, silently
+  // mismatched Clinic/Doctor pair that doesn't belong to any actual
+  // customer (confirmed live: Clinic picked as "Seattle Sounders FC",
+  // Doctor stayed "Dr. Daniel Wallis" -- Elevate Chiropractic's doctor).
+  // A real, explicit clinic pick from the customer database is the most
+  // authoritative signal this screen ever gets -- it should always win.
   if (data) {
-    if (swidEl && !swidEl.value) swidEl.value = data.swid;
-    if (doctorEl && !doctorEl.value && data.doctor_name) doctorEl.value = data.doctor_name;
-    if (emailEl && !emailEl.value && data.email) emailEl.value = data.email;
+    if (swidEl) swidEl.value = data.swid ?? '';
+    if (doctorEl) doctorEl.value = data.doctor_name || '';
+    if (emailEl) emailEl.value = data.email || '';
+  } else {
+    // No customers row for this exact clinic name (a real clinic in the
+    // history/cache with a data-quality gap, not a match) -- still clear
+    // rather than leave a stale, now-provably-wrong pick sitting there.
+    if (swidEl) swidEl.value = '';
+    if (doctorEl) doctorEl.value = '';
+    if (emailEl) emailEl.value = '';
   }
   // Client-requested (2026-09-10 pt 2, Isaac): "populate ALL information
   // based off clinic name or previous filled-out info." Beyond the
@@ -14749,10 +14767,17 @@ async function fillClinicSuggestion(inputId, resultsId, clinic, swid, doctor) {
   // (App Type, Priority) from this clinic's most recent prior check-in in
   // the loaded cache -- only into still-blank fields, so Taylor can always
   // override whatever gets filled.
-  prefillCheckInFromPrior(prefix, { clinic });
+  await prefillCheckInFromPrior(prefix, { clinic });
   // Picking a suggestion sets .value directly, which doesn't fire the
   // Clinic field's own oninput -- update the TRT Stock hint explicitly.
   updateTrtStockFieldHints(prefix);
+  // Keep the stale-autofill tracker (see clearStaleCheckInAutofill) in
+  // sync with what this deliberate pick just set -- otherwise a serial
+  // change right after this wouldn't know to clear these newly-set
+  // values, the same residual staleness the tracker exists to prevent.
+  if (prefix === 'ci' || prefix === 'mwCi') {
+    recordCheckInAutofill(prefix, document.getElementById(prefix+'Sn')?.value.trim().toUpperCase() || '');
+  }
 }
 const debouncedSuggestCiClinic = debounce(() => suggestClinicNames('ciClinic', 'ciClinicResults'), 250);
 const debouncedSuggestMwCiClinic = debounce(() => suggestClinicNames('mwCiClinic', 'mwCiClinicResults'), 250);
