@@ -1965,6 +1965,23 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<!-- Client-requested (2026-09-14, Isaac): "if i add another clinic name...
+     if i didn't check and i saved it, it would cause conflict." Confirm-
+     before-save when the typed/picked Clinic disagrees with this exact
+     serial's own most recent prior check-in -- see checkInClinicConflict. -->
+<div class="modal-bg" id="clinicMismatchModal">
+  <div class="modal-card" style="width:440px">
+    <div class="modal-hd"><div class="modal-title">Different Clinic Than Last Time</div><button class="close-btn" onclick="cancelClinicMismatchConfirm()">✕</button></div>
+    <div class="modal-body">
+      <div class="alert-strip" id="clinicMismatchBody"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-g" style="margin:0;flex:1" onclick="cancelClinicMismatchConfirm()">← Go Back and Check</button>
+      <button class="btn-p" style="margin:0;flex:1" onclick="confirmClinicMismatch()">Yes, That's Right →</button>
+    </div>
+  </div>
+</div>
+
 <!-- Client-requested (2026-08-19): purely informational block, no bypass --
      replaces the old silent auto-claim in Ad-Hoc Entry when a scanned/typed
      serial is already sitting unclaimed in the Ready Queue. -->
@@ -14388,7 +14405,45 @@ async function doAutoLookupSwid() {
 }
 
 const CI_DEST_LABELS = { ready: 'Checked in — moved to Ready Queue', ooo: 'Checked in — Out of Order', rts: 'Checked in — added to TRT Stock', needs_sorting: 'Checked in — Needs Sorting', credit_hold: 'Checked in — Credit Hold' };
-async function submitCheckIn(dest) {
+// Client-requested (2026-09-14, Isaac): "if i add another clinic name...
+// if i didn't check and i saved it, it would cause conflict." Overriding
+// a serial's clinic (by typing or picking a suggestion) is legitimate --
+// a physical unit really can move to a new clinic -- but saving it with
+// no confirmation meant a misclick or oversight could permanently record
+// the wrong clinic with nothing to catch it. Returns the serial's own
+// most recent prior clinic if it disagrees with what's currently typed,
+// else null (nothing to warn about -- matches, or genuinely new serial).
+function checkInClinicConflict(sn, typedClinic) {
+  const cleanSn = (sn||'').trim().toUpperCase();
+  const cleanClinic = (typedClinic||'').trim();
+  if (!cleanSn || !cleanClinic) return null;
+  const prior = APP.data.service
+    .filter(r => (r.app_sn||'').toUpperCase() === cleanSn)
+    .sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
+  if (!prior || !prior.clinic) return null;
+  if (prior.clinic.trim().toLowerCase() === cleanClinic.toLowerCase()) return null;
+  return prior.clinic;
+}
+let pendingClinicMismatchConfirm = null;
+function openClinicMismatchConfirm(priorClinic, typedClinic, onConfirm) {
+  pendingClinicMismatchConfirm = { onConfirm };
+  const body = document.getElementById('clinicMismatchBody');
+  if (body) body.textContent = `This serial's last check-in was for "${priorClinic}" — you're about to check it in for "${typedClinic}" instead. Is that right?`;
+  document.getElementById('clinicMismatchModal')?.classList.add('show');
+}
+function cancelClinicMismatchConfirm() {
+  pendingClinicMismatchConfirm = null;
+  closeModal('clinicMismatchModal');
+}
+async function confirmClinicMismatch() {
+  const pending = pendingClinicMismatchConfirm;
+  pendingClinicMismatchConfirm = null;
+  closeModal('clinicMismatchModal');
+  if (!pending) return;
+  await pending.onConfirm();
+}
+
+async function submitCheckIn(dest, skipClinicConfirm=false) {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   // Client-requested (2026-09-03 call): "click here if app sn unknown...
   // so it doesn't make it mandatory when they're checking in" -- same
@@ -14420,6 +14475,14 @@ async function submitCheckIn(dest) {
     if (!doctor) { toast('Doctor name required'); return; }
     if (!email) { toast('Clinic email required'); return; }
     if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  }
+  // TRT Stock excluded -- clinic gets forced to the literal 'TRT Stock'
+  // string server-side regardless of what's typed (see 'check_in'), so a
+  // mismatch warning there would never be meaningful.
+  if (!skipClinicConfirm && dest !== 'rts') {
+    const clinicTyped = document.getElementById('ciClinic').value.trim();
+    const priorClinic = checkInClinicConflict(sn, clinicTyped);
+    if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckIn(dest, true)); return; }
   }
   const btns = ['ciSubmitBtn','ciBtnOoo','ciBtnRts','ciBtnSorting','ciBtnCreditHold'].map(id => document.getElementById(id));
   if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the buttons submits the same form
@@ -14790,7 +14853,7 @@ const debouncedSuggestMwCiClinic = debounce(() => suggestClinicNames('mwCiClinic
 // itself is a cheap in-memory filter, not a network call.
 const debouncedSuggestQuTrtReplClinic = debounce(() => suggestClinicNames('quTrtReplClinic', 'quTrtReplClinicResults'), 250);
 
-async function submitCheckInMyWork(dest) {
+async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
   const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
   // Client-requested (2026-09-03 call): same "Click here if App SN
   // unknown" bypass as the Admin Check-In copy -- see submitCheckIn.
@@ -14808,6 +14871,13 @@ async function submitCheckInMyWork(dest) {
     if (!doctor) { toast('Doctor name required'); return; }
     if (!email) { toast('Clinic email required'); return; }
     if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
+  }
+  // Same clinic-mismatch safety net as submitCheckIn above -- see that
+  // comment and checkInClinicConflict.
+  if (!skipClinicConfirm && dest !== 'rts') {
+    const clinicTyped = document.getElementById('mwCiClinic').value.trim();
+    const priorClinic = checkInClinicConflict(sn, clinicTyped);
+    if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckInMyWork(dest, true)); return; }
   }
   const btns = ['mwCiSubmitBtn','mwCiBtnOoo','mwCiBtnRts','mwCiBtnSorting','mwCiBtnCreditHold'].map(id => document.getElementById(id));
   if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the buttons submits the same form
