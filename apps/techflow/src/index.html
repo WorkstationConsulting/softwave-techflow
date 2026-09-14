@@ -11400,7 +11400,17 @@ async function renderActiveJobs() {
                that mismatch, not spacing, is what made it read as a
                separate floating element instead of part of the same
                button row. Matched now. -->
-          <button type="button" class="tb-btn" style="align-self:center;flex:0 0 auto;padding:7px 14px;background:var(--navy);color:#fff;border-color:transparent;border-radius:var(--r-sm)" onclick="putBackActiveJob('${r.request_id}')" title="Send this job back to wherever it was grabbed from">↩ Put Back</button>
+          <!-- Client-requested (2026-09-14, second follow-up): "still not
+               aligned, should be on the same line" -- align-self:center
+               centered this bare button against the FULL row height,
+               which includes the green button's caption text hanging
+               below it (.inline-done-wrap is taller than the button
+               alone) -- so Put Back's center landed lower than the green
+               button's own center even though they're really on the same
+               row. flex-start lines their TOP edges up instead, which is
+               where a real visual match is since both buttons start at
+               the same position, only the green one has extra text under it. -->
+          <button type="button" class="tb-btn" style="align-self:flex-start;flex:0 0 auto;padding:7px 14px;background:var(--navy);color:#fff;border-color:transparent;border-radius:var(--r-sm)" onclick="putBackActiveJob('${r.request_id}')" title="Send this job back to wherever it was grabbed from">↩ Put Back</button>
         </div>
         <div style="display:flex;justify-content:center">
           <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
@@ -14284,8 +14294,48 @@ async function confirmFinalQc() {
 // the form's own label promising it. Queries live rather than trusting
 // APP.data.applicators, since that cache is only populated when viewing
 // Client History, not here.
+// Client-reported (2026-09-14, Taylor via Isaac, screenshot): "I haven't
+// even typed the clinic name and it starts blank but then populates the
+// previously used email... keeps popping up Ryan Hewitt for some reason."
+// Real cause, confirmed against the actual serial she was typing (it had
+// NO record anywhere in applicators or service_requests -- the lookups
+// below couldn't have filled anything for it): doAutoLookupSwid only ever
+// FILLS a field, and only when it's still empty -- it never CLEARS one.
+// Backspacing/retyping the serial to check in the next unit left the
+// PREVIOUS lookup's Doctor/Email/Clinic/etc sitting there untouched,
+// looking exactly like it was auto-filling the wrong clinic's data onto
+// a brand new serial. This tracks exactly what the last lookup filled
+// (per screen, ci vs mwCi) and clears only fields that still hold
+// precisely that value the moment the serial changes to something else --
+// never touches a value Taylor typed herself, same "don't clobber a real
+// answer" rule every autofill in this app already follows.
+const CHECKIN_AUTOFILL_TRACK = {};
+function clearStaleCheckInAutofill(prefix, newSn) {
+  const track = CHECKIN_AUTOFILL_TRACK[prefix];
+  if (!track || track.sn === newSn) return;
+  for (const [field, val] of Object.entries(track.values)) {
+    const el = document.getElementById(prefix + field);
+    if (el && el.value === val) el.value = '';
+  }
+  delete CHECKIN_AUTOFILL_TRACK[prefix];
+}
+// Snapshots whatever's actually in each auto-fillable field right now,
+// against this serial -- called once both fill sources (the
+// applicators/customers lookup and prefillCheckInFromPrior) have finished,
+// so a later serial change knows exactly what to safely clear.
+function recordCheckInAutofill(prefix, sn) {
+  const fields = ['Swid','Clinic','Doctor','Email','Type','MfgDate','Prio'];
+  const values = {};
+  fields.forEach(f => {
+    const el = document.getElementById(prefix + f);
+    if (el && el.value) values[f] = el.value;
+  });
+  CHECKIN_AUTOFILL_TRACK[prefix] = { sn, values };
+}
+
 let ciLookupTimer = null;
 function autoLookupSwid() {
+  clearStaleCheckInAutofill('ci', document.getElementById('ciSn')?.value.trim().toUpperCase() || '');
   clearTimeout(ciLookupTimer);
   ciLookupTimer = setTimeout(doAutoLookupSwid, 300);
 }
@@ -14331,9 +14381,10 @@ async function doAutoLookupSwid() {
   // Client-requested (2026-09-10 pt 2, Isaac): also fill from this serial's
   // most recent prior check-in (App Type / Priority / Doctor / SWID),
   // beyond the applicators/customers master fields above.
-  prefillCheckInFromPrior('ci', { sn, clinic: clinicEl?.value });
+  await prefillCheckInFromPrior('ci', { sn, clinic: clinicEl?.value });
   checkCreditHoldNotice(data.current_customer_swid, 'ciCreditHoldNotice');
   updateTrtStockFieldHints('ci'); // Clinic may have just been set programmatically above, not via typing
+  recordCheckInAutofill('ci', sn);
 }
 
 const CI_DEST_LABELS = { ready: 'Checked in — moved to Ready Queue', ooo: 'Checked in — Out of Order', rts: 'Checked in — added to TRT Stock', needs_sorting: 'Checked in — Needs Sorting', credit_hold: 'Checked in — Credit Hold' };
@@ -14391,6 +14442,7 @@ async function submitCheckIn(dest) {
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
+    delete CHECKIN_AUTOFILL_TRACK.ci;
     const ciSnUnknownEl = document.getElementById('ciSnUnknown');
     if (ciSnUnknownEl) { ciSnUnknownEl.checked = false; syncReplSnUnknown('ciSn','ciSnUnknown'); toggleSnUnknownReason('ciSnUnknownReasonRow','ciSnUnknown'); }
     document.getElementById('ciCreditHoldNotice').innerHTML = '';
@@ -14410,6 +14462,7 @@ async function submitCheckIn(dest) {
 // action underneath.
 let mwCiLookupTimer = null;
 function autoLookupSwidMyWork() {
+  clearStaleCheckInAutofill('mwCi', document.getElementById('mwCiSn')?.value.trim().toUpperCase() || '');
   clearTimeout(mwCiLookupTimer);
   mwCiLookupTimer = setTimeout(doAutoLookupSwidMyWork, 300);
 }
@@ -14429,9 +14482,10 @@ async function doAutoLookupSwidMyWork() {
   }
   if (data.app_type && typeEl && !typeEl.value) { typeEl.value = data.app_type; applySnCap('mwCiSn', data.app_type); }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
-  prefillCheckInFromPrior('mwCi', { sn, clinic: clinicEl?.value });
+  await prefillCheckInFromPrior('mwCi', { sn, clinic: clinicEl?.value });
   checkCreditHoldNotice(data.current_customer_swid, 'mwCiCreditHoldNotice');
   updateTrtStockFieldHints('mwCi'); // Clinic may have just been set programmatically above, not via typing
+  recordCheckInAutofill('mwCi', sn);
 }
 
 // Client-requested (2026-08-20): clinic-name suggestions while typing on
@@ -14743,6 +14797,7 @@ async function submitCheckInMyWork(dest) {
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
+    delete CHECKIN_AUTOFILL_TRACK.mwCi;
     const mwCiSnUnknownEl = document.getElementById('mwCiSnUnknown');
     if (mwCiSnUnknownEl) { mwCiSnUnknownEl.checked = false; syncReplSnUnknown('mwCiSn','mwCiSnUnknown'); toggleSnUnknownReason('mwCiSnUnknownReasonRow','mwCiSnUnknown'); }
     document.getElementById('mwCiCreditHoldNotice').innerHTML = '';
