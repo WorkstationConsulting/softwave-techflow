@@ -1,0 +1,24 @@
+-- Client-requested (2026-09-15, Isaac, previous call reiterated): "separate
+-- the check in notes from tech notes... let Taylor's check in notes
+-- populate just as it currently does but let it say check in notes, and a
+-- separate tab for tech notes."
+--
+-- Real, substantive problem, not just a label: Taylor's intake note and a
+-- tech's later work note have always shared the SAME column (tech_notes).
+-- Every save from the Active Jobs/Ad-Hoc "Notes" field sends a direct
+-- replacement value for tech_notes -- meaning a tech typing (or clearing)
+-- their own note silently overwrites whatever Taylor originally wrote at
+-- check-in, with no way to get it back. Splitting these into two real,
+-- independent columns fixes the labeling AND the data-loss risk in one
+-- move: Taylor's check-in screens now write here, never touching
+-- tech_notes; tech_notes stays exactly what it always was for every other
+-- entry point.
+--
+-- Nullable, no backfill of NEW rows going forward is needed beyond this --
+-- but existing historical rows have their real intake note sitting in
+-- tech_notes right now (mixed in with whatever a tech wrote after). Not
+-- safely separable after the fact (no way to know where Taylor's text
+-- ends and a tech's begins in already-merged notes), so old rows are left
+-- exactly as they are -- only check-ins from now on get a real, separate
+-- check_in_notes value.
+ALTER TABLE public.service_requests ADD COLUMN IF NOT EXISTS check_in_notes text;

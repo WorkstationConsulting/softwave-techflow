@@ -2906,7 +2906,7 @@ canvas { max-width: 100%; }
               <div class="fg" style="margin:0" id="mwCiShockWrap"><label class="fl">Customer Reported Shock %</label><input class="fi" id="mwCiShock" placeholder="e.g. 42%"></div>
               <div class="fg" style="margin:0;grid-column:1/-1;display:none" id="mwCiTrtHint"><div style="border-left:3px solid var(--muted);padding:8px 12px;font-size:11px;color:var(--muted);background:var(--panel);border-radius:var(--r-sm)">TRT Stock unit — Priority/Cartridges/Shock % don't apply and can be left blank.</div></div>
               <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="mwCiMfgDate"></div>
-              <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="mwCiNotes" placeholder="Any notes at intake…"></div>
+              <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Check-In Notes</label><input class="fi" id="mwCiNotes" placeholder="Any notes at intake…"></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="primary-action" id="mwCiSubmitBtn" onclick="submitCheckInMyWork('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
@@ -3107,7 +3107,7 @@ canvas { max-width: 100%; }
                  "type/pick the clinic, the form reacts" pattern. -->
             <div class="fg" style="margin:0;grid-column:1/-1;display:none" id="ciTrtHint"><div style="border-left:3px solid var(--muted);padding:8px 12px;font-size:11px;color:var(--muted);background:var(--panel);border-radius:var(--r-sm)">TRT Stock unit — Priority/Cartridges/Shock % don't apply and can be left blank.</div></div>
             <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="ciMfgDate"></div>
-            <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
+            <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Check-In Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="primary-action" id="ciSubmitBtn" onclick="submitCheckIn('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
@@ -5308,7 +5308,7 @@ function mapServiceRow(r, qc) {
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     requested_priority: PRIORITY_FROM_DB[r.requested_priority] || '',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
-    tech_notes: escapeHtml(r.tech_notes), replacement_sn: r.replacement_sn||'',
+    tech_notes: escapeHtml(r.tech_notes), check_in_notes: escapeHtml(r.check_in_notes), replacement_sn: r.replacement_sn||'',
     // Client-requested (2026-09-08 call, §7): structured destination
     // customer for the TRT Stock replacement flow (migration 64).
     destination_clinic_name: escapeHtml(r.destination_clinic_name), destination_swid: r.destination_swid ? String(r.destination_swid) : '',
@@ -6107,7 +6107,22 @@ async function demoApi(action, p) {
         requested_priority: PRIORITY_TO_DB[p.priority] || 'regular',
         status: isTrtStock ? 'stocked' : isOOO ? 'out_of_order' : isNeedsSorting ? 'needs_sorting' : isCreditHold ? 'credit_hold' : 'checked_in',
         checked_in_by: APP.session.user_id,
-        customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null,
+        // Client-requested (2026-09-15, Isaac): "separate the check in
+        // notes from tech notes... let Taylor's check in notes populate
+        // just as it currently does." Real problem, not just labeling --
+        // tech_notes has always been shared between Taylor's intake note
+        // and a tech's later work note, and a tech's save sends a direct
+        // replacement for tech_notes, silently overwriting whatever
+        // Taylor originally wrote with no way to recover it. Dual-write:
+        // tech_notes keeps getting the exact same value it always has at
+        // check-in time (every existing marker/display that scans
+        // tech_notes for check-in-time content, e.g. Job Intake Details'
+        // "Taylor Intake Notes," keeps working completely unchanged);
+        // check_in_notes (migration 75) is the new, permanent, protected
+        // copy nothing else ever writes to again -- Client History reads
+        // THIS one for the check-in event from now on, so it survives
+        // regardless of what a tech later does to tech_notes.
+        customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null, check_in_notes: p.notes || null,
         cartridges_received: p.cartridges || null,
         // Client-requested (2026-09-08 call): billing needs to tell an
         // Ad-Hoc row from a normal Check-In row apart. p.ad_hoc already
@@ -13214,7 +13229,7 @@ async function runImport() {
       app_type: '(unknown)', series: seriesFromSn(p.app_sn),
       priority: 'regular', status: 'checked_in',
       checked_in_by: APP.session.user_id,
-      customer_reported_shock: p.pct_remaining || null, tech_notes: p.notes || null,
+      customer_reported_shock: p.pct_remaining || null, tech_notes: p.notes || null, check_in_notes: p.notes || null,
       sent_to_mts: p.sent_to_mts,
     };
     if (p.work_done) row.work_done = p.work_done;
@@ -15231,6 +15246,14 @@ async function showAppHistory(sn) {
   const checkinEvents = (data.history||[]).map(r => ({
     ...r, _kind: 'checkin',
     work_done: r.work_completed_at ? 'Checked In' : r.work_done,
+    // Client-requested (2026-09-15, Isaac): Check-In Notes now lives in
+    // its own protected column (check_in_notes, migration 75) -- shown
+    // on the check-in event unconditionally, not just while the job is
+    // still in progress, since it can never be silently overwritten by a
+    // tech's later save the way tech_notes always could be. tech_notes
+    // itself is still blanked here -- that's real WORK-time content, it
+    // belongs on the separate work-completed event below (see workEvents,
+    // an unmodified spread that already carries it), same reasoning as before.
     tech_notes: r.work_completed_at ? '' : r.tech_notes,
   }));
   // Client-requested (2026-09-01): PDF download link on Client History's
@@ -15407,6 +15430,14 @@ function renderTimelineEvent(e) {
       ${showWorkFacts && e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
       ${!isCheckin && e.cartridges_sent?`<div class="tl-sub">Cartridges Shipped: ${e.cartridges_sent}</div>`:''}
       ${showWorkFacts && e.provider_form_link?`<div class="tl-sub"><b>Provider Form:</b> <a href="${e.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">${e.provider_form_link}</a></div>`:''}
+      <!-- Client-requested (2026-09-15, Isaac): "let Taylor's check in
+           notes populate just as it currently does but let it say check
+           in notes... put both in the client history." Shown directly,
+           not behind a collapsed toggle like Tech Notes below -- Isaac
+           wants this one readily visible, and it's the one place this
+           now-permanent, never-overwritten note lives. isCheckin-gated
+           so it only ever shows once, on the check-in event itself. -->
+      ${isCheckin && e.check_in_notes?`<div class="tl-sub" style="background:var(--panel);padding:6px 8px;border-radius:var(--r-sm);margin-top:4px"><b>Check-In Notes:</b> ${e.check_in_notes}</div>`:''}
       ${e.tech_notes?`<button type="button" class="tl-notes-toggle" onclick="const n=this.nextElementSibling; const open=n.style.display!=='none'; n.style.display=open?'none':'block'; this.textContent=(open?'▸':'▾')+' Tech Notes'">▸ Tech Notes</button>
       <div class="tl-sub" style="display:none"><b>Notes:</b> ${e.tech_notes}</div>`:''}
       <div class="tl-badges">
@@ -18937,6 +18968,10 @@ function accountingRowFields(r) {
     // selected; this field is untouched either way, so both dates are
     // always visible on export.
     date_completed: localDateFromTs(r.work_completed_at) || '',
+    // Client-requested (2026-09-15, Isaac): "as a new column on the
+    // billing export please" -- Taylor's real intake note (migration 75,
+    // check_in_notes), separate from tech_notes.
+    check_in_notes: r.check_in_notes || '',
     // Client-requested (2026-09-08 call): "include it in Accounting
     // exports for reconciliation" (migration 66/67).
     service_display_id: r.service_display_id || '',
@@ -19018,7 +19053,11 @@ const ACCOUNTING_HEADERS = [
   'What was done?','Work Performed','Outcome','Parts Replaced/Reason for Repair','Actual Shock Count','Outgoing Shock Count',
   'Replacement SN','Replacement Clinic','Replacement SWID','Replacement Doctor','Outgoing Service Job ID',
   'Shipping Type','Requested Priority','Tracking Number','Cartridges Sent','Cartridges Received',
-  'Technician Notes','Backup Sheets',
+  // Client-requested (2026-09-15, Isaac): "as a new column on the billing
+  // export please" -- Taylor's real check-in note, now its own permanent
+  // column (migration 75), kept right next to Technician Notes so both
+  // are easy to compare side by side.
+  'Check-In Notes','Technician Notes','Backup Sheets',
 ];
 const ACCOUNTING_KEYS = [
   'date','date_completed','service_display_id','billing_status','entry_source','technician','clinic','doctor','swid',
@@ -19027,7 +19066,7 @@ const ACCOUNTING_KEYS = [
   'work_done','work_performed','outcome','parts_replaced','shock_actual','shock_outgoing',
   'replacement_sn','replacement_clinic','destination_swid','destination_doctor','outgoing_service_job_id',
   'shipping_type','requested_priority','tracking','cartridges_sent','cartridges_received',
-  'tech_notes','backup_sheets',
+  'check_in_notes','tech_notes','backup_sheets',
 ];
 
 // Client-requested (2026-09-08 call): "everything that somebody checks in
