@@ -2738,12 +2738,24 @@ canvas { max-width: 100%; }
             <div class="p-hd">
               <span class="p-title">My History</span>
               <input type="text" id="myHistorySearch" placeholder="Search serial…" oninput="renderMyHistory()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px;margin-left:10px">
-              <div class="history-filters" style="margin-left:auto">
+              <div class="history-filters" style="margin-left:auto;flex-wrap:wrap">
                 <button class="hf-btn" id="myHistFilterRecent" onclick="setMyHistoryFilter('recent')">Recent</button>
                 <button class="hf-btn" id="myHistFilterAllQc" onclick="setMyHistoryFilter('all_final_qc')">Everything Sent to Final QC</button>
                 <!-- Client-requested (2026-09-08 call): "show all services
                      done by each tech not just the ones that went to QC." -->
                 <button class="hf-btn on" id="myHistFilterAllServices" onclick="setMyHistoryFilter('all_services')">All Services</button>
+                <!-- Client-requested (2026-09-15, Isaac): "you forgot to put
+                     all options... under the technicians my history tab...
+                     only showing their work under each sub section." Same
+                     category filters Client History already has (see
+                     setHistFilter/searchHistory), just scoped to this
+                     tech's own jobs instead of a shop-wide search. -->
+                <button class="hf-btn" id="myHistFilterRefurb" onclick="setMyHistoryFilter('refurb')">Refurb</button>
+                <button class="hf-btn" id="myHistFilterRepair" onclick="setMyHistoryFilter('repair')">Repair</button>
+                <button class="hf-btn" id="myHistFilterMts" onclick="setMyHistoryFilter('mts')">MTS</button>
+                <button class="hf-btn" id="myHistFilterNeedsReplacement" onclick="setMyHistoryFilter('needs_replacement')">Needs Replacement</button>
+                <button class="hf-btn" id="myHistFilterReturnToStock" onclick="setMyHistoryFilter('return_to_stock')">Return to Stock</button>
+                <button class="hf-btn" id="myHistFilterCheckedInToday" onclick="setMyHistoryFilter('checked_in_today')">Checked In Today</button>
               </div>
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Status</th><th>Date</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
@@ -13880,6 +13892,12 @@ function setMyHistoryFilter(f) {
   document.getElementById('myHistFilterRecent')?.classList.toggle('on', f==='recent');
   document.getElementById('myHistFilterAllQc')?.classList.toggle('on', f==='all_final_qc');
   document.getElementById('myHistFilterAllServices')?.classList.toggle('on', f==='all_services');
+  document.getElementById('myHistFilterRefurb')?.classList.toggle('on', f==='refurb');
+  document.getElementById('myHistFilterRepair')?.classList.toggle('on', f==='repair');
+  document.getElementById('myHistFilterMts')?.classList.toggle('on', f==='mts');
+  document.getElementById('myHistFilterNeedsReplacement')?.classList.toggle('on', f==='needs_replacement');
+  document.getElementById('myHistFilterReturnToStock')?.classList.toggle('on', f==='return_to_stock');
+  document.getElementById('myHistFilterCheckedInToday')?.classList.toggle('on', f==='checked_in_today');
   renderMyHistory();
 }
 function renderMyHistory() {
@@ -13905,6 +13923,22 @@ function renderMyHistory() {
     // hasn't been sent to Final QC yet at all. Same 100-row cap as
     // "Everything Sent to Final QC" for consistency.
     h = APP.data.service.filter(r => r.technician===me).slice(0,100);
+  } else if (myHistoryFilter === 'refurb') {
+    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='REFURB').slice(0,100);
+  } else if (myHistoryFilter === 'repair') {
+    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='REPAIR').slice(0,100);
+  } else if (myHistoryFilter === 'mts') {
+    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='REPAIR-SENT TO MTS').slice(0,100);
+  } else if (myHistoryFilter === 'needs_replacement') {
+    h = APP.data.service.filter(r => r.technician===me && NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn).slice(0,100);
+  } else if (myHistoryFilter === 'return_to_stock') {
+    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='RETURN TO STOCK').slice(0,100);
+  } else if (myHistoryFilter === 'checked_in_today') {
+    // nyDateFromTs (not localDateStr/local comparison) -- shop-floor
+    // "today" is always the real Eastern calendar day, never whichever
+    // tech happens to be viewing this from a different timezone.
+    const todayNY = nyDateFromTs(new Date().toISOString());
+    h = APP.data.service.filter(r => r.technician===me && r.checked_in_at && nyDateFromTs(r.checked_in_at)===todayNY).slice(0,100);
   } else {
     h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass')).slice(0,30);
   }
@@ -15207,7 +15241,36 @@ async function showAppHistory(sn) {
       tech_notes: `This unit was sent to ${toClinic}${j.destination_swid ? ' (SWID '+j.destination_swid+')' : ''} to replace ${j.app_sn || 'their applicator'} · job ${j.request_id}`,
     };
   });
-  const events = checkinEvents.concat(workEvents).concat(replEvents)
+  // Client-requested (2026-09-15, Isaac): "the void and correction of
+  // serial numbers doesn't reflect in the client history. Also a note of
+  // the void and correction and the reason please." Real, previously
+  // scoped-out gap (Client History's timeline only ever rendered
+  // service_requests events -- void_records/correction_records were
+  // invisible here without new display code, confirmed back on
+  // 2026-08-24, never built). void_records/correction_records key off
+  // entity_id (the request_id), not app_sn directly -- matched against
+  // every request_id this serial has ever had (data.history already has
+  // the full list).
+  const historyReqIds = (data.history||[]).map(r => r.request_id).filter(Boolean);
+  let voidCorrectionEvents = [];
+  if (historyReqIds.length) {
+    const [{ data: voidsForSn }, { data: correctionsForSn }] = await Promise.all([
+      sb.from('void_records').select('voided_by,entity_id,reason_code,notes,voided_at').in('entity_id', historyReqIds),
+      sb.from('correction_records').select('corrected_by,entity_id,field_name,original_value,corrected_value,reason,corrected_at').in('entity_id', historyReqIds),
+    ]);
+    const voidEvents = (voidsForSn||[]).map(v => ({
+      date: localDateFromTs(v.voided_at), _kind: 'void', source: 'void',
+      work_done: 'Voided', technician: techIdToName(v.voided_by),
+      tech_notes: `Reason: ${v.reason_code || 'Not specified'}${v.notes ? ' · ' + v.notes : ''}`,
+    }));
+    const correctionEvents = (correctionsForSn||[]).map(c => ({
+      date: localDateFromTs(c.corrected_at), _kind: 'correction', source: 'correction',
+      work_done: `Correction: ${c.field_name || 'field'}`, technician: techIdToName(c.corrected_by),
+      tech_notes: `${c.original_value || '—'} → ${c.corrected_value || '—'} · Reason: ${c.reason || 'Not specified'}`,
+    }));
+    voidCorrectionEvents = voidEvents.concat(correctionEvents);
+  }
+  const events = checkinEvents.concat(workEvents).concat(replEvents).concat(voidCorrectionEvents)
     .concat((data.mts||[]).map(m => ({date:m.date, work_done:m.event, source:'mts'})));
   events.sort((a,b) => (b.date||'').localeCompare(a.date||''));
   const historyDetailHtml = `
@@ -15237,6 +15300,24 @@ async function showAppHistory(sn) {
 }
 
 function renderTimelineEvent(e) {
+  // Client-requested (2026-09-15, Isaac): void/correction events, and the
+  // reason behind them, shown directly on the timeline -- not tucked
+  // behind the collapsed "Tech Notes" toggle every other event uses,
+  // since the whole point here is that the reason is visible at a glance,
+  // not one extra click away. Distinct enough from a normal service event
+  // (no clinic/shock/parts, just who did it and why) to warrant its own
+  // template rather than threading kind-checks through the generic one.
+  if (e._kind === 'void' || e._kind === 'correction') {
+    const isVoid = e._kind === 'void';
+    return `<div class="tl-item">
+      <div class="tl-dot" style="background:${isVoid ? 'var(--danger)' : 'var(--warning)'}"></div>
+      <div class="tl-body">
+        <div class="tl-date">${e.date||'—'}${e.technician?' · '+e.technician:''}</div>
+        <div class="tl-title">${escapeHtml(e.work_done)}</div>
+        <div class="tl-sub" style="color:${isVoid ? 'var(--danger)' : 'var(--warning)'};font-weight:500">${escapeHtml(e.tech_notes)}</div>
+        <div class="tl-badges"><span class="badge" style="background:${isVoid?'var(--danger-s)':'var(--warning-s)'};color:${isVoid?'var(--danger)':'var(--warning)'};font-weight:700">${isVoid ? 'VOIDED' : 'CORRECTED'}</span></div>
+      </div></div>`;
+  }
   // Not yet picked up/worked on -- no real work_done yet, so show the
   // record's actual current status (e.g. "Checked In") instead of a
   // generic "Service Event" placeholder that implies work already
