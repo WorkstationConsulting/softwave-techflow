@@ -14809,7 +14809,7 @@ const trtReplPicked = {};
 // the clinic (serial wins -- it's the more specific match). Only touches
 // still-empty fields; everything stays editable. Reads the already-loaded
 // APP.data.service cache, no extra query.
-async function prefillCheckInFromPrior(prefix, { sn, clinic } = {}) {
+async function prefillCheckInFromPrior(prefix, { sn, clinic, skipContactFields } = {}) {
   let prior = null;
   if (sn) {
     prior = APP.data.service
@@ -14829,20 +14829,37 @@ async function prefillCheckInFromPrior(prefix, { sn, clinic } = {}) {
   if (prioEl && (!prioEl.value || prioEl.selectedIndex === 0) && prior.priority && prior.priority !== 'Regular') {
     if ([...prioEl.options].some(o => o.value === prior.priority || o.text === prior.priority)) prioEl.value = prior.priority;
   }
-  if (doctorEl && !doctorEl.value && prior.doctor) doctorEl.value = prior.doctor;
-  if (swidEl && !swidEl.value && prior.swid && prior.swid !== '0') swidEl.value = prior.swid;
-  // Real bug (2026-09-14, Isaac/Taylor -- real serial tested live: Doctor
-  // Name and Clinic Email auto-filled correctly, Clinic Name never did).
-  // This function's own comment lists "App Type / Priority / Doctor /
-  // SWID" as what it fills -- Clinic Name was simply never included
-  // despite being the most directly relevant field of all (you can't
-  // usefully auto-fill a clinic's doctor/email without also filling
-  // which clinic it is). Same empty-field guard as every other line here.
+  // Real bug (2026-09-15, Isaac/Taylor real live test): "it's just filling
+  // the email she just put even after she clicks the suggest clinic...
+  // populates the wrong one." Root cause: fillClinicSuggestion sets
+  // Doctor/SWID/Email from the real customers row for the clinic she
+  // JUST explicitly picked -- authoritative, even when it means leaving
+  // one blank because that clinic genuinely has no email on file -- and
+  // then immediately called this function, which saw those fields empty
+  // and re-filled them anyway, from a DIFFERENT and less reliable source
+  // (whatever swid the clinic's own most recent past job happened to
+  // have, matched by clinic NAME STRING, not the real customer id that
+  // was just picked). skipContactFields lets the caller say "I already
+  // made the real decision on these three, don't second-guess it."
+  if (!skipContactFields) {
+    if (doctorEl && !doctorEl.value && prior.doctor) doctorEl.value = prior.doctor;
+    if (swidEl && !swidEl.value && prior.swid && prior.swid !== '0') swidEl.value = prior.swid;
+  }
+  // Client-requested (2026-09-14, Isaac/Taylor -- real serial tested live:
+  // Doctor Name and Clinic Email auto-filled correctly, Clinic Name never
+  // did). This function's own comment lists "App Type / Priority /
+  // Doctor / SWID" as what it fills -- Clinic Name was simply never
+  // included despite being the most directly relevant field of all (you
+  // can't usefully auto-fill a clinic's doctor/email without also
+  // filling which clinic it is). Same empty-field guard as every other
+  // line here -- always safe to leave in even with skipContactFields,
+  // since fillClinicSuggestion always sets the Clinic field itself
+  // directly before ever calling this.
   if (clinicEl && !clinicEl.value && prior.clinic) clinicEl.value = prior.clinic;
   // Client-requested (2026-09-10, Taylor via Isaac): the clinic email
   // should populate too. It's not on the cached service row -- pull it
   // from customers by the prior record's swid.
-  if (emailEl && !emailEl.value && prior.swid && prior.swid !== '0') {
+  if (!skipContactFields && emailEl && !emailEl.value && prior.swid && prior.swid !== '0') {
     const { data } = await sb.from('customers').select('email').eq('swid', Number(prior.swid)).maybeSingle();
     if (data?.email && !emailEl.value) emailEl.value = data.email;
   }
@@ -14893,7 +14910,11 @@ async function fillClinicSuggestion(inputId, resultsId, clinic, swid, doctor) {
   // (App Type, Priority) from this clinic's most recent prior check-in in
   // the loaded cache -- only into still-blank fields, so Taylor can always
   // override whatever gets filled.
-  await prefillCheckInFromPrior(prefix, { clinic });
+  // skipContactFields: Doctor/SWID/Email were just authoritatively
+  // decided above (from the real customers record for the clinic just
+  // picked) -- see prefillCheckInFromPrior's own comment for the bug
+  // this closes. App Type/Priority still fill normally.
+  await prefillCheckInFromPrior(prefix, { clinic, skipContactFields: true });
   // Picking a suggestion sets .value directly, which doesn't fire the
   // Clinic field's own oninput -- update the TRT Stock hint explicitly.
   updateTrtStockFieldHints(prefix);
