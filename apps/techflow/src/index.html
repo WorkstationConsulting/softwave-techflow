@@ -14910,11 +14910,19 @@ async function fillClinicSuggestion(inputId, resultsId, clinic, swid, doctor) {
   // (App Type, Priority) from this clinic's most recent prior check-in in
   // the loaded cache -- only into still-blank fields, so Taylor can always
   // override whatever gets filled.
-  // skipContactFields: Doctor/SWID/Email were just authoritatively
-  // decided above (from the real customers record for the clinic just
-  // picked) -- see prefillCheckInFromPrior's own comment for the bug
-  // this closes. App Type/Priority still fill normally.
-  await prefillCheckInFromPrior(prefix, { clinic, skipContactFields: true });
+  // Real regression (2026-09-15, caught live minutes after shipping --
+  // "cleared and put elevate the rest were empty"): skipContactFields
+  // was unconditionally true here, which correctly stops a real
+  // customers record's blanks from being second-guessed, but ALSO
+  // blocked the fallback for a clinic with NO customers row at all
+  // (confirmed live: zero rows for "Elevate Chiropractic") -- that
+  // clinic's own real prior job history (a real doctor/SWID/email from
+  // an actual past visit) is genuinely useful data, not something to
+  // suppress. Only skip the fallback when data was real -- i.e. when
+  // there actually was an authoritative answer to protect; with no
+  // customers row at all, there's nothing to protect and the fallback is
+  // the best information available, same as it always was.
+  await prefillCheckInFromPrior(prefix, { clinic, skipContactFields: !!data });
   // Picking a suggestion sets .value directly, which doesn't fire the
   // Clinic field's own oninput -- update the TRT Stock hint explicitly.
   updateTrtStockFieldHints(prefix);
