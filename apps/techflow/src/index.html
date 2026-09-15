@@ -11060,7 +11060,7 @@ async function renderActiveJobs() {
   // (someone else's job changing) never costs a tech their own in-progress
   // edit.
   const openPanel = container.querySelector('.job-inline-update.open');
-  let reopenId = null, fieldSnapshot = null;
+  let reopenId = null, fieldSnapshot = null, partsSnapshot = null;
   if (openPanel) {
     reopenId = openPanel.id.replace(/^ju-/, '');
     fieldSnapshot = {};
@@ -11068,6 +11068,18 @@ async function renderActiveJobs() {
       if (!el.id) return;
       fieldSnapshot[el.id] = el.type === 'checkbox' ? { checked: el.checked } : { value: el.value };
     });
+    // Client-reported (2026-09-15, Isaac): "what we select as parts
+    // replaced automatically unselect after sometime... if someone
+    // clicks something it shouldn't unselect until they unselect it."
+    // Real cause: Parts Replaced is a set of plain <button class="hf-btn">
+    // chips (see repairTagChipsHtml/getRepairTags), never a real form
+    // input -- so the snapshot above (input/select/textarea only) never
+    // saw it, and a rebuild triggered by someone ELSE's job changing
+    // (the exact scenario this whole snapshot system exists to survive,
+    // see the comment above) silently reset it back to whatever was last
+    // SAVED, wiping out a click that hadn't been saved yet. Captured and
+    // restored the same way as every other field here now.
+    partsSnapshot = getRepairTags('jp-'+reopenId);
   }
   container.innerHTML = combined.map(r => {
     const canUpdate = r.status === 'In Progress';
@@ -11498,6 +11510,8 @@ async function renderActiveJobs() {
         if (b) b.style.display = (jtEl.value && !jtEl.value.includes('S')) ? '' : 'none';
       }
     }
+    // Restore Parts Replaced chips -- see partsSnapshot above.
+    if (partsSnapshot) setRepairTags('jp-'+reopenId, partsSnapshot);
   }
 }
 
