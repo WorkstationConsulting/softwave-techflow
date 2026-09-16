@@ -5251,7 +5251,7 @@ function wireTopbarScrollFade() {
 
 function mapServiceRow(r, qc) {
   return {
-    request_id: r.request_id, date: localDateFromTs(r.checked_in_at), checked_in_at: r.checked_in_at||'',
+    request_id: r.request_id, date: nyDateFromTs(r.checked_in_at), checked_in_at: r.checked_in_at||'',
     // Client-requested (2026-09-08 call): human-readable service ID
     // (migration 66/67, SRV-YYMMDD-####-R##). request_id (SW-XXXX)
     // stays the real lookup/FK key everywhere -- this is an additional
@@ -5397,12 +5397,12 @@ async function refreshServiceData() {
     const b = billByReq[r.request_id];
     if (b) {
       row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
-      row.shipped_date = localDateFromTs(b.sent_out_at); row.sent_out_at_raw = b.sent_out_at || ''; row.cartridges_sent = b.cartridges_sent||'';
+      row.shipped_date = nyDateFromTs(b.sent_out_at); row.sent_out_at_raw = b.sent_out_at || ''; row.cartridges_sent = b.cartridges_sent||'';
       // billing_created_at ≈ the moment Leithan passed Final QC (the DB
       // trigger fires on the pass) -- lets the accounting export filter by
       // "what Leithan QC'd on date X" as an alternative to work-completed
       // date (2026-09-10, Isaac).
-      row.billed_date = localDateFromTs(b.billing_created_at);
+      row.billed_date = nyDateFromTs(b.billing_created_at);
       // Phase 1 (2026-09-08, migration 63): the real, stored billing_entries
       // columns -- db_ prefix to avoid colliding with accountingRowFields'
       // own client-computed billing_status (a different, export-only
@@ -5571,7 +5571,7 @@ function applyBillingRealtimeChange(newRow) {
   existing.shipping_cost = newRow.shipping_cost ?? '';
   existing.tracking = newRow.tracking_number || '';
   existing.credit_note = newRow.credit_note || '';
-  existing.shipped_date = localDateFromTs(newRow.sent_out_at);
+  existing.shipped_date = nyDateFromTs(newRow.sent_out_at);
   existing.sent_out_at_raw = newRow.sent_out_at || '';
   existing.cartridges_sent = newRow.cartridges_sent || '';
   existing.shipped_by = newRow.shipped_by ? techIdToName(newRow.shipped_by) : '';
@@ -5689,7 +5689,7 @@ async function refreshApplicatorsData() {
       app_sn: a.app_sn, app_type: a.app_type,
       current_owner_swid: String(a.current_customer_swid ?? ''),
       current_owner_clinic: clinicName ? escapeHtml(clinicName) : '',
-      first_seen: localDateFromTs(a.created_at), last_serviced: st.last,
+      first_seen: nyDateFromTs(a.created_at), last_serviced: st.last,
       last_shock_actual: st.lastShock, service_count: String(st.count),
       refurb_count: String(st.refurb), repair_count: String(st.repair),
       last_status: a.status==='in_service' ? 'Shipped' : a.status, at_mts: a.status==='at_mts' ? 'True':'False',
@@ -5712,7 +5712,7 @@ async function refreshCustomersData() {
   });
   APP.data.customers = (rows||[]).map(c => ({
     swid: String(c.swid), clinic: escapeHtml(c.clinic_name), primary_doctor: escapeHtml(c.doctor_name),
-    first_seen: localDateFromTs(c.created_at), last_seen: localDateFromTs(c.updated_at),
+    first_seen: nyDateFromTs(c.created_at), last_seen: nyDateFromTs(c.updated_at),
     service_count: String(svcCounts[c.swid]||0),
     last_arrival: svcLast[c.swid]?.date || '', last_technician: svcLast[c.swid]?.technician || '',
   }));
@@ -6901,7 +6901,7 @@ async function demoApi(action, p) {
           if (trtJob && !trtElecSafetyOk) {
             toast(`${trtJob.app_sn} still needs Electrical Safety before it can ship as this replacement — pass it separately in the Final QC Queue first.`);
           }
-          if (trtJob && trtElecSafetyOk && trtJob.work_completed_at && localDateFromTs(trtJob.work_completed_at) === localDateStr()) {
+          if (trtJob && trtElecSafetyOk && trtJob.work_completed_at && nyDateFromTs(trtJob.work_completed_at) === localDateStr()) {
             const { data: trtLocked } = await withRetry(() => sb.from('service_requests')
               .update({ status:'shipped', qc_status:'pass', qc_by:APP.session.user_id, qc_at:new Date().toISOString() })
               .eq('request_id', trtJob.request_id).eq('status','pending_final_qc').eq('voided', false)
@@ -8862,7 +8862,7 @@ async function renderPassedQcToday() {
   const todayStr = localDateStr();
   const yesterdayStr = localDateStr(new Date(Date.now() - 86400000));
   passedQcTodayRows = (data||[]).filter(e => {
-    const d = localDateFromTs(e.billing_created_at);
+    const d = nyDateFromTs(e.billing_created_at);
     return d === todayStr || d === yesterdayStr;
   });
   if (countEl) countEl.textContent = passedQcTodayRows.length;
@@ -9303,7 +9303,7 @@ async function renderLiveRoom() {
   const startOfWeek = new Date(now); startOfWeek.setDate(now.getDate() - now.getDay()); startOfWeek.setHours(0,0,0,0);
   const turnaroundOf = r => (new Date(r.work_completed_at) - new Date(r.checked_in_at)) / 86400000;
   const completedRows = APP.data.service.filter(r => r.work_completed_at && r.checked_in_at);
-  const completedToday = completedRows.filter(r => localDateFromTs(r.work_completed_at) === todayStr);
+  const completedToday = completedRows.filter(r => nyDateFromTs(r.work_completed_at) === todayStr);
   const completedThisWeek = completedRows.filter(r => new Date(r.work_completed_at) >= startOfWeek);
   const avgOf = rows => rows.length ? (rows.reduce((a,r)=>a+turnaroundOf(r),0)/rows.length).toFixed(1)+' days' : '—';
   const avgTurnaroundToday = avgOf(completedToday);
@@ -9321,7 +9321,7 @@ async function renderLiveRoom() {
   // paths stamp the tech who did that check-in, not always Taylor, so
   // this narrows the count on purpose, not just filters noise out).
   const taylorId = techNameToId('Taylor');
-  const receivedToday = APP.data.service.filter(r => localDateFromTs(r.checked_in_at) === todayStr && r.checked_in_by === taylorId).length;
+  const receivedToday = APP.data.service.filter(r => nyDateFromTs(r.checked_in_at) === todayStr && r.checked_in_by === taylorId).length;
   // Client-requested (2026-08-24, replacing the 2026-08-16 definition
   // above): "the 38 [everything Taylor's checked in, unshipped] -- but
   // only count backlog, ooo, in progress, and what she's checked in that
@@ -13352,7 +13352,7 @@ function renderMyCheckIns() {
   // match-on-serial-or-clinic pattern as every other tab's search box.
   const myCheckInsQ = (document.getElementById('myCheckInsSearch')?.value || '').trim().toLowerCase();
   const rows = APP.data.service
-    .filter(r => r.checked_in_by === myId && r.status !== 'Voided' && localDateFromTs(r.checked_in_at) === dateStr)
+    .filter(r => r.checked_in_by === myId && r.status !== 'Voided' && nyDateFromTs(r.checked_in_at) === dateStr)
     .filter(r => !myCheckInsQ || (r.app_sn||'').toLowerCase().includes(myCheckInsQ) || (r.clinic||'').toLowerCase().includes(myCheckInsQ))
     .sort((a,b) => myCheckInsAscending
       ? (a.checked_in_at||'').localeCompare(b.checked_in_at||'')
@@ -15324,7 +15324,7 @@ async function showAppHistory(sn) {
   const rcByDate = {};
   (rcGensForSn||[]).forEach(g => { const d = (g.generated_at||'').slice(0,10); if (d) rcByDate[d] = g.pdf_url; });
   const workEvents = (data.history||[]).filter(r => r.work_completed_at).map(r => {
-    const date = localDateFromTs(r.work_completed_at);
+    const date = nyDateFromTs(r.work_completed_at);
     return { ...r, _kind: 'work', date, recharge_pdf_url: rcByDate[date] || null };
   });
   // Client-requested (2026-09-10, Isaac): "for the app let it show the
@@ -15339,7 +15339,7 @@ async function showAppHistory(sn) {
   const replEvents = (usedAsReplFor||[]).map(j => {
     const toClinic = j.destination_clinic_name || j.clinic_name || 'a clinic';
     return {
-      date: localDateFromTs(j.work_completed_at || j.checked_in_at),
+      date: nyDateFromTs(j.work_completed_at || j.checked_in_at),
       _kind: 'repl_out', source: 'repl_out',
       work_done: 'Used as replacement',
       clinic: toClinic,
@@ -15364,12 +15364,12 @@ async function showAppHistory(sn) {
       sb.from('correction_records').select('corrected_by,entity_id,field_name,original_value,corrected_value,reason,corrected_at').in('entity_id', historyReqIds),
     ]);
     const voidEvents = (voidsForSn||[]).map(v => ({
-      date: localDateFromTs(v.voided_at), _kind: 'void', source: 'void',
+      date: nyDateFromTs(v.voided_at), _kind: 'void', source: 'void',
       work_done: 'Voided', technician: techIdToName(v.voided_by),
       tech_notes: `Reason: ${v.reason_code || 'Not specified'}${v.notes ? ' · ' + v.notes : ''}`,
     }));
     const correctionEvents = (correctionsForSn||[]).map(c => ({
-      date: localDateFromTs(c.corrected_at), _kind: 'correction', source: 'correction',
+      date: nyDateFromTs(c.corrected_at), _kind: 'correction', source: 'correction',
       work_done: `Correction: ${c.field_name || 'field'}`, technician: techIdToName(c.corrected_by),
       tech_notes: `${c.original_value || '—'} → ${c.corrected_value || '—'} · Reason: ${c.reason || 'Not specified'}`,
     }));
@@ -15706,7 +15706,7 @@ async function exportMasterSheetFormat() {
 
   const requestIds = rows.map(r=>r.request_id);
   const { data: billing } = await sb.from('billing_entries').select('request_id,sent_out_at').in('request_id', requestIds);
-  const shipByReq = {}; (billing||[]).forEach(b => { if (b.sent_out_at) shipByReq[b.request_id] = localDateFromTs(b.sent_out_at); });
+  const shipByReq = {}; (billing||[]).forEach(b => { if (b.sent_out_at) shipByReq[b.request_id] = nyDateFromTs(b.sent_out_at); });
 
   const appSns = [...new Set(rows.map(r=>r.app_sn).filter(Boolean))];
   const { data: apps } = await sb.from('applicators').select('app_sn,manufacturing_date').in('app_sn', appSns);
@@ -15718,7 +15718,7 @@ async function exportMasterSheetFormat() {
     const firstName = nameParts[0] || '';
     const lastName = nameParts.slice(1).join(' ');
     return [
-      localDateFromTs(r.checked_in_at),
+      nyDateFromTs(r.checked_in_at),
       r.customer_reported_shock || '',
       r.app_sn || '',
       appBySn[r.app_sn]?.manufacturing_date || '',
@@ -19012,7 +19012,7 @@ function accountingRowFields(r) {
   // no longer surfaced here.
   void outgoingSuspicious;
   return {
-    date: localDateFromTs(r.work_completed_at) || r.date,
+    date: nyDateFromTs(r.work_completed_at) || r.date,
     // Client-requested (2026-09-11, Isaac): a real, separate "Date
     // Completed" column, always the work-completed date regardless of
     // which basis the "Date" column/date-range filter is set to (default
@@ -19020,7 +19020,7 @@ function accountingRowFields(r) {
     // overwrites `date` above to the QC-pass date when that basis is
     // selected; this field is untouched either way, so both dates are
     // always visible on export.
-    date_completed: localDateFromTs(r.work_completed_at) || '',
+    date_completed: nyDateFromTs(r.work_completed_at) || '',
     // Client-requested (2026-09-15, Isaac): "as a new column on the
     // billing export please" -- Taylor's real intake note (migration 75,
     // check_in_notes), separate from tech_notes.
@@ -19138,7 +19138,7 @@ const ACCOUNTING_KEYS = [
 function getAccountingRows(from, to, basis) {
   const dateOf = basis === 'qc'
     ? r => r.billed_date || ''
-    : r => localDateFromTs(r.work_completed_at) || r.date;
+    : r => nyDateFromTs(r.work_completed_at) || r.date;
   return APP.data.service
     .filter(r => r.status !== 'Voided')
     .filter(r => { const d = dateOf(r); return (!from || d >= from) && (!to || d <= to); })
