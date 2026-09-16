@@ -6536,7 +6536,7 @@ async function demoApi(action, p) {
         // guard already elsewhere in this app.
         const replSnUpper = p.replacement_sn.toUpperCase();
         const { data: replMatches, error: replLookupErr } = await sb.from('service_requests')
-          .select('request_id,status,checked_in_at,work_completed_at').eq('app_sn', replSnUpper).eq('voided', false)
+          .select('request_id,status,checked_in_at,work_completed_at,clinic_name').eq('app_sn', replSnUpper).eq('voided', false)
           .order('checked_in_at', {ascending:false}).limit(1);
         // Diagnostic instrumentation removed (2026-09-09) -- confirmed via
         // its own on-screen + audit_log output on a real staging test that
@@ -6548,8 +6548,32 @@ async function demoApi(action, p) {
         // block's code at all until the alias was corrected.
         if (replLookupErr) { toast(friendlyError(replLookupErr, 'Could not check for an existing replacement job -- work not saved, try again')); return null; }
         const existingReplJobRaw = replMatches && replMatches[0];
-        const existingReplJob = existingReplJobRaw ? { request_id: existingReplJobRaw.request_id, status: STATUS_FROM_DB[existingReplJobRaw.status] || existingReplJobRaw.status, work_completed_at: existingReplJobRaw.work_completed_at } : null;
+        const existingReplJob = existingReplJobRaw ? { request_id: existingReplJobRaw.request_id, status: STATUS_FROM_DB[existingReplJobRaw.status] || existingReplJobRaw.status, work_completed_at: existingReplJobRaw.work_completed_at, clinic_name: existingReplJobRaw.clinic_name } : null;
         const claimerId = techNameToId(p.technician || p.user) || APP.session.user_id;
+        // Bug fix (2026-09-16, Isaac/Robert real report: "when Robert does
+        // sent to MTS and puts a replacement sn for an app it doesn't show
+        // it for Leithan... it only worked when he did a replacement
+        // instead of sent to MTS"): confirmed via real data (SW-2407/
+        // SW-2406) this isn't actually about Sent to MTS specifically --
+        // it happens for ANY work type whose replacement_sn matches a TRT
+        // Stock unit that's already mid-lifecycle (already claimed/
+        // in_progress, or already sent to Final QC) rather than sitting
+        // plain in stock. Every branch below except "create a brand new
+        // job" (further down) forgot to carry the real destination clinic
+        // (origJob?.clinic) onto the replacement unit's own record -- so
+        // it stayed labeled clinic_name:'TRT Stock' through its entire
+        // life, including once it reached Leithan. That's invisible to
+        // him as anyone's replacement (looks like ordinary internal
+        // restocking work, no clinic context at all), and worse: when
+        // case 'final_qc' passes a TRT-Stock-clinic job it correctly
+        // treats it as staying IN stock (clinicIsTrtStock), not shipping
+        // to a customer -- so a unit like SW-2406 (OP155S006697) got a
+        // real UPS tracking number typed in at Final QC yet its own
+        // status silently reverted to 'stocked' instead of 'shipped',
+        // with zero trace anywhere that it was actually New You Health and
+        // Wellness's replacement (SW-2407) that went out. Fixed by
+        // attaching clinic_name/swid in every branch, same as the
+        // create-new-job branch already correctly did.
         if (existingReplJob && existingReplJob.status === 'TRT Stock') {
           // Client-reported (2026-09-11, Isaac -- "all these are ones I used
           // for replacements, I already did a TRT stock service for it...
@@ -6563,13 +6587,23 @@ async function demoApi(action, p) {
           // tech has to actually work it before it can ship.
           if (existingReplJob.work_completed_at) {
             await withRetry(() => sb.from('service_requests')
-              .update({status: 'shipped'})
+              .update({status: 'shipped', clinic_name: origJob?.clinic || 'Unknown', swid: replCustomerSwid ?? 1})
               .eq('request_id', existingReplJob.request_id).eq('status', 'stocked'), {label: 'Ship serviced stock as replacement'});
           } else {
             await withRetry(() => sb.from('service_requests')
-              .update({technician: claimerId, status: 'in_progress', grabbed_at: new Date().toISOString(), pre_grab_status: 'stocked'})
+              .update({technician: claimerId, status: 'in_progress', grabbed_at: new Date().toISOString(), pre_grab_status: 'stocked', clinic_name: origJob?.clinic || 'Unknown', swid: replCustomerSwid ?? 1})
               .eq('request_id', existingReplJob.request_id).eq('status', 'stocked'), {label: 'Claim replacement from stock'});
           }
+        } else if (existingReplJob && existingReplJob.clinic_name === 'TRT Stock') {
+          // Already mid-lifecycle somewhere else (in_progress, already at
+          // Leithan's Final QC, etc) -- don't touch its status/claim, real
+          // work may already be underway, but DO attach the real
+          // destination now so it ships to the right place whenever it
+          // does pass, instead of clinicIsTrtStock silently routing it
+          // back to plain stock (the SW-2406 gap above).
+          await withRetry(() => sb.from('service_requests')
+            .update({clinic_name: origJob?.clinic || 'Unknown', swid: replCustomerSwid ?? 1})
+            .eq('request_id', existingReplJob.request_id), {label: 'Link replacement job to destination clinic'});
         } else if (!existingReplJob) {
           await withRetry(() => sb.from('service_requests').insert({
             app_sn: p.replacement_sn, swid: replCustomerSwid ?? 1, clinic_name: origJob?.clinic || 'Unknown',
