@@ -4670,6 +4670,14 @@ canvas { max-width: 100%; }
         Can perform Final QC + create billing entries
       </label>
       <div style="font-size:10px;color:var(--faint);margin-top:8px">Taylor can toggle these when Perry, Alex, or any tech is covering for Terence or Leithan.</div>
+      <!-- Client-requested (2026-09-16, Isaac): Ready Queue sort options
+           (Credit Hold/Needs Sorting/Out of Order/straight to TRT Stock)
+           tied to a real, reassignable permission -- not admin role, not
+           hardcoded to Taylor's name. -->
+      <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer;margin-top:10px">
+        <input type="checkbox" id="editCanTriageReadyQueue" style="accent-color:var(--navy);width:14px;height:14px">
+        Can sort Ready Queue (Credit Hold / Needs Sorting / Out of Order / TRT Stock)
+      </label>
       <!-- Client-requested (2026-08-15 call): "View Only" for accounts like
            the Operational Director -- can see statuses without making
            changes. -->
@@ -7683,7 +7691,7 @@ async function loadUsersFromSupabase() {
   // picker (buildLoginScreen) filters to active-only itself.
   const { data, error } = await sb
     .from('users')
-    .select('user_id,name,initials,role,active,can_room_qc,can_final_qc,can_stage_ship,color_index,view_only')
+    .select('user_id,name,initials,role,active,can_room_qc,can_final_qc,can_stage_ship,can_triage_ready_queue,color_index,view_only')
     .order('color_index');
   if (error) { toast(friendlyError(error, 'Could not load users')); return; }
   if (!data.length) {
@@ -7970,6 +7978,16 @@ function renderWorkDoneSelects() {
 }
 
 function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && u.name!=='Perry' && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
+// Client-requested (2026-09-16, Isaac): Ready Queue sort options (Credit
+// Hold/Needs Sorting/Out of Order/straight to TRT Stock) for whoever
+// actually does intake triage -- "let it be under her role... if we give
+// somebody else that role, they'll have those options, but not just
+// admins... admins shouldn't be able to just move apps to here."
+// Deliberately NOT folded in with role==='admin' the way canFinalQC() is
+// -- a real, independent, off-by-default permission (can_triage_ready_
+// queue, migration 76), granted per person via Team management, same
+// pattern as can_final_qc but without the automatic admin/billing grant.
+function canTriageReadyQueue() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return !!(u && u.can_triage_ready_queue); }
 // Client-corrected (2026-09-11, real-time call): "not Taylor -- anyone who
 // has final QC [access to the electrical safety device], Taylor doesn't."
 // canFinalQC() alone gives every admin (Isaac, Allexa, Terrance, Taylor)
@@ -9881,6 +9899,7 @@ function renderReadyQueueBody() {
   // Backlog tab's version, otherwise something checked in exactly N days
   // ago can flip a day depending what time it currently is.
   const todayStr = localDateStr();
+  const canTriage = canTriageReadyQueue();
   document.getElementById('readyList').innerHTML = ready.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial number' : 'Nothing in the queue'}</div>`
     : ready.map(r => {
@@ -9893,10 +9912,28 @@ function renderReadyQueueBody() {
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
             <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}</div>
+            ${canTriage ? readyQueueTriageButtons(r.request_id) : ''}
           </div>
           <button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>
         </div>`;
       }).join('');
+}
+// Client-requested (2026-09-16, Isaac): "Taylor checked in something
+// already, it's not allowing her to move this... give her the ready
+// queue options -- credit hold, needs sorting, [out of order], and an
+// add TRT stock button." Same real destinations/backend as
+// triageActionButtons above (sortTriageRow already handles all four
+// correctly) -- a separate, smaller function rather than reusing
+// triageActionButtons directly, since that one also renders a claim/
+// work button that doesn't belong here (Grab already exists for that on
+// this screen) and has its own unrelated isTaylor logic for a different
+// purpose (whether a sort claims the job). Gated by canTriageReadyQueue()
+// (migration 76), not a name or role check.
+function readyQueueTriageButtons(requestId) {
+  const btn = (d, label) => `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="event.stopPropagation();sortTriageRow('${requestId}','${d}')">${label}</button>`;
+  return `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">
+    ${btn('CREDIT_HOLD', '→ Credit Hold')}${btn('NEEDS_SORTING', '→ Needs Sorting')}${btn('OOO', '→ Out of Order')}${btn('RTS', '→ TRT Stock')}
+  </div>`;
 }
 
 // ── Job Intake Details (client-requested 2026-08-27) ────────────────────
@@ -13677,7 +13714,14 @@ async function sortTriageRow(requestId, dest) {
   renderHeldTab();
   // 'WORK'/'READY' can land in the Ready Queue (always for Taylor, and for
   // READY generally); refresh it and Active Jobs so both reflect the move.
-  if (dest === 'READY' || dest === 'UPGRADE TO' || dest === 'NEEDS_SORTING' || workDest) renderReadyQueue();
+  // Bug fix (2026-09-16, added alongside readyQueueTriageButtons): RTS/OOO/
+  // CREDIT_HOLD/NEEDS_SORTING can now also be triggered FROM the Ready
+  // Queue itself (sorting a row OUT of it) -- previously this list only
+  // needed refreshing for destinations that could land IN it, so a
+  // successful "→ Credit Hold"/"→ TRT Stock"/"→ Out of Order" sort from
+  // the Ready Queue left the now-stale row still showing there until the
+  // next full sync.
+  if (['READY','UPGRADE TO','NEEDS_SORTING','RTS','OOO','CREDIT_HOLD'].includes(dest) || workDest) renderReadyQueue();
   renderActiveJobs();
   toast(`${requestId} sorted → ${destLabel}`);
 }
@@ -15948,6 +15992,7 @@ function openDrawer(userId) {
   document.getElementById('activeToggleGroup').style.display = userId ? 'block' : 'none';
   const fqc = document.getElementById('editCanFinalQC');
   const vo = document.getElementById('editViewOnly');
+  const trq = document.getElementById('editCanTriageReadyQueue');
   if (userId) {
     const u = APP.data.users.find(x => x.user_id===userId);
     document.getElementById('drawerTitle').textContent = 'Edit User';
@@ -15959,6 +16004,9 @@ function openDrawer(userId) {
     document.getElementById('editActive').value = String(u.active);
     if (fqc) fqc.checked = u.can_final_qc || u.role==='billing' || u.role==='admin';
     if (vo) vo.checked = !!u.view_only;
+    // Deliberately NOT OR'd with role==='admin' (unlike Final QC above) --
+    // Isaac was explicit admins shouldn't get this automatically.
+    if (trq) trq.checked = !!u.can_triage_ready_queue;
   } else {
     document.getElementById('drawerTitle').textContent = 'Add Team Member';
     document.getElementById('editUserId').value = '';
@@ -15968,6 +16016,7 @@ function openDrawer(userId) {
     document.getElementById('editPin').placeholder = 'Password';
     if (fqc) fqc.checked = false;
     if (vo) vo.checked = false;
+    if (trq) trq.checked = false;
   }
   document.getElementById('userDrawer').classList.add('open');
   document.getElementById('drawerOverlay').classList.add('open');
@@ -15986,6 +16035,7 @@ async function saveUserAction() {
   const active = document.getElementById('editActive').value==='true';
   const can_final_qc = document.getElementById('editCanFinalQC')?.checked || false;
   const view_only = document.getElementById('editViewOnly')?.checked || false;
+  const can_triage_ready_queue = document.getElementById('editCanTriageReadyQueue')?.checked || false;
   if (!name) { toast('Name required'); return; }
   // Client-requested (2026-08-17): was locked to exactly 4 numeric digits
   // -- check_tech_pin already does a plain bcrypt comparison against
@@ -16013,12 +16063,13 @@ async function saveUserAction() {
     const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: targetId, p_new_pin: pin});
     if (pinErr) { toast('Saved, but password update failed: ' + pinErr.message); return; }
   }
-  // view_only isn't part of admin_upsert_user's signature -- a separate
-  // direct write, same pattern as manufacturing_date elsewhere in this app
-  // (a field that doesn't belong to that shared RPC's contract).
-  const { error: voErr } = await sb.from('users').update({view_only}).eq('user_id', targetId);
-  if (voErr) { toast('Saved, but View Only update failed: ' + voErr.message); return; }
-  await logAudit('system','User '+(id?'updated':'created')+': '+name,'Role: '+role+' · Final QC: '+can_final_qc+' · View Only: '+view_only,'','',APP.session?.name||'admin');
+  // view_only/can_triage_ready_queue aren't part of admin_upsert_user's
+  // signature -- separate direct writes, same pattern as manufacturing_date
+  // elsewhere in this app (fields that don't belong to that shared RPC's
+  // contract).
+  const { error: voErr } = await sb.from('users').update({view_only, can_triage_ready_queue}).eq('user_id', targetId);
+  if (voErr) { toast('Saved, but View Only/Ready Queue Sort update failed: ' + voErr.message); return; }
+  await logAudit('system','User '+(id?'updated':'created')+': '+name,'Role: '+role+' · Final QC: '+can_final_qc+' · View Only: '+view_only+' · Ready Queue Sort: '+can_triage_ready_queue,'','',APP.session?.name||'admin');
   toast(name+(id?' updated':' added'));
   closeDrawer();
   await renderUsers();
