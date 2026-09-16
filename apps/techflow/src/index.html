@@ -11803,31 +11803,40 @@ async function sendJobToBacklogWaitingReplacement(id) {
 // replacement-specific and genuinely don't apply to a pure internal
 // service completion.
 // Client-requested (2026-09-08, later call): a real Recharge Sheet
-// (recharge_generations row) is now required before an Internal TRT
-// Stock REFURB/REPAIR-REFURB job can complete -- same check
-// saveQuickUpdate's Final QC path already uses for a normal customer
-// job, applied here too. Opens the new modal (rcRequiredModal) instead
-// of just blocking, with a direct path to go generate one
-// (rcFillFromDraft, same navigate+prefill Final QC's own modal uses).
-// Called before completeInternalStock itself, not folded into it, so
-// the Complete button's onclick stays a single simple call either way.
+// (recharge_generations row) was made required before an Internal TRT
+// Stock REFURB/REPAIR-REFURB job could complete -- same check
+// saveQuickUpdate's Final QC path used for a normal customer job,
+// applied here too, popping rcRequiredModal to send the tech to go
+// generate one first (rcFillFromDraft) when none existed yet.
+// Reverted (2026-09-16, Isaac: "recharge sheet needs to be generated
+// pops up... but remember it should only draft it and backfill
+// electrical safety when it reaches Leithan / a lot of data
+// contamination"). This gate pre-dates the real fix built three days
+// later (2026-09-11, needsElecSafetyInternal below in
+// case 'complete_internal_stock') and is now actively harmful rather
+// than just redundant: a tech blocked here has no device in the tech
+// room to actually run Electrical Safety, so the only way past this
+// modal was to generate a recharge sheet with blank/fake elec-safety
+// readings -- exactly the "data contamination" reported (confirmed
+// against real data: every TRT Stock recharge sheet on file has empty
+// electrical safety readings, see the needsElecSafetyInternal comment
+// below). The correct, already-built gate lives at Leithan's own Final
+// QC review instead (needsElecSafety/leithanElecComplete/
+// leithanElecFieldsHtml, ~8911) -- that's the real "backfill
+// electrical safety when it reaches Leithan" Isaac is describing, and
+// it already blocks Leithan's own Final Pass button until he fills it
+// in for real. So this function no longer blocks on a recharge sheet
+// existing at all -- Complete + Return to Stock always proceeds
+// straight to completeInternalStock, which (via needsElecSafetyInternal)
+// still correctly routes REFURB/REPAIR-REFURB to Leithan's queue
+// instead of billing instantly; only REPAIR/CHECKED-CLEANED (no elec
+// safety requirement even for a customer job) complete immediately, as
+// they always did. Left as its own named function (not inlined into
+// the two call sites) since rcFillFromDraft/rcRequiredModal/
+// rcAutoCompleteInternalStockId are still real, working, just no
+// longer forced on this path -- a tech who wants to draft/generate a
+// sheet early still can, from the Recharge Sheet screen directly.
 async function checkRechargeSheetThenComplete(id) {
-  const w = (document.getElementById('jw-'+id)?.value||'').toUpperCase();
-  if (['REFURB','REPAIR-REFURB'].includes(w)) {
-    const r = APP.data.service.find(x => x.request_id === id);
-    const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', r?.app_sn || '').limit(1);
-    if (!rrExisting || !rrExisting.length) {
-      document.getElementById('rcRequiredBody').innerHTML = `
-        <div class="confirm-strip">This is a Refurb/Repair + Refurb TRT Stock unit — fill out and generate its Recharge Sheet before completing.</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0">
-          <div><div class="fl">App SN</div><div class="sn" style="font-size:12px;font-weight:500">${escapeHtml(r?.app_sn||'')}</div></div>
-          <div><div class="fl">Work Performed</div><div style="font-size:13px;font-weight:500">${workBadge(w)}</div></div>
-        </div>
-        <button type="button" class="btn-p" style="width:100%;margin:0" onclick="closeModal('rcRequiredModal'); rcAutoCompleteInternalStockId='${id}'; rcFillFromDraft('${id}')">Fill Recharge Sheet & Generate →</button>`;
-      document.getElementById('rcRequiredModal').classList.add('show');
-      return;
-    }
-  }
   await completeInternalStock(id);
 }
 async function completeInternalStock(id) {
@@ -11840,12 +11849,13 @@ async function completeInternalStock(id) {
   const ref1116Val = document.getElementById('jref1116-'+id)?.value.trim() || '';
   // Same DHR-required gate as saveInlineUpdate's identical check --
   // Isaac's own §8C: "If Work Performed = REFURB / REPAIR_REFURB:
-  // require Recharge/DHR before completion." Now a fallback only --
-  // checkRechargeSheetThenComplete's real recharge_generations gate
-  // (above) runs first; a tech who somehow reaches this function
-  // directly with a sheet on file but these three inline fields still
-  // blank (filled out on the Recharge Sheet screen instead of this card)
-  // is not blocked a second time for the same underlying requirement.
+  // require Recharge/DHR before completion." Deliberately NOT the same
+  // thing as requiring a full recharge_generations row to already exist
+  // (checkRechargeSheetThenComplete used to also require that; removed
+  // 2026-09-16, see its own comment) -- this is just these three real
+  // physical readings the tech has in hand right now, satisfied either
+  // by typing them here directly or by having already filled them out
+  // on the Recharge Sheet screen instead (hasRechargeSheet below).
   if (['REFURB','REPAIR-REFURB'].includes(w)) {
     const r = APP.data.service.find(x => x.request_id === id);
     const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', r?.app_sn || '').limit(1);
@@ -11870,7 +11880,16 @@ async function completeInternalStock(id) {
       user: APP.session.name,
     });
     if (!result) return; // case already toasted the real error
-    toast(id+' → TRT Stock, billed (no Final QC required)');
+    // Bug fix (2026-09-16, found while removing the recharge-sheet-
+    // required gate above): this always said "billed (no Final QC
+    // required)" even for REFURB/REPAIR-REFURB, which actually routes to
+    // Leithan's Final QC queue for Electrical Safety instead
+    // (needsElecSafetyInternal, case 'complete_internal_stock') -- a
+    // stale message left over from before that 2026-09-11 routing split
+    // existed. Now reflects what result.status really is.
+    toast(result.status === 'pending_final_qc'
+      ? id+' → sent to Leithan\'s Final QC queue for Electrical Safety'
+      : id+' → TRT Stock, billed (no Final QC required)');
     renderActiveJobs();
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = origText; }
