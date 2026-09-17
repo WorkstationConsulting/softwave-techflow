@@ -2538,6 +2538,10 @@ canvas { max-width: 100%; }
                 <div id="ahSnUnknownReasonRow" style="display:none;margin-top:5px">
                   <input class="fi" id="ahSnUnknownReason" placeholder="Why is the SN unknown? *" style="font-size:11px">
                 </div>
+                <!-- Client-requested (2026-09-17, Isaac): near-duplicate
+                     serial nudge -- see findNearDuplicateSn/
+                     updateSnNearDuplicateHint. -->
+                <div id="ahSnDupHint" style="display:none;margin-top:5px;font-size:11px;color:var(--navy);cursor:pointer"></div>
               </div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="ahLookupNotice"></div>
               <div class="fg" style="margin:0"><label class="fl">SWID (optional)</label><input class="fi" id="ahSwid" placeholder="Auto-fills if SN known"></div>
@@ -2653,10 +2657,9 @@ canvas { max-width: 100%; }
                     <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
                     <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
                     <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
-                    <div id="quReplacementSnUnknownRow" style="display:flex;align-items:center;gap:6px;margin-top:5px">
-                      <input type="checkbox" id="quReplacementSnUnknown" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('quReplacementSn','quReplacementSnUnknown')">
-                      <label for="quReplacementSnUnknown" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
-                    </div>
+                    <!-- Client-requested (2026-09-17, Isaac): "unknown"
+                         bypass removed for Replacement/Sent to MTS -- see
+                         saveQuickUpdate's matching removal. -->
                     <div style="font-size:10px;color:var(--muted);margin-bottom:8px" id="quReplacementHint">The SN of the unit being sent to replace the customer's unit</div>
                     <!-- Client-requested (2026-09-08, later call): a real
                          unit isn't always on hand yet for Replacement/Sent
@@ -2880,6 +2883,7 @@ canvas { max-width: 100%; }
                 <div id="mwCiSnUnknownReasonRow" style="display:none;margin-top:5px">
                   <input class="fi" id="mwCiSnUnknownReason" placeholder="Why is the SN unknown? *" style="font-size:11px">
                 </div>
+                <div id="mwCiSnDupHint" style="display:none;margin-top:5px;font-size:11px;color:var(--navy);cursor:pointer"></div>
               </div>
               <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="mwCiCreditHoldNotice"></div>
@@ -3073,6 +3077,7 @@ canvas { max-width: 100%; }
               <div id="ciSnUnknownReasonRow" style="display:none;margin-top:5px">
                 <input class="fi" id="ciSnUnknownReason" placeholder="Why is the SN unknown? *" style="font-size:11px">
               </div>
+              <div id="ciSnDupHint" style="display:none;margin-top:5px;font-size:11px;color:var(--navy);cursor:pointer"></div>
             </div>
             <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0;grid-column:1/-1" id="ciCreditHoldNotice"></div>
@@ -10444,6 +10449,62 @@ function isValidAppSn(sn) {
   const s = (sn||'').trim().toUpperCase();
   return RC_APP_SN_PREFIXES.some(p => s.startsWith(p) && /^\d+$/.test(s.slice(p.length)));
 }
+// Client-requested (2026-09-17, Isaac): "OP15500123 vs OP155000123 --
+// both being accepted but representing the same sn?" Real, confirmed
+// cause -- isValidAppSn above accepts ANY digit count after the prefix,
+// on purpose (a hard fixed length was tried once and reverted, see its
+// own comment, since real on-file serials genuinely vary). So a typo
+// that drops or adds one digit passes the exact same check as the
+// correct serial, and the system has no way to know they're meant to
+// be the same physical unit -- confirmed live (SW-2162/OP15500971 vs
+// SW-2336/OP155000971, 2026-09-16). Fixed the same way the app already
+// catches "did you mean TRT Stock?" typos -- a soft, click-to-fix
+// suggestion, not a hard block (deliberately not tightening
+// isValidAppSn itself, for the same real-on-file-exceptions reason it
+// was left permissive before). Scoped to a ONE-digit insert/delete
+// (the real failure mode found) with the same letter-prefix as what
+// was typed -- not general fuzzy matching, which would flag too much
+// noise across a list of thousands of real, unrelated serials.
+function findNearDuplicateSn(sn) {
+  const s = (sn||'').trim().toUpperCase();
+  if (!s) return null;
+  const prefix = RC_APP_SN_PREFIXES.find(p => s.startsWith(p));
+  if (!prefix) return null;
+  const digits = s.slice(prefix.length);
+  if (!/^\d+$/.test(digits)) return null;
+  const known = new Set((APP.data.applicators||[]).map(a => (a.app_sn||'').toUpperCase()).filter(Boolean));
+  if (known.has(s)) return null; // exact match already on file -- not a near-duplicate concern
+  for (const other of known) {
+    if (!other.startsWith(prefix)) continue;
+    const otherDigits = other.slice(prefix.length);
+    if (!/^\d+$/.test(otherDigits) || Math.abs(otherDigits.length - digits.length) !== 1) continue;
+    const [longer, shorter] = otherDigits.length > digits.length ? [otherDigits, digits] : [digits, otherDigits];
+    for (let i = 0; i < longer.length; i++) {
+      if (longer.slice(0, i) + longer.slice(i + 1) === shorter) return prefix + otherDigits;
+    }
+  }
+  return null;
+}
+// Shared hint-div updater for the three real entry points a brand-new
+// serial gets typed into (Ad-Hoc, both Check-In screens) -- same
+// display/click-to-apply pattern as applyTrtStockTypoFix.
+function updateSnNearDuplicateHint(hintElId, snInputId, sn) {
+  const hintEl = document.getElementById(hintElId);
+  if (!hintEl) return;
+  const match = findNearDuplicateSn(sn);
+  if (match) {
+    hintEl.innerHTML = `Did you mean <strong>${escapeHtml(match)}</strong>? A unit with that serial is already on file.`;
+    hintEl.style.display = '';
+    hintEl.onclick = () => {
+      const inputEl = document.getElementById(snInputId);
+      if (inputEl) { inputEl.value = match; inputEl.dispatchEvent(new Event('input', {bubbles:true})); }
+      hintEl.style.display = 'none';
+    };
+  } else {
+    hintEl.style.display = 'none';
+    hintEl.onclick = null;
+  }
+}
 // Client-requested (2026-09-08): "if they choose a specific app type that
 // has an S in it and the serial number they typed doesn't have an S,
 // prompt them to double check the SN -- only 100 apps don't have an S."
@@ -11484,12 +11545,15 @@ async function renderActiveJobs() {
                 ${replacementTypeOptions.map(o=>`<option value="${o}">${o}</option>`).join('')}
               </select>
               <div class="wip-label" style="margin-top:8px">${replacementSnLabel}</div>
-              <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… unit going to customer')}" value="${r.replacement_sn||''}" maxlength="120">
-              ${!isUpgrade ? `<div style="display:flex;align-items:center;gap:6px;margin-top:5px">
-                <input type="checkbox" id="jrsnUnknown-${r.request_id}" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncReplSnUnknown('jrsn-${r.request_id}','jrsnUnknown-${r.request_id}')">
-                <label for="jrsnUnknown-${r.request_id}" style="font-size:11px;color:var(--text2);cursor:pointer">Click here if App SN unknown</label>
-              </div>` : ''}
+              <input class="wip-val" id="jrsn-${r.request_id}" placeholder="${isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… unit going to customer')}" value="${r.replacement_sn||''}" maxlength="120" oninput="onInlineWorkChange('${r.request_id}')">
               <div style="font-size:10px;color:var(--muted);margin-top:4px">${replacementHint}</div>
+              <!-- Client-requested (2026-09-17, Isaac): "unknown" bypass
+                   removed for Replacement/Sent to MTS -- see the matching
+                   removal in saveInlineUpdate's own validation (jrsnUnknown
+                   is no longer read anywhere). Only two real outcomes now:
+                   a real Replacement SN, or Don't Have It Yet below (which
+                   already existed) -- no third "unknown" placeholder that
+                   silently looked identical to a real one. -->
               ${!isUpgrade ? `<button type="button" class="tb-btn" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't Have It Yet →</button>` : ''}
             </div>
             <!-- Client-requested (2026-08-24): using a TRT Stock unit to fulfill
@@ -11830,12 +11894,11 @@ function onInlineWorkChange(id) {
   if (doneBtn) {
     const rowClinic = APP.data.service.find(r=>r.request_id===id)?.clinic;
     const liveReplSn = document.getElementById('jrsn-'+id)?.value.trim() || '';
-    const liveReplSnUnknown = document.getElementById('jrsnUnknown-'+id)?.checked || false;
     const isTrtStockRow = clinicIsTrtStock(rowClinic);
     // replApplies (not raw NEEDS_REPLACEMENT_SN) -- TRT Stock -> MTS
     // never needs one, so its button should never claim "Send to
     // Backlog" over a missing field that no longer exists for it.
-    const toBacklog = isTrtStockRow && replApplies && !liveReplSn && !liveReplSnUnknown;
+    const toBacklog = isTrtStockRow && replApplies && !liveReplSn;
     // Phase 5 (2026-09-08 call, §4): same isInternalComplete split as
     // the initial render -- see that block's fuller comment.
     const isReplacementOut = w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE';
@@ -11846,6 +11909,19 @@ function onInlineWorkChange(id) {
     doneBtn.textContent = toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
     if (doneLabelEl) doneLabelEl.textContent = toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
     doneBtn.setAttribute('onclick', isInternalComplete ? `checkRechargeSheetThenComplete('${id}')` : `saveInlineUpdate('${id}',true)`);
+    // Client-requested (2026-09-17, Isaac): "when they have replacement
+    // selected or sent to MTS gray out the transfer to final qc button
+    // till they have a replacement sn." Same exact pair of work types
+    // NEEDS_WAITING_REPLACEMENT_OPTION already treats specially (the
+    // only two with a real "Don't Have It Yet" escape hatch) -- not the
+    // full, broader replApplies set (BAD CHIP/REPAIR-REPLACEMENT/UPGRADE
+    // TO keep their existing, unchanged behavior). "Don't Have It Yet"
+    // stays enabled either way -- it's a different button, not gated here.
+    const needsGate = (w === 'REPLACEMENT' || NEEDS_MTS.has(w)) && !liveReplSn;
+    doneBtn.disabled = needsGate;
+    doneBtn.style.opacity = needsGate ? '.5' : '';
+    doneBtn.style.cursor = needsGate ? 'not-allowed' : '';
+    doneBtn.title = needsGate ? 'Enter a Replacement SN, or use Don\'t Have It Yet below' : '';
   }
   // Client-requested (2026-08-27): the Outgoing Unit column only exists
   // while this job actually needs one -- when it doesn't, the left
@@ -11857,11 +11933,6 @@ function onInlineWorkChange(id) {
   const showOutgoingCol = replApplies;
   if (outgoingCol) outgoingCol.style.display = showOutgoingCol ? 'block' : 'none';
   if (colsWrap) colsWrap.classList.toggle('single-col', !showOutgoingCol);
-  // Client-requested (2026-08-25): reset the "SN unknown" checkbox on every
-  // Work Done switch so a stale checked state from a previous selection
-  // can't silently suppress the SN requirement on an unrelated one.
-  const snUnknownEl = document.getElementById('jrsnUnknown-'+id);
-  if (snUnknownEl) { snUnknownEl.checked = false; if (snEl) snEl.disabled = false; }
   const elPosWrap = document.getElementById('jelpos-wrap-'+id);
   const needsElPosNow = (w === 'REFURB' || w === 'REPAIR-REFURB');
   if (elPosWrap) elPosWrap.style.display = needsElPosNow ? 'block' : 'none';
@@ -12083,10 +12154,23 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     const currentSn = (liveSnEl && liveSnEl.offsetParent !== null ? liveSnEl.value : sr?.app_sn || '').trim();
     if (!currentSn) { toast('Applicator Serial Number required before sending to Final QC'); return; }
   }
-  // Client-requested (2026-08-25): "click here if App SN unknown" -- see
-  // saveQuickUpdate's identical field for the full rationale.
-  const replSnUnknown = document.getElementById('jrsnUnknown-'+id)?.checked || false;
-  if (replApplies && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replSn && !replSnUnknown) {
+  // Client-requested (2026-09-17, Isaac): the "click here if App SN
+  // unknown" bypass is removed for Replacement/Sent to MTS specifically
+  // (checkbox itself removed from the HTML above) -- real root cause of
+  // "OP15500123 vs OP155000123 both accepted as different serials": an
+  // "unknown" placeholder read identically to a real, deliberately-typed
+  // one, and either could quietly stand in for a real replacement that
+  // never got reconciled. Only two real outcomes now: a real Replacement
+  // SN, or Don't Have It Yet (routes to Waiting for Replacement). A save
+  // attempted with neither no longer hard-blocks for these two work
+  // types specifically -- it falls through to the Backlog override
+  // below instead ("or it goes to backlog"). Every OTHER replApplies
+  // work type (BAD CHIP/REPAIR-REPLACEMENT/UPGRADE TO) keeps the
+  // original hard block, unchanged -- Isaac's ask was scoped to
+  // Replacement/Sent to MTS specifically, the same pair
+  // NEEDS_WAITING_REPLACEMENT_OPTION already treats specially.
+  const replGatedElsewhere = wu === 'REPLACEMENT' || NEEDS_MTS.has(wu);
+  if (replApplies && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replSn && !replGatedElsewhere) {
     toast(wu === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + w); return;
   }
   // Client-requested (2026-08-24): same real-serial-format check as every
@@ -12202,11 +12286,6 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     params.destination_swid = picked && picked.swid && picked.swid !== '0' ? parseInt(picked.swid) : null;
     params.destination_doctor = picked ? (picked.doctor || null) : null;
   }
-  // Client-requested (2026-08-25): same marker saveQuickUpdate writes --
-  // renderTimelineEvent's yellow badge is keyed off this exact substring.
-  if (replSnUnknown && NEEDS_REPLACEMENT_SN.has(wu) && wu !== 'UPGRADE TO') {
-    params.tech_notes = (params.tech_notes ? params.tech_notes + ' | ' : '') + 'Client SN marked as unknown';
-  }
   if (markDone) params.status = 'Done';
   let statusOverridden = false;
   if (NEEDS_SCRAP.has(wu)) { params.status = 'Out of Order'; statusOverridden = true; }
@@ -12256,7 +12335,24 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // without this exclusion, a RETURN TO STOCK save with no replacement
   // SN entered would now fall into this Backlog gate instead of Final
   // QC, a real side effect of removing statusOverridden's coverage for it.
-  if (markDone && !statusOverridden && clinicIsTrtStock(srForTrtReplCheck?.clinic) && wu !== 'RETURN TO STOCK' && NEEDS_REPLACEMENT_SN.has(wu) && !replSn && !replSnUnknown) {
+  if (markDone && !statusOverridden && clinicIsTrtStock(srForTrtReplCheck?.clinic) && wu !== 'RETURN TO STOCK' && NEEDS_REPLACEMENT_SN.has(wu) && !replSn) {
+    params.status = 'Backlog';
+  }
+  // Client-requested (2026-09-17, Isaac): "[Replacement] is either you
+  // don't have it yet, or it goes to backlog" -- broadens the TRT-stock-
+  // only gate just above to a real customer job too, now that the "SN
+  // unknown" bypass (and the hard block that used to fire above for
+  // these two work types) is gone. Real defense-in-depth: the button is
+  // already disabled client-side (onInlineWorkChange) for exactly this
+  // case, so this should be unreachable in normal use -- but a save that
+  // somehow still arrives with wu==='REPLACEMENT' and no replSn lands
+  // safely in Backlog instead of either silently completing wrong or
+  // hard-blocking with no way forward. NEEDS_MTS isn't included here --
+  // "Sent to MTS" already has its own unconditional 'To MTS' override
+  // above (the original unit needs to physically leave for MTS
+  // regardless of replacement status; that's a separate, real concern
+  // from whether a replacement has been sorted out yet).
+  if (markDone && !statusOverridden && wu === 'REPLACEMENT' && !replSn) {
     params.status = 'Backlog';
   }
   // Immediate feedback (2026-08-27): this card's Save Update/Transfer
@@ -12818,16 +12914,12 @@ function toggleWorkFields() {
   if (!replApplies && snEl) {
     snEl.value = '';
   }
-  // Client-requested (2026-08-25): "SN unknown" checkbox doesn't apply to
-  // UPGRADE TO (that field is a free-text work description, not a serial)
-  // -- hide it there, same as the required-check already treats it
-  // specially. Always reset on any Work Done switch so a stale checked
-  // state from a previous selection can't silently suppress the SN
-  // requirement on an unrelated one.
-  const snUnknownRow = document.getElementById('quReplacementSnUnknownRow');
-  const snUnknownEl = document.getElementById('quReplacementSnUnknown');
-  if (snUnknownRow) snUnknownRow.style.display = isUpgrade ? 'none' : '';
-  if (snUnknownEl) { snUnknownEl.checked = false; if (snEl) snEl.disabled = false; }
+  // Note (2026-09-17): Ad-Hoc Entry's own submit button ("Create Entry +
+  // Start Working") always saves non-final (submitAdHoc calls
+  // saveQuickUpdate() with no args, markDone defaults false) -- there is
+  // no "Transfer to Final QC" action on this screen to gate. A job
+  // created here becomes a normal Active Jobs card, where the real
+  // Transfer to Final QC gate already lives (onInlineWorkChange, jdone-).
   // Client-requested (2026-08-24): using a TRT Stock unit to fulfill a
   // Replacement/Replacement For App Not Here -- clinic reads literally
   // "TRT Stock" on this job's own record (same marker saveQuickUpdate
@@ -13007,20 +13099,25 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   const workDone = document.getElementById('quWorkDone').value;
   const replacementSn = document.getElementById('quReplacementSn')?.value.trim()||'';
   const replacementType = document.getElementById('quReplacementType')?.value||'';
-  // Client-requested (2026-08-25): "click here if App SN unknown" -- a tech
-  // may genuinely not know/have recorded the new unit's serial yet. Checked
-  // means the field isn't required and isn't format-checked; the fact gets
-  // logged into Client History instead (below) so there's still a record.
-  const replSnUnknown = document.getElementById('quReplacementSnUnknown')?.checked || false;
   const w = workDone.toUpperCase();
   // Client-requested (2026-09-13 call): TRT Stock -> MTS doesn't need
   // Replacement SN at all -- see replacementSnApplies.
   const replApplies = replacementSnApplies(w, sr?.clinic);
+  // Client-requested (2026-09-17, Isaac): "unknown" bypass removed for
+  // Replacement/Sent to MTS -- see saveInlineUpdate's matching removal
+  // for the full rationale (real root cause of two different-looking
+  // serials both silently accepted as "the same unit," via an unknown
+  // placeholder no different from a real deliberately-typed one). Real
+  // outcomes now: a real Replacement SN, Don't Have It Yet
+  // (waitingForReplacement), or -- for these two work types only -- it
+  // falls through to Backlog below instead of hard-blocking. Every other
+  // replApplies work type keeps the original hard block, unchanged.
+  const replGatedElsewhere = w === 'REPLACEMENT' || NEEDS_MTS.has(w);
 
   // Validate replacement SN + type when required -- skipped when "Don't
   // Have It Yet" was clicked (only offered for the two work types in
   // NEEDS_WAITING_REPLACEMENT_OPTION to begin with).
-  if (!waitingForReplacement && replApplies && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementSn && !replSnUnknown) {
+  if (!waitingForReplacement && replApplies && !REPLACEMENT_SN_OPTIONAL.has(w) && !replacementSn && !replGatedElsewhere) {
     toast(w === 'UPGRADE TO' ? 'Work Done required for UPGRADE TO' : 'Replacement SN required for ' + workDone);
     document.getElementById('quReplacementSn')?.focus();
     return;
@@ -13121,12 +13218,6 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     params.destination_swid = picked && picked.swid && picked.swid !== '0' ? parseInt(picked.swid) : null;
     params.destination_doctor = picked ? (picked.doctor || null) : null;
   }
-  // Client-requested (2026-08-25): same prefixed-note pattern -- this is the
-  // only way the "SN unknown" fact shows up in Client History (see
-  // renderTimelineEvent's yellow badge, keyed off this exact substring).
-  if (replSnUnknown && NEEDS_REPLACEMENT_SN.has(w) && w !== 'UPGRADE TO') {
-    params.tech_notes = (params.tech_notes ? params.tech_notes + ' | ' : '') + 'Client SN marked as unknown';
-  }
 
   if (markDone) params.status = 'Done';
   // Not already this tech's active job -- claim it into Active Jobs at the
@@ -13166,7 +13257,16 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // silently clobber params.status from 'To MTS' back to 'Backlog' on
   // every single TRT Stock -> MTS save. replApplies (already false for
   // this exact combo) closes it.
-  if (markDone && clinicIsTrtStock(sr?.clinic) && w !== 'RETURN TO STOCK' && replApplies && !replacementSn && !replSnUnknown) params.status = 'Backlog';
+  if (markDone && clinicIsTrtStock(sr?.clinic) && w !== 'RETURN TO STOCK' && replApplies && !replacementSn) params.status = 'Backlog';
+  // Client-requested (2026-09-17, Isaac): "[Replacement] is either you
+  // don't have it yet, or it goes to backlog" -- broadens the TRT-stock-
+  // only gate just above to a real customer job too, matching
+  // saveInlineUpdate's identical addition. NEEDS_MTS isn't included --
+  // "Sent to MTS" already unconditionally goes to 'To MTS' above
+  // regardless of replacement status (the original unit needs to
+  // physically leave for MTS either way; see saveInlineUpdate's fuller
+  // comment on this same exclusion).
+  if (markDone && w === 'REPLACEMENT' && !replacementSn) params.status = 'Backlog';
   // Client-requested (2026-09-08, later call): "Don't Have It Yet" wins
   // over every override above (including the MTS route -- REPAIR-SENT TO
   // MTS is one of the two work types this applies to) since it's the
@@ -13952,8 +14052,9 @@ function doAhLookup() {
   quMatchedRequestId = null;
   updateAhSubmitBtnLabel();
   if (!notice) return;
-  if (!sn || sn.length < 5) { notice.innerHTML = ''; updateAhIntakeFieldsForSn(''); return; }
+  if (!sn || sn.length < 5) { notice.innerHTML = ''; updateAhIntakeFieldsForSn(''); updateSnNearDuplicateHint('ahSnDupHint','ahSn',''); return; }
   updateAhIntakeFieldsForSn(sn);
+  updateSnNearDuplicateHint('ahSnDupHint', 'ahSn', sn);
 
   const readyMatch = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'Checked In');
   if (readyMatch) {
@@ -14650,7 +14751,8 @@ function checkCreditHoldNotice(swid, noticeElId) {
 
 async function doAutoLookupSwid() {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
-  if (sn.length < 5) return;
+  if (sn.length < 5) { updateSnNearDuplicateHint('ciSnDupHint','ciSn',''); return; }
+  updateSnNearDuplicateHint('ciSnDupHint', 'ciSn', sn);
   const { data } = await sb.from('applicators').select('app_type,current_customer_swid,manufacturing_date,customers(clinic_name,doctor_name,email)').eq('app_sn', sn).maybeSingle();
   if (!data) return;
   const swidEl = document.getElementById('ciSwid'), clinicEl = document.getElementById('ciClinic'), mfgEl = document.getElementById('ciMfgDate');
@@ -14810,7 +14912,8 @@ function autoLookupSwidMyWork() {
 }
 async function doAutoLookupSwidMyWork() {
   const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
-  if (sn.length < 5) return;
+  if (sn.length < 5) { updateSnNearDuplicateHint('mwCiSnDupHint','mwCiSn',''); return; }
+  updateSnNearDuplicateHint('mwCiSnDupHint', 'mwCiSn', sn);
   const { data } = await sb.from('applicators').select('app_type,current_customer_swid,manufacturing_date,customers(clinic_name,doctor_name,email)').eq('app_sn', sn).maybeSingle();
   if (!data) return;
   const swidEl = document.getElementById('mwCiSwid'), clinicEl = document.getElementById('mwCiClinic'), mfgEl = document.getElementById('mwCiMfgDate');
