@@ -16088,9 +16088,28 @@ async function saveUserAction() {
   const adminPin = await confirmAdminPin('Confirm your admin password to save this change:');
   if (!adminPin) { toast('Cancelled — admin password required'); return; }
 
+  // Bug fix (2026-09-17, found during a full backend/database safety
+  // review): view_only/can_triage_ready_queue used to be a SEPARATE
+  // direct `sb.from('users').update(...)` call after this RPC -- but the
+  // users table has been read-only via RLS since migration 6 ("the only
+  // way to create/edit/deactivate a user is through the RPCs..., which
+  // re-verify an admin"), with exactly one policy (SELECT). Confirmed
+  // directly against the app's own real anon key: that update always
+  // returned 200 with an EMPTY body (0 rows matched/visible under RLS),
+  // never a real error -- so the `if (voErr)` check below never fired,
+  // and the screen has always reported "Saved" while neither field ever
+  // actually changed. Real, live consequence: the Ready Queue Sort
+  // toggle added yesterday specifically so the permission would be
+  // reassignable without a developer has never actually worked from
+  // this screen -- Taylor's own access exists only because migration 76
+  // set it directly in SQL. Fixed at the root: both fields now travel
+  // through admin_upsert_user itself (migration 77), the same
+  // RLS-bypassing, admin-gated path every other field on this table
+  // already correctly uses.
   const { data: targetId, error } = await sb.rpc('admin_upsert_user', {
     p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id || null,
     p_name: name, p_role: role, p_active: active, p_can_room_qc: false, p_can_final_qc: can_final_qc,
+    p_view_only: view_only, p_can_triage_ready_queue: can_triage_ready_queue,
   });
   if (error) { toast(friendlyError(error, 'Save failed')); return; }
 
@@ -16098,12 +16117,6 @@ async function saveUserAction() {
     const { error: pinErr } = await sb.rpc('admin_set_user_pin', {p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: targetId, p_new_pin: pin});
     if (pinErr) { toast('Saved, but password update failed: ' + pinErr.message); return; }
   }
-  // view_only/can_triage_ready_queue aren't part of admin_upsert_user's
-  // signature -- separate direct writes, same pattern as manufacturing_date
-  // elsewhere in this app (fields that don't belong to that shared RPC's
-  // contract).
-  const { error: voErr } = await sb.from('users').update({view_only, can_triage_ready_queue}).eq('user_id', targetId);
-  if (voErr) { toast('Saved, but View Only/Ready Queue Sort update failed: ' + voErr.message); return; }
   await logAudit('system','User '+(id?'updated':'created')+': '+name,'Role: '+role+' · Final QC: '+can_final_qc+' · View Only: '+view_only+' · Ready Queue Sort: '+can_triage_ready_queue,'','',APP.session?.name||'admin');
   toast(name+(id?' updated':' added'));
   closeDrawer();
@@ -16179,9 +16192,15 @@ async function toggleActive(id) {
   if (!u) return;
   const adminPin = await confirmAdminPin('Confirm your admin password to '+(u.active?'deactivate':'reactivate')+' '+u.name+':');
   if (!adminPin) { toast('Cancelled — admin password required'); return; }
+  // Bug fix (2026-09-17): p_view_only/p_can_triage_ready_queue default to
+  // FALSE in the RPC (migration 77) when a caller doesn't pass them --
+  // this call site didn't, which would have silently wiped both flags
+  // back to false on every single activate/deactivate toggle. Passed
+  // through explicitly now, same as can_room_qc/can_final_qc already are.
   const { error } = await sb.rpc('admin_upsert_user', {
     p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id,
     p_name: u.name, p_role: u.role, p_active: !u.active, p_can_room_qc: u.can_room_qc, p_can_final_qc: u.can_final_qc,
+    p_view_only: !!u.view_only, p_can_triage_ready_queue: !!u.can_triage_ready_queue,
   });
   if (error) { toast(friendlyError(error, 'Update failed')); return; }
   toast(u.name+' '+(!u.active?'reactivated':'deactivated'));
