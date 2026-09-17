@@ -7108,9 +7108,37 @@ async function demoApi(action, p) {
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'add_tracking': {
-      await withRetry(() => sb.from('billing_entries').update({tracking_number:p.tracking, sent_out_at:new Date().toISOString(), shipped_by:APP.session.user_id}).eq('request_id', p.request_id), {label:'Tracking save'});
+      // Bug fix (2026-09-17, found during a full backend/database safety
+      // review, not client-reported): this write had no error/row-count
+      // check at all -- withRetry only catches actual network errors, not
+      // a silent 0-row match (same documented gap as case 'final_qc''s own
+      // billing_entries update, fixed there 2026-09-10 for the same
+      // reason: "matching 0 rows... withRetry only catches network
+      // errors... just no-op'd"). That fix was never applied here.
+      // Confirmed real, live damage from exactly this gap: 102 real
+      // 'shipped' jobs currently have no tracking_number on file at all
+      // (67 of them 2-Day, 17 Overnight -- priorities that always get a
+      // real UPS number, not Pickup's legitimate none) -- this is the
+      // single most-used tracking-entry path (Billing Table/Pending
+      // Tracking/Awaiting Shipping all call it), so very likely the
+      // dominant real source. Same retry-until-confirmed-or-surfaced
+      // pattern as the proven 2026-09-10 fix, not a guess at a new one.
+      let trkWritten = false, trkErr = null;
+      for (let trkTry = 0; trkTry < 8 && !trkWritten; trkTry++) {
+        try {
+          const res = await sb.from('billing_entries').update({tracking_number:p.tracking, sent_out_at:new Date().toISOString(), shipped_by:APP.session.user_id}).eq('request_id', p.request_id).select('billing_id');
+          if (res.error) { trkErr = res.error; break; }
+          if (res.data && res.data.length) { trkWritten = true; break; }
+        } catch (e) { trkErr = e; }
+        await new Promise(r => setTimeout(r, 400));
+      }
       const { error } = await withRetry(() => sb.from('service_requests').update({status:'shipped'}).eq('request_id', p.request_id), {label:'Tracking save'});
       if (error) { toast(friendlyError(error, 'Tracking save failed')); return null; }
+      if (!trkWritten) {
+        toast(trkErr
+          ? friendlyError(trkErr, 'Shipped, but saving the tracking number failed — connection issue, may need manual entry')
+          : `⚠ ${p.request_id}: marked shipped, but the tracking number didn't attach to the billing record — tell Isaac so it can be added manually.`);
+      }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
         action:'Shipped', detail:'Tracking: '+(p.tracking||''), request_id:p.request_id,
         app_sn: D.service.find(r=>r.request_id===p.request_id)?.app_sn||'',
