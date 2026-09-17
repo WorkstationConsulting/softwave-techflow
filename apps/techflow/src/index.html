@@ -6593,14 +6593,29 @@ async function demoApi(action, p) {
           // clear (delete is blocked by the FK from its billing row). An
           // UNSERVICED stocked unit still gets claimed, as before, since a
           // tech has to actually work it before it can ship.
+          // Bug fix (2026-09-17): same silent-failure hardening as the
+          // "already mid-lifecycle" branch below -- these two never
+          // checked their write actually landed either. Both narrowed to
+          // .eq('status','stocked') already (a real optimistic-lock guard,
+          // unlike the other branch), so a 0-row miss here specifically
+          // means the unit moved on between the lookup above and this
+          // write -- surfaced instead of assumed.
           if (existingReplJob.work_completed_at) {
-            await withRetry(() => sb.from('service_requests')
+            const { data: shippedRepl, error: shipReplErr } = await withRetry(() => sb.from('service_requests')
               .update({status: 'shipped', clinic_name: origJob?.clinic || 'Unknown', swid: replCustomerSwid ?? 1})
-              .eq('request_id', existingReplJob.request_id).eq('status', 'stocked'), {label: 'Ship serviced stock as replacement'});
+              .eq('request_id', existingReplJob.request_id).eq('status', 'stocked')
+              .select('request_id'), {label: 'Ship serviced stock as replacement'});
+            if (shipReplErr || !shippedRepl || !shippedRepl.length) {
+              toast(`⚠ ${existingReplJob.request_id}: couldn't ship it as ${origJob?.clinic || 'the destination clinic'}'s replacement -- it may have already moved; check it manually.`);
+            }
           } else {
-            await withRetry(() => sb.from('service_requests')
+            const { data: claimedRepl, error: claimReplErr } = await withRetry(() => sb.from('service_requests')
               .update({technician: claimerId, status: 'in_progress', grabbed_at: new Date().toISOString(), pre_grab_status: 'stocked', clinic_name: origJob?.clinic || 'Unknown', swid: replCustomerSwid ?? 1})
-              .eq('request_id', existingReplJob.request_id).eq('status', 'stocked'), {label: 'Claim replacement from stock'});
+              .eq('request_id', existingReplJob.request_id).eq('status', 'stocked')
+              .select('request_id'), {label: 'Claim replacement from stock'});
+            if (claimReplErr || !claimedRepl || !claimedRepl.length) {
+              toast(`⚠ ${existingReplJob.request_id}: couldn't claim it as ${origJob?.clinic || 'the destination clinic'}'s replacement -- it may have already moved; check it manually.`);
+            }
           }
         } else if (existingReplJob && existingReplJob.clinic_name === 'TRT Stock') {
           // Already mid-lifecycle somewhere else (in_progress, already at
@@ -6609,9 +6624,29 @@ async function demoApi(action, p) {
           // destination now so it ships to the right place whenever it
           // does pass, instead of clinicIsTrtStock silently routing it
           // back to plain stock (the SW-2406 gap above).
-          await withRetry(() => sb.from('service_requests')
+          // Bug fix (2026-09-17, found re-verifying against the first real
+          // live use of this branch -- SW-2534/SW-2533 -- which silently
+          // did NOT link, no error surfaced anywhere): this call had no
+          // .select()/error-check at all, unlike its two siblings just
+          // above which at least have an .eq('status',...) guard to narrow
+          // what they touch. A direct replica of the exact same write via
+          // an elevated DB connection succeeds with no constraint/RLS
+          // rejection, so the real cause of that one miss is still
+          // unconfirmed -- but a write this app can't verify happened must
+          // never stay silent again. Now checks .error and .data, and
+          // raises a real, visible signal (toast + audit_log) on either an
+          // outright failure or a 0-row match, instead of trusting it
+          // blindly like before.
+          const { data: linkedRepl, error: linkReplErr } = await withRetry(() => sb.from('service_requests')
             .update({clinic_name: origJob?.clinic || 'Unknown', swid: replCustomerSwid ?? 1})
-            .eq('request_id', existingReplJob.request_id), {label: 'Link replacement job to destination clinic'});
+            .eq('request_id', existingReplJob.request_id).eq('voided', false)
+            .select('request_id'), {label: 'Link replacement job to destination clinic'});
+          if (linkReplErr || !linkedRepl || !linkedRepl.length) {
+            toast(`⚠ ${existingReplJob.request_id}: couldn't link it to ${origJob?.clinic || 'the destination clinic'} -- tell Isaac to check it manually.`);
+            sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system',
+              action:'Replacement-to-destination-clinic link failed', detail:`${existingReplJob.request_id} (${p.replacement_sn}) -- intended for ${origJob?.clinic||'unknown'} via ${p.request_id}` + (linkReplErr ? ` -- ${linkReplErr.message||linkReplErr}` : ' -- 0 rows matched'),
+              request_id:p.request_id, app_sn:p.replacement_sn||'', entity_type:'service_request'}).then(()=>{});
+          }
         } else if (!existingReplJob) {
           await withRetry(() => sb.from('service_requests').insert({
             app_sn: p.replacement_sn, swid: replCustomerSwid ?? 1, clinic_name: origJob?.clinic || 'Unknown',
