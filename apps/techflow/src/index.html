@@ -6386,7 +6386,13 @@ async function demoApi(action, p) {
         .eq('request_id', p.request_id).eq('status', 'in_progress'),
         {label:'Void active job'});
       if (error) { toast(friendlyError(error, 'Could not remove this job')); return null; }
-      sb.from('void_records').insert({voided_by:APP.session.user_id, entity_type:'service_request', entity_id:p.request_id, reason_code:'Removed from Active Jobs by tech', notes:`${sr.clinic||''} · ${sr.app_sn||''}`}).then(()=>{});
+      // Bug fix (2026-09-17, backend safety review): unchecked before --
+      // the void itself is already confirmed (above); a silent miss here
+      // would leave this specific void (the actual fix for the SW-2350
+      // permanent-data-loss incident) with no recorded reason, same class
+      // of gap as the Voids & Corrections screen's own void_records write.
+      const { error: quickVoidRecErr } = await sb.from('void_records').insert({voided_by:APP.session.user_id, entity_type:'service_request', entity_id:p.request_id, reason_code:'Removed from Active Jobs by tech', notes:`${sr.clinic||''} · ${sr.app_sn||''}`});
+      if (quickVoidRecErr) toast(`⚠ ${p.request_id} removed from Active Jobs, but the void reason didn't save — tell Isaac.`);
       await refreshServiceData();
       return true;
     }
@@ -6648,13 +6654,20 @@ async function demoApi(action, p) {
               request_id:p.request_id, app_sn:p.replacement_sn||'', entity_type:'service_request'}).then(()=>{});
           }
         } else if (!existingReplJob) {
-          await withRetry(() => sb.from('service_requests').insert({
+          // Bug fix (2026-09-17, backend safety review): unchecked -- if
+          // this insert silently failed, a brand-new replacement unit
+          // would never get its own job at all, with nothing anywhere to
+          // show it exists or needs work. Now checked and surfaced.
+          const { data: createdRepl, error: createReplErr } = await withRetry(() => sb.from('service_requests').insert({
             app_sn: p.replacement_sn, swid: replCustomerSwid ?? 1, clinic_name: origJob?.clinic || 'Unknown',
             app_type: p.replacement_app_type, series: seriesFromSn(p.replacement_sn),
             priority: origJob?.priority ? (PRIORITY_TO_DB[origJob.priority] || origJob.priority) : 'regular',
             status: 'in_progress', technician: claimerId, checked_in_by: APP.session.user_id,
             tech_notes: `Replacement for ${origJob?.app_sn || p.request_id}`,
-          }), {label: 'Create replacement job'});
+          }).select('request_id'), {label: 'Create replacement job'});
+          if (createReplErr || !createdRepl || !createdRepl.length) {
+            toast(`⚠ Replacement unit ${p.replacement_sn} was saved on ${p.request_id}, but its own job couldn't be created -- tell Isaac to check it manually.`);
+          }
         }
       }
       // Quick Update can claim a job by typing its App SN rather than
@@ -6950,11 +6963,22 @@ async function demoApi(action, p) {
               .eq('request_id', trtJob.request_id).eq('status','pending_final_qc').eq('voided', false)
               .select(), {label:'Auto TRT Stock QC (same-day replacement)'});
             if (trtLocked && trtLocked.length) {
-              await withRetry(() => sb.from('qc_events').insert({
+              // Bug fix (2026-09-17, backend safety review): neither of
+              // these two writes checked whether it actually landed --
+              // same silent-0-row-match gap already found and fixed twice
+              // elsewhere in this exact function block (billPatch above,
+              // add_tracking). The status flip just above is the part
+              // that matters most and IS already verified (trtLocked); a
+              // miss on either of these is lower-stakes (event-log/
+              // billing-date accuracy, not a lost physical event) but
+              // still surfaced now instead of silently trusted.
+              const { error: trtQcEvErr } = await withRetry(() => sb.from('qc_events').insert({
                 request_id: trtJob.request_id, qc_stage:'final', result:'pass', performed_by:APP.session.user_id,
                 is_final_pass:true, notes:`Auto-passed alongside replacement job ${p.request_id} (${locked[0].app_sn}) — same TRT Stock unit, same day`,
               }), {label:'Auto TRT Stock QC event log'});
-              await withRetry(() => sb.from('billing_entries').update({ sent_out_at:new Date().toISOString() }).eq('request_id', trtJob.request_id), {label:'Auto TRT Stock billing sent_out_at'});
+              if (trtQcEvErr) toast(`⚠ ${trtJob.app_sn} auto-passed, but its QC event log entry failed to save — tell Isaac.`);
+              const { data: trtBillDate, error: trtBillDateErr } = await withRetry(() => sb.from('billing_entries').update({ sent_out_at:new Date().toISOString() }).eq('request_id', trtJob.request_id).select('billing_id'), {label:'Auto TRT Stock billing sent_out_at'});
+              if (trtBillDateErr || !trtBillDate || !trtBillDate.length) toast(`⚠ ${trtJob.app_sn} auto-passed, but its ship date didn't attach to the billing record — tell Isaac.`);
               sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'qc', // fire-and-forget, see check_in
                 action:'Final QC passed (auto — TRT Stock via same-day replacement)', detail:`Logged into billing alongside ${p.request_id}`,
                 request_id:trtJob.request_id, app_sn:trtJob.app_sn, entity_type:'service_request'}).then(()=>{});
@@ -13368,7 +13392,18 @@ async function runImport() {
       app_sn: p.app_sn, app_type: '(unknown)', status: 'in_service',
     });
   });
-  await withRetry(() => sb.from('applicators').upsert([...applicatorsBySn.values()], {onConflict:'app_sn', ignoreDuplicates:true}), {label:'Import (applicators)'});
+  // Bug fix (2026-09-17, backend safety review): unchecked before -- a
+  // silent failure here isn't invisible (the service_requests insert
+  // below has a real FK to applicators and would then fail loudly), but
+  // checking directly gives a clearer error instead of a confusing
+  // downstream FK failure with no obvious cause.
+  const { error: impAppErr } = await withRetry(() => sb.from('applicators').upsert([...applicatorsBySn.values()], {onConflict:'app_sn', ignoreDuplicates:true}), {label:'Import (applicators)'});
+  if (impAppErr) {
+    document.getElementById('impImportBtn').disabled = false;
+    document.getElementById('impImportBtn').textContent = 'Import Rows →';
+    document.getElementById('impMapWarning').textContent = 'Import failed (applicator records): ' + impAppErr.message;
+    return;
+  }
   // Manufacturing date backfill -- separate, unconditional update (mirrors
   // Check-In's pattern) so it applies even to an applicator that already
   // exists and was skipped by the ignoreDuplicates upsert above.
@@ -13745,7 +13780,13 @@ async function sortTriageRow(requestId, dest) {
   }
 
   if (dest === 'RTS' && row.app_sn) {
-    await withRetry(() => sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', row.app_sn), {label:'Sort (applicator)'});
+    // Bug fix (2026-09-17, backend safety review): unchecked before -- the
+    // main sort above (status/work_done on service_requests) is already
+    // verified via `locked`; a silent miss here would just leave the
+    // applicator's own status stale ('in_service' instead of 'trt_stock'),
+    // not lose the sort itself, but still worth surfacing.
+    const { error: sortApplErr } = await withRetry(() => sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', row.app_sn), {label:'Sort (applicator)'});
+    if (sortApplErr) toast(`⚠ ${row.app_sn} sorted to TRT Stock, but its applicator record didn't update to match — tell Isaac.`);
     // Phase 2 (2026-09-08, Workflow Refactor spec): "TRT Stock is
     // inventory with condition, not just a status bucket." stock_records
     // already existed (migration 51) but nothing ever wrote to it --
@@ -18906,10 +18947,16 @@ async function confirmVoid() {
       voided: true, voided_at: new Date().toISOString(), voided_by: APP.session.user_id, void_reason: reason,
     }).eq('request_id', pendingVoidId);
     if (error) { toast(friendlyError(error, 'Void failed')); return; }
-    await sb.from('void_records').insert({
+    // Bug fix (2026-09-17, backend safety review): unchecked before -- the
+    // void itself (above) is the critical data-safety write and IS
+    // checked; a silent miss here would leave a real void with no
+    // recorded reason on file, contradicting this app's own "the reason
+    // is always on record" compliance model.
+    const { error: voidRecErr } = await sb.from('void_records').insert({
       voided_by: APP.session.user_id, entity_type:'service_request', entity_id: pendingVoidId,
       reason_code: reason, notes,
     });
+    if (voidRecErr) toast(`⚠ ${pendingVoidId} voided, but the reason record failed to save — tell Isaac to note it manually.`);
     await logAudit('void', 'Record voided', `${pendingVoidId} · Reason: ${reason} · ${notes.slice(0,60)}`, pendingVoidId, sr.app_sn, APP.session.name);
     toast(`${pendingVoidId} voided · Visible in Audit Log`);
   } else {
@@ -18925,7 +18972,19 @@ async function confirmVoid() {
     // Tracking corrections live on billing_entries, not service_requests
     const billPatch = {};
     if (corrReason.includes('tracking') && corrNew) billPatch.tracking_number = corrNew;
-    if (Object.keys(billPatch).length) await sb.from('billing_entries').update(billPatch).eq('request_id', pendingVoidId);
+    // Bug fix (2026-09-17, backend safety review): unchecked before -- a
+    // real, serious version of the same gap found in add_tracking: the
+    // correction_records row above already says this corrected the
+    // tracking number, but if THIS write silently failed, the actual
+    // billing_entries.tracking_number would stay wrong while the audit
+    // trail claims it was fixed -- exactly the kind of mismatch someone
+    // using Voids & Corrections to FIX a tracking problem must never hit.
+    if (Object.keys(billPatch).length) {
+      const { data: corrBillData, error: corrBillErr } = await sb.from('billing_entries').update(billPatch).eq('request_id', pendingVoidId).select('billing_id');
+      if (corrBillErr || !corrBillData || !corrBillData.length) {
+        toast(`⚠ Correction logged, but the tracking number itself didn't update on the billing record for ${pendingVoidId} — tell Isaac.`);
+      }
+    }
     await logAudit('void', 'Correction added', `${pendingVoidId} · ${corrReason} · ${corrOld} → ${corrNew}`, pendingVoidId, sr.app_sn, APP.session.name);
     toast(`Correction recorded for ${pendingVoidId}`);
   }
