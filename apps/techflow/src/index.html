@@ -14257,7 +14257,22 @@ function renderMyHistory() {
     const todayNY = nyDateFromTs(new Date().toISOString());
     h = APP.data.service.filter(r => r.technician===me && r.checked_in_at && nyDateFromTs(r.checked_in_at)===todayNY).slice(0,100);
   } else {
-    h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass')).slice(0,30);
+    // Bug fix (2026-09-22, Isaac -- urgent, overnight job: "I sent one to
+    // qc and it failed. It never went back to my active jobs and in my
+    // history there isn't an option to send that job back into my active
+    // jobs"): confirmed real. A Final QC fail correctly flips the job back
+    // to 'In Progress' (see case 'final_qc') -- it IS sitting in Active
+    // Jobs on the real data -- but this default filter only ever matched
+    // Shipped/Pending Final QC/qc_final==='pass', so the moment a job
+    // failed it just silently vanished from the screen a tech is actually
+    // watching (they sent it here, so this is where they check on it),
+    // with zero explanation of what happened or where it went. Now also
+    // matches a job that just failed and is back with them (qc_final==
+    // 'fail' -- the LATEST qc_events result, not qc_final_ever_failed's
+    // lifetime flag, so a later successful retry correctly drops off this
+    // specific case) -- shown with a clear FAILED badge and a real button
+    // to jump straight to it in Active Jobs, below.
+    h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass'||(r.status==='In Progress'&&r.qc_final==='fail'))).slice(0,30);
   }
   // Client-requested (2026-08-24): serial search on every list screen.
   const myHistQ = (document.getElementById('myHistorySearch')?.value||'').trim().toLowerCase();
@@ -14278,14 +14293,24 @@ function renderMyHistory() {
         // -- outgoing_service_job_id is a forward link on that job, so
         // this is a reverse lookup for r's own row.
         const usedAsReplJob = APP.data.service.find(x => x.outgoing_service_job_id === r.request_id);
+        // Bug fix (2026-09-22, Isaac): a job that just failed Final QC is
+        // already back at 'In Progress' with this exact tech as its
+        // technician (see case 'final_qc') -- plain statusBadge('In
+        // Progress') read no different from any other job still being
+        // worked, no indication it had just failed and needed attention.
+        const justFailed = r.status === 'In Progress' && r.qc_final === 'fail';
         const statusCell = usedAsReplJob
           ? `<span class="status-badge" style="background:var(--panel);color:var(--muted)">Used for Replacement · ${usedAsReplJob.date||''}</span>`
+          : justFailed
+          ? `${statusBadge(r.status)} ${qcBadge('', 'fail')}`
           : statusBadge(r.status);
         return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
         <td class="sn">${r.app_sn}</td><td>${r.clinic}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
         <td style="font-family:var(--mono);font-size:10px;color:var(--faint)">${r.date}</td>
-        <td>${r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="event.stopPropagation();moveBackToActive('${r.request_id}')">→ Active Jobs</button>` : ''}</td>
+        <td>${r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px" onclick="event.stopPropagation();moveBackToActive('${r.request_id}')">→ Active Jobs</button>`
+          : justFailed ? `<button class="tb-btn" style="padding:3px 8px;font-size:10px;background:var(--danger-s);color:var(--danger);border-color:transparent" onclick="event.stopPropagation();jumpToFailedJobInActive('${r.request_id}')">Failed — Open →</button>`
+          : ''}</td>
       </tr>`;
       }).join('');
 }
@@ -14296,6 +14321,27 @@ async function moveBackToActive(requestId) {
   toast(requestId+' moved back to Active Jobs');
   renderMyHistory();
   renderActiveJobs();
+}
+// Client-requested (2026-09-22, Isaac -- urgent): the real button for a
+// job that just failed Final QC. Unlike moveBackToActive above, this one
+// makes no status write at all -- a fail already correctly puts the job
+// at 'In Progress' server-side (case 'final_qc'), so it's genuinely
+// already sitting in Active Jobs; this just gets the tech there and opens
+// the card, instead of leaving them to hunt for it (or worse, not know it
+// exists at all -- see renderMyHistory's own fix, same request).
+function jumpToFailedJobInActive(requestId) {
+  const tab = document.getElementById('stabActive');
+  if (tab) setSub(tab, 'sub-active');
+  setTimeout(() => {
+    const card = document.getElementById('jcard-'+requestId);
+    if (!card) { toast(requestId+' — open My Active Jobs to find it'); return; }
+    card.scrollIntoView({behavior:'smooth', block:'center'});
+    const panel = document.getElementById('ju-'+requestId);
+    if (panel && !panel.classList.contains('open')) toggleJobCard(requestId);
+    card.style.transition = 'background-color .3s';
+    card.style.backgroundColor = 'var(--danger-s)';
+    setTimeout(() => { card.style.backgroundColor = ''; }, 1600);
+  }, 50);
 }
 
 // ══ ADMIN ══════════════════════════════════════════════════════════════════
