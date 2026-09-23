@@ -64,6 +64,29 @@ ignore the number. Before rendering one, all four must hold:
 Also: **direction color depends on whether up is good.** Throughput up is green;
 backlog up, defect count up, or wait time up is not. Don't hardcode green=up.
 
+### Rates vs volumes — they need different math
+
+- **A rate (yield %, pass rate, utilization) moves in percentage POINTS.** 94% → 98%
+  is `+4pp`, not `+4%`. Percent-change-of-a-percent is a different claim and reads
+  as a much bigger move than it is. Label it `pp`.
+- **Pool rates across periods; never average them.** `sum(passed)/sum(total)` over
+  the window, not the mean of each period's percentage. A week with 2 units and a
+  week with 170 are not equal evidence, and averaging lets the tiny sample swing
+  the headline as hard as the big one.
+- **A volume metric may simply be too spiky for a %.** If one bulk week is 5× the
+  others, any window you choose is dominated by whether it contains that week. The
+  correct output there is no chip — the chart already shows the shape. Check the
+  real distribution before committing to a trend chip; don't assume one fits.
+
+### Never cycle a categorical palette
+
+`palette[i % palette.length]` silently gives series 8 and 9 the *same colors* as
+series 1 and 2. In a stacked bar or pie that is unreadable — two different things
+in one chart, identical in color, with a legend claiming both. Rank the categories
+by real volume, name as many as you have distinct colors (minus one), and fold the
+tail into a single explicit **"Other"**. This was a real live bug on this repo's
+throughput chart: 9 work types against 7 colors, 2 collisions.
+
 If any of the four fail, render the descriptive caption instead and say nothing
 numeric. A tile with no trend chip is fine. A wrong one is a bug with a nice font.
 
