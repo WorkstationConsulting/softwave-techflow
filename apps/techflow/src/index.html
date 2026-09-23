@@ -5101,7 +5101,7 @@ const APP = {
   apiUrl: localStorage.getItem('tf_api_url') || '',
   session: null,
   deviceAuthed: false,
-  data: { users:[], service:[], customers:[], applicators:[], mts:[], priorityAlerts:[], announcements:[], repairForms:[], rechargeSheets:[], rechargeGenerations:[], auditEntries:[], tickets:[], complaints:[], voids:[], corrections:[], stockState:{} },
+  data: { users:[], service:[], customers:[], applicators:[], knownAppSns:[], mts:[], priorityAlerts:[], announcements:[], repairForms:[], rechargeSheets:[], rechargeGenerations:[], auditEntries:[], tickets:[], complaints:[], voids:[], corrections:[], stockState:{} },
   ui: { historyFilter:'all', selectedAppSn:null },
 };
 
@@ -5860,6 +5860,23 @@ async function refreshAnnouncementsData() {
   }));
 }
 
+// Serial-only index backing the near-duplicate "did you mean" hint. The
+// full applicators catalog is deliberately only fetched on History (it
+// joins customers and builds per-serial service stats), which is why the
+// hint was dead everywhere else -- see findNearDuplicateSn. This fetches
+// one column instead (~1,100 short strings), cached for the session, so
+// the hint works on the entry screens without dragging the catalog along.
+let knownAppSnsLoaded = false;
+async function refreshKnownAppSns(force) {
+  if (knownAppSnsLoaded && !force) return;
+  const { data, error } = await sb.from('applicators').select('app_sn').limit(5000);
+  // A failure here must never block or warn -- the hint is an assist, not
+  // a gate. It just stays quiet until the next navigation retries.
+  if (error || !data) return;
+  APP.data.knownAppSns = data.map(a => (a.app_sn||'').toUpperCase()).filter(Boolean);
+  knownAppSnsLoaded = true;
+}
+
 async function refreshOperationalData(viewId) {
   if (!APP.deviceAuthed) return;
   await refreshServiceData();
@@ -5871,8 +5888,14 @@ async function refreshOperationalData(viewId) {
   // Important Spreadsheet history only needed on the screens that actually
   // show it (both places renderImportantSpreadsheetTable renders into).
   const needsImpSpreadHistory = viewId === 'cs' || viewId === 'mywork';
+  // The serial index feeds the near-duplicate hint on Ad-Hoc Entry and My
+  // Work Check-In (view-mywork) and Check-In (view-admin). Cached after the
+  // first fetch, so listing the screens here costs one small query per
+  // session rather than one per navigation.
+  const needsSnIndex = viewId === 'mywork' || viewId === 'admin';
   const jobs = [refreshPriorityAlerts(), refreshAnnouncementsData()];
   if (needsCatalog) jobs.push(refreshApplicatorsData(), refreshCustomersData());
+  if (needsSnIndex) jobs.push(refreshKnownAppSns());
   if (needsImpSpreadHistory) jobs.push(refreshPriorityAlertsHistory());
   await Promise.all(jobs);
   // Client-requested (2026-09-10, Isaac): "no matter the screen they are
@@ -10704,7 +10727,22 @@ function findNearDuplicateSn(sn) {
   if (!prefix) return null;
   const digits = s.slice(prefix.length);
   if (!/^\d+$/.test(digits)) return null;
-  const known = new Set((APP.data.applicators||[]).map(a => (a.app_sn||'').toUpperCase()).filter(Boolean));
+  // Bug fix (2026-09-24, Isaac: typed OP155000712 with OP15500712 already
+  // on file and got no "did you mean"). This used to read ONLY
+  // APP.data.applicators -- which refreshOperationalData loads solely on
+  // the History screen (needsCatalog). The three screens this hint was
+  // actually built for (Ad-Hoc Entry + My Work Check-In, both view-mywork;
+  // Check-In, view-admin) never load it, so `known` was an empty Set there
+  // and the hint could never fire. The matcher itself was fine -- verified
+  // against the real 1,126-row applicator list, OP155000712 correctly
+  // resolves to OP15500712. knownAppSns is the lightweight serial-only
+  // index (see refreshKnownAppSns); applicators stays as the fallback so
+  // History keeps working exactly as before.
+  const known = new Set(
+    (APP.data.knownAppSns && APP.data.knownAppSns.length)
+      ? APP.data.knownAppSns
+      : (APP.data.applicators||[]).map(a => (a.app_sn||'').toUpperCase()).filter(Boolean)
+  );
   if (known.has(s)) return null; // exact match already on file -- not a near-duplicate concern
   for (const other of known) {
     if (!other.startsWith(prefix)) continue;
