@@ -1224,9 +1224,32 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .track-save { padding: 3px 8px; border-radius: var(--r-xs); background: var(--navy); color: #fff; border: none; font-size: 10px; font-weight: 700; cursor: pointer; }
 
 /* ── MODALS ─────────────────────────────────────────────────────── */
-.modal-bg { position: fixed; inset: 0; background: rgba(11,31,58,.55); backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; z-index: 800; }
-.modal-bg.show { display: flex; }
-.modal-card { background: var(--surface); border-radius: var(--r-lg); width: 520px; max-height: 90vh; overflow-y: auto; box-shadow: 0 12px 40px rgba(11,31,58,.15); animation: fadeUp .18s ease; }
+/* apple-design audit (2026-09-23, staging only): a modal used to fade IN
+   (.modal-card's fadeUp keyframe) but close with a hard display:none ->
+   the exact asymmetric-path gap the skill's own §7 calls out ("if
+   something disappears one way, we expect it to emerge from where it
+   came"). display:none/flex can't be transitioned at all, so this swaps
+   to opacity+visibility (always display:flex, invisible+non-interactive
+   at rest) -- the SAME .show class every existing open/close call site
+   already uses, now genuinely reversible in both directions instead of
+   only one. visibility's own transition-delay keeps it non-hit-testable
+   while hidden without needing pointer-events to carry that alone.
+   .modal-card's entrance keeps the exact same fadeUp motion (8px
+   translateY + opacity), now just mirrored on close too. */
+.modal-bg {
+  position: fixed; inset: 0; background: rgba(11,31,58,.55); backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center; z-index: 800;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .18s ease, visibility 0s linear .18s;
+}
+.modal-bg.show { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .18s ease, visibility 0s linear 0s; }
+.modal-card {
+  background: var(--surface); border-radius: var(--r-lg); width: 520px; max-height: 90vh; overflow-y: auto;
+  box-shadow: 0 12px 40px rgba(11,31,58,.15);
+  transform: translateY(8px); opacity: 0;
+  transition: transform .18s ease, opacity .18s ease;
+}
+.modal-bg.show .modal-card { transform: translateY(0); opacity: 1; }
 .modal-hd { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
 .modal-title { font-size: 14px; font-weight: 700; color: var(--text); }
 .modal-body { padding: 16px 18px; }
@@ -1235,6 +1258,29 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .alert-strip { border-left: 3px solid var(--danger); padding: 8px 12px; margin-bottom: 12px; font-size: 12px; color: var(--danger); font-weight: 600; background: var(--danger-s); }
 .close-btn { width: 24px; height: 24px; border-radius: var(--r-sm); border: 1px solid var(--border); background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--muted); transition: all .10s; }
 .close-btn:hover { background: var(--panel); color: var(--text); }
+
+/* apple-design audit (2026-09-23, staging only): prefers-reduced-motion
+   was only ever checked on the login screen (authGatePulse/
+   loadingBarSweep, above) -- the app itself (modals, toast, the live/
+   priority pulse dots) had zero accommodation. Per the skill's §14:
+   reduced motion doesn't mean no feedback, it means a gentler,
+   non-elastic equivalent -- so this drops the translateY move + the
+   toast's overshoot curve down to a plain opacity cross-fade, and stops
+   the infinite pulse dots, without removing the feedback itself (a
+   toast/modal still visibly appears; a status dot is still colored,
+   just steady instead of animating forever). Kept as one combined block
+   near the motion it's overriding, matching the two existing
+   login-screen blocks' own placement pattern instead of a single
+   far-away catch-all.*/
+@media (prefers-reduced-motion: reduce) {
+  .modal-bg { transition: opacity .12s linear, visibility 0s linear .12s; }
+  .modal-bg.show { transition: opacity .12s linear, visibility 0s linear 0s; }
+  .modal-card { transform: none; transition: opacity .12s linear; }
+  .modal-bg.show .modal-card { transform: none; }
+  .toast { transition: opacity .12s linear; transform: translateX(-50%); }
+  .toast.show { transform: translateX(-50%); }
+  .ldot, .dy, .dr { animation: none; }
+}
 
 /* ── TOAST ──────────────────────────────────────────────────────── */
 /* Client-requested (2026-08-17): more considered entrance + a real
