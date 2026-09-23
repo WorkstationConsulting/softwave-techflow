@@ -14456,38 +14456,42 @@ function renderMyHistory() {
   // would always be empty for him. His My History instead shows what he's
   // personally Confirmed Shipped via Scan to Ship, not what he worked on.
   let h;
+  // Row cap, applied AFTER the sort below -- see the note there for why
+  // the order of those two operations matters.
+  let cap = 100;
   if (me === 'Perry') {
-    h = APP.data.service.filter(r => r.confirmed_shipped_by===me).slice(0,30);
+    cap = 30;
+    h = APP.data.service.filter(r => r.confirmed_shipped_by===me);
   } else if (myHistoryFilter === 'all_final_qc') {
     // work_completed_at is stamped exactly once, the moment a job first
     // moves to pending_final_qc (see 'update_status') -- it's never cleared
     // by a later QC fail sending the job back to In Progress, so it's a
     // reliable "was this ever sent to Final QC" flag even for jobs that
     // failed, got reworked, and haven't been resent yet.
-    h = APP.data.service.filter(r => r.technician===me && r.work_completed_at).slice(0,100);
+    h = APP.data.service.filter(r => r.technician===me && r.work_completed_at);
   } else if (myHistoryFilter === 'all_services') {
     // Client-requested (2026-09-08 call): "show all services done by each
     // tech not just the ones that went to QC" -- every job under this
     // tech's name, any status, including still-in-progress work that
     // hasn't been sent to Final QC yet at all. Same 100-row cap as
     // "Everything Sent to Final QC" for consistency.
-    h = APP.data.service.filter(r => r.technician===me).slice(0,100);
+    h = APP.data.service.filter(r => r.technician===me);
   } else if (myHistoryFilter === 'refurb') {
-    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='REFURB').slice(0,100);
+    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='REFURB');
   } else if (myHistoryFilter === 'repair') {
-    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='REPAIR').slice(0,100);
+    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='REPAIR');
   } else if (myHistoryFilter === 'mts') {
-    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='REPAIR-SENT TO MTS').slice(0,100);
+    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='REPAIR-SENT TO MTS');
   } else if (myHistoryFilter === 'needs_replacement') {
-    h = APP.data.service.filter(r => r.technician===me && NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn).slice(0,100);
+    h = APP.data.service.filter(r => r.technician===me && NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn);
   } else if (myHistoryFilter === 'return_to_stock') {
-    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='RETURN TO STOCK').slice(0,100);
+    h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='RETURN TO STOCK');
   } else if (myHistoryFilter === 'checked_in_today') {
     // nyDateFromTs (not localDateStr/local comparison) -- shop-floor
     // "today" is always the real Eastern calendar day, never whichever
     // tech happens to be viewing this from a different timezone.
     const todayNY = nyDateFromTs(new Date().toISOString());
-    h = APP.data.service.filter(r => r.technician===me && r.checked_in_at && nyDateFromTs(r.checked_in_at)===todayNY).slice(0,100);
+    h = APP.data.service.filter(r => r.technician===me && r.checked_in_at && nyDateFromTs(r.checked_in_at)===todayNY);
   } else {
     // Bug fix (2026-09-22, Isaac -- urgent, overnight job: "I sent one to
     // qc and it failed. It never went back to my active jobs and in my
@@ -14504,11 +14508,29 @@ function renderMyHistory() {
     // lifetime flag, so a later successful retry correctly drops off this
     // specific case) -- shown with a clear FAILED badge and a real button
     // to jump straight to it in Active Jobs, below.
-    h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass'||(r.status==='In Progress'&&r.qc_final==='fail'))).slice(0,30);
+    cap = 30;
+    h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass'||(r.status==='In Progress'&&r.qc_final==='fail')));
   }
   // Client-requested (2026-08-24): serial search on every list screen.
   const myHistQ = (document.getElementById('myHistorySearch')?.value||'').trim().toLowerCase();
   if (myHistQ) h = h.filter(r => (r.app_sn||'').toLowerCase().includes(myHistQ));
+  // Client-requested (2026-09-24, Isaac): "for the my history table, let it
+  // sort from latest to oldest." There was no sort here at all -- rows came
+  // out in whatever order APP.data.service happened to hold, and that array
+  // is two concatenated lists (all active-status rows first, then the recent
+  // shipped/voided window, each internally DESC -- see refreshServiceData).
+  // So the table read as jumbled: every Pending Final QC row sat above every
+  // Shipped row regardless of date.
+  //
+  // Sorting BEFORE the row cap also fixes a second, quieter bug: the cap used
+  // to be applied inside each filter branch, i.e. to that unsorted order, so
+  // the 30/100 rows kept were not necessarily the 30/100 most recent ones --
+  // genuinely newer jobs could be cut while older ones survived.
+  //
+  // Sorted on checked_in_at (the raw timestamp) because the visible Date
+  // column is nyDateFromTs(checked_in_at) -- so the column this orders by is
+  // exactly the column being read. Rows with no checked_in_at sort last.
+  h = h.slice().sort((a, b) => (b.checked_in_at || '').localeCompare(a.checked_in_at || '')).slice(0, cap);
   // Client-requested (2026-09-03, Isaac): "add the same modal view you get
   // when you click on an app in ready queue but with the information from
   // the my active job the tech inputted" -- rows are now clickable, same
