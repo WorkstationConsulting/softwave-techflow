@@ -910,6 +910,28 @@ input, select, textarea { font-family: var(--font); }
 .kpi-trend.dn   { color: var(--danger); }  .kpi-trend.dn   .kpi-trend-ic { background: var(--danger-s);  color: var(--danger); }
 .kpi-trend.flat { color: var(--faint); }   .kpi-trend.flat .kpi-trend-ic { background: var(--panel);     color: var(--faint); }
 .kpi-trend-note { color: var(--faint); font-weight: 500; }
+
+/* Chart + summary aside (KPI Dashboard) — the chart carries the shape, the
+   aside carries the totals it's made of, so the numbers don't have to be
+   read off the bars. Collapses to stacked on narrow screens. */
+.chart-with-aside { display: grid; grid-template-columns: minmax(0,1fr) 210px; gap: 22px; align-items: start; }
+.chart-aside { display: flex; flex-direction: column; gap: 16px; padding-top: 2px; }
+.chart-aside-total { display: flex; align-items: center; gap: 12px; }
+.chart-aside-total .kpi-icon { width: 38px; height: 38px; }
+.chart-aside-v { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1; color: var(--text); }
+.chart-aside-l { font-size:11px; color: var(--muted); margin-top: 4px; }
+.chart-aside-rows { display: flex; flex-direction: column; gap: 10px; }
+.chart-aside-row { display: flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; }
+.chart-aside-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.chart-aside-row .t { color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Tabular here on purpose — these are a column of figures that must line
+   up. The big value above stays proportional (see .chart-aside-v). */
+.chart-aside-row .n { margin-left: auto; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* Headline figure above a chart (value + trend chip). */
+.chart-headline { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 2px 0 10px; }
+.chart-headline-v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1; color: var(--text); }
+.chart-headline-l { font-size:11px; color: var(--muted); }
 .kpi.kpi-ok .kpi-icon      { background: var(--success-s); color: var(--success); }
 .kpi.kpi-primary .kpi-icon { background: var(--info-s);    color: var(--info); }
 .kpi.kpi-warn .kpi-icon    { background: var(--warning-s); color: var(--warning); }
@@ -1668,6 +1690,7 @@ canvas { max-width: 100%; }
   .audit-kpi-row { grid-template-columns: repeat(2,1fr); }
   .two-col-billing { grid-template-columns: 1fr; }
   .kpi-3col { grid-template-columns: 1fr; }
+  .chart-with-aside { grid-template-columns: 1fr; }
   .calendar-grid { grid-template-columns: repeat(2,1fr); }
 
   /* Any remaining multi-column inline grid across the app, whatever view
@@ -3430,7 +3453,10 @@ canvas { max-width: 100%; }
           <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px">
             <div class="mini-chart-panel">
               <div class="mini-chart-title">Weekly Throughput by Work Type · Last 8 Weeks (by ship date)</div>
-              <div class="chart-container" style="height:220px"><canvas id="kpiThroughputChart"></canvas></div>
+              <div class="chart-with-aside">
+                <div class="chart-container" style="height:240px"><canvas id="kpiThroughputChart"></canvas></div>
+                <aside class="chart-aside" id="kpiThroughputSummary"></aside>
+              </div>
             </div>
             <div class="kpi-3col">
               <div class="mini-chart-panel">
@@ -3457,6 +3483,11 @@ canvas { max-width: 100%; }
           <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px">
             <div class="mini-chart-panel">
               <div class="mini-chart-title">First Pass Yield %</div>
+              <div class="chart-headline">
+                <span class="chart-headline-v" id="kpiFpyHeadline">—</span>
+                <span id="kpiFpyTrend"></span>
+                <span class="chart-headline-l" id="kpiFpyHeadlineSub"></span>
+              </div>
               <div class="chart-container" style="height:200px"><canvas id="kpiFpyChart"></canvas></div>
             </div>
             <div class="kpi-3col">
@@ -9526,11 +9557,19 @@ function kpiTrendChip(series, note) {
   if (before === 0) pct = 100;
   else pct = Math.round(((after - before) / before) * 100);
   const dir = pct > 0 ? 'up' : pct < 0 ? 'dn' : 'flat';
+  return trendChipHtml(dir, `${pct > 0 ? '+' : ''}${pct}%`, note);
+}
+
+// Shared chip markup. `text` arrives already formatted ("+4.1pp", "-2%") so
+// rate deltas and volume deltas can both use it -- see the pp note in the
+// FPY headline: a percent change OF a percentage is not the same statement
+// as a percentage-point move, and conflating them misstates the number.
+function trendChipHtml(dir, text, note) {
   const path = dir === 'up' ? '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>'
              : dir === 'dn' ? '<path d="m7 7 10 10"/><path d="M17 7v10H7"/>'
              : '<path d="M5 12h14"/>';
   const arrow = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
-  return `<span class="kpi-trend ${dir}"><span class="kpi-trend-ic">${arrow}</span>${pct > 0 ? '+' : ''}${pct}%<span class="kpi-trend-note">${escapeHtml(note)}</span></span>`;
+  return `<span class="kpi-trend ${dir}"><span class="kpi-trend-ic">${arrow}</span>${escapeHtml(text)}<span class="kpi-trend-note">${escapeHtml(note)}</span></span>`;
 }
 
 async function renderLiveRoom() {
@@ -20576,15 +20615,60 @@ async function renderKpiDashboard() {
 
   // 1a. Weekly throughput by work type -- stacked bar
   const thCtx = document.getElementById('kpiThroughputChart');
-  if (thCtx) {
+  {
     const rows = throughput||[];
     const weeks = [...new Set(rows.map(r=>r.week_start))].sort();
-    const types = [...new Set(rows.map(r=>r.work_done))];
-    const datasets = types.map((t,i) => ({
-      label: t, backgroundColor: palette[i % palette.length], stack: 'wt',
-      data: weeks.map(w => rows.find(r=>r.week_start===w && r.work_done===t)?.unit_count || 0),
+    // Bug fix: this used palette[i % palette.length] over every distinct
+    // work_done value. There are 9 of them against 7 palette colours, so
+    // the 8th and 9th silently rendered in the SAME colours as the 1st and
+    // 2nd -- RETURN TO STOCK drawn identically to REFURB, stacked in the
+    // same bar, with a legend claiming both. A cycled categorical palette
+    // is never correct; rank by real volume, name the ones that fit, and
+    // fold the tail into a single explicit "Other".
+    const totalByType = {};
+    rows.forEach(r => { totalByType[r.work_done] = (totalByType[r.work_done]||0) + Number(r.unit_count||0); });
+    const ranked = Object.keys(totalByType).sort((a,b) => totalByType[b] - totalByType[a]);
+    const named = ranked.slice(0, palette.length - 1);   // last slot reserved for Other
+    const rest  = ranked.slice(palette.length - 1);
+    const cellFor = (w,t) => Number(rows.find(r=>r.week_start===w && r.work_done===t)?.unit_count || 0);
+    const series = named.map((t,i) => ({
+      label: t, color: palette[i],
+      data: weeks.map(w => cellFor(w,t)),
     }));
-    try {
+    if (rest.length) series.push({
+      label: 'Other', color: palette[palette.length-1],
+      data: weeks.map(w => rest.reduce((s,t) => s + cellFor(w,t), 0)),
+    });
+    const datasets = series.map(d => ({
+      label: d.label, backgroundColor: d.color, stack: 'wt', data: d.data,
+    }));
+
+    // Summary aside — the totals the bars are made of, so they don't have
+    // to be eyeballed off a stacked chart. Every figure here is a real sum
+    // of the same RPC rows the chart is drawn from.
+    const asideEl = document.getElementById('kpiThroughputSummary');
+    if (asideEl) {
+      const sum = a => a.reduce((x,y)=>x+y,0);
+      const grand = sum(series.map(d => sum(d.data)));
+      asideEl.innerHTML = grand === 0
+        ? `<div class="chart-aside-l">No units shipped in this window.</div>`
+        : `<div class="chart-aside-total">
+             <div class="kpi-icon">${ICONS.kpiPackage}</div>
+             <div>
+               <div class="chart-aside-v">${grand}</div>
+               <div class="chart-aside-l">units shipped · ${weeks.length} week${weeks.length!==1?'s':''}</div>
+             </div>
+           </div>
+           <div class="chart-aside-rows">
+             ${series.filter(d => sum(d.data) > 0).map(d => `
+               <div class="chart-aside-row">
+                 <span class="chart-aside-dot" style="background:${d.color}"></span>
+                 <span class="t" title="${escapeHtml(d.label)}">${escapeHtml(d.label)}</span>
+                 <span class="n">${sum(d.data)}</span>
+               </div>`).join('')}
+           </div>`;
+    }
+    if (thCtx) try {
       window._kpiCharts.push(new Chart(thCtx, {
         type: 'bar',
         data: { labels: weeks.map(wk), datasets },
@@ -20648,6 +20732,54 @@ async function renderKpiDashboard() {
           scales:{ y:{beginAtZero:true, max:100, grid:{color:gridColor}, ticks:{color:textColor, callback:v=>v+'%'}}, x:{grid:{display:false}, ticks:{color:textColor}} } }
       }));
     } catch(e) {}
+  }
+
+  // 2a-ii. FPY headline figure + like-for-like trend. Three things this
+  // gets right that a naive version would not, all checked against the
+  // real kpi_fpy rows:
+  //   - FPY is a RATE, so periods are POOLED (sum passed / sum total),
+  //     never averaged: one week had 2 units and another 170, and an equal
+  //     average would let the 2-unit week swing the headline as hard as
+  //     the 170-unit one.
+  //   - The delta is in percentage POINTS. A percent change of a percentage
+  //     is a different (and misleading) statement.
+  //   - The newest period is still running, so it's excluded from the
+  //     comparison -- it stays on the chart, just not in the number.
+  {
+    const fpyRows = fpy || [];
+    const headlineEl = document.getElementById('kpiFpyHeadline');
+    const trendEl = document.getElementById('kpiFpyTrend');
+    const subEl = document.getElementById('kpiFpyHeadlineSub');
+    const unit = kpiFpyBucket === 'day' ? 'day' : 'week';
+    const pooled = rs => {
+      const t = rs.reduce((s,r) => s + Number(r.total||0), 0);
+      if (!t) return null;
+      return (rs.reduce((s,r) => s + Number(r.passed||0), 0) / t) * 100;
+    };
+    if (headlineEl) {
+      const overall = pooled(fpyRows);
+      headlineEl.textContent = overall === null ? '—' : overall.toFixed(1) + '%';
+      if (subEl) subEl.textContent = overall === null
+        ? 'no units through final QC in this window'
+        : `pooled across ${fpyRows.length} ${unit}${fpyRows.length!==1?'s':''}`;
+    }
+    if (trendEl) {
+      trendEl.innerHTML = '';
+      const complete = fpyRows.slice(0, -1);
+      const n = Math.floor(complete.length / 2);
+      if (n >= 2) {
+        const recent = pooled(complete.slice(-n));
+        const prior  = pooled(complete.slice(-2*n, -n));
+        if (recent !== null && prior !== null) {
+          const pp = recent - prior;
+          const rounded = Math.round(pp * 10) / 10;
+          const dir = rounded > 0 ? 'up' : rounded < 0 ? 'dn' : 'flat';
+          trendEl.innerHTML = trendChipHtml(
+            dir, `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)}pp`,
+            `vs prior ${n} ${unit}${n!==1?'s':''}`);
+        }
+      }
+    }
   }
 
   const fc = (failCats && failCats[0]) || {functional:0, cosmetic:0, uncategorized:0};
