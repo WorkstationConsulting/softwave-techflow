@@ -4605,33 +4605,6 @@ canvas { max-width: 100%; }
           </div>
         </div>
 
-        <!-- Void modal -->
-        <div class="modal-bg" id="voidModal">
-          <div class="modal-card" style="width:480px">
-            <div class="modal-hd"><div class="modal-title">Void Record</div><button class="close-btn" onclick="closeModal('voidModal')">✕</button></div>
-            <div class="modal-body">
-              <div class="alert-strip">This record will be marked VOID and excluded from all reports. The original data is permanently preserved — it cannot be deleted.</div>
-              <div id="voidTargetInfo" style="background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;margin-bottom:14px;font-size:12px"></div>
-              <div class="fg"><label class="fl">Reason for void *</label>
-                <select class="fi" id="voidReason">
-                  <option value="">Select reason...</option>
-                  <option>Duplicate entry</option>
-                  <option>Wrong applicator SN entered</option>
-                  <option>Wrong clinic assigned</option>
-                  <option>Test entry — not a real order</option>
-                  <option>Work order cancelled by customer</option>
-                  <option>Data entry error</option>
-                  <option>Other — see notes</option>
-                </select>
-              </div>
-              <div class="fg"><label class="fl">Additional notes</label><textarea class="fi" id="voidNotes" style="min-height:50px" placeholder="Any additional context..."></textarea></div>
-            </div>
-            <div class="modal-foot">
-              <button class="danger-action" style="flex:1" onclick="confirmVoid()">Mark as VOID →</button>
-              <button class="btn-g" onclick="closeModal('voidModal')">Cancel</button>
-            </div>
-          </div>
-        </div>
       </div>
 
       <!-- TEAM MGMT -->
