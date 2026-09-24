@@ -6068,7 +6068,7 @@ async function demoApi(action, p) {
         to_be_shipped_today: passedTodayCount || 0,
         confirmed_shipped_today: qcdTodayCount || 0,
         in_progress: D.service.filter(r=>r.status==='In Progress').length,
-        pending_final_qc: D.service.filter(r=>r.status==='Pending Final QC').length,
+        pending_final_qc: (() => { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id)).length; })(),
         ready_queue: D.service.filter(r=>r.status==='Checked In').length,
       };
     }
@@ -6078,7 +6078,7 @@ async function demoApi(action, p) {
     // queue, which used to fill this feed with rows nobody was touching.
     case 'list_service_open': return D.service.filter(r=>r.status==='In Progress').slice(0,50);
     case 'list_ready_queue': return D.service.filter(r=>r.status==='Checked In');
-    case 'list_final_qc': return D.service.filter(r=>r.status==='Pending Final QC');
+    case 'list_final_qc': { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id)); }
     case 'list_billing': {
       // Bug fix (2026-09-08): same gap as renderBillingTable -- Phase 5's
       // Internal TRT Stock completion never sets qc_final='pass' or
@@ -8720,6 +8720,45 @@ let finalQcCanFinalHere = false;
 // is stamped exactly once, the moment a job first moves to pending_final_qc
 // (see 'update_status'), so it's the real "date sent to QC" -- sorted
 // oldest-first here, FIFO, same as any queue.
+// Display-only (2026-09-25, Isaac: board showed ~93 awaiting Final QC while
+// Leithan had ~10 on his bench). Investigated against live data: a job is
+// refurbished and sent to Final QC (ticket A), then the same physical unit is
+// assigned as the outgoing unit of a replacement ticket (B) for the same
+// clinic. Leithan QCs and ships it under B. A is never advanced, so it sits in
+// the queue forever -- and worse, if someone "clears" it with Final + Bill it
+// would create a second shipment and billing entry for a unit that already
+// shipped.
+//
+// This returns the request_ids of tickets in that exact state, so the queue
+// and the Live Room count can leave them out. It writes NOTHING: the ticket's
+// status, service record, parts/electrode data and billing (none) are all
+// untouched, and it changes nothing that reaches the accounting export -- that
+// population is decided by status/qc_final/billing rows, none of which this
+// touches. The proper fix (a terminal "closed - fulfilled under replacement"
+// status) needs a database migration first: service_requests_status_check is a
+// hard CHECK list that would reject a new value.
+//
+// Deliberately strict, and every failure mode errs toward SHOWING the ticket:
+//   - the replacement must EXPLICITLY point back at it (outgoing_service_job_id)
+//     -- a serial coincidence alone is not enough
+//   - the replacement must be Shipped, with a passing final QC result
+//   - same clinic on both (a link to a different clinic is left for a human)
+//   - the original must have no final QC result of its own
+// Checked against production: hides 33, none of which has its own final QC,
+// every twin has a billing row + tracking number, none has two twins.
+function fulfilledUnderReplacementIds(rows) {
+  const byId = new Map();
+  for (const r of rows) byId.set(r.request_id, r);
+  const done = new Set();
+  for (const x of rows) {
+    if (!x.outgoing_service_job_id || x.status !== 'Shipped' || x.qc_final !== 'pass') continue;
+    const orig = byId.get(x.outgoing_service_job_id);
+    if (orig && orig.request_id !== x.request_id && orig.status === 'Pending Final QC' && !orig.qc_final && orig.clinic === x.clinic) {
+      done.add(orig.request_id);
+    }
+  }
+  return done;
+}
 function sortFinalQcByDateSentToQc(rows) {
   return rows.sort((a, b) => (a.work_completed_at||'').localeCompare(b.work_completed_at||''));
 }
