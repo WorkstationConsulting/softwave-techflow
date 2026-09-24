@@ -2566,7 +2566,7 @@ canvas { max-width: 100%; }
           <div class="panel">
             <div class="p-hd"><span class="p-title">Ready to Work · Sorted by Priority</span>
               <span class="p-meta">checked in · unclaimed</span>
-              <input type="text" id="readyQueueSearch" placeholder="Search serial number…" oninput="renderReadyQueueBody()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
+              <input type="text" id="readyQueueSearch" placeholder="Search serial or clinic…" oninput="renderReadyQueueBody()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:150px">
               <!-- Client-requested (2026-09-03, Isaac): "filter by date" on
                    every applicator-list screen -- see matchesDateFilter. -->
               <input type="date" id="readyQueueDateFilter" oninput="renderReadyQueueBody()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
@@ -2624,6 +2624,10 @@ canvas { max-width: 100%; }
           <div style="max-width:620px"><div class="panel pp">
             <div class="p-title" style="margin-bottom:4px">Ad-Hoc Entry</div>
             <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Log an applicator, new or already in progress. Type or scan its serial — an open job you already have gets filled in and updated; anything else creates a new entry.</div>
+            <!-- Client-requested (2026-09-25 call, Isaac): a one-line yellow nudge so nobody Ad-Hocs a unit that is
+                 already in the Ready Queue and mistypes its serial. Uses the app's own warning tokens so it
+                 reads in every theme. -->
+            <div style="background:var(--warning-s);border:1px solid rgba(180,83,9,.28);color:var(--warn);border-radius:var(--r-sm);padding:7px 12px;font-size:12px;font-weight:600;margin:-8px 0 18px">Look through Ready Queue before Ad-Hocing.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
               <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()">
@@ -8729,7 +8733,7 @@ let finalQcCanFinalHere = false;
 // would create a second shipment and billing entry for a unit that already
 // shipped.
 //
-// This returns the request_ids of tickets in that exact state, so the queue
+// This returns a Map (original ticket id -> the replacement id it shipped under) for tickets in that exact state, so the queue
 // and the Live Room count can leave them out. It writes NOTHING: the ticket's
 // status, service record, parts/electrode data and billing (none) are all
 // untouched, and it changes nothing that reaches the accounting export -- that
@@ -8749,12 +8753,12 @@ let finalQcCanFinalHere = false;
 function fulfilledUnderReplacementIds(rows) {
   const byId = new Map();
   for (const r of rows) byId.set(r.request_id, r);
-  const done = new Set();
+  const done = new Map();
   for (const x of rows) {
     if (!x.outgoing_service_job_id || x.status !== 'Shipped' || x.qc_final !== 'pass') continue;
     const orig = byId.get(x.outgoing_service_job_id);
     if (orig && orig.request_id !== x.request_id && orig.status === 'Pending Final QC' && !orig.qc_final && orig.clinic === x.clinic) {
-      done.add(orig.request_id);
+      done.set(orig.request_id, x.request_id);
     }
   }
   return done;
@@ -9464,7 +9468,7 @@ function buildFinalQcDetailHtml(r) {
     // separate "Reported Issue" column exists to pull from, same reality
     // buildJobIntakeHtml's own note already documents. Shown once, not
     // duplicated under a second heading that would just repeat it.
-    jiField('Taylor Intake Notes / Reported Issue', r.tech_notes ? r.tech_notes.replace(/\n/g,'<br>') : ''),
+    jiField('Taylor Intake Notes / Reported Issue', (() => { const n = splitTicketNotes(r); return noteHtml(n.legacy ? n.tech : n.checkIn); })()),
     jiField('Flagged', alert ? 'Important Spreadsheet' + (alert.reason ? ` — ${alert.reason}` : '') : ''),
   ].join('');
   const workPerformedLabel = (WORK_PERFORMED_OPTIONS.find(o => o.value === r.work_performed)||{}).label || (r.work_done ? '' : '');
@@ -9660,7 +9664,7 @@ async function renderLiveRoom() {
       <div class="kpi-body">
         <div class="kpi-lbl">Pending Final QC</div>
         <div class="kpi-val">${k.pending_final_qc}</div>
-        <div class="kpi-d">Leithan queue</div>
+        <div class="kpi-d">Sent to Final QC, not yet passed</div>
       </div>
     </div>
     <div class="kpi kpi-purple">
@@ -10270,7 +10274,9 @@ async function renderReadyQueue() {
 }
 function renderReadyQueueBody() {
   const q = (document.getElementById('readyQueueSearch')?.value||'').trim().toLowerCase();
-  let ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q)) : readyQueueCache.slice();
+  // Client-requested (2026-09-25 call, Isaac): search by clinic name as well as serial. clinic is
+  // stored HTML-escaped, so &amp; is undone before comparing or a search for 'A & B' would miss.
+  let ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').replace(/&amp;/g,'&').toLowerCase().includes(q)) : readyQueueCache.slice();
   ready = ready.filter(r => matchesDateFilter(r, 'readyQueueDateFilter'));
   const order = {'Overnight':0,'Early AM Overnight':0,'Next Day Air Saver':0,'2-Day':1,'3 Day Select':1,'Saturday Delivery':1,'Pickup':2,'Regular':3,'Ground':3,'UPS Ground':3};
   ready.sort((a,b) => (order[a.priority]??3) - (order[b.priority]??3));
@@ -10287,7 +10293,7 @@ function renderReadyQueueBody() {
   const todayStr = localDateStr();
   const canTriage = canTriageReadyQueue();
   document.getElementById('readyList').innerHTML = ready.length === 0
-    ? `<div class="empty-state">${q ? 'No matching serial number' : 'Nothing in the queue'}</div>`
+    ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'Nothing in the queue'}</div>`
     : ready.map(r => {
         const dc = r.priority==='Overnight'||r.priority==='Early AM Overnight' ? 'dr' : r.priority==='2-Day' ? 'dy' : 'dg';
         const isFlagged = r.app_sn && flaggedSns.has(r.app_sn.toUpperCase());
@@ -10355,6 +10361,23 @@ function grabFromIntakeModal() {
 // unnecessarily" at the individual-field level -- a section built entirely
 // from these collapses to '' if every field in it was blank, so jiSection
 // below can drop the whole section rather than showing an empty header.
+// Client-requested (2026-09-25 call, Isaac): accounting and staff could not tell what Taylor/the customer
+// wrote at check-in from what the tech wrote, because they ran together on one line. check_in_notes
+// (migration 75) is the protected copy of the check-in text, but tech_notes was dual-written with the same
+// text at check-in (so older markers keep working) and techs' later saves land in it too, so it reads as
+// one blob. This splits them for DISPLAY only; nothing is written. tech_notes is stripped of the check-in
+// copy only when it begins with that exact text, so no information can be lost.
+// Rows from before migration 75 have no check_in_notes: they return legacy:true and every view keeps
+// showing tech_notes exactly as it did.
+function splitTicketNotes(r) {
+  const ci = (r.check_in_notes || '').trim();
+  const tn = (r.tech_notes || '').trim();
+  if (!ci) return { checkIn: '', tech: tn, legacy: true };
+  if (tn === ci) return { checkIn: ci, tech: '', legacy: false };
+  if (tn.startsWith(ci)) return { checkIn: ci, tech: tn.slice(ci.length).replace(/^[\s|·:;,\-–—]+/, ''), legacy: false };
+  return { checkIn: ci, tech: tn, legacy: false };
+}
+function noteHtml(s) { return s ? s.replace(/\r?\n/g, '<br>') : ''; }
 function jiField(label, value) {
   if (value === null || value === undefined || value === '') return '';
   return `<div style="margin-bottom:8px"><div class="wip-label">${label}</div><div style="font-size:13px;color:var(--text);margin-top:2px;line-height:1.5">${value}</div></div>`;
@@ -10429,7 +10452,8 @@ function buildJobIntakeHtml(r) {
   // one note, so it's shown once under a clear label rather than repeated
   // under three headings that would just show the same text three times.
   const notesRows = [
-    jiField('Check-In Notes (Taylor)', r.tech_notes ? r.tech_notes.replace(/\n/g,'<br>') : ''),
+    jiField('Check-In Notes (Taylor)', (() => { const n = splitTicketNotes(r); return noteHtml(n.legacy ? n.tech : n.checkIn); })()),
+    jiField('Tech Notes', (() => { const n = splitTicketNotes(r); return n.legacy ? '' : noteHtml(n.tech); })()),
     jiField('Replacement SN on File', r.replacement_sn ? `<span class="mono">${escapeHtml(r.replacement_sn)}</span>` : ''),
     jiField('Shipping Address', r.shipping_address ? r.shipping_address.replace(/\n/g,'<br>') : ''),
   ].join('');
@@ -10487,13 +10511,32 @@ function buildWorkDoneHtml(r) {
     jiField('Compliance Items Checked', compliance.length ? compliance.join(', ') : ''),
     jiField('Work Order ID', `<span class="mono">${escapeHtml(r.request_id)}</span>`),
   ].join('');
-  const notesRows = jiField('Tech Notes', r.tech_notes ? r.tech_notes.replace(/\n/g,'<br>') : '');
+  const notesRows = (() => { const n = splitTicketNotes(r); return jiField('Check-In Notes', n.legacy ? '' : noteHtml(n.checkIn)) + jiField('Tech Notes', noteHtml(n.tech)); })();
   const html = jiSection('Applicator', applicatorRows) + jiSection('Work Performed', workRows) +
     jiSection('Status', statusRows) + jiSection('Notes', notesRows);
   return html || '<div class="empty-state">No work details on file for this job.</div>';
 }
 
+// Client-requested (2026-09-25 call, Isaac): if the tech found this unit by CLINIC name, make them check
+// the physical serial before claiming it; if they searched by SERIAL the match is already proven, so grab
+// immediately as before. Only ever true when the Ready Queue search box has text that does not appear in
+// this ticket's serial. grabOrder's only two callers are the Ready Queue row button and the intake modal
+// opened from that same list.
+function readyQueueGrabNeedsSerialCheck(id) {
+  const q = (document.getElementById('readyQueueSearch')?.value||'').trim().toLowerCase();
+  if (!q) return null;
+  const row = APP.data.service.find(r => r.request_id === id);
+  if (!row) return null;
+  if ((row.app_sn||'').toLowerCase().includes(q)) return null;
+  return row;
+}
 async function grabOrder(id) {
+  const checkRow = readyQueueGrabNeedsSerialCheck(id);
+  if (checkRow) {
+    const clinicName = (checkRow.clinic||'Unknown').replace(/&amp;/g,'&');
+    const sn = checkRow.app_sn || 'none on file';
+    if (!confirm('Check the serial before you grab this one.\n\n' + clinicName + '\nSerial on the ticket: ' + sn + '\n\nDoes the serial on the applicator you are holding match?')) return;
+  }
   // Taylor's job is check-in/triage, not hands-on repair -- her Grab click
   // diverts to Backlog instead of claiming the job under her own name.
   if (APP.session.name === 'Taylor') {
@@ -14614,6 +14657,12 @@ function renderMyHistory() {
   // showJobIntakeDetails-style modal shell, showWorkDoneDetails as the
   // body builder instead. stopPropagation on the existing action button so
   // clicking it doesn't also pop the modal open underneath it.
+  // Client-requested (2026-09-25, Isaac: "why it should validate as shipped in my history"): a ticket whose unit
+  // already shipped under a linked replacement ticket is never advanced itself, so it sat here as Pending Final QC
+  // with a live "-> Active Jobs" button. Pressing it would put an already-shipped unit back in circulation and a later
+  // Final + Bill would create a second shipment and billing entry. Show it as shipped under the other ticket and
+  // offer no button. Display only; same strict rule as the Final QC board (fulfilledUnderReplacementIds).
+  const fulfilledMap = fulfilledUnderReplacementIds(APP.data.service);
   document.getElementById('myHistoryBody').innerHTML = h.length === 0
     ? '<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
     : h.map(r => {
@@ -14630,7 +14679,10 @@ function renderMyHistory() {
         // Progress') read no different from any other job still being
         // worked, no indication it had just failed and needed attention.
         const justFailed = r.status === 'In Progress' && r.qc_final === 'fail';
-        const statusCell = usedAsReplJob
+        const fulfilledBy = fulfilledMap.get(r.request_id);
+        const statusCell = fulfilledBy
+          ? `${statusBadge('Shipped')} <span style="font-size:11px;color:var(--muted)">under ${fulfilledBy}</span>`
+          : usedAsReplJob
           ? `<span class="status-badge" style="background:var(--panel);color:var(--muted)">Used for Replacement · ${usedAsReplJob.date||''}</span>`
           : justFailed
           ? `${statusBadge(r.status)} ${qcBadge('', 'fail')}`
@@ -14639,7 +14691,7 @@ function renderMyHistory() {
         <td class="sn">${r.app_sn}</td><td>${r.clinic}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.date}</td>
-        <td>${r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="event.stopPropagation();moveBackToActive('${r.request_id}')">→ Active Jobs</button>`
+        <td>${fulfilledBy ? '' : r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="event.stopPropagation();moveBackToActive('${r.request_id}')">→ Active Jobs</button>`
           : justFailed ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;background:var(--danger-s);color:var(--danger);border-color:transparent" onclick="event.stopPropagation();jumpToFailedJobInActive('${r.request_id}')">Failed — Open →</button>`
           : ''}</td>
       </tr>`;
@@ -20975,6 +21027,49 @@ window.addEventListener('pageshow', async (event) => {
   else { APP.deviceAuthed = false; showSso(); }
 });
 
+
+// ══ UPDATE WATCH ═══════════════════════════════════════════════════════════
+// Client-requested (2026-09-25 call): a TV or tab keeps running the code it loaded until someone reloads it,
+// so the main TV kept showing pre-fix numbers after a fix shipped. This asks the server for the page's
+// headers (HEAD, no body) every 5 minutes and compares the ETag/length with what it saw at load. When they
+// change: on the Live Room screen with no modal open it reloads itself (at most once per 10 minutes, so a
+// misbehaving header can never cause a reload loop); on any other screen it only says so, once, so nobody
+// loses a half-filled form. Every step is wrapped: if anything about this fails it silently does nothing.
+function updateWatchShouldReload(view, modalOpen, lastReloadAt, now) {
+  return view === 'live' && !modalOpen && (!lastReloadAt || (now - lastReloadAt) > 10 * 60 * 1000);
+}
+(function startUpdateWatch() {
+  try {
+    if (!window.fetch || location.protocol === 'file:') return;
+    let baseline = null, told = false;
+    const signature = async () => {
+      const res = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+      if (!res.ok) return null;
+      const sig = (res.headers.get('etag') || '') + '|' + (res.headers.get('content-length') || '');
+      return sig === '|' ? null : sig;
+    };
+    const check = async () => {
+      try {
+        const now = await signature();
+        if (!now) return;
+        if (baseline === null) { baseline = now; return; }
+        if (now === baseline) return;
+        let last = 0;
+        try { last = Number(sessionStorage.getItem('tf_update_reload_at') || 0); } catch (e) {}
+        const modalOpen = !!document.querySelector('.modal-bg.show');
+        if (updateWatchShouldReload(currentView, modalOpen, last, Date.now())) {
+          try { sessionStorage.setItem('tf_update_reload_at', String(Date.now())); } catch (e) {}
+          location.reload();
+        } else if (!told) {
+          told = true;
+          toast('A new version of TechFlow is ready. Refresh (Ctrl+R) when you are between jobs.');
+        }
+      } catch (e) { /* never let the watcher bother anyone */ }
+    };
+    setTimeout(check, 30 * 1000);
+    setInterval(check, 5 * 60 * 1000);
+  } catch (e) { /* ignore */ }
+})();
 </script>
 </body>
 </html>
