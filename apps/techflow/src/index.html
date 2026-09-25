@@ -2231,7 +2231,14 @@ canvas { max-width: 100%; }
       <div class="alert-strip">Use this when a customer calls about an urgent need. This bumps the priority on an existing order or creates a new alert.</div>
       <div class="fg"><label class="fl">Clinic / SWID</label><input class="fi" id="prClinic" placeholder="Type clinic name or SWID..."></div>
       <div class="fg"><label class="fl">App Type (required if SN entered)</label>
-        <select class="fi" id="prType" onchange="togglePriorityCartCount();applySnCap('prSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+        <!-- Client-reported (2026-09-26, Isaac): "you forgot the S in OP155S
+             for the S app types" / "now it's showing [nothing] for 100 app
+             type selection too" -- both symptoms, one cause: this field
+             never got the same SN-prefix wiring the other four App Type
+             selectors got the same day (Ad-Hoc, Check-In, My Work Check-In,
+             Replacement). Not an S-specific bug -- applySnTypePrefix was
+             simply never called here at all, for any type. -->
+        <select class="fi" id="prType" onchange="togglePriorityCartCount();applySnCap('prSn',this.value);applySnTypePrefix('prSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
       </div>
       <!-- Client-requested (2026-08-16, resolves the earlier "don't let
            them add a priority app without a serial number, unless it's a
