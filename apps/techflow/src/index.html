@@ -2030,6 +2030,27 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<!-- Merge ticket A into ticket B (client-requested 2026-09-25, Isaac). -->
+<div class="modal-bg" id="mergeTicketModal">
+  <div class="modal-card" style="width:460px">
+    <div class="modal-hd"><div class="modal-title">Merge Ticket</div><button class="close-btn" onclick="closeModal('mergeTicketModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="mgSummary" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+      <div class="fg">
+        <label class="fl">Merge Into Ticket *</label>
+        <input class="fi" id="mgInto" placeholder="SW-0000" autocomplete="off" oninput="this.value=this.value.toUpperCase(); mgPreviewTarget()">
+        <div id="mgPreview" style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5"></div>
+      </div>
+      <div class="fg"><label class="fl">Reason *</label><textarea class="note-area" id="mgReason" placeholder="e.g. this unit shipped under the replacement ticket"></textarea></div>
+      <div style="font-size:11.5px;color:var(--muted);line-height:1.6">The merged ticket keeps its full history and stays searchable. It is not voided, nothing is billed, and the ticket it merges into is not changed.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="primary-action" id="confirmMergeBtn" style="margin:0;flex:1" onclick="confirmMergeTicket()">Merge Ticket</button>
+      <button class="btn-g" onclick="closeModal('mergeTicketModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="finalQcFailModal">
   <div class="modal-card" style="width:440px">
     <div class="modal-hd"><div class="modal-title">Final QC Fail — Return to Technician</div><button class="close-btn" onclick="closeModal('finalQcFailModal')">✕</button></div>
@@ -2044,9 +2065,25 @@ canvas { max-width: 100%; }
           <label class="btn-g" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer">
             <input type="radio" name="fqFailCategory" value="cosmetic" style="margin:0"> Cosmetic
           </label>
+          <!-- Client-requested (2026-09-25, Isaac): "add a typo option for
+               leithan along side the cosmetic or functional, so he can change
+               the serial numbers". A typo is NOT a quality failure: it does not
+               go back to the technician, it does not write a qc_events fail row
+               (which would dent First Pass Yield for a keyboard slip), and the
+               job stays exactly where it is so Leithan can pass it straight
+               after. It writes a correction_record, the same audit trail the
+               Admin correction tool already uses. -->
+          <label class="btn-g" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer">
+            <input type="radio" name="fqFailCategory" value="typo" style="margin:0"> Typo
+          </label>
         </div>
       </div>
-      <div class="fg"><label class="fl">Reason for Failure *</label><textarea class="note-area" id="fqFailReason" placeholder="What needs to be fixed before this can pass?"></textarea></div>
+      <div class="fg" id="fqTypoFields" style="display:none">
+        <label class="fl">Corrected Serial Number *</label>
+        <input class="fi" id="fqTypoSn" placeholder="OP155XXXXXX" autocomplete="off" oninput="this.value=this.value.toUpperCase()">
+        <div id="fqTypoHint" style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5"></div>
+      </div>
+      <div class="fg"><label class="fl" id="fqFailReasonLabel">Reason for Failure *</label><textarea class="note-area" id="fqFailReason" placeholder="What needs to be fixed before this can pass?"></textarea></div>
     </div>
     <div class="modal-foot">
       <button class="danger-action" id="confirmFinalQcFailBtn" style="margin:0;flex:1" onclick="confirmFinalQcFail()">✗ Fail + Return to Technician</button>
@@ -2627,7 +2664,7 @@ canvas { max-width: 100%; }
             <!-- Client-requested (2026-09-25 call, Isaac): a one-line yellow nudge so nobody Ad-Hocs a unit that is
                  already in the Ready Queue and mistypes its serial. Uses the app's own warning tokens so it
                  reads in every theme. -->
-            <div style="background:var(--warning-s);border:1px solid rgba(180,83,9,.28);color:var(--warn);border-radius:var(--r-sm);padding:7px 12px;font-size:12px;font-weight:600;margin:-8px 0 18px">Look through Ready Queue before Ad-Hocing.</div>
+            <div style="background:var(--warning-s);border:1px solid rgba(180,83,9,.28);color:var(--warn);border-radius:var(--r-sm);padding:7px 12px;font-size:12px;font-weight:600;margin:-8px 0 18px">Search SN in Ready Queue before Ad-Hocing.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
               <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()">
@@ -3770,6 +3807,10 @@ canvas { max-width: 100%; }
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
               <div class="fg" style="margin:0"><label class="fl">Technician</label><input class="fi" id="rcTechName" readonly></div>
               <div class="fg" style="margin:0"><label class="fl">Recharge Date *</label><input class="fi" type="date" id="rcDate" onchange="rcValidate()"></div>
+            <!-- Electrical Safety backfill notice (2026-09-25, Isaac). Hidden
+                 unless this serial really is going out as a replacement with no
+                 §10 on record. -->
+            <div id="rcElecBackfillNote" style="display:none;grid-column:1/-1;background:var(--warning-s);border:1px solid rgba(180,83,9,.28);color:var(--warn);border-radius:var(--r-sm);padding:8px 12px;font-size:12px;font-weight:600;line-height:1.5"></div>
             </div>
           </div>
         </details>
@@ -5136,6 +5177,12 @@ const STATUS_TO_DB = {
   // For App Not Here/Sent to MTS job with no replacement SN on hand
   // lands here instead of blocking the save outright. Migration 68.
   'Waiting for Replacement':'waiting_replacement',
+  // Client-requested (2026-09-25, Isaac): "being able to merge ticket a to
+  // ticket b so it doesnt generate a duplicate record". A terminal state, NOT
+  // a void -- Isaac was explicit the history stays. Migration 78 widens the
+  // status CHECK; both KPI functions that read status use allow-lists, so a
+  // merged ticket leaves the backlog and throughput numbers by itself.
+  'Merged':'merged',
 };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
 // Next Day Air Early/Next Day Air/2nd Day Air/Pickup already have canonical
@@ -5292,11 +5339,54 @@ function checkReplacementSnCondition(sn) {
   const LABELS = { needs_work:'Needs Work', hold:'Hold', quarantine:'Quarantine', scrapped:'Scrapped', allocated:'Allocated', shipped:'Shipped' };
   toast(`Heads up — ${s} is marked ${LABELS[state.condition]||state.condition} in TRT Stock, not Ready. Double check before sending it out as a replacement.`);
 }
+// Client-requested (2026-09-25, Isaac): "it should require it to backfill it
+// for the trt stock recharge sheet for the replacement sn if it isn’t already
+// at 100%/if they refurbished it and added an el pos number".
+//
+// Read as: a unit going out AS A REPLACEMENT needs a real Electrical Safety
+// (§10) record on its own TRT Stock recharge sheet, unless it never had work
+// done on it in the first place. "Already at 100%" is taken to mean a unit
+// with no REFURB/REPAIR-REFURB ticket -- nothing was done to it, so there is
+// nothing to backfill. CONFIRM THIS READING WITH ISAAC before treating it as
+// settled; the sentence carries two conditions joined by a slash and could
+// also mean shots remaining.
+//
+// Proof of Electrical Safety is a completed recharge_generations row with at
+// least one non-blank §10 reading -- the same database-backed check the
+// replacement auto-pass gate already uses, never a session flag, which only
+// says what happened in one browser tab.
+async function replacementSnNeedsElecBackfill(sn) {
+  const s = (sn || '').trim().toUpperCase();
+  if (!s) return false;
+  // Is this serial actually used as a replacement anywhere?
+  const usedAsReplacement = APP.data.service.some(r => !r.voided && (r.replacement_sn || '').trim().toUpperCase() === s);
+  if (!usedAsReplacement) return false;
+  // Was work ever done on it? If not, there is nothing to backfill.
+  const worked = APP.data.service.some(r => !r.voided &&
+    (r.app_sn || '').trim().toUpperCase() === s &&
+    ['REFURB','REPAIR-REFURB'].includes((r.work_done || '').toUpperCase()));
+  if (!worked) return false;
+  // Does a real Electrical Safety record already exist for it?
+  const { data, error } = await sb.from('recharge_generations')
+    .select('form_snapshot').eq('app_sn', s).eq('status', 'complete')
+    .order('generated_at', {ascending:false}).limit(1);
+  if (error) return false; // never block the shop floor on a failed lookup
+  const elecTest = data?.[0]?.form_snapshot?.elecTest || [];
+  return !elecTest.some(v => (v || '').toString().trim());
+}
+
 function wireReplacementSnConditionCheck(inputId) {
   const el = document.getElementById(inputId);
   if (!el || el.dataset.condCheckWired) return;
   el.dataset.condCheckWired = '1';
-  el.addEventListener('blur', () => checkReplacementSnCondition(el.value));
+  el.addEventListener('blur', () => {
+    checkReplacementSnCondition(el.value);
+    // Same posture as the condition nudge above: tell them here, early,
+    // rather than only at the recharge sheet where it becomes a hard stop.
+    replacementSnNeedsElecBackfill(el.value).then(needs => {
+      if (needs) toast(`${(el.value||'').trim().toUpperCase()} has no Electrical Safety (\u00a710) on record \u2014 it needs backfilling on its TRT Stock recharge sheet before it goes out as a replacement.`);
+    });
+  });
 }
 // Static fields wired once at boot; dynamically-rendered per-row fields
 // (Active Jobs' snEdit/replacement inputs, Backlog's replacement input)
@@ -5422,6 +5512,9 @@ function mapServiceRow(r, qc) {
     qc_final_failed_today: !!qc.final_failed_today,
     status: r.voided ? 'Voided' : (STATUS_FROM_DB[r.status] || r.status),
     _rawStatus: STATUS_FROM_DB[r.status] || r.status, // status ignoring the voided flag — used by the Voids screen
+    // Merge pointers (migration 78). Read-only everywhere except mergeTickets().
+    merged_into_request_id: r.merged_into_request_id || null,
+    merged_at: r.merged_at || null,
   };
 }
 
@@ -5434,6 +5527,8 @@ async function refreshServiceData() {
   // "open orders" never silently truncate. History/Billing "all time" search
   // still only sees this same window — full historical search needs real
   // pagination as a follow-up, this isn't a complete fix for that screen.
+  // 'merged' is deliberately absent: a merged ticket is finished work, so it
+  // loads with the historical rows, not the active ones.
   const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order','backlog','credit_hold'];
   const [{ data: activeRows, error: activeErr }, { data: recentRows, error: recentErr }] = await Promise.all([
     sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false}),
@@ -8649,6 +8744,7 @@ function statusBadge(s) {
     'Pending Tracking': ['b-final',   'PENDING SHIP'],
     'Shipped':          ['b-shipped', 'SHIPPED'],
     'Failed QC':        ['b-fail',    'FAILED QC'],
+    'Merged':           ['b-shipped', 'MERGED'],
   };
   const [cls, lbl] = map[s] || ['b-pending', (s||'—').toUpperCase()];
   return `<span class="badge ${cls}">${lbl}</span>`;
@@ -8750,6 +8846,99 @@ let finalQcCanFinalHere = false;
 //   - the original must have no final QC result of its own
 // Checked against production: hides 33, none of which has its own final QC,
 // every twin has a billing row + tracking number, none has two twins.
+// ══ MERGE TICKET A INTO TICKET B ═══════════════════════════════════════════
+// Client-requested 2026-09-25 (Isaac). The duplicate being closed: a unit is
+// checked in on ticket A, a second ticket B actually ships it (usually the
+// replacement route), and A is stranded at Pending Final QC forever --
+// inflating the Final QC board and the backlog. The Final QC board already
+// HIDES the provable cases (fulfilledUnderReplacementIds, display-only); this
+// is the real resolution, done deliberately by a person, one pair at a time.
+//
+// Rules this enforces, all of them learned from what went wrong before:
+//   * A is never voided. Isaac: "not voided but reconciled properly."
+//   * B is never touched. Only A changes, so no second shipment and no second
+//     billing row can be created by merging -- the exact failure that made
+//     the stranded-originals mess expensive to unpick.
+//   * A must not already be shipped. A shipped ticket is real, billed work;
+//     merging it away would delete revenue from the accounting export.
+//   * B must exist, be a different ticket, and not itself be merged --
+//     otherwise a chain of merges could point nowhere.
+async function mergeTickets(fromId, intoId, reason) {
+  const a = APP.data.service.find(r => r.request_id === fromId);
+  const b = APP.data.service.find(r => r.request_id === intoId);
+  if (!a) { toast('Could not find the ticket being merged'); return false; }
+  if (!b) { toast(`${intoId} is not a ticket in this system`); return false; }
+  if (a.request_id === b.request_id) { toast('A ticket cannot be merged into itself'); return false; }
+  if (a.status === 'Shipped') { toast(`${fromId} already shipped \u2014 it is real billed work and must not be merged away`); return false; }
+  if (a.status === 'Merged') { toast(`${fromId} is already merged into ${a.merged_into_request_id || 'another ticket'}`); return false; }
+  if (b.status === 'Merged') { toast(`${intoId} is itself merged into ${b.merged_into_request_id || 'another ticket'} \u2014 merge into that one instead`); return false; }
+  if (a.voided || b.voided) { toast('Voided tickets cannot be merged'); return false; }
+  if (!reason) { toast('A reason is required'); return false; }
+
+  const { data, error } = await withRetry(() => sb.from('service_requests')
+    .update({ status: 'merged', merged_into_request_id: intoId, merged_at: new Date().toISOString(), merged_by: APP.session.user_id })
+    .eq('request_id', fromId).eq('voided', false)
+    .not('status', 'eq', 'shipped') // re-checked at the database, not just in this tab
+    .select('request_id'), {label:'Merge ticket'});
+  if (error) { toast(friendlyError(error, 'Merge failed')); return false; }
+  if (!data || !data.length) { toast(`${fromId} did not merge \u2014 someone may have changed it. Refresh and look again.`); return false; }
+
+  // Same trail the Admin correction tool writes, so a merge is reviewable
+  // next to every other after-the-fact change.
+  await sb.from('correction_records').insert({
+    corrected_by: APP.session.user_id, entity_type: 'service_request', entity_id: fromId,
+    field_name: 'merged_into_request_id', original_value: a.status || '(unknown status)',
+    corrected_value: intoId, reason,
+  });
+  await logAudit('work', 'Ticket merged', `${fromId} (${a.app_sn||'no serial'}) \u2192 ${intoId} \u00b7 ${reason}`, fromId, a.app_sn||'', APP.session.name);
+  await refreshServiceData();
+  toast(`${fromId} merged into ${intoId}`);
+  return true;
+}
+
+// The modal is opened from wherever a stranded ticket is visible.
+let pendingMerge = null;
+function openMergeTicket(fromId) {
+  const a = APP.data.service.find(r => r.request_id === fromId);
+  if (!a) return;
+  pendingMerge = a;
+  document.getElementById('mgSummary').innerHTML =
+    `Merging <b>${fromId}</b> \u00b7 ${escapeHtml(a.app_sn||'no serial')} \u00b7 ${escapeHtml(a.clinic||'unknown clinic')} \u00b7 ${a.status||''}`;
+  document.getElementById('mgInto').value = '';
+  document.getElementById('mgReason').value = '';
+  document.getElementById('mgPreview').innerHTML = '';
+  // If the board already knows which ticket fulfilled this one, offer it.
+  const fu = fulfilledUnderReplacementIds(APP.data.service);
+  const suggested = fu.get(fromId);
+  if (suggested) {
+    document.getElementById('mgInto').value = suggested;
+    mgPreviewTarget();
+  }
+  document.getElementById('mergeTicketModal').classList.add('show');
+}
+function mgPreviewTarget() {
+  const id = (document.getElementById('mgInto').value || '').trim().toUpperCase();
+  const el = document.getElementById('mgPreview');
+  if (!id) { el.innerHTML = ''; return; }
+  const b = APP.data.service.find(r => r.request_id === id);
+  el.innerHTML = b
+    ? `Into <b>${id}</b> \u00b7 ${escapeHtml(b.app_sn||'no serial')} \u00b7 ${escapeHtml(b.clinic||'unknown clinic')} \u00b7 ${b.status||''}`
+    : `<span style="color:var(--danger)">No ticket ${escapeHtml(id)} in this system</span>`;
+}
+async function confirmMergeTicket() {
+  if (!pendingMerge) return;
+  const intoId = (document.getElementById('mgInto').value || '').trim().toUpperCase();
+  const reason = document.getElementById('mgReason').value.trim();
+  const btn = document.getElementById('confirmMergeBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Merging\u2026'; }
+  try {
+    const ok = await mergeTickets(pendingMerge.request_id, intoId, reason);
+    if (ok) { closeModal('mergeTicketModal'); pendingMerge = null; renderAdmin(); }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Merge Ticket'; }
+  }
+}
+
 function fulfilledUnderReplacementIds(rows) {
   const byId = new Map();
   for (const r of rows) byId.set(r.request_id, r);
@@ -9295,6 +9484,10 @@ function renderFinalQcList() {
                Client-requested (2026-09-10): now expands inline ("cascade")
                instead of opening the modal -- see toggleFinalQcDetailRow. -->
           <button class="qc-btn" style="background:var(--panel)" onclick="toggleFinalQcDetailRow('${r.request_id}')">${finalQcDetailExpanded.has(r.request_id)?'▴ Hide Details':'▾ View Details'}</button>
+          <!-- Client-requested (2026-09-25, Isaac): merge, for the case where
+               this ticket’s unit already went out under another one. Live
+               board only, never the history list further down. -->
+          <button class="qc-btn" style="background:var(--panel)" onclick="openMergeTicket('${r.request_id}')">⇄ Merge</button>
         </div>
         ${needsElecSafety ? leithanElecFieldsHtml(r) : ''}
         ${finalQcDetailExpanded.has(r.request_id) ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">${buildFinalQcDetailHtml(r)}</div>` : ''}
@@ -14851,8 +15044,31 @@ function openFinalQcFail(id) {
   document.getElementById('fqFailSummary').textContent =
     `${r.app_sn||''} · ${r.clinic||''} — will return to ${r.technician || 'the assigned technician'}`;
   document.getElementById('fqFailReason').value = '';
-  document.querySelectorAll('input[name="fqFailCategory"]').forEach(el => el.checked = false);
+  document.querySelectorAll('input[name="fqFailCategory"]').forEach(el => { el.checked = false; el.onchange = onFqFailCategoryChange; });
+  document.getElementById('fqTypoSn').value = '';
+  document.getElementById('fqTypoHint').textContent = '';
+  onFqFailCategoryChange();
   document.getElementById('finalQcFailModal').classList.add('show');
+}
+
+// Typo turns this modal into a serial correction: different field, different
+// wording, different button. Everything else about the modal is unchanged, so
+// Functional/Cosmetic behave exactly as they always have.
+function onFqFailCategoryChange() {
+  const cat = document.querySelector('input[name="fqFailCategory"]:checked')?.value;
+  const isTypo = cat === 'typo';
+  const r = pendingFinalQcFail;
+  document.getElementById('fqTypoFields').style.display = isTypo ? '' : 'none';
+  document.getElementById('fqFailReasonLabel').textContent = isTypo ? 'What was wrong with the serial? *' : 'Reason for Failure *';
+  document.getElementById('fqFailReason').placeholder = isTypo
+    ? 'e.g. transposed digits on check-in'
+    : 'What needs to be fixed before this can pass?';
+  const btn = document.getElementById('confirmFinalQcFailBtn');
+  if (btn) btn.textContent = isTypo ? 'Save Corrected Serial' : '\u2717 Fail + Return to Technician';
+  const sum = document.getElementById('fqFailSummary');
+  if (sum && r) sum.textContent = isTypo
+    ? `${r.app_sn||''} \u00b7 ${r.clinic||''} \u2014 corrects the serial everywhere it was recorded for this job; stays in Final QC`
+    : `${r.app_sn||''} \u00b7 ${r.clinic||''} \u2014 will return to ${r.technician || 'the assigned technician'}`;
 }
 let finalQcFailBusy = false;
 async function confirmFinalQcFail() {
@@ -14861,7 +15077,8 @@ async function confirmFinalQcFail() {
   const reason = document.getElementById('fqFailReason').value.trim();
   if (!reason) { toast('Reason for failure is required'); document.getElementById('fqFailReason').focus(); return; }
   const categoryEl = document.querySelector('input[name="fqFailCategory"]:checked');
-  if (!categoryEl) { toast('Select a fail category (Functional or Cosmetic)'); return; }
+  if (!categoryEl) { toast('Select a category (Functional, Cosmetic or Typo)'); return; }
+  if (categoryEl.value === 'typo') { await applyFinalQcSerialTypo(r, reason); return; }
   finalQcFailBusy = true;
   const btn = document.getElementById('confirmFinalQcFailBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; }
@@ -14874,6 +15091,84 @@ async function confirmFinalQcFail() {
   } finally {
     finalQcFailBusy = false;
     if (btn) { btn.disabled = false; btn.textContent = '✗ Fail + Return to Technician'; }
+  }
+}
+
+// Leithan double-checks the serial at his station, so this is where a
+// mistyped one gets caught. Client-requested 2026-09-25 (Isaac): the
+// corrected serial "should be the finalized serial that populates and
+// backfills for incorrect typed apps".
+//
+// Backfill scope is deliberately narrow: only rows that belong to THIS
+// request_id are rewritten (service_requests, its billing entry, its
+// recharge sheet). Tables keyed by serial alone (stock_records,
+// recharge_generations, applicators) are NOT rewritten, because a mistyped
+// serial can be a real other unit’s serial -- silently rewriting those
+// would move a different applicator’s history onto this job. Anything
+// found there is reported to Leithan instead, so a person decides.
+async function applyFinalQcSerialTypo(r, reason) {
+  const el = document.getElementById('fqTypoSn');
+  const corrected = (el?.value || '').trim().toUpperCase();
+  const original = (r.app_sn || '').trim();
+  if (!corrected) { toast('Enter the corrected serial number'); el?.focus(); return; }
+  if (corrected === original) { toast('That is the same serial that is already on this job'); return; }
+
+  // Refuse if the corrected serial already belongs to another live job --
+  // that is two units being conflated, not a typo, and it needs a person.
+  const clash = APP.data.service.find(s => s.request_id !== r.request_id && !s.voided &&
+    (s.app_sn || '').trim().toUpperCase() === corrected && s.status !== 'Shipped');
+  if (clash) {
+    toast(`${corrected} is already on ${clash.request_id} (${clash.clinic||'unknown clinic'}) \u2014 correct that one first or raise it with Isaac`);
+    return;
+  }
+
+  finalQcFailBusy = true;
+  const btn = document.getElementById('confirmFinalQcFailBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving\u2026'; }
+  try {
+    // The correction record goes in FIRST: if the updates below fail half
+    // way, the trail still says what was attempted and by whom.
+    const { error: corrErr } = await sb.from('correction_records').insert({
+      corrected_by: APP.session.user_id, entity_type: 'service_request', entity_id: r.request_id,
+      field_name: 'app_sn', original_value: original || '(blank)', corrected_value: corrected,
+      reason: `Final QC typo correction \u00b7 ${reason}`,
+    });
+    if (corrErr) { toast(friendlyError(corrErr, 'Could not record the correction')); return; }
+
+    const { data: srRows, error: srErr } = await withRetry(() => sb.from('service_requests')
+      .update({ app_sn: corrected })
+      .eq('request_id', r.request_id).eq('voided', false).select('request_id'),
+      {label:'Final QC serial correction'});
+    if (srErr) { toast(friendlyError(srErr, 'Correction recorded, but the job could not be updated')); return; }
+    if (!srRows || !srRows.length) { toast('Correction recorded, but the job did not update \u2014 refresh and try again'); return; }
+
+    // Same job, other tables. Both are keyed by request_id, so neither can
+    // touch another unit. A failure here is reported, never swallowed.
+    const also = [];
+    const { data: bRows, error: bErr } = await sb.from('billing_entries').update({ app_sn: corrected }).eq('request_id', r.request_id).select('billing_id');
+    if (bErr) also.push('billing entry failed'); else if (bRows && bRows.length) also.push(`${bRows.length} billing row${bRows.length===1?'':'s'}`);
+    const { data: rcRows, error: rcErr } = await sb.from('recharge_sheets').update({ app_sn: corrected }).eq('request_id', r.request_id).select('sheet_id');
+    if (rcErr) also.push('recharge sheet failed'); else if (rcRows && rcRows.length) also.push(`${rcRows.length} recharge sheet${rcRows.length===1?'':'s'}`);
+
+    // Serial-keyed tables: look, report, do not touch.
+    let stranded = 0;
+    if (original) {
+      const { data: st } = await sb.from('stock_records').select('stock_record_id').eq('app_sn', original).is('exited_at', null);
+      stranded = (st || []).length;
+    }
+
+    await logAudit('work', 'Final QC serial typo corrected',
+      `${r.request_id} \u00b7 "${original||'(blank)'}" \u2192 "${corrected}" \u00b7 ${reason}`,
+      r.request_id, corrected, APP.session.name);
+
+    closeModal('finalQcFailModal');
+    toast(`Serial corrected to ${corrected}${also.length ? ' \u00b7 also updated ' + also.join(', ') : ''}`);
+    if (stranded) toast(`Heads up: ${stranded} open stock record${stranded===1?'':'s'} still under ${original} \u2014 tell Isaac so stock can be sorted out`);
+    await refreshServiceData();
+    renderAdmin();
+  } finally {
+    finalQcFailBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Corrected Serial'; }
   }
 }
 
@@ -17527,6 +17822,7 @@ function rcOnAppIdentityChange() {
   const type = document.getElementById('rcAppType').value;
   const serial = document.getElementById('rcAppSerial').value.trim();
   const strip = document.getElementById('rcRefurbStrip');
+  rcCheckElecBackfill(document.getElementById('rcAppSn')?.value || (type && serial ? type + serial : ''));
   if (!type || !serial) { strip.textContent = ''; rcValidate(); return; }
   strip.textContent = 'Loading recharge count…';
   // Preview only, queries the actual history directly (recharge_generations)
@@ -17682,6 +17978,22 @@ function rcFilterElectrodeSerial(el) {
   if (/^n(\/a?)?$/i.test(v)) return; // "n", "n/", or "n/a" (any case) -- leave as typed
   el.value = v.replace(/\D/g,'').slice(0,5);
 }
+// Set by rcCheckElecBackfill whenever the serial on the sheet changes.
+// rcValidate is synchronous and runs on every keystroke, so the database
+// answer is resolved once, here, rather than being awaited inside it.
+let rcElecBackfillRequired = false;
+async function rcCheckElecBackfill(sn) {
+  rcElecBackfillRequired = await replacementSnNeedsElecBackfill(sn);
+  const note = document.getElementById('rcElecBackfillNote');
+  if (note) {
+    note.style.display = rcElecBackfillRequired ? '' : 'none';
+    note.textContent = rcElecBackfillRequired
+      ? 'This serial goes out as a replacement and has no Electrical Safety (\u00a710) on record. It must be backfilled here before this sheet can be generated.'
+      : '';
+  }
+  rcValidate();
+}
+
 function rcValidate() {
   const isLeithan = hasElecSafetyAccess();
   const identityOk = document.getElementById('rcAppSerial').value.trim() &&
@@ -17696,14 +18008,21 @@ function rcValidate() {
     : identityOk &&
       document.getElementById('rcRef110').value.trim() &&
       document.getElementById('rcRef1116').value.trim() &&
-      document.getElementById('rcElPos').value.trim();
+      document.getElementById('rcElPos').value.trim() &&
+      // Client-requested (2026-09-25, Isaac): a replacement serial with no
+      // §10 on record cannot have its sheet generated by someone who has no
+      // Electrical Safety access -- only whoever runs the device can backfill
+      // it, and the whole point is that the record is real.
+      !rcElecBackfillRequired;
   const btn = document.getElementById('rcGenerateBtn');
   btn.disabled = !ok;
   document.getElementById('rcValidationMsg').textContent = ok
     ? 'Ready to generate.'
     : isLeithan
       ? 'Fill in Applicator Serial/Type, Recharge Date, all of Electrical Safety (§10), then sign off to enable Generate.'
-      : 'Fill in Applicator Serial/Type, Recharge Date, and all of §12 to enable Generate.';
+        : rcElecBackfillRequired
+        ? 'Electrical Safety (\u00a710) is required for this replacement serial and has to be filled in by someone with Electrical Safety access.'
+        : 'Fill in Applicator Serial/Type, Recharge Date, and all of §12 to enable Generate.';
 }
 
 // Click-to-sign (Isaac: "similar to how DocuSign click to sign is for
@@ -19788,7 +20107,16 @@ function accountingRowFields(r) {
     destination_swid: r.destination_swid || '',
     destination_doctor: r.destination_doctor || '',
     outgoing_service_job_id: r.outgoing_service_job_id || '',
-    tech_notes: r.tech_notes,
+    // Client-requested (2026-09-25, Isaac): "on the accounting sheet it
+    // should be a column for tech notes and a separate column for check in
+    // notes". Both columns already existed, but tech_notes is dual-written
+    // with the check-in text at check-in, so Technician Notes repeated what
+    // Check-In Notes already said and accounting could not tell them apart.
+    // splitTicketNotes strips the check-in copy only when tech_notes BEGINS
+    // with that exact text, so appended tech content (QC FAILED:, SCRAP:,
+    // "Used to replace:", "Tech Marked As Unknown") survives untouched, and
+    // pre-migration-75 rows (legacy:true) export exactly as they did before.
+    tech_notes: splitTicketNotes(r).tech,
     // "Cartridges Sent" is written at Final QC pass time (fqCarts field) and
     // only ever required for Leithan/billing -- everyone else passing Final
     // QC leaves it blank, and on backlog units Leithan has no way to know
