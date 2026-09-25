@@ -2676,7 +2676,7 @@ canvas { max-width: 100%; }
                  reads in every theme. -->
             <div style="background:var(--warning-s);border:1px solid rgba(180,83,9,.28);color:var(--warn);border-radius:var(--r-sm);padding:7px 12px;font-size:12px;font-weight:600;margin:-8px 0 18px">Search SN in Ready Queue before Ad-Hocing.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
-              <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value);applySnTypePrefix('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
+              <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value);applySnTypePrefix('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()">
                 <!-- Client-requested (2026-09-03 call, "I meant Ad-Hoc
                      Entry"): same bypass as Check-In -- see ciSnUnknown.
@@ -2808,7 +2808,7 @@ canvas { max-width: 100%; }
                   <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK + REPAIR-SENT TO MTS. -->
                   <div class="fg" id="quReplacementGroup" style="display:none">
                     <label class="fl" id="quReplacementTypeLabel">Replacement App Type *</label>
-                    <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value);applySnTypePrefix('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                    <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value);applySnTypePrefix('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select>
                     <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
                     <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
                     <!-- Client-requested (2026-09-17, Isaac): "unknown"
@@ -3047,7 +3047,7 @@ canvas { max-width: 100%; }
               <!-- Not actually required (see submitCheckInMyWork) -- the *
                    was misleading, dropped per client request 2026-08-13. -->
               <div class="fg" style="margin:0"><label class="fl">App Type</label>
-                <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value);applySnTypePrefix('mwCiSn',this.value);checkSnAppTypeSMismatch(document.getElementById('mwCiSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value);applySnTypePrefix('mwCiSn',this.value);checkSnAppTypeSMismatch(document.getElementById('mwCiSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select>
               </div>
               <div class="fg" style="margin:0" id="mwCiDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0;display:none" id="mwCiTrtDoctorWrap">
@@ -3241,7 +3241,7 @@ canvas { max-width: 100%; }
             <!-- Not actually required (see submitCheckIn) -- the * was
                  misleading, dropped per client request 2026-08-13. -->
             <div class="fg" style="margin:0"><label class="fl">App Type</label>
-              <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value);applySnTypePrefix('ciSn',this.value);checkSnAppTypeSMismatch(document.getElementById('ciSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+              <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value);applySnTypePrefix('ciSn',this.value);checkSnAppTypeSMismatch(document.getElementById('ciSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select>
             </div>
             <div class="fg" style="margin:0" id="ciDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0;display:none" id="ciTrtDoctorWrap">
@@ -11748,8 +11748,8 @@ function renderBacklogTab() {
     const needsRepl = NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn;
     const isUpgrade = (r.work_done||'').toUpperCase() === 'UPGRADE TO';
     const replTypeOptions = isUpgrade
-      ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
-      : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+      ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
+      : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'];
     // How long since it hit the dock (checked in), regardless of how long
     // it's specifically sat in Backlog status -- answers "how long has
     // this actually been here" the way the floor actually thinks about it.
@@ -12110,10 +12110,10 @@ async function renderActiveJobs() {
     const replacementSnLabel = isUpgrade ? 'Work Done *' : (snOptional ? 'Replacement App SN' : 'Replacement App SN *');
     const replacementHint = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
     const replacementTypeOptions = isUpgrade
-      ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+      ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
       : currentWork === 'RETURN TO STOCK'
-      ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
-      : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+      ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
+      : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'];
     // Final QC fail routes the job straight back here (see 'final_qc' in
     // demoApi) and prepends "QC FAILED: <reason>" to tech_notes -- surfaced
     // as a red alert right on the card instead of buried in the Tech Notes
@@ -12148,7 +12148,7 @@ async function renderActiveJobs() {
             <div class="wip-label">App Type *</div>
             <select class="wip-val" id="jt-${r.request_id}" onchange="autoFillOutgoingShockPct(document.getElementById('jw-${r.request_id}')?.value, this.value, 'jso-${r.request_id}'); const b=document.getElementById('jref110btn-${r.request_id}'); if(b) b.style.display = (this.value && !this.value.includes('S')) ? '' : 'none'; checkSnAppTypeSMismatch('${r.app_sn||''}', this.value);">
               <option value="">Select</option>
-              ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o=>`<option value="${o}" ${r.app_type===o?'selected':''}>${o}</option>`).join('')}
+              ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'].map(o=>`<option value="${o}" ${r.app_type===o?'selected':''}>${o}</option>`).join('')}
             </select>
           </div>
           <!-- Client-requested (2026-09-08, Phase 3): if this row hasn't
@@ -12720,10 +12720,10 @@ function onInlineWorkChange(id) {
   // version of this same logic).
   const isReturnToStock = w === 'RETURN TO STOCK';
   const replacementTypeOptions = isUpgrade
-    ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+    ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
     : isReturnToStock
-    ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
-    : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+    ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
+    : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'];
   if (typeEl) {
     const current = typeEl.value;
     typeEl.innerHTML = '<option value="">Select</option>' + replacementTypeOptions.map(o => `<option value="${o}" ${current===o?'selected':''}>${o}</option>`).join('');
@@ -13550,10 +13550,10 @@ function applyReplacementTypeOptions(selectEl, workDone) {
   // NOT HERE/REPAIR-REPLACEMENT where it's a real outgoing unit.
   const isReturnToStock = w === 'RETURN TO STOCK';
   const options = isUpgrade
-    ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+    ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
     : isReturnToStock
-    ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
-    : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+    ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
+    : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'];
   if (!selectEl) return;
   const current = selectEl.value;
   selectEl.innerHTML = '<option value="">Select</option>' + options.map(o => `<option value="${o}" ${current===o?'selected':''}>${o}</option>`).join('');
@@ -14000,7 +14000,18 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // SCRAP always overrides -- never goes through Done/Pending Final QC or
   // sits In Progress, straight to Out of Order regardless of which button
   // was clicked (client-requested 2026-08-15).
-  if (NEEDS_SCRAP.has(w)) params.status = 'Out of Order';
+  // Client-requested (2026-09-26, Isaac): "any ad hoc done should be
+  // going straight to active jobs tab not just moved to where they
+  // selected." Scoped to Ad-Hoc/Quick Update only -- saveInlineUpdate
+  // (the Active Jobs card's own save) is untouched, still routes
+  // straight to Out of Order the moment Scrap is marked Done there, per
+  // his earlier request (2026-08-15). saveQuickUpdate is NEVER called
+  // with markDone=true from Ad-Hoc's own UI (confirmed: every call site
+  // is either the default or an explicit false), so gating this on
+  // markDone means it simply never fires from Ad-Hoc anymore -- the job
+  // lands In Progress here, and only jumps to Out of Order once someone
+  // actually marks it Done from Active Jobs.
+  if (markDone && NEEDS_SCRAP.has(w)) params.status = 'Out of Order';
   // REMOVED (2026-09-08): same fix as saveInlineUpdate's identical
   // override -- see that one's fuller comment. This had no markDone gate
   // at all, jumping straight to 'TRT Stock' status on a plain
@@ -14012,7 +14023,11 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // condition) once the job actually reaches it normally.
   // Client-requested (2026-08-16): REPAIR-SENT TO MTS routes straight to
   // "To MTS" instead of the normal pipeline, same override pattern.
-  if (NEEDS_MTS.has(w)) params.status = 'To MTS';
+  // Client-requested (2026-09-26, Isaac): same fix as Scrap just above
+  // -- see that comment for the full reasoning. saveInlineUpdate keeps
+  // its own unconditional MTS override exactly as it was
+  // (2026-08-16), so Active Jobs behaves exactly as before.
+  if (markDone && NEEDS_MTS.has(w)) params.status = 'To MTS';
   // Client-requested (2026-08-17): a TRT Stock unit (clinic 'TRT Stock',
   // no real customer) marked Done with no replacement SN tying it to
   // another job has nowhere real to ship to -- Backlog instead, same
@@ -14049,12 +14064,20 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   await api('update_status', params);
   // REMOVED (2026-09-08): redundant now, case 'final_qc' does this same
   // applicators sync itself once RETURN TO STOCK actually reaches it.
-  if (NEEDS_MTS.has(w) && sr?.app_sn) {
+  // Client-requested (2026-09-26, Isaac): both of these used to fire the
+  // instant Send to MTS was picked, regardless of markDone -- that would
+  // have left the applicator's own inventory record saying "at MTS" and a
+  // real audit trail entry saying it was shipped, while the ticket itself
+  // now correctly sits In Progress in Active Jobs (see the markDone gate
+  // just above on params.status). Gated the same way so the applicator
+  // record and the audit log only say "gone to MTS" once the job is
+  // actually marked Done, matching what really happened.
+  if (markDone && NEEDS_MTS.has(w) && sr?.app_sn) {
     await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
   }
 
   // Auto-log MTS event if REPAIR-SENT TO MTS
-  if (NEEDS_MTS.has(w)) {
+  if (markDone && NEEDS_MTS.has(w)) {
     logAudit('mts', 'Sent to MTS Germany',
       `App SN: ${sr?.app_sn||''} · Reason: ${params.mts_reason}`,
       id, sr?.app_sn||'', APP.session.name);
