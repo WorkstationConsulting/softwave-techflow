@@ -132,13 +132,13 @@
      column before). Still its own token set rather than the theme-swapped
      --surface/--text ones, so the sidebar can be tuned on its own and the
      dark/gray themes can override just these six values. */
-  --sb-bg:      #FFFFFF;
-  --sb-bg2:     #F3F7FE;
-  --sb-border:  #E9EFF8;
-  --sb-text:    #43536E;
-  --sb-text-dim:#6B7C96;
-  --sb-active-bg: #E9F1FE;
-  --sb-active-text: #1D4ED8;
+  --sb-bg:      #0E2A5E;
+  --sb-bg2:     #17376F;
+  --sb-border:  rgba(255,255,255,.11);
+  --sb-text:    #C9D8F2;
+  --sb-text-dim:#93A9CE;
+  --sb-active-bg: #2563EB;
+  --sb-active-text: #FFFFFF;
 
   /* ── BACKWARD COMPAT ALIASES ──────────────────────────────── */
   /* These map old token names to new ones so no JS breaks */
@@ -198,8 +198,8 @@
   --tint-info:rgba(91,141,239,.12);    --tint-info-bd:rgba(91,141,239,.26);    --tint-info-ic:rgba(91,141,239,.24);
   --tint-warn:rgba(251,191,36,.10);    --tint-warn-bd:rgba(251,191,36,.22);    --tint-warn-ic:rgba(251,191,36,.20);
   --tint-purple:rgba(196,168,255,.12); --tint-purple-bd:rgba(196,168,255,.26); --tint-purple-ic:rgba(196,168,255,.24);
-  --sb-bg:#101927; --sb-bg2:#18233A; --sb-border:rgba(255,255,255,.08);
-  --sb-text:#C3CFE2; --sb-text-dim:#93A3BC; --sb-active-bg:rgba(91,141,239,.18); --sb-active-text:#9EC0FF;
+  --sb-bg:#0B2049; --sb-bg2:#132C5C; --sb-border:rgba(255,255,255,.10);
+  --sb-text:#C3D4EF; --sb-text-dim:#8EA4C9; --sb-active-bg:#2563EB; --sb-active-text:#FFFFFF;
 }
 
 /* Gray mode */
@@ -208,8 +208,8 @@
   --border:#CFD9E8; --border2:#BFCCDF; --divider:#D7DFEC;
   --text:#0C1729; --text2:#22314A; --muted:#44556F; --faint:#556780;
   --flag-s:rgba(194,38,45,.20);
-  --sb-bg:#EEF2F9; --sb-bg2:#E2E9F4; --sb-border:#CFD9E8;
-  --sb-text:#3A4A63; --sb-text-dim:#5D6E88; --sb-active-bg:#DCE7FA; --sb-active-text:#1D4ED8;
+  --sb-bg:#0E2A5E; --sb-bg2:#17376F; --sb-border:rgba(255,255,255,.11);
+  --sb-text:#C9D8F2; --sb-text-dim:#93A9CE; --sb-active-bg:#2563EB; --sb-active-text:#FFFFFF;
 }
 
 /* ── RESET ─────────────────────────────────────────────────────── */
@@ -689,7 +689,6 @@ input, select, textarea { font-family: var(--font); }
    --sb-* tokens rather than the theme-swapped --surface/--text tokens. */
 .sidebar {
   width: var(--sw); background: var(--sb-bg);
-  border-right: 1px solid var(--sb-border);
   display: flex; flex-direction: column; flex-shrink: 0; height: 100vh; height: 100dvh;
   /* One continuous scroll for the whole sidebar (logo, nav, user chip)
      instead of a fixed header/footer sandwiching an independently-scrolling
@@ -711,7 +710,7 @@ input, select, textarea { font-family: var(--font); }
   overflow: hidden;
 }
 .sb-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sb-name { font-family: var(--font-display); font-size: 16px; font-weight: 800; letter-spacing: -.02em; color: var(--navy-ink); }
+.sb-name { font-family: var(--font-display); font-size: 16px; font-weight: 800; letter-spacing: -.02em; color: #fff; }
 .sb-sub { font-size:11px; color: var(--sb-text-dim); margin-top: 1px; letter-spacing: .01em; }
 .sb-nav { padding: 6px 12px 12px; }
 .sidebar-section { margin-bottom: 2px; }
@@ -725,7 +724,7 @@ input, select, textarea { font-family: var(--font); }
   color: var(--sb-text); transition: background .13s ease, color .13s ease; margin-bottom: 2px;
   border: none; background: transparent; width: 100%; text-align: left; font-family: var(--font);
 }
-.nav-item:hover { background: var(--sb-bg2); color: var(--navy-ink); }
+.nav-item:hover { background: var(--sb-bg2); color: #fff; }
 .nav-item.on { background: var(--sb-active-bg); color: var(--sb-active-text); font-weight: 600; }
 .nav-item .ni { display: flex; flex-shrink: 0; opacity: .62; transition: opacity .13s ease; }
 .nav-item.on .ni, .nav-item:hover .ni { opacity: 1; }
@@ -749,7 +748,7 @@ input, select, textarea { font-family: var(--font); }
 .user-chip { background: var(--sb-bg2); border: 1px solid var(--sb-border); border-radius: var(--r); padding: 9px 11px; display: flex; align-items: center; gap: 10px; cursor: pointer; transition: all .13s ease; }
 .user-chip:hover { background: var(--sb-active-bg); border-color: var(--navy-s2); }
 .u-av { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size:11px; color: #fff; flex-shrink: 0; }
-.u-nm { font-size: 12.5px; font-weight: 600; color: var(--navy-ink); }
+.u-nm { font-size: 12.5px; font-weight: 600; color: #fff; }
 .u-rl { font-size:11px; color: var(--sb-text-dim); }
 .u-out { font-size:11px; color: var(--sb-text-dim); margin-left: auto; font-weight: 600; }
 
@@ -907,19 +906,11 @@ input, select, textarea { font-family: var(--font); }
   display: flex; align-items: center; justify-content: center;
   background: var(--info-s); color: var(--info);
 }
-/* Sparkline — bleeds to the card edges (negative margins match .kpi's own
-   padding), clipped back to the corner radius by .kpi's overflow:hidden. */
-.kpi-spark { grid-column: 1 / -1; grid-row: 2; margin: 12px -20px -20px -20px; line-height: 0; color: var(--info); }
-.kpi-spark svg { display: block; width: 100%; height: 46px; }
-/* Sparkline inherits its variant's hue via currentColor (see sparklineSvg). */
-.kpi.kpi-ok .kpi-spark      { color: var(--success); }
-.kpi.kpi-primary .kpi-spark { color: var(--info); }
-.kpi.kpi-warn .kpi-spark    { color: var(--warning); }
-.kpi.kpi-purple .kpi-spark  { color: var(--purple); }
-/* Trend chip — only rendered where a real period-over-period comparison
-   exists (see kpiTrendChip). Direction colour assumes "up is good", which
-   is true for the throughput metrics it's used on; pass the polarity
-   explicitly if that ever stops holding. */
+/* Trend chip. Live Room dropped its sparklines and trend chips on 2026-09-25
+   (client request: the stat cards read as plain cards, like the Tickets row),
+   so this is now used only by the KPI Dashboard's First Pass Yield headline
+   via trendChipHtml. Direction colour assumes "up is good", which holds for
+   yield; pass the polarity explicitly if that ever stops being true. */
 .kpi-trend { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
 .kpi-trend-ic {
   display: inline-flex; align-items: center; justify-content: center;
@@ -951,10 +942,10 @@ input, select, textarea { font-family: var(--font); }
 .chart-headline { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 2px 0 10px; }
 .chart-headline-v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1; color: var(--text); }
 .chart-headline-l { font-size:11px; color: var(--muted); }
-.kpi.kpi-ok      { background: var(--tint-ok);     border-color: var(--tint-ok-bd); }
-.kpi.kpi-primary { background: var(--tint-info);   border-color: var(--tint-info-bd); }
-.kpi.kpi-warn    { background: var(--tint-warn);   border-color: var(--tint-warn-bd); }
-.kpi.kpi-purple  { background: var(--tint-purple); border-color: var(--tint-purple-bd); }
+/* Client-requested (2026-09-25): every stat card is a plain white card of the
+   same size, matching the Tickets row. The whole-card pastel tint is gone; the
+   meaning signal stays on the number itself (see the :not(:has(.kpi-icon))
+   rules below), which is what the Tickets/Billing/CS/Audit rows already do. */
 .kpi.kpi-ok .kpi-icon      { background: var(--tint-ok-ic);     color: var(--success); }
 .kpi.kpi-primary .kpi-icon { background: var(--tint-info-ic);   color: var(--info); }
 .kpi.kpi-warn .kpi-icon    { background: var(--tint-warn-ic);   color: var(--warning); }
@@ -1530,7 +1521,21 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
    .kpi:not(:has(.kpi-icon)) above, used by Billing/CS/Audit), where the
    color signal lives on the number itself instead of a decorative icon.
    Following that instead of a new pattern. */
-.kpi-mini { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 12px 14px; }
+/* Live Room's nine compact stats. Five across, then four -- the ninth spans
+   the leftover cell so the block ends flush instead of trailing a ragged gap
+   (the old auto-fit grid gave six then three, with three empty cells). The
+   :nth-child(9):last-child guard means it only does this while there really
+   are nine; add or remove one and it falls back to a plain grid. */
+#liveKpisCompact { grid-template-columns: repeat(5, 1fr); gap: 10px; }
+#liveKpisCompact .kpi-mini:nth-child(9):last-child { grid-column: span 2; }
+@media (max-width: 1250px) {
+  #liveKpisCompact { grid-template-columns: repeat(3, 1fr); }
+  #liveKpisCompact .kpi-mini:nth-child(9):last-child { grid-column: auto; }
+}
+@media (max-width: 640px) {
+  #liveKpisCompact { grid-template-columns: repeat(2, 1fr); }
+}
+.kpi-mini { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 16px; }
 .kpi-mini-v { font-family: var(--mono); font-size: 19px; font-weight: 700; line-height: 1.15; color: var(--text); white-space: nowrap; }
 .kpi-mini.mini-success .kpi-mini-v { color: var(--success); }
 .kpi-mini.mini-warning .kpi-mini-v { color: var(--warning); }
@@ -2418,7 +2423,7 @@ canvas { max-width: 100%; }
           </div>
         </div>
         <div class="kpi-row" id="liveKpis"></div>
-        <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(155px,1fr));margin-bottom:20px" id="liveKpisCompact"></div>
+        <div class="smg" style="margin-bottom:20px" id="liveKpisCompact"></div>
         <!-- Analytics -->
         <div class="live-charts-row">
           <!-- Client correction (2026-08-16): back to a donut with
@@ -2483,11 +2488,11 @@ canvas { max-width: 100%; }
           <!-- Client-requested (2026-08-24): swapped with Operational
                Notices' old spot -- Priority Alerts is now the row-2 short
                panel, not the tall column. -->
-          <div class="panel panel-flat" style="grid-area:priority">
+          <div class="panel panel-flat" style="grid-area:priority;align-self:stretch">
             <div class="p-hd"><span class="p-title">Priority Alerts</span><span class="p-meta alert" id="priorityCount">— open</span></div>
             <div id="priorityFeed"></div>
           </div>
-          <div class="panel panel-flat" style="grid-area:failedqc">
+          <div class="panel panel-flat" style="grid-area:failedqc;align-self:stretch">
             <div class="p-hd"><span class="p-title">Failed QC · Rework Required</span><span class="p-meta alert" id="failedCount">—</span></div>
             <div id="failedFeed"></div>
           </div>
@@ -9559,90 +9564,12 @@ function buildFinalQcDetailHtml(r) {
   return html || '<div class="empty-state">No details on file for this job.</div>';
 }
 
-// ══ KPI SPARKLINES / TREND CHIPS ═══════════════════════════════════════════
-// Dashboard-card treatment for the Live Room tiles (2026-09-23). Two rules
-// here are deliberate, both learned from bugs already fixed in this file:
-//   1. A sparkline is drawn ONLY where a real per-day series exists. The
-//      three snapshot tiles (In Progress / Pending Final QC / Ready Queue)
-//      are point-in-time counts -- there is no honest way to reconstruct
-//      what they read last Tuesday -- so they get the new card layout and
-//      no chart. Nothing here ever fabricates a number to fill a gap (see
-//      the Math.random() incident on the Shipped-last-7-days chart, which
-//      invented activity contradicting the KPI card next to it).
-//   2. Day bucketing goes through nyDateFromTs, never the viewer's own
-//      device timezone -- same Eastern (EST/EDT) fix as that chart.
-
-// Final-QC events per Eastern day for the last `days` days. One small
-// query for the window; bucketed client-side so the day boundaries use the
-// same helper as everything else. Returns null on failure -- callers then
-// render the card with no sparkline rather than a fake one.
-async function finalQcDailySeries(days = 12) {
-  const keys = [];
-  for (let i = days - 1; i >= 0; i--) keys.push(nyDateFromTs(new Date(Date.now() - i * 86400000).toISOString()));
-  const { start } = nyDayRangeUTC(keys[0]);
-  const { data, error } = await sb.from('qc_events')
-    .select('result,performed_at').eq('qc_stage', 'final').gte('performed_at', start);
-  if (error || !data) return null;
-  const passed = {}, all = {};
-  keys.forEach(kk => { passed[kk] = 0; all[kk] = 0; });
-  for (const ev of data) {
-    const d = nyDateFromTs(ev.performed_at);
-    if (!(d in all)) continue;
-    all[d]++;
-    if (ev.result === 'pass') passed[d]++;
-  }
-  return { keys, passed: keys.map(kk => passed[kk]), all: keys.map(kk => all[kk]) };
-}
-
-// Area+line sparkline. Stretched to the card width on purpose (sparklines
-// are shape-not-scale), so no round end-marker -- a circle would render as
-// a visibly squashed ellipse at the varying card widths this grid produces.
-// Colour comes from currentColor, set per-variant on .kpi-spark in CSS: a
-// CSS variable does NOT resolve inside an SVG presentation attribute, and
-// a hardcoded hex would break the app's light/gray/dark theme switch.
-function sparklineSvg(values) {
-  if (!values || values.length < 2) return '';
-  const w = 240, h = 46, pad = 4;
-  const max = Math.max(...values), min = Math.min(...values);
-  const span = (max - min) || 1;
-  const px = i => (i / (values.length - 1)) * w;
-  const py = v => pad + (1 - (v - min) / span) * (h - pad * 2);
-  const line = values.map((v, i) => `${i ? 'L' : 'M'}${px(i).toFixed(1)},${py(v).toFixed(1)}`).join('');
-  const gid = 'spk' + Math.random().toString(36).slice(2, 9);
-  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="currentColor" stop-opacity=".20"/>
-        <stop offset="100%" stop-color="currentColor" stop-opacity="0"/>
-      </linearGradient></defs>
-      <path d="${line}L${w},${h}L0,${h}Z" fill="url(#${gid})"/>
-      <path d="${line}" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-    </svg>`;
-}
-
-// Trend chip for a daily series. Two corrections that matter on real shop
-// data, both confirmed against the live qc_events table:
-//   - The last point is TODAY, a partial day. Including it would show a
-//     fake collapse every morning, so it's excluded from the comparison
-//     (it's still drawn on the sparkline).
-//   - The shop doesn't run weekends, so those days are structural zeros.
-//     Comparing two uneven windows would let calendar alignment alone swing
-//     the number, so this compares the last 7 COMPLETE days against the 7
-//     before them -- exactly one weekend on each side, like for like.
-// Returns '' when there isn't enough real history to say anything.
-function kpiTrendChip(series, note) {
-  const full = (series || []).slice(0, -1);
-  if (full.length < 14) return '';
-  const avg = a => a.reduce((s, v) => s + v, 0) / a.length;
-  const before = avg(full.slice(-14, -7)), after = avg(full.slice(-7));
-  if (before === 0 && after === 0) return '';
-  let pct;
-  if (before === 0) pct = 100;
-  else pct = Math.round(((after - before) / before) * 100);
-  const dir = pct > 0 ? 'up' : pct < 0 ? 'dn' : 'flat';
-  return trendChipHtml(dir, `${pct > 0 ? '+' : ''}${pct}%`, note);
-}
-
+// ══ KPI TREND CHIP ════════════════════════════════════════════
+// The Live Room tiles carried sparklines and trend chips from 2026-09-23
+// until 2026-09-25, when the client asked for plain cards matching the
+// Tickets row. The series query, the SVG builder and the Live Room chip
+// went with them. What survives is the chip markup below, used by the KPI
+// Dashboard's First Pass Yield headline.
 // Shared chip markup. `text` arrives already formatted ("+4.1pp", "-2%") so
 // rate deltas and volume deltas can both use it -- see the pp note in the
 // FPY headline: a percent change OF a percentage is not the same statement
@@ -9656,10 +9583,7 @@ function trendChipHtml(dir, text, note) {
 }
 
 async function renderLiveRoom() {
-  // The daily series rides alongside the KPI call rather than after it --
-  // it feeds the two throughput tiles below and shouldn't cost a second
-  // round trip. A null result (query failed) just means no sparkline.
-  const [k, qcSeries] = await Promise.all([api('live_kpis'), finalQcDailySeries(15)]);
+  const k = await api('live_kpis');
   const today = new Date().toLocaleDateString('en-US', {timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric'});
   document.getElementById('liveDate').textContent = `SoftWave TRT · Applicator Refurbishment Operations · ${today}`;
   // Client-requested (2026-08-15 call): the original 4 KPIs kept together
@@ -9669,7 +9593,6 @@ async function renderLiveRoom() {
   // (see #liveKpis grid-template-columns override in the CSS).
   document.getElementById('liveKpis').innerHTML = `
     <div class="kpi kpi-ok">
-      <div class="kpi-icon">${ICONS.kpiActivity}</div>
       <div class="kpi-body">
         <div class="kpi-lbl">In Progress</div>
         <div class="kpi-val">${k.in_progress}</div>
@@ -9677,7 +9600,6 @@ async function renderLiveRoom() {
       </div>
     </div>
     <div class="kpi kpi-warn">
-      <div class="kpi-icon">${ICONS.kpiClock}</div>
       <div class="kpi-body">
         <div class="kpi-lbl">Pending Final QC</div>
         <div class="kpi-val">${k.pending_final_qc}</div>
@@ -9685,7 +9607,6 @@ async function renderLiveRoom() {
       </div>
     </div>
     <div class="kpi kpi-purple">
-      <div class="kpi-icon">${ICONS.kpiCheck}</div>
       <div class="kpi-body">
         <div class="kpi-lbl">Ready Queue</div>
         <div class="kpi-val">${k.ready_queue}</div>
@@ -9693,22 +9614,18 @@ async function renderLiveRoom() {
       </div>
     </div>
     <div class="kpi kpi-primary">
-      <div class="kpi-icon">${ICONS.kpiPackage}</div>
       <div class="kpi-body">
         <div class="kpi-lbl">To Be Shipped</div>
         <div class="kpi-val">${k.to_be_shipped_today}</div>
-        <div class="kpi-d">${qcSeries ? (kpiTrendChip(qcSeries.passed, 'vs prior week') || 'Leithan passed today') : 'Leithan passed today'}</div>
+        <div class="kpi-d">Leithan passed today</div>
       </div>
-      ${qcSeries ? `<div class="kpi-spark">${sparklineSvg(qcSeries.passed)}</div>` : ''}
     </div>
     <div class="kpi kpi-primary">
-      <div class="kpi-icon">${ICONS.kpiPackage}</div>
       <div class="kpi-body">
         <div class="kpi-lbl">Confirmed Shipped</div>
         <div class="kpi-val">${k.confirmed_shipped_today}</div>
-        <div class="kpi-d">${qcSeries ? (kpiTrendChip(qcSeries.all, 'vs prior week') || "Leithan QC'd today (pass + fail)") : "Leithan QC'd today (pass + fail)"}</div>
+        <div class="kpi-d">Leithan QC'd today (pass + fail)</div>
       </div>
-      ${qcSeries ? `<div class="kpi-spark">${sparklineSvg(qcSeries.all)}</div>` : ''}
     </div>`;
 
   // Compact per-day tiles -- shown small so Live Room stays the at-a-glance
