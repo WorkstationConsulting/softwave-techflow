@@ -4872,6 +4872,63 @@ canvas { max-width: 100%; }
      ensureXLSX()/ensurePDFLib() below -- most sessions never pay for either. -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<!-- Client-requested (2026-09-26, Isaac/Tobiloba): error monitoring, tuned
+     to stay real-bugs-only and stay inside the free-tier quota (~5,000
+     events/month). Error-only CDN bundle (bundle.min.js) -- no tracing, no
+     session replay, nothing that eats the quota on things that are not a
+     crash. Pinned version, not "latest": an unannounced SDK update should
+     never silently change what a shop-floor app does. -->
+<script src="https://browser.sentry-cdn.com/10.75.0/bundle.min.js" crossorigin="anonymous"></script>
+<script>
+(function () {
+  if (typeof Sentry === 'undefined') return; // CDN blocked/offline -- the app must still work with no monitoring
+  // Real deployment domains only. A DSN placeholder ships until Sentry has
+  // a real project -- Sentry.init with an empty/placeholder DSN is a safe
+  // no-op (the SDK just never actually sends), so this can go out ahead of
+  // that without doing anything until the real DSN replaces it below.
+  const SENTRY_DSN = ''; // <-- paste the real DSN here once the project exists
+  if (!SENTRY_DSN) return;
+  const OWN_HOSTS = ['techflow.workstationconsulting.com', location.hostname];
+  // Well-documented third-party/extension noise -- never a real bug in this
+  // codebase. Kept short and specific on purpose: a broad ignore pattern
+  // here would silently eat a real error that happens to share a word.
+  const IGNORE_MESSAGES = [
+    'ResizeObserver loop limit exceeded',
+    'ResizeObserver loop completed with undelivered notifications',
+    'Non-Error promise rejection captured',
+    'Script error.',
+    'top.GLOBALS',
+    /^Load failed$/,
+    /extension\//i,
+    /^(chrome|moz|safari)-extension:\/\//i,
+  ];
+  // A pathological retry loop (this app has a few -- withRetry, the
+  // realtime reconnect, the update-watch poll) could otherwise report the
+  // same failure hundreds of times and burn a month's quota in an hour.
+  // Once one browser session has reported this many, it has told Sentry
+  // everything it needs to -- stop, rather than keep paying for repeats.
+  const SENTRY_MAX_EVENTS_PER_SESSION = 25;
+  let sentryEventCount = 0;
+  Sentry.init({
+    dsn: SENTRY_DSN,
+    environment: location.hostname === 'techflow.workstationconsulting.com' ? 'production' : 'staging',
+    tracesSampleRate: 0, // error-only: the whole free-tier quota goes to real bugs, not performance samples
+    ignoreErrors: IGNORE_MESSAGES,
+    beforeSend(event) {
+      if (sentryEventCount >= SENTRY_MAX_EVENTS_PER_SESSION) return null;
+      // Drop anything whose stack trace never touches OUR code. A browser
+      // extension, an injected script, or a stray error attributed to the
+      // wrong origin all look like this -- real TechFlow bugs always have
+      // at least one frame on this app's own domain. Events with no frames
+      // at all (e.g. a deliberate Sentry.captureMessage) are let through.
+      const frames = event.exception?.values?.flatMap(v => v.stacktrace?.frames || []) || [];
+      if (frames.length && !frames.some(f => f.filename && OWN_HOSTS.some(host => f.filename.includes(host)))) return null;
+      sentryEventCount++;
+      return event;
+    },
+  });
+})();
+</script>
 <script>
 // ══ SUPABASE CLIENT ══════════════════════════════════════════════════════════
 // Auth boot used to hand-roll a localStorage purge here (inspecting raw
