@@ -46,48 +46,54 @@
 
 /* ── DESIGN TOKENS ────────────────────────────────────────────── */
 :root {
-  /* Primary — navy for structure and primary actions ONLY */
-  --navy:     #0B1F3A;
-  --navy-h:   #0F2A52;
-  --navy-s:   rgba(11,31,58,.07);
-  --navy-s2:  rgba(11,31,58,.13);
+  /* Primary — blue. The 2026-09-25 redesign moved the accent from the old
+     near-black navy to the reference design's blue: it now carries active
+     nav, primary buttons, links and focus rings. Token name kept as --navy
+     so none of the ~600 existing rules (or the JS that reads var(--navy))
+     need to change. */
+  --navy:     #2563EB;
+  --navy-h:   #1D4ED8;
+  --navy-s:   rgba(37,99,235,.08);
+  --navy-s2:  rgba(37,99,235,.15);
+  --navy-ink: #14213D;   /* dark blue-black, for headings and dark surfaces */
 
-  /* Neutral — layout and hierarchy */
-  --bg:       #F8FAFC;
+  /* Neutral — a blue-biased grey family, so nothing reads as flat mid-grey */
+  --bg:       #F4F7FC;
   --surface:  #FFFFFF;
-  --panel:    #F1F5F9;
-  /* Borders are deliberately near-invisible — cards read as "clean" via
-     shadow/spacing, not hairlines. Low-opacity black scales naturally with
-     whatever's underneath instead of needing a hand-picked hex per surface. */
-  --border:   rgba(15,23,42,.08);
-  --border2:  rgba(15,23,42,.13);
-  --divider:  rgba(15,23,42,.05);
+  --panel:    #F6F9FD;
+  /* Cards now carry a real hairline as well as a soft shadow -- the
+     reference design defines its cards with a visible edge, not shadow
+     alone, which is what stops a white card on a near-white page from
+     dissolving into it. */
+  --border:   #E7EDF7;
+  --border2:  #D8E2F0;
+  --divider:  #EEF3FA;
 
   /* Text */
-  --text:     #0F172A;
-  --text2:    #1E293B;
-  --muted:    #111827;
-  --faint:    #334155;
-  --ph:       #475569;
+  --text:     #101B31;
+  --text2:    #2F3E56;
+  --muted:    #4C5C75;
+  --faint:    #64748B;
+  --ph:       #7A8AA3;
 
   /* Semantic — color ONLY for meaning, never decoration */
-  --success:  #166534;
-  --success-s:#DCFCE7;
+  --success:  #15803D;
+  --success-s:#E7F8EE;
   --warning:  #B45309;
-  --warning-s:#FEF3C7;
-  --danger:   #B91C1C;
-  --danger-s: #FEE2E2;
+  --warning-s:#FFF3E4;
+  --danger:   #C2262D;
+  --danger-s: #FDECEC;
   /* Row-highlight tint for "this serial is also in Important Spreadsheet"
      (Ready Queue) -- a low-alpha overlay rather than a flat background so
      it blends with whatever surface it sits on, tuned per theme below
      since a flat red reads very differently against a white/dark/gray
      base. Deliberately distinct from --danger-s (that one's sized for a
      small badge chip, not a whole table row). */
-  --flag-s:   rgba(185,28,28,.22);
-  --info:     #1D4ED8;
-  --info-s:   #DBEAFE;
-  --purple:   #4C1D95;
-  --purple-s: #EDE9FE;
+  --flag-s:   rgba(194,38,45,.16);
+  --info:     #2563EB;
+  --info-s:   #EAF1FE;
+  --purple:   #6D28D9;
+  --purple-s: #F2ECFE;
 
   /* Typography */
   --font:  'Inter', system-ui, sans-serif;
@@ -96,39 +102,43 @@
      <link> comment in <head>. Not used for body/UI/table text. */
   --font-display: 'Archivo', 'Inter', system-ui, sans-serif;
 
-  /* Geometry — softer, rounder "SaaS dashboard" card language.
-     Bumped 2026-08-16 (client feedback: corners read sharp/unconsidered)
-     -- the old scale (3/8/12/16) wasn't literally 0 anywhere, but 16px on
-     a 300-400px-wide panel is proportionally subtle enough to read as
-     barely-rounded. Scaled up so the roundness is actually felt at card
-     size, without going soft/consumer-app (that's a different failure
-     mode -- this is still an ops tool, not a lifestyle app). One token
-     change, cascades to every panel/card/modal/input/badge on the site. */
-  --r-xs:   4px;
-  --r:      14px;
+  /* Geometry — the reference design's rounder card language. Cards sit at
+     16-18px, controls at 10px, chips fully round. One token change
+     cascades to every panel/card/modal/input/badge on the site. */
+  --r-xs:   6px;
   --r-sm:   10px;
-  --r-lg:   20px;
+  --r:      14px;
+  --r-lg:   18px;
   --r-pill: 999px;
 
-  /* Elevation — layered soft shadows for cards/dropdowns/modals */
-  --shadow-sm: 0 1px 2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.06);
-  --shadow-md: 0 1px 2px rgba(15,23,42,.04), 0 4px 10px rgba(15,23,42,.07);
-  --shadow-lg: 0 4px 8px rgba(15,23,42,.04), 0 12px 28px rgba(15,23,42,.12);
+  /* Elevation — deliberately faint. The hairline border does the
+     separating; the shadow only lifts the card a little off the page. */
+  --shadow-sm: 0 1px 2px rgba(16,24,40,.04);
+  --shadow-md: 0 2px 6px rgba(16,24,40,.06), 0 1px 2px rgba(16,24,40,.04);
+  --shadow-lg: 0 16px 40px rgba(16,24,40,.14), 0 2px 8px rgba(16,24,40,.06);
+
+  /* Stat-card tints (Live Room + the KPI rows). Tokens, not literals, so the
+     dark theme can restate them -- a fixed pastel fill would keep a light card
+     under light-on-dark text and swallow the number whole. */
+  --tint-ok:#EDFAF2;      --tint-ok-bd:#D5F0E1;      --tint-ok-ic:#D3EFDF;
+  --tint-info:#EDF4FE;    --tint-info-bd:#D8E6FC;    --tint-info-ic:#D6E5FC;
+  --tint-warn:#FFF6EC;    --tint-warn-bd:#FBE6CD;    --tint-warn-ic:#FAE2C7;
+  --tint-purple:#F5F0FE;  --tint-purple-bd:#E6DBFB;  --tint-purple-ic:#E4D8FA;
 
   /* Sidebar width */
-  --sw: 232px;
+  --sw: 248px;
 
-  /* Fixed dark sidebar palette — deliberately independent of the light/
-     gray/dark app theme tokens above, so the sidebar always stays dark
-     (a standard SaaS dashboard convention) regardless of which theme the
-     content area is in. */
-  --sb-bg:      #0F1729;
-  --sb-bg2:     #141D33;
-  --sb-border:  #232E48;
-  --sb-text:    #CBD5E1;
-  --sb-text-dim:#94A2BC;
-  --sb-active-bg: #1D4ED8;
-  --sb-active-text: #FFFFFF;
+  /* Sidebar — LIGHT as of the 2026-09-25 redesign (it was a fixed dark
+     column before). Still its own token set rather than the theme-swapped
+     --surface/--text ones, so the sidebar can be tuned on its own and the
+     dark/gray themes can override just these six values. */
+  --sb-bg:      #FFFFFF;
+  --sb-bg2:     #F3F7FE;
+  --sb-border:  #E9EFF8;
+  --sb-text:    #43536E;
+  --sb-text-dim:#6B7C96;
+  --sb-active-bg: #E9F1FE;
+  --sb-active-text: #1D4ED8;
 
   /* ── BACKWARD COMPAT ALIASES ──────────────────────────────── */
   /* These map old token names to new ones so no JS breaks */
@@ -136,19 +146,19 @@
   --primary-h:  var(--navy-h);
   --primary-s:  var(--navy-s);
   --primary-s2: var(--navy-s2);
-  --primary-l:  #EFF6FF;
+  --primary-l:  #EAF1FE;
   --accent:     var(--navy);
   --accent2:    var(--navy-h);
   --accent-s:   var(--navy-s);
   --accent-s2:  var(--navy-s2);
   --teal:       var(--info);
-  --teal-d:     #1E40AF;
+  --teal-d:     #1D4ED8;
   --teal-l:     var(--info-s);
-  --teal-s:     rgba(29,78,216,.08);
-  --teal-s2:    rgba(29,78,216,.14);
+  --teal-s:     rgba(37,99,235,.08);
+  --teal-s2:    rgba(37,99,235,.14);
   --white:      var(--surface);
   --s2:         var(--panel);
-  --s3:         #E4EDF5;
+  --s3:         #E9F0FA;
   --ink:        var(--text);
   --ink2:       var(--text2);
   --ink3:       var(--muted);
@@ -166,27 +176,40 @@
   --locked-border:var(--border2);
   --locked-text:var(--text2);
   --sh0:        none;
-  --sh1:        0 1px 3px rgba(11,31,58,.06);
-  --sh2:        0 2px 8px rgba(11,31,58,.08);
-  --sh3:        0 8px 24px rgba(11,31,58,.12);
+  --sh1:        var(--shadow-sm);
+  --sh2:        var(--shadow-md);
+  --sh3:        var(--shadow-lg);
 }
 
 /* Dark mode */
 [data-theme="dark"] {
-  --bg:#0A0E18; --surface:#111827; --panel:#1A2035;
-  --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.14); --divider:rgba(255,255,255,.06);
-  --text:#E8EEF7; --text2:#B4C1D4; --muted:#94A2BC; --faint:#7C8EB4;
-  --navy:#4A72D8; --navy-h:#5B83E8; --navy-s:rgba(74,114,216,.10); --navy-s2:rgba(74,114,216,.18);
-  --ph:#7C8EB4; --s2:#1A2035; --s3:#222D45;
-  --flag-s:rgba(239,68,68,.28);
+  --bg:#0B1220; --surface:#131C2E; --panel:#18233A;
+  --border:rgba(255,255,255,.09); --border2:rgba(255,255,255,.15); --divider:rgba(255,255,255,.07);
+  --text:#E9EFF9; --text2:#BCC9DC; --muted:#9BAAC2; --faint:#8494AC;
+  --navy:#5B8DEF; --navy-h:#77A2F5; --navy-s:rgba(91,141,239,.12); --navy-s2:rgba(91,141,239,.22); --navy-ink:#E9EFF9;
+  --ph:#8494AC; --s2:#18233A; --s3:#223049;
+  --flag-s:rgba(239,68,68,.26);
+  --success:#4ADE80; --success-s:rgba(21,128,61,.24);
+  --warning:#FBBF24; --warning-s:rgba(180,83,9,.26);
+  --danger:#F87171;  --danger-s:rgba(194,38,45,.26);
+  --info:#7FA9FF;    --info-s:rgba(37,99,235,.22);
+  --purple:#C4A8FF;  --purple-s:rgba(109,40,217,.26);
+  --tint-ok:rgba(74,222,128,.10);      --tint-ok-bd:rgba(74,222,128,.22);      --tint-ok-ic:rgba(74,222,128,.20);
+  --tint-info:rgba(91,141,239,.12);    --tint-info-bd:rgba(91,141,239,.26);    --tint-info-ic:rgba(91,141,239,.24);
+  --tint-warn:rgba(251,191,36,.10);    --tint-warn-bd:rgba(251,191,36,.22);    --tint-warn-ic:rgba(251,191,36,.20);
+  --tint-purple:rgba(196,168,255,.12); --tint-purple-bd:rgba(196,168,255,.26); --tint-purple-ic:rgba(196,168,255,.24);
+  --sb-bg:#101927; --sb-bg2:#18233A; --sb-border:rgba(255,255,255,.08);
+  --sb-text:#C3CFE2; --sb-text-dim:#93A3BC; --sb-active-bg:rgba(91,141,239,.18); --sb-active-text:#9EC0FF;
 }
 
 /* Gray mode */
 [data-theme="gray"] {
-  --bg:#DFE5EE; --surface:#EBF0F6; --panel:#D8E0EA;
-  --border:rgba(15,23,42,.10); --border2:rgba(15,23,42,.16); --divider:rgba(15,23,42,.07);
-  --text:#0B1525; --text2:#1A2940; --muted:#4A5E75; --faint:#485A76;
-  --flag-s:rgba(185,28,28,.24);
+  --bg:#DDE4EF; --surface:#EEF2F9; --panel:#E4EAF4;
+  --border:#CFD9E8; --border2:#BFCCDF; --divider:#D7DFEC;
+  --text:#0C1729; --text2:#22314A; --muted:#44556F; --faint:#556780;
+  --flag-s:rgba(194,38,45,.20);
+  --sb-bg:#EEF2F9; --sb-bg2:#E2E9F4; --sb-border:#CFD9E8;
+  --sb-text:#3A4A63; --sb-text-dim:#5D6E88; --sb-active-bg:#DCE7FA; --sb-active-text:#1D4ED8;
 }
 
 /* ── RESET ─────────────────────────────────────────────────────── */
@@ -224,10 +247,10 @@ input, select, textarea { font-family: var(--font); }
 /* Compact, all-caps, text-first (color is secondary confirmation) */
 .badge {
   display: inline-flex; align-items: center;
-  padding: 3px 10px; border-radius: var(--r-pill);
-  font-size:11px; font-weight: 700; white-space: nowrap;
-  letter-spacing: .03em; text-transform: uppercase;
-  font-family: var(--font); line-height: 1.5;
+  padding: 4px 11px; border-radius: var(--r-pill);
+  font-size:11px; font-weight: 600; white-space: nowrap;
+  letter-spacing: .04em; text-transform: uppercase;
+  font-family: var(--font); line-height: 1.45;
 }
 /* Semantic badges */
 .badge-success  { background: var(--success-s); color: var(--success); }
@@ -345,24 +368,26 @@ input, select, textarea { font-family: var(--font); }
 
 /* ── BUTTONS ──────────────────────────────────────────────────── */
 .primary-action {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 8px 18px; border-radius: var(--r-sm);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 18px; border-radius: var(--r-sm);
   background: var(--navy); color: #fff; border: none;
   font-size: 13px; font-weight: 600; font-family: var(--font);
-  cursor: pointer; letter-spacing: .01em; box-shadow: var(--shadow-sm);
-  transition: background .12s, box-shadow .12s;
+  cursor: pointer; letter-spacing: .005em;
+  box-shadow: 0 1px 2px rgba(37,99,235,.24);
+  transition: background .14s ease, box-shadow .14s ease, transform .14s ease;
 }
-.primary-action:hover { background: var(--navy-h); box-shadow: var(--shadow-md); }
-.primary-action:disabled { background: var(--faint); cursor: not-allowed; opacity: .6; box-shadow: none; }
-.primary-action:disabled:hover { background: var(--faint); }
+.primary-action:hover { background: var(--navy-h); box-shadow: 0 4px 12px rgba(37,99,235,.28); }
+.primary-action:active { transform: translateY(1px); }
+.primary-action:disabled { background: var(--border2); color: var(--faint); cursor: not-allowed; opacity: 1; box-shadow: none; }
+.primary-action:disabled:hover { background: var(--border2); box-shadow: none; }
 .secondary-action {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 8px 14px; border-radius: var(--r-sm);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 15px; border-radius: var(--r-sm);
   background: var(--surface); color: var(--text2);
   border: 1px solid var(--border2); font-size: 13px; font-weight: 500;
-  cursor: pointer; transition: all .11s;
+  cursor: pointer; transition: all .14s ease;
 }
-.secondary-action:hover { background: var(--panel); color: var(--text); }
+.secondary-action:hover { background: var(--panel); color: var(--text); border-color: var(--navy-s2); }
 /* Client-requested (2026-08-15 call, screenshot): the Check-In status
    buttons (Out of Order / RTS-Returned to Stock / Check In - Needs
    Sorting) next to "Check In + Mark Ready" were sized purely by their own
@@ -376,45 +401,49 @@ input, select, textarea { font-family: var(--font); }
 }
 .ci-status-btn:hover { background: var(--navy-h); color: #fff; }
 .danger-action {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 8px 14px; border-radius: var(--r-sm);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 15px; border-radius: var(--r-sm);
   background: var(--danger); color: #fff; border: none;
-  font-size: 13px; font-weight: 600; cursor: pointer; transition: background .11s; box-shadow: var(--shadow-sm);
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background .14s ease, box-shadow .14s ease;
+  box-shadow: 0 1px 2px rgba(194,38,45,.24);
 }
-.danger-action:hover { background: #991B1B; }
+.danger-action:hover { background: #A81F25; box-shadow: 0 4px 12px rgba(194,38,45,.26); }
 .done-action {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  padding: 8px 20px; border-radius: var(--r-sm);
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  padding: 9px 20px; border-radius: var(--r-sm);
   background: var(--success); color: #fff; border: none;
-  font-size: 13px; font-weight: 700; cursor: pointer;
-  letter-spacing: .02em; transition: background .12s; box-shadow: var(--shadow-sm);
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  letter-spacing: .01em; transition: background .14s ease, box-shadow .14s ease;
+  box-shadow: 0 1px 2px rgba(21,128,61,.24);
 }
-.done-action:hover { background: #14532D; }
+.done-action:hover { background: #12652F; box-shadow: 0 4px 12px rgba(21,128,61,.26); }
 
 /* Standard buttons (aliases) */
 .btn-p {
-  width: 100%; padding: 10px; border-radius: var(--r-sm);
+  width: 100%; padding: 11px; border-radius: var(--r-sm);
   background: var(--navy); color: #fff; font-size: 13px; font-weight: 600;
-  border: none; cursor: pointer; transition: background .12s; box-shadow: var(--shadow-sm);
+  border: none; cursor: pointer; transition: background .14s ease, box-shadow .14s ease;
+  box-shadow: 0 1px 2px rgba(37,99,235,.24);
 }
-.btn-p:hover { background: var(--navy-h); }
+.btn-p:hover { background: var(--navy-h); box-shadow: 0 4px 12px rgba(37,99,235,.28); }
 .btn-g {
   padding: 8px 14px; border-radius: var(--r-sm);
   background: var(--surface); border: 1px solid var(--border2);
-  color: var(--text2); font-size: 12px; font-weight: 500; cursor: pointer; transition: all .11s;
+  color: var(--text2); font-size: 12px; font-weight: 500; cursor: pointer; transition: all .14s ease;
 }
-.btn-g:hover { background: var(--panel); color: var(--text); }
+.btn-g:hover { background: var(--panel); color: var(--text); border-color: var(--navy-s2); }
 .tb-btn {
-  display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px;
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 15px;
   border-radius: var(--r-pill); font-size: 12px; font-weight: 600; cursor: pointer;
-  border: 1px solid var(--border2); background: var(--surface); color: var(--text2); transition: all .12s;
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border); background: var(--surface); color: var(--text2);
+  transition: all .14s ease; box-shadow: var(--shadow-sm);
 }
-.tb-btn:hover { background: var(--panel); color: var(--text); }
-.tb-btn.dark { background: var(--navy); color: #fff; border-color: transparent; }
-.tb-btn.dark:hover { background: var(--navy-h); }
-.tb-btn.priority { background: var(--danger); color: #fff; border-color: transparent; box-shadow: var(--shadow-md); }
-.tb-btn.priority:hover { background: #991B1B; }
+.tb-btn:hover { background: var(--panel); color: var(--text); border-color: var(--border2); }
+.tb-btn.dark { background: var(--navy); color: #fff; border-color: transparent; box-shadow: 0 1px 2px rgba(37,99,235,.24); }
+.tb-btn.dark:hover { background: var(--navy-h); color: #fff; }
+.tb-btn.priority { background: var(--danger); color: #fff; border-color: transparent; box-shadow: 0 1px 2px rgba(194,38,45,.24); }
+.tb-btn.priority:hover { background: #A81F25; color: #fff; }
 
 /* ── AUTH GATE — brief branded moment while the session check resolves,
    see the HTML comment above #authGate for why this exists ──────── */
@@ -660,6 +689,7 @@ input, select, textarea { font-family: var(--font); }
    --sb-* tokens rather than the theme-swapped --surface/--text tokens. */
 .sidebar {
   width: var(--sw); background: var(--sb-bg);
+  border-right: 1px solid var(--sb-border);
   display: flex; flex-direction: column; flex-shrink: 0; height: 100vh; height: 100dvh;
   /* One continuous scroll for the whole sidebar (logo, nav, user chip)
      instead of a fixed header/footer sandwiching an independently-scrolling
@@ -667,43 +697,37 @@ input, select, textarea { font-family: var(--font); }
      nav items rather than permanently eating vertical space. */
   overflow-y: auto; transition: width .18s ease;
 }
-/* Widened/darkened -- see the shared .page/.sidebar/.tbl-wrap rule further
-   down (client-requested 2026-09-13/14, "scroll button... almost
-   invisible"). This narrower/dimmer version stays removed, not just
-   overridden, so there's no dead duplicate rule for a later edit to
-   silently reintroduce by winning the cascade. */
-.sidebar.collapsed { width: 0; }
+.sidebar.collapsed { width: 0; border-right: none; }
 .sb-logo {
-  padding: 20px 18px 16px; flex-shrink: 0;
-  display: flex; align-items: center; gap: 10px;
+  padding: 20px 18px 14px; flex-shrink: 0;
+  display: flex; align-items: center; gap: 11px;
 }
 .sb-mark {
-  width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
   /* Real logo image now (was a CSS-drawn navy square with "TF" text). The
      source file is a circular mark on a square white canvas with a small
-     margin -- border-radius:50% + object-fit:cover on the <img> below crops
-     that white margin away cleanly, leaving just the circle, no image
-     editing required. */
+     margin -- object-fit:cover on the <img> below crops that margin away
+     cleanly, no image editing required. */
   overflow: hidden;
 }
 .sb-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sb-name { font-family: var(--font-display); font-size: 15px; font-weight: 800; letter-spacing: -.01em; color: #fff; }
-.sb-sub { font-size:11px; color: var(--sb-text-dim); margin-top: 1px; }
-.sb-nav { padding: 8px 12px; }
-.sidebar-section { margin-bottom: 4px; }
+.sb-name { font-family: var(--font-display); font-size: 16px; font-weight: 800; letter-spacing: -.02em; color: var(--navy-ink); }
+.sb-sub { font-size:11px; color: var(--sb-text-dim); margin-top: 1px; letter-spacing: .01em; }
+.sb-nav { padding: 6px 12px 12px; }
+.sidebar-section { margin-bottom: 2px; }
 .sidebar-section-label {
-  font-size:11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
-  color: var(--sb-text-dim); padding: 14px 10px 6px; display: block;
+  font-size:11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--sb-text-dim); padding: 16px 10px 7px; display: block;
 }
 .nav-item {
-  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
-  border-radius: var(--r-sm); cursor: pointer; font-size: 13px; font-weight: 500;
-  color: var(--sb-text); transition: all .12s; margin-bottom: 2px;
+  display: flex; align-items: center; gap: 11px; padding: 9px 11px;
+  border-radius: var(--r-sm); cursor: pointer; font-size: 13.5px; font-weight: 500;
+  color: var(--sb-text); transition: background .13s ease, color .13s ease; margin-bottom: 2px;
   border: none; background: transparent; width: 100%; text-align: left; font-family: var(--font);
 }
-.nav-item:hover { background: var(--sb-bg2); color: #fff; }
-.nav-item.on { background: var(--sb-active-bg); color: var(--sb-active-text); font-weight: 600; box-shadow: var(--shadow-sm); }
-.nav-item .ni { display: flex; flex-shrink: 0; opacity: .75; }
+.nav-item:hover { background: var(--sb-bg2); color: var(--navy-ink); }
+.nav-item.on { background: var(--sb-active-bg); color: var(--sb-active-text); font-weight: 600; }
+.nav-item .ni { display: flex; flex-shrink: 0; opacity: .62; transition: opacity .13s ease; }
 .nav-item.on .ni, .nav-item:hover .ni { opacity: 1; }
 /* Static icon placeholders (client-requested 2026-08-16: real emoji were
    doing permanent icon duty in the raw HTML body, which can't run
@@ -716,16 +740,16 @@ input, select, textarea { font-family: var(--font); }
 /* External nav link */
 .nav-item-external { text-decoration: none; }
 .nav-ext-icon {
-  margin-left: auto; font-size:11px; opacity: .4;
+  margin-left: auto; font-size:11px; opacity: .45;
   font-family: var(--font); font-weight: 600;
-  transition: opacity .12s;
+  transition: opacity .13s ease;
 }
-.nav-item-external:hover .nav-ext-icon { opacity: .8; }
-.sb-user { padding: 12px; border-top: 1px solid var(--sb-border); flex-shrink: 0; }
-.user-chip { background: var(--sb-bg2); border: 1px solid var(--sb-border); border-radius: var(--r-sm); padding: 8px 10px; display: flex; align-items: center; gap: 9px; cursor: pointer; transition: all .12s; }
-.user-chip:hover { background: var(--sb-border); }
-.u-av { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size:11px; color: #fff; flex-shrink: 0; }
-.u-nm { font-size: 12px; font-weight: 600; color: #fff; }
+.nav-item-external:hover .nav-ext-icon { opacity: .85; }
+.sb-user { padding: 12px; margin-top: auto; border-top: 1px solid var(--sb-border); flex-shrink: 0; }
+.user-chip { background: var(--sb-bg2); border: 1px solid var(--sb-border); border-radius: var(--r); padding: 9px 11px; display: flex; align-items: center; gap: 10px; cursor: pointer; transition: all .13s ease; }
+.user-chip:hover { background: var(--sb-active-bg); border-color: var(--navy-s2); }
+.u-av { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size:11px; color: #fff; flex-shrink: 0; }
+.u-nm { font-size: 12.5px; font-weight: 600; color: var(--navy-ink); }
 .u-rl { font-size:11px; color: var(--sb-text-dim); }
 .u-out { font-size:11px; color: var(--sb-text-dim); margin-left: auto; font-weight: 600; }
 
@@ -742,8 +766,9 @@ input, select, textarea { font-family: var(--font); }
      comment there -- so real content now passes underneath it.) */
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0 20px; height: 56px;
-  margin: 16px 20px 0 20px; border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
+  padding: 0 18px; height: 60px;
+  margin: 18px 22px 0 22px; border-radius: var(--r-lg);
+  border: 1px solid var(--border); box-shadow: var(--shadow-sm);
   background: var(--surface); flex-shrink: 0;
   transition: background .2s ease, backdrop-filter .2s ease, box-shadow .2s ease;
 }
@@ -755,34 +780,28 @@ input, select, textarea { font-family: var(--font); }
    window) is what actually scrolls here. color-mix keeps this correct
    across all three themes (light/dark/gray) without a separate override
    per theme -- it's just a translucent cut of whatever --surface
-   currently resolves to.
-   Client-requested (2026-08-17): more see-through, closer to iOS/
-   WhatsApp's nav bar material -- that's a genuinely more transparent cut
-   (roughly half-opacity, not three-quarters) with a heavier blur behind
-   it, plus a hairline edge instead of a drop shadow (iOS materials read
-   as a soft edge, not a "floating card" -- the shadow read too much like
-   the app's own resting-state card shadow, not a system material). */
+   currently resolves to. */
 .topbar.scrolled {
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
   backdrop-filter: blur(22px) saturate(1.6); -webkit-backdrop-filter: blur(22px) saturate(1.6);
-  box-shadow: inset 0 -1px 0 var(--border);
+  box-shadow: none;
 }
 .sb-toggle {
-  width: 40px; height: 40px; border-radius: var(--r-sm); border: none;
-  background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: center;
-  cursor: pointer; flex-shrink: 0; margin-right: 14px; transition: background .12s;
+  width: 38px; height: 38px; border-radius: var(--r-sm); border: 1px solid var(--border);
+  background: var(--panel); color: var(--muted); display: flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0; margin-right: 14px; transition: all .13s ease;
 }
-.sb-toggle:hover { background: var(--navy-h); }
-.crumb { font-size: 13px; color: var(--muted); }
-.crumb span { color: var(--text); font-weight: 600; }
+.sb-toggle:hover { background: var(--sb-active-bg); color: var(--navy); border-color: var(--navy-s2); }
+.crumb { font-size: 13px; color: var(--faint); }
+.crumb span { color: var(--navy-ink); font-weight: 600; }
 .tb-right { display: flex; align-items: center; gap: 10px; }
 .live-chip {
-  display: flex; align-items: center; gap: 6px;
+  display: flex; align-items: center; gap: 7px;
   background: var(--success-s); border-radius: var(--r-pill);
-  padding: 5px 12px 5px 10px; font-size: 11px; font-weight: 600; color: var(--success);
+  padding: 6px 13px 6px 11px; font-size: 11.5px; font-weight: 600; color: var(--success);
   font-family: var(--font); letter-spacing: .01em;
 }
-.ldot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); animation: pulse 2.5s infinite; }
+.ldot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); animation: pulse 2.5s infinite; }
 @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
 
 /* ── PAGE / VIEW ──────────────────────────────────────────────────── */
@@ -839,11 +858,11 @@ input, select, textarea { font-family: var(--font); }
    the page read as "boxes in a grid." */
 .pg-hd {
   display: flex; align-items: flex-start; justify-content: space-between;
-  margin-bottom: 28px;
+  margin-bottom: 26px; gap: 16px; flex-wrap: wrap;
 }
-.pg-title { font-family: var(--font-display); font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
-.pg-sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
-.pg-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pg-title { font-family: var(--font-display); font-size: 28px; font-weight: 800; letter-spacing: -.028em; color: var(--navy-ink); line-height: 1.15; }
+.pg-sub { font-size: 13.5px; color: var(--faint); margin-top: 5px; }
+.pg-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 /* ── KPI ROW — borderless metric strip ──────────────────────────── */
 .kpi-row {
@@ -856,8 +875,8 @@ input, select, textarea { font-family: var(--font); }
    letting it grow past 4 columns instead of staying locked to exactly 4. */
 #liveKpis { grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); }
 .kpi {
-  background: var(--surface); border-radius: var(--r-lg);
-  box-shadow: var(--shadow-sm); padding: 20px 20px 20px 18px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm); padding: 20px;
   display: flex; flex-direction: column; gap: 5px;
   /* Lets a full-bleed sparkline clip to the card's own corner radius. */
   overflow: hidden;
@@ -870,27 +889,27 @@ input, select, textarea { font-family: var(--font); }
      icon (billing/CS/audit) carry it on the number itself below. */
 }
 /* Cards that include an icon badge (Live Room) use the dashboard-card
-   layout: label + value on the left, tinted icon badge in the top-right,
+   layout: tinted icon badge on the left, label + value beside it,
    optional full-bleed sparkline across the bottom. Cards without one
    (billing/CS/audit KPI rows, which don't render a .kpi-icon) fall back to
    the plain stacked layout above unchanged. */
 .kpi:has(.kpi-icon) {
-  display: grid; grid-template-columns: 1fr auto;
-  align-items: start; gap: 14px;
+  display: grid; grid-template-columns: auto 1fr;
+  align-items: center; gap: 14px;
 }
-.kpi:has(.kpi-icon) .kpi-body { grid-column: 1; grid-row: 1; }
-.kpi:has(.kpi-icon) .kpi-icon { grid-column: 2; grid-row: 1; }
+.kpi:has(.kpi-icon) .kpi-icon { grid-column: 1; grid-row: 1; }
+.kpi:has(.kpi-icon) .kpi-body { grid-column: 2; grid-row: 1; }
 /* The number is the thing people read from across the room -- it carries
    more weight here than on the no-icon rows, which sit in denser grids. */
 .kpi:has(.kpi-icon) .kpi-val { font-size: 32px; }
 .kpi-icon {
-  width: 42px; height: 42px; border-radius: var(--r-sm); flex-shrink: 0;
+  width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   background: var(--info-s); color: var(--info);
 }
 /* Sparkline — bleeds to the card edges (negative margins match .kpi's own
    padding), clipped back to the corner radius by .kpi's overflow:hidden. */
-.kpi-spark { grid-column: 1 / -1; grid-row: 2; margin: 12px -20px -20px -18px; line-height: 0; color: var(--info); }
+.kpi-spark { grid-column: 1 / -1; grid-row: 2; margin: 12px -20px -20px -20px; line-height: 0; color: var(--info); }
 .kpi-spark svg { display: block; width: 100%; height: 46px; }
 /* Sparkline inherits its variant's hue via currentColor (see sparklineSvg). */
 .kpi.kpi-ok .kpi-spark      { color: var(--success); }
@@ -932,10 +951,14 @@ input, select, textarea { font-family: var(--font); }
 .chart-headline { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 2px 0 10px; }
 .chart-headline-v { font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1; color: var(--text); }
 .chart-headline-l { font-size:11px; color: var(--muted); }
-.kpi.kpi-ok .kpi-icon      { background: var(--success-s); color: var(--success); }
-.kpi.kpi-primary .kpi-icon { background: var(--info-s);    color: var(--info); }
-.kpi.kpi-warn .kpi-icon    { background: var(--warning-s); color: var(--warning); }
-.kpi.kpi-purple .kpi-icon  { background: var(--purple-s);  color: var(--purple); }
+.kpi.kpi-ok      { background: var(--tint-ok);     border-color: var(--tint-ok-bd); }
+.kpi.kpi-primary { background: var(--tint-info);   border-color: var(--tint-info-bd); }
+.kpi.kpi-warn    { background: var(--tint-warn);   border-color: var(--tint-warn-bd); }
+.kpi.kpi-purple  { background: var(--tint-purple); border-color: var(--tint-purple-bd); }
+.kpi.kpi-ok .kpi-icon      { background: var(--tint-ok-ic);     color: var(--success); }
+.kpi.kpi-primary .kpi-icon { background: var(--tint-info-ic);   color: var(--info); }
+.kpi.kpi-warn .kpi-icon    { background: var(--tint-warn-ic);   color: var(--warning); }
+.kpi.kpi-purple .kpi-icon  { background: var(--tint-purple-ic); color: var(--purple); }
 /* No-icon variant (billing/CS/audit): color moves onto the value itself --
    a deliberate signal on the number that matters, not a decorative bar. */
 .kpi.kpi-ok:not(:has(.kpi-icon)) .kpi-val      { color: var(--success); }
@@ -943,27 +966,18 @@ input, select, textarea { font-family: var(--font); }
 .kpi.kpi-warn:not(:has(.kpi-icon)) .kpi-val    { color: var(--warning); }
 .kpi.kpi-purple:not(:has(.kpi-icon)) .kpi-val  { color: var(--purple); }
 .kpi-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.kpi-lbl { font-size:11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
-.kpi-val { font-family: var(--font); font-size: 28px; font-weight: 700; letter-spacing: -.02em; line-height: 1; color: var(--text); }
-.kpi-d { font-size: 11px; font-weight: 500; color: var(--faint); }
+.kpi-lbl { font-size:11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.kpi-val { font-family: var(--font); font-size: 30px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05; color: var(--navy-ink); }
+.kpi-d { font-size: 11.5px; font-weight: 500; color: var(--faint); }
 .kpi-d .up { color: var(--success); }
 .kpi-d .dn { color: var(--danger); }
 /* KPI Dashboard explicitly kept out of the border-left removal above -- its
    3 cards (Functional/Cosmetic Fails, Current Backlog) reuse the same .kpi
    classes as the rest of the app, but must render pixel-identical to how
    they look today. Scoped to #view-kpidash only; nothing else changes. */
-#view-kpidash .kpi { border-left: 3px solid transparent; }
-#view-kpidash .kpi.kpi-ok      { border-left-color: var(--success); }
-#view-kpidash .kpi.kpi-primary { border-left-color: var(--info); }
-#view-kpidash .kpi.kpi-warn    { border-left-color: var(--warning); }
-#view-kpidash .kpi.kpi-purple  { border-left-color: var(--purple); }
-/* Admin Panel's stacked panels (Check-In, Sheet Sync, Triage, Final QC,
-   Activity Feed) relied on shadow + gap alone to separate sections, which
-   read as one continuous flow instead of distinct panels. A visible border
-   (the same --border2 token already used for "this needs to stand out"
-   containers elsewhere, e.g. the Corrections form) gives each one a hard
-   edge. Scoped to #view-admin only; nothing else changes. */
-#view-admin .panel { border: 1px solid var(--border2); }
+/* The coloured left stripe here was the old way of marking these three
+   cards; the whole-card tint above now carries that signal, so the stripe
+   is gone rather than doubling up on it. */
 .kpi-3col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .calendar-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
 .calendar-tile { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow-sm); padding: 14px; }
@@ -974,6 +988,7 @@ input, select, textarea { font-family: var(--font); }
 /* ── PANELS / CARDS ──────────────────────────────────────────────── */
 .panel, .card {
   background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden;
 }
 /* Secondary/glanceable content (notices, alerts feeds) -- recedes against
@@ -982,19 +997,19 @@ input, select, textarea { font-family: var(--font); }
    than floating above it. Having every panel on a page look equally
    "important" is exactly what reads as a flat grid of boxes. */
 .panel.panel-flat { background: var(--panel); box-shadow: none; }
-.panel.panel-flat .p-hd { background: var(--panel); }
+.panel.panel-flat .p-hd { background: transparent; }
 .p-hd {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 14px 18px; border-bottom: 1px solid var(--divider);
+  padding: 16px 20px; border-bottom: 1px solid var(--divider);
   background: var(--surface);
 }
-.p-title { font-size: 13px; font-weight: 700; letter-spacing: -.01em; color: var(--text); text-transform: none; }
-.p-meta { font-family: var(--font); font-size: 11px; font-weight: 500; color: var(--faint); }
+.p-title { font-size: 14.5px; font-weight: 700; letter-spacing: -.015em; color: var(--navy-ink); text-transform: none; }
+.p-meta { font-family: var(--font); font-size: 11.5px; font-weight: 500; color: var(--faint); }
 .p-meta.live  { color: var(--success); font-weight: 600; }
 .p-meta.alert { color: var(--danger); font-weight: 600; }
 .p-meta.warn  { color: var(--warning); font-weight: 600; }
 .p-meta.info  { color: var(--info); font-weight: 600; }
-.pp { padding: 18px; }
+.pp { padding: 20px; }
 
 /* ── TABLES ── generously spaced, clean modern look ─────────────── */
 .tbl-wrap { overflow-y: auto; max-height: 420px; }
@@ -1003,17 +1018,17 @@ input, select, textarea { font-family: var(--font); }
 table { width: 100%; border-collapse: collapse; }
 thead tr { position: sticky; top: 0; z-index: 2; }
 th {
-  background: var(--surface); padding: 12px 18px;
-  font-size:11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
-  color: var(--faint); text-align: left; border-bottom: 1px solid var(--divider);
+  background: var(--surface); padding: 12px 20px;
+  font-size:11px; font-weight: 600; letter-spacing: .075em; text-transform: uppercase;
+  color: var(--faint); text-align: left; border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
-td { padding: 14px 18px; font-size: 13px; border-bottom: 1px solid var(--divider); vertical-align: middle; color: var(--text2); }
+td { padding: 15px 20px; font-size: 13px; border-bottom: 1px solid var(--divider); vertical-align: middle; color: var(--text2); }
 tr:last-child td { border-bottom: none; }
-tbody tr { transition: background .1s; }
+tbody tr { transition: background .12s ease; }
 tbody tr:hover { background: var(--panel); }
-.oid { font-family: var(--mono); font-size: 11px; color: var(--navy); font-weight: 600; }
-.sn  { font-family: var(--mono); font-size:11px; color: var(--text2); }
+.oid { font-family: var(--mono); font-size: 11.5px; color: var(--navy); font-weight: 600; }
+.sn  { font-family: var(--mono); font-size:11.5px; color: var(--text2); font-weight: 500; }
 
 /* ── DOTS ─────────────────────────────────────────────────────────── */
 .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
@@ -1023,14 +1038,16 @@ tbody tr:hover { background: var(--panel); }
 .dgr { background: var(--faint); }
 
 /* ── FORMS ── grouped in containers only when necessary ─────────── */
-.fg { margin-bottom: 9px; }
-.fl { display: block; font-size:11px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--text2); margin-bottom: 3px; }
+.fg { margin-bottom: 11px; }
+.fl { display: block; font-size:11px; font-weight: 600; letter-spacing: .085em; text-transform: uppercase; color: var(--faint); margin-bottom: 5px; }
 .fi {
   width: 100%; background: var(--panel); border: 1px solid var(--border);
-  border-radius: var(--r-sm); padding: 7px 10px; font-family: var(--font);
-  font-size: 13px; color: var(--text); outline: none; transition: border-color .12s;
+  border-radius: var(--r-sm); padding: 9px 12px; font-family: var(--font);
+  font-size: 13px; color: var(--text); outline: none;
+  transition: border-color .14s ease, box-shadow .14s ease, background .14s ease;
 }
-.fi:focus { border-color: var(--navy); background: var(--surface); box-shadow: 0 0 0 2px var(--navy-s); }
+.fi:hover { border-color: var(--border2); }
+.fi:focus { border-color: var(--navy); background: var(--surface); box-shadow: 0 0 0 3px var(--navy-s); }
 .fi::placeholder { color: var(--ph); }
 select.fi { cursor: pointer; }
 textarea.fi { min-height: 70px; resize: vertical; }
@@ -1038,7 +1055,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
    serial (App Type, Shock Reported) should read as locked/already-on-file
    once filled, not look like an editable required field that just happens
    to have a value in it. */
-.fi:disabled { cursor: not-allowed; color: var(--muted); background: var(--border); opacity: .75; }
+.fi:disabled { cursor: not-allowed; color: var(--muted); background: var(--divider); border-color: var(--border); opacity: .9; }
 
 /* ── SUBTABS ─────────────────────────────────────────────────────── */
 /* Fixed 2026-08-27 (client screenshot): with 9 tabs + 5 group labels in
@@ -1047,16 +1064,16 @@ textarea.fi { min-height: 70px; resize: vertical; }
    ("+" landing on its own line above "Ad-Hoc Entry"). flex-shrink:0 on
    each item plus overflow-x on the row means the strip now scrolls
    horizontally instead of crushing itself illegibly when it doesn't fit. */
-.subtabs { display: flex; gap: 0; border-bottom: 1px solid var(--border); margin-bottom: 16px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 18px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .stab {
-  padding: 8px 14px; font-size: 12px; font-weight: 500; color: var(--muted);
-  border-bottom: 2px solid transparent; cursor: pointer; display: flex; align-items: center; gap: 5px;
-  transition: all .10s; white-space: nowrap; flex-shrink: 0;
+  padding: 9px 14px; font-size: 12.5px; font-weight: 500; color: var(--faint);
+  border-bottom: 2px solid transparent; cursor: pointer; display: flex; align-items: center; gap: 6px;
+  transition: color .13s ease, border-color .13s ease; white-space: nowrap; flex-shrink: 0;
 }
-.stab:hover { color: var(--text); }
+.stab:hover { color: var(--navy-ink); }
 .stab.on { color: var(--navy); border-bottom-color: var(--navy); font-weight: 600; }
-.stab-badge { background: var(--panel); color: var(--muted); font-size:11px; font-weight: 700; font-family: var(--mono); padding: 1px 5px; border-radius: var(--r-pill); border: 1px solid var(--border); }
-.stab.on .stab-badge { background: var(--navy); color: #fff; border-color: var(--navy); }
+.stab-badge { background: var(--panel); color: var(--faint); font-size:11px; font-weight: 600; font-family: var(--font); padding: 1px 7px; border-radius: var(--r-pill); border: 1px solid var(--border); }
+.stab.on .stab-badge { background: var(--navy); color: #fff; border-color: transparent; }
 .subview { display: none; }
 /* Systemic fix (found 2026-08-17, reported as cards touching/overlapping):
    .panel carries no margin of its own -- every subview here is uniformly
@@ -1076,7 +1093,7 @@ textarea.fi { min-height: 70px; resize: vertical; }
    Stock, which aren't clickable, so this is scoped narrower rather than
    giving every list that reuses the class a misleading pointer cursor. */
 #readyList .ready-row { cursor: pointer; }
-.ready-row:hover { background: rgba(11,31,58,.03); }
+.ready-row:hover { background: var(--panel); }
 .ready-row:last-child { border-bottom: none; }
 .rr-body { flex: 1; min-width: 0; }
 .rr-id { font-family: var(--mono); font-size:11px; color: var(--navy); font-weight: 600; margin-bottom: 1px; }
