@@ -2795,7 +2795,7 @@ canvas { max-width: 100%; }
                 <div class="wip-col">
                   <div class="wip-col-label" style="display:flex;justify-content:space-between;align-items:center">
                     <span>This Unit</span>
-                    <div class="unit-toggle" data-for-group="quShock,quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#','quShock,quShockOut')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%','quShock,quShockOut')">%</button></div>
+                    <div class="unit-toggle" data-for-group="quShock,quShockOut"><button type="button" class="ut-btn" onclick="setShockUnit(this,'#','quShock,quShockOut')">#</button><button type="button" class="ut-btn on" onclick="setShockUnit(this,'%','quShock,quShockOut')">%</button></div>
                   </div>
                   <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000" oninput="updateShockMatchWarning('quWorkDone','quShock','quShockOut','quShockWarn')"></div></div>
                   <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000" oninput="updateShockMatchWarning('quWorkDone','quShock','quShockOut','quShockWarn')"></div>
@@ -5412,6 +5412,14 @@ function checkReplacementSnCondition(sn) {
 // least one non-blank §10 reading -- the same database-backed check the
 // replacement auto-pass gate already uses, never a session flag, which only
 // says what happened in one browser tab.
+// True only when the Actual Shot Count is an explicit 100 PERCENT. "100" on
+// its own is left out on purpose: in the live data that column mixes counts
+// and percentages in the same field, so a bare number cannot be read either
+// way with confidence, and guessing wrong here skips a safety record.
+function isExplicitlyFullShotCount(v) {
+  const t = (v || '').toString().trim();
+  return /^100\s*%$/.test(t);
+}
 // True only when the Actual Shot Count is an explicit 100 PERCENT. "100" on
 // its own is left out on purpose: in the live data that column mixes counts
 // and percentages in the same field, so a bare number cannot be read either
@@ -8939,7 +8947,7 @@ let finalQcCanFinalHere = false;
 //     merging it away would delete revenue from the accounting export.
 //   * B must exist, be a different ticket, and not itself be merged --
 //     otherwise a chain of merges could point nowhere.
-async function mergeTickets(fromId, intoId, reason) {
+async function mergeTickets(fromId, intoId, reason, opts = {}) {
   const a = APP.data.service.find(r => r.request_id === fromId);
   const b = APP.data.service.find(r => r.request_id === intoId);
   if (!a) { toast('Could not find the ticket being merged'); return false; }
@@ -8966,9 +8974,9 @@ async function mergeTickets(fromId, intoId, reason) {
     field_name: 'merged_into_request_id', original_value: a.status || '(unknown status)',
     corrected_value: intoId, reason,
   });
-  await logAudit('work', 'Ticket merged', `${fromId} (${a.app_sn||'no serial'}) \u2192 ${intoId} \u00b7 ${reason}`, fromId, a.app_sn||'', APP.session.name);
-  await refreshServiceData();
-  toast(`${fromId} merged into ${intoId}`);
+  await logAudit('work', 'Ticket merged', `${fromId} (${a.app_sn||'no serial'}) → ${intoId} · ${reason}`, fromId, a.app_sn||'', APP.session.name);
+  if (!opts.skipRefresh) await refreshServiceData();
+  if (!opts.silent) toast(`${fromId} merged into ${intoId}`);
   return true;
 }
 
@@ -9013,6 +9021,44 @@ async function confirmMergeTicket() {
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = 'Merge Ticket'; }
   }
+}
+
+// ══ AUTO-MERGE ══════════════════════════════════════════════════════════════
+// Client-requested (2026-09-26, Isaac): "can it auto merge correctly
+// automatically instead of Leithan having to do that? It takes time away
+// from him if he has to do that manually."
+//
+// Deliberately narrow: this only auto-merges the pairs fulfilledUnderReplacementIds
+// already proves -- an explicit outgoing_service_job_id link, the replacement
+// really shipped with a real Final QC pass, and the two tickets share a
+// clinic. That is the exact strict rule already used to HIDE these tickets
+// from the Final QC board (display-only, live since 2026-09-25) -- this just
+// makes the hide real instead of cosmetic. Anything looser (a serial-only
+// match, a different clinic, a reverse case) is NOT auto-merged; those still
+// need a person and stay on the manual Merge button. Fails safe: on any
+// error it stops and reports, it never retries silently, and every merge
+// still writes the same correction_record + audit entry a manual one does.
+let autoMergeRanThisSession = false;
+async function autoMergeFulfilledTickets() {
+  if (autoMergeRanThisSession) return;
+  if (!canFinalQC()) return; // same access class as the manual Merge button
+  autoMergeRanThisSession = true;
+  const fu = fulfilledUnderReplacementIds(APP.data.service);
+  const todo = [...fu.entries()].filter(([origId]) => {
+    const a = APP.data.service.find(r => r.request_id === origId);
+    return a && a.status === 'Pending Final QC' && !a.voided;
+  });
+  if (!todo.length) return;
+  let merged = 0, failed = 0;
+  for (const [origId, intoId] of todo) {
+    const ok = await mergeTickets(origId, intoId,
+      'Auto-merged: proven fulfilled under a shipped replacement ticket (matching outgoing_service_job_id, same clinic, real Final QC pass)',
+      { silent: true, skipRefresh: true });
+    if (ok) merged++; else failed++;
+  }
+  if (merged) await refreshServiceData();
+  if (merged) toast(`Auto-merged ${merged} ticket${merged===1?'':'s'} already fulfilled under a replacement`);
+  if (failed) toast(`${failed} ticket${failed===1?'':'s'} matched for auto-merge but did not merge — check the Final QC board`);
 }
 
 function fulfilledUnderReplacementIds(rows) {
@@ -12345,7 +12391,7 @@ async function renderActiveJobs() {
     </div>`;
   }).join('');
   combined.forEach(r => {
-    initShockUnit('js-'+r.request_id+',jso-'+r.request_id);
+    initShockUnit('js-'+r.request_id+',jso-'+r.request_id, r.app_type);
     // Fresh DOM elements every render -- can't wire these once at boot
     // like the static fields (see wireAllStaticAppSnFields).
     wireAppSnScanExtraction('snEditSn-'+r.request_id);
@@ -13615,7 +13661,7 @@ function fillAdHocFromMatch(sr) {
   if (shockEl && sr.shock_actual && !shockEl.value) shockEl.value = sr.shock_actual;
   const shockOutEl = document.getElementById('quShockOut');
   if (shockOutEl && sr.shock_outgoing && !shockOutEl.value) shockOutEl.value = sr.shock_outgoing;
-  initShockUnit('quShock,quShockOut');
+  initShockUnit('quShock,quShockOut', document.getElementById('ahType')?.value);
   if (sr.parts_replaced) setRepairTags('quPartsTags', sr.parts_replaced);
   const replEl = document.getElementById('quReplacementSn');
   if (replEl && sr.replacement_sn && !replEl.value) replEl.value = sr.replacement_sn;
@@ -13915,7 +13961,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   document.getElementById('ahLookupNotice').innerHTML = '';
   const ahSnUnknownResetEl = document.getElementById('ahSnUnknown');
   if (ahSnUnknownResetEl) { ahSnUnknownResetEl.checked = false; syncReplSnUnknown('ahSn','ahSnUnknown'); toggleSnUnknownReason('ahSnUnknownReasonRow','ahSnUnknown'); }
-  initShockUnit('quShock,quShockOut');
+  initShockUnit('quShock,quShockOut', document.getElementById('ahType')?.value);
   quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
   document.getElementById('quWorkDone').value='';
@@ -15189,6 +15235,10 @@ async function renderAdmin() {
   if (myCheckInsDateEl && !myCheckInsDateEl.value) myCheckInsDateEl.value = localDateStr();
   renderMyCheckIns();
 
+  // Runs before the list is fetched so a ticket that qualifies never
+  // flashes on screen as "stranded" before disappearing -- it is simply
+  // already merged by the time list_final_qc is read.
+  if (canFinalHere) await autoMergeFulfilledTickets();
   finalQcCache = canFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
   finalQcCanFinalHere = canFinalHere;
   renderFinalQcList();
@@ -17329,8 +17379,8 @@ function setPt(btn) {
 // storing mixed units.
 function shockUnitToggleHtml(idsCsv) {
   return `<div class="unit-toggle" data-for-group="${idsCsv}">
-    <button type="button" class="ut-btn on" onclick="setShockUnit(this,'#','${idsCsv}')">#</button>
-    <button type="button" class="ut-btn" onclick="setShockUnit(this,'%','${idsCsv}')">%</button>
+    <button type="button" class="ut-btn" onclick="setShockUnit(this,'#','${idsCsv}')">#</button>
+    <button type="button" class="ut-btn on" onclick="setShockUnit(this,'%','${idsCsv}')">%</button>
   </div>`;
 }
 function setShockUnit(btn, unit, idsCsv) {
@@ -17352,14 +17402,82 @@ function setShockUnit(btn, unit, idsCsv) {
 // adopt that unit for further editing -- matches the "convert at entry"
 // behavior this change is built around, rather than silently picking one
 // field's unit and ignoring the other's.
-function initShockUnit(idsCsv) {
+// Client-requested (2026-09-26, Isaac): "it should always be preset to %
+// ... if it's a s it should be preset to #" -- read against the existing
+// S-series rule right above (autoFillOutgoingShockPct/the REFURB-always-
+// 100% comment): 100-series units are measured in percent of capacity,
+// S-series units vary shot-by-shot and are genuinely counted. So the
+// blank-field default is % UNLESS the applicator type is S-series, in
+// which case it is #. A field that already holds a real value keeps
+// inferring from that value first, same as before -- the new default
+// only applies to a genuinely empty pair (a new check-in/job).
+function initShockUnit(idsCsv, appType) {
   const ids = idsCsv.split(',').filter(Boolean);
   const wrap = document.querySelector(`.unit-toggle[data-for-group="${idsCsv}"]`);
   if (!wrap || !ids.length) return;
-  const isPct = ids.some(id => (document.getElementById(id)?.value || '').trim().endsWith('%'));
+  const values = ids.map(id => (document.getElementById(id)?.value || '').trim());
+  const hasValue = values.some(v => v);
+  const isPct = hasValue
+    ? values.some(v => v.endsWith('%'))
+    : !(appType || '').includes('S');
   ids.forEach(id => { const input = document.getElementById(id); if (input) input.dataset.unit = isPct ? '%' : '#'; });
   wrap.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', isPct ? i === 1 : i === 0));
+  ids.forEach(wireShockFieldFormatting);
 }
+// Client-requested (2026-09-26, Isaac): "cap to only 3 characters and
+// automatically put the % behind it if they have percentage selected...
+// should only accept numbers... prompt them to select # or % if they try
+// to type more than 3 characters in % field."
+//
+// The cap and the prompt apply ONLY in percent mode (0-100 needs at most 3
+// digits) -- a raw shot count routinely runs to six digits ("e.g.
+// 340,000"), so capping # mode at 3 characters would silently truncate
+// real data. In # mode this only strips non-digits; nothing else changes.
+function shockFieldKeydown(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['Backspace','Delete','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Enter'].includes(e.key)) return;
+  if (!/^[0-9]$/.test(e.key)) { e.preventDefault(); return; }
+  const el = e.target;
+  if ((el.dataset.unit || '#') !== '%') return;
+  const digits = el.value.replace(/[^0-9]/g, '');
+  // Only block a 4th digit when nothing is selected to replace it --
+  // typing over a selection (e.g. after select-all) must still work.
+  if (digits.length >= 3 && el.selectionStart === el.selectionEnd) {
+    e.preventDefault();
+    toast('That looks longer than a percent (0-100) \u2014 switch to # if this is a raw shot count');
+  }
+}
+// Paste/autofill bypasses keydown entirely, so input is sanitized again
+// here: strip anything that is not a digit, then re-apply the % cap.
+function shockFieldSanitize(el) {
+  const unit = el.dataset.unit || '#';
+  let digits = el.value.replace(/[^0-9]/g, '');
+  if (unit === '%' && digits.length > 3) digits = digits.slice(0, 3);
+  if (el.value !== digits) el.value = digits;
+}
+// The % suffix is applied on blur, not on every keystroke, so the cursor
+// never jumps mid-type; shockVal() already does the same append at save
+// time as a second, independent safety net for any path that bypasses
+// this wiring (e.g. a value set directly by code, not typed).
+function shockFieldBlur(el) {
+  shockFieldSanitize(el);
+  if ((el.dataset.unit || '#') === '%' && el.value && !el.value.endsWith('%')) el.value += '%';
+}
+// Strip the suffix back off on focus so the digits are what the tech
+// actually edits -- shockFieldBlur puts it back when they leave again.
+function shockFieldFocus(el) {
+  if (el.value.endsWith('%')) el.value = el.value.slice(0, -1);
+}
+function wireShockFieldFormatting(id) {
+  const el = document.getElementById(id);
+  if (!el || el.dataset.shockWired) return;
+  el.dataset.shockWired = '1';
+  el.addEventListener('keydown', shockFieldKeydown);
+  el.addEventListener('input', () => shockFieldSanitize(el));
+  el.addEventListener('blur', () => shockFieldBlur(el));
+  el.addEventListener('focus', () => shockFieldFocus(el));
+}
+
 function shockVal(inputId) {
   const input = document.getElementById(inputId);
   if (!input) return '';
