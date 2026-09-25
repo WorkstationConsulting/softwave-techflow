@@ -2143,6 +2143,16 @@ canvas { max-width: 100%; }
      (anywhere except the Grab button itself -- see renderReadyQueueBody).
      Lets a tech understand why a unit is here before claiming it, without
      asking Taylor or hunting the paper provider sheet. -->
+<!-- One technician’s jobs for one shop day (2026-09-26, Isaac). Rows open
+     the same Work Done details everyone else sees; nothing is editable here. -->
+<div class="modal-bg" id="techActivityModal">
+  <div class="modal-card" style="width:620px;max-height:85vh;display:flex;flex-direction:column">
+    <div class="modal-hd"><div class="modal-title" id="techActivityTitle">Technician</div><button class="close-btn" onclick="closeModal('techActivityModal')">✕</button></div>
+    <div class="modal-body" id="techActivityBody" style="overflow-y:auto"></div>
+    <div class="modal-foot"><button class="btn-g" style="margin:0;flex:1" onclick="closeModal('techActivityModal')">Close</button></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="jobIntakeModal">
   <div class="modal-card" style="width:520px;max-height:85vh;display:flex;flex-direction:column">
     <div class="modal-hd"><div class="modal-title" id="jobIntakeTitle">Job Intake Details</div><button class="close-btn" onclick="closeModal('jobIntakeModal')">✕</button></div>
@@ -4542,6 +4552,30 @@ canvas { max-width: 100%; }
            that one record instead of a search results list, staying
            pinned on screen until Clear is clicked or a new search
            replaces it. -->
+      <!-- Tech Activity (2026-09-26, Isaac, for Terrance). Read-only.
+           The shop day ends at 5pm: anything completed after that counts
+           toward the next day, which is why this never says "today" without
+           showing the date it means. -->
+      <div class="view" id="view-techkpi">
+        <div class="pg-hd">
+          <div>
+            <div class="pg-title">Tech Activity</div>
+            <div class="pg-sub">What each technician finished, by shop day. The day ends at 5:00 PM &mdash; work after that counts toward the next day.</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn-g" onclick="techActivityShiftDay(-1)">&larr; Prev</button>
+            <input class="fi" type="date" id="techActivityDate" style="width:170px" onchange="renderTechActivity()">
+            <button class="btn-g" onclick="techActivityShiftDay(1)">Next &rarr;</button>
+            <button class="btn-g" onclick="techActivityToday()">Today</button>
+          </div>
+        </div>
+        <div class="smg" style="margin-bottom:20px" id="techActivityTotals"></div>
+        <div class="panel">
+          <div class="p-hd"><span class="p-title">By Technician</span><span class="p-meta" id="techActivityMeta"></span></div>
+          <div id="techActivityList"></div>
+        </div>
+      </div>
+
       <div class="view" id="view-seriallookup">
         <div class="pg-hd">
           <div><div class="pg-title">Serial Lookup</div><div class="pg-sub">Scan or type an applicator serial — shows just that one record</div></div>
@@ -5195,6 +5229,24 @@ const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v
 const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup','N/A':'n_a','Next Day Air Saver':'next_day_air_saver','UPS Ground':'ups_ground','3 Day Select':'three_day_select','Saturday Delivery':'saturday_delivery'};
 const PRIORITY_FROM_DB = Object.fromEntries(Object.entries(PRIORITY_TO_DB).map(([k,v])=>[v,k]));
 
+// ══ SHOP DAY ═══════════════════════════════════════════════════════════════
+// Client-requested (2026-09-26, Isaac): "the day technically ends at 5pm so
+// anything after should roll over to the next day". Eastern, like every other
+// day boundary in this app -- never the viewer’s own timezone, which would
+// give a tech in another timezone a different day’s worth of work.
+const SHOP_DAY_ENDS_HOUR = 17;
+function shopDayFromTs(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hour12: false }).format(d));
+  const day = nyDateFromTs(iso);
+  return hour >= SHOP_DAY_ENDS_HOUR ? isoNextDay(day) : day;
+}
+// The shop day we are currently in, for defaulting the date picker.
+function currentShopDay() {
+  return shopDayFromTs(new Date().toISOString());
+}
+
 function techIdToName(id) { const u = APP.data.users.find(x=>x.user_id===id); return u ? escapeHtml(u.name) : ''; }
 function techNameToId(name) { const u = APP.data.users.find(x=>x.name===name); return u ? u.user_id : null; }
 function seriesFromSn(sn) { return sn && sn.startsWith('OP155S') ? 'S_series' : (sn && sn.startsWith('OP155') ? '100_series' : 'other'); }
@@ -5344,27 +5396,43 @@ function checkReplacementSnCondition(sn) {
 // at 100%/if they refurbished it and added an el pos number".
 //
 // Read as: a unit going out AS A REPLACEMENT needs a real Electrical Safety
-// (§10) record on its own TRT Stock recharge sheet, unless it never had work
-// done on it in the first place. "Already at 100%" is taken to mean a unit
-// with no REFURB/REPAIR-REFURB ticket -- nothing was done to it, so there is
-// nothing to backfill. CONFIRM THIS READING WITH ISAAC before treating it as
-// settled; the sentence carries two conditions joined by a slash and could
-// also mean shots remaining.
+// (§10) record on its own TRT Stock recharge sheet, unless it is already at
+// 100% or nothing was ever done to it.
+//
+// Isaac confirmed 2026-09-26 that "100%" means the Actual Shot Count field.
+// That field is free text and the live data proves it cannot be trusted as a
+// gate: across the 126 units currently used as replacements it holds "0",
+// "71", "100000", "35000", "26%", "N/A", "500K" and blanks. A bare "100" is
+// genuinely ambiguous -- 100 shocks or 100 percent -- so it is NOT read as
+// full. Only an explicit percentage of 100 ("100%") counts, and everything
+// else falls through to the refurbished-without-§10 rule. Erring toward
+// asking for the safety record is the right direction to be wrong in.
 //
 // Proof of Electrical Safety is a completed recharge_generations row with at
 // least one non-blank §10 reading -- the same database-backed check the
 // replacement auto-pass gate already uses, never a session flag, which only
 // says what happened in one browser tab.
+// True only when the Actual Shot Count is an explicit 100 PERCENT. "100" on
+// its own is left out on purpose: in the live data that column mixes counts
+// and percentages in the same field, so a bare number cannot be read either
+// way with confidence, and guessing wrong here skips a safety record.
+function isExplicitlyFullShotCount(v) {
+  const t = (v || '').toString().trim();
+  return /^100\s*%$/.test(t);
+}
 async function replacementSnNeedsElecBackfill(sn) {
   const s = (sn || '').trim().toUpperCase();
   if (!s) return false;
   // Is this serial actually used as a replacement anywhere?
   const usedAsReplacement = APP.data.service.some(r => !r.voided && (r.replacement_sn || '').trim().toUpperCase() === s);
   if (!usedAsReplacement) return false;
-  // Was work ever done on it? If not, there is nothing to backfill.
-  const worked = APP.data.service.some(r => !r.voided &&
-    (r.app_sn || '').trim().toUpperCase() === s &&
-    ['REFURB','REPAIR-REFURB'].includes((r.work_done || '').toUpperCase()));
+  // Its own tickets, newest first -- the unit’s own history, not the job it
+  // is being used on.
+  const own = APP.data.service.filter(r => !r.voided && (r.app_sn || '').trim().toUpperCase() === s);
+  // Already at 100%? Then it is a full unit and there is nothing to backfill.
+  if (own.some(r => isExplicitlyFullShotCount(r.shock_actual))) return false;
+  // Was work ever done on it? If not, there is nothing to backfill either.
+  const worked = own.some(r => ['REFURB','REPAIR-REFURB'].includes((r.work_done || '').toUpperCase()));
   if (!worked) return false;
   // Does a real Electrical Safety record already exist for it?
   const { data, error } = await sb.from('recharge_generations')
@@ -8435,6 +8503,13 @@ const NAV_SECTIONS = {
       // tab but no sidebar item). Removing it from either of THOSE would
       // have cut off real access, not just trimmed a duplicate.
       {id:'tickets',icon:'tickets',label:'Tickets'},
+      // Client-requested (2026-09-26, Isaac): "is there a simple way we can
+      // add for the tech manager(Terence) to be able to see a list of what
+      // each person worked on at the end of each day". Terrance is role
+      // 'admin' already, so this needs no new permission and no migration;
+      // it is read-only and shows nobody anything they cannot already reach
+      // through Client History, just gathered per tech per day.
+      {id:'techkpi',icon:'mywork',label:'Tech Activity'},
     ]},
     { section: 'WORKFLOW', items: [
       {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
@@ -8513,7 +8588,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',scanship:'Scan to Ship',seriallookup:'Serial Lookup'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',techkpi:'Tech Activity',scanship:'Scan to Ship',seriallookup:'Serial Lookup'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
@@ -8689,6 +8764,7 @@ function goTo(id, el) {
     if (id==='voids') renderVoids();
     if (id==='kpidash') renderKpiDashboard();
     if (id==='kpihistory') renderKpiHistory();
+    if (id==='techkpi') renderTechActivity();
     if (id==='scanship') renderScanToShip();
     if (id==='seriallookup') renderSerialLookup();
   };
@@ -14660,6 +14736,107 @@ function fillAhFromKnown(clinic, appType) {
 function openAlreadyInReadyQueueModal() {
   document.getElementById('alreadyReadyModal').classList.add('show');
 }
+// ══ TECH ACTIVITY (Terrance) ═══════════════════════════════════════════════
+// A day’s finished work, grouped by technician. Counts what was COMPLETED
+// (work_completed_at), not what was checked in or grabbed -- "what each person
+// worked on" is the work they finished, and a job grabbed at 4pm and finished
+// the next morning belongs to the morning. Voided jobs are left out; merged
+// ones are kept, because the work really was done even if the ticket was later
+// folded into another.
+let techActivityGroups = [];
+function techActivityRowsFor(day) {
+  return APP.data.service.filter(r => !r.voided && r.work_completed_at && shopDayFromTs(r.work_completed_at) === day);
+}
+function techActivityShiftDay(delta) {
+  const el = document.getElementById('techActivityDate');
+  const cur = el.value || currentShopDay();
+  if (delta > 0) el.value = isoNextDay(cur);
+  else {
+    const d = new Date(cur + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() - 1);
+    el.value = d.toISOString().slice(0, 10);
+  }
+  renderTechActivity();
+}
+function techActivityToday() {
+  document.getElementById('techActivityDate').value = currentShopDay();
+  renderTechActivity();
+}
+function renderTechActivity() {
+  const el = document.getElementById('techActivityDate');
+  if (!el) return;
+  if (!el.value) el.value = currentShopDay();
+  const day = el.value;
+  const rows = techActivityRowsFor(day);
+
+  // Group by the technician who did the work.
+  const byTech = new Map();
+  rows.forEach(r => {
+    const name = r.technician || 'Unassigned';
+    if (!byTech.has(name)) byTech.set(name, []);
+    byTech.get(name).push(r);
+  });
+  const techs = [...byTech.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  // The rows carry an index into this list rather than the name itself --
+  // a name with an apostrophe (or any quote) would otherwise break the
+  // onclick attribute it gets inlined into.
+  techActivityGroups = techs.map(([name]) => name);
+
+  // Only the status is trustworthy here: qc_result lives on Final QC history
+  // rows, not on APP.data.service, so testing it would have silently counted
+  // nothing and quietly understated the number.
+  const passed = rows.filter(r => r.status === 'Shipped').length;
+  const awaiting = rows.filter(r => r.status === 'Pending Final QC').length;
+  const mini = (cls, val, label) => `<div class="kpi-mini ${cls}"><div class="kpi-mini-v">${val}</div><div class="kpi-mini-l">${label}</div></div>`;
+  document.getElementById('techActivityTotals').innerHTML =
+    mini('', rows.length, 'Jobs Completed') +
+    mini('', techs.length, 'Technicians Working') +
+    mini('mini-warning', awaiting, 'Still at Final QC') +
+    mini('mini-success', passed, 'Through Final QC');
+
+  const nice = new Date(day + 'T12:00:00Z').toLocaleDateString(undefined, {timeZone:'UTC', weekday:'short', month:'short', day:'numeric'});
+  document.getElementById('techActivityMeta').textContent = `${nice} \u00b7 5:00 PM cut-off`;
+
+  document.getElementById('techActivityList').innerHTML = techs.length === 0
+    ? '<div class="empty-state">No work completed on this shop day</div>'
+    : techs.map(([name, list], i) => {
+        const counts = {};
+        list.forEach(r => { const w = r.work_done || 'Not set'; counts[w] = (counts[w] || 0) + 1; });
+        const breakdown = Object.entries(counts).sort((a,b) => b[1]-a[1]).map(([w,c]) => `${escapeHtml(w)} \u00d7${c}`).join(' \u00b7 ');
+        return `<div class="ready-row" style="cursor:pointer" onclick="showTechActivityDetail(${i})">
+          <div class="rr-body">
+            <div class="rr-name">${escapeHtml(name)}</div>
+            <div class="rr-meta">${breakdown || 'No work type recorded'}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+            <span class="badge b-shipped">${list.length} job${list.length===1?'':'s'}</span>
+            <button class="tb-btn" onclick="event.stopPropagation();showTechActivityDetail(${i})">View</button>
+          </div>
+        </div>`;
+      }).join('');
+}
+
+// The per-tech list. Same click-to-open-details idea as the Ready Queue, so
+// Terrance can see exactly what was done on any one job.
+function showTechActivityDetail(i) {
+  const name = techActivityGroups[i];
+  if (name === undefined) return;
+  const day = document.getElementById('techActivityDate').value || currentShopDay();
+  const list = techActivityRowsFor(day).filter(r => (r.technician || 'Unassigned') === name)
+    .sort((a,b) => (b.work_completed_at||'').localeCompare(a.work_completed_at||''));
+  document.getElementById('techActivityTitle').textContent = `${name} \u00b7 ${list.length} job${list.length===1?'':'s'}`;
+  document.getElementById('techActivityBody').innerHTML = list.length === 0
+    ? '<div class="empty-state">Nothing recorded for this technician on that day</div>'
+    : list.map(r => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
+        <div class="rr-body">
+          <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
+          <div class="rr-meta">${escapeHtml(r.work_done || 'Work type not set')} \u00b7 ${new Date(r.work_completed_at).toLocaleTimeString(undefined, {timeZone:'America/New_York', hour:'numeric', minute:'2-digit'})} \u00b7 ${r.request_id}</div>
+        </div>
+        <div style="flex-shrink:0">${statusBadge(r.status)}</div>
+      </div>`).join('');
+  document.getElementById('techActivityModal').classList.add('show');
+}
+
 function goToReadyQueueFromModal() {
   closeModal('alreadyReadyModal');
   const tab = document.getElementById('stabReady');
