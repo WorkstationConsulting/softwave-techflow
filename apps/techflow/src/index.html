@@ -2676,7 +2676,7 @@ canvas { max-width: 100%; }
                  reads in every theme. -->
             <div style="background:var(--warning-s);border:1px solid rgba(180,83,9,.28);color:var(--warn);border-radius:var(--r-sm);padding:7px 12px;font-size:12px;font-weight:600;margin:-8px 0 18px">Search SN in Ready Queue before Ad-Hocing.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
-              <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
+              <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value);applySnTypePrefix('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()">
                 <!-- Client-requested (2026-09-03 call, "I meant Ad-Hoc
                      Entry"): same bypass as Check-In -- see ciSnUnknown.
@@ -2808,7 +2808,7 @@ canvas { max-width: 100%; }
                   <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK + REPAIR-SENT TO MTS. -->
                   <div class="fg" id="quReplacementGroup" style="display:none">
                     <label class="fl" id="quReplacementTypeLabel">Replacement App Type *</label>
-                    <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                    <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value);applySnTypePrefix('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
                     <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
                     <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
                     <!-- Client-requested (2026-09-17, Isaac): "unknown"
@@ -3047,7 +3047,7 @@ canvas { max-width: 100%; }
               <!-- Not actually required (see submitCheckInMyWork) -- the *
                    was misleading, dropped per client request 2026-08-13. -->
               <div class="fg" style="margin:0"><label class="fl">App Type</label>
-                <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value);checkSnAppTypeSMismatch(document.getElementById('mwCiSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value);applySnTypePrefix('mwCiSn',this.value);checkSnAppTypeSMismatch(document.getElementById('mwCiSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
               </div>
               <div class="fg" style="margin:0" id="mwCiDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0;display:none" id="mwCiTrtDoctorWrap">
@@ -3241,7 +3241,7 @@ canvas { max-width: 100%; }
             <!-- Not actually required (see submitCheckIn) -- the * was
                  misleading, dropped per client request 2026-08-13. -->
             <div class="fg" style="margin:0"><label class="fl">App Type</label>
-              <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value);checkSnAppTypeSMismatch(document.getElementById('ciSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+              <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value);applySnTypePrefix('ciSn',this.value);checkSnAppTypeSMismatch(document.getElementById('ciSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
             </div>
             <div class="fg" style="margin:0" id="ciDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0;display:none" id="ciTrtDoctorWrap">
@@ -5322,6 +5322,24 @@ function snMaxLenForType(appType) { return appType && appType.includes('S') ? 12
 // and typed entry never needed a hard DOM cap in the first place.
 function applySnCap(snInputId, appType) {}
 
+// Client-requested (2026-09-26, Isaac): "after someone selects an app
+// type let it populate the prefix of the app type... any app type apart
+// from regular 100 [APP] should prefix OP155S" -- 100 APP alone gets the
+// plain OP155 prefix, every other real type (100 S APP, 200 S APP, 350 S
+// APP, 500 S APP, 1 MIL S APP) gets OP155S, matching the OP155/OP155S
+// distinction this app already uses everywhere else (seriesFromSn,
+// appSnLooksValid, snMaxLenForType). Never overwrites a serial the tech
+// already typed or scanned -- fires only into a genuinely empty field.
+// Cart types are excluded -- they carry no OP155-style serial at all
+// (see appSnLooksValid's own CART exemption).
+function applySnTypePrefix(snInputId, appType) {
+  const el = document.getElementById(snInputId);
+  if (!el || el.value.trim()) return;
+  if (appType === '100 CART' || appType === 'S CART') return;
+  if (appType === '100 APP') el.value = 'OP155';
+  else if (appType) el.value = 'OP155S';
+}
+
 // The printed label on these applicators (a full GS1 UDI DataMatrix) encodes
 // GTIN (AI 01), Serial Number (AI 21), and manufacture date (AI 11) all in
 // one code -- scanning it can type out the whole encoded string instead of
@@ -6042,6 +6060,26 @@ async function refreshCustomersData() {
     service_count: String(svcCounts[c.swid]||0),
     last_arrival: svcLast[c.swid]?.date || '', last_technician: svcLast[c.swid]?.technician || '',
   }));
+}
+
+// Client-reported (2026-09-26, Isaac): a unit sent to MTS via Ad-Hoc
+// "isn't showing in the client history" -- the underlying data was fine
+// (confirmed: the applicators row and its at_mts flag were written
+// correctly), the CLIENT HISTORY SCREEN'S OWN CACHE was stale. Client
+// History only re-fetches applicators/customers when you NAVIGATE INTO
+// it (refreshOperationalData's needsCatalog gate) -- if it was already
+// open (e.g. Isaac helping John look something up) when a check-in
+// happened on another screen, the new record never showed up without a
+// full navigation away and back. This nudges those two tables to
+// refresh after ANY check-in, but only if History's catalog was already
+// loaded this session (checked via APP.data.applicators.length) --
+// someone who never opens History never pays for this at all.
+// Fire-and-forget: a real check-in must never be held up by this.
+function refreshHistoryCatalogIfLoaded() {
+  if (APP.data.applicators && APP.data.applicators.length) {
+    refreshApplicatorsData();
+    refreshCustomersData();
+  }
 }
 
 async function refreshPriorityAlerts() {
@@ -12326,6 +12364,19 @@ async function renderActiveJobs() {
         </div>
         <!-- Client-requested (2026-09-13 call, in-person): moved down here
              from up near Shipment Priority -- "where it was initially." -->
+        <!-- Client-reported (2026-09-26, Isaac): "for the tech notes and
+             check in notes/customer notes it doesn't show when in
+             active" -- Job Intake Details and Work Done Details both
+             already split check-in text from tech notes (splitTicketNotes,
+             2026-09-15); the Active Jobs card never got the same read-only
+             display, so a tech working a job here never saw what the
+             customer/Taylor actually said at check-in. Read-only, same
+             jiField helper Job Intake Details uses -- collapses to
+             nothing when there is no check-in text (legacy rows, or a
+             job that was never really checked in at all). The editable
+             Tech Notes field right below is untouched -- still the raw
+             tech_notes value, still saves exactly as it always has. -->
+        ${jiField('Check-In Notes', (() => { const n = splitTicketNotes(r); return n.legacy ? '' : noteHtml(n.checkIn); })())}
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
@@ -13805,6 +13856,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
       ad_hoc: true,
     });
     if (!created) return; // check_in already toasted the real error
+    refreshHistoryCatalogIfLoaded();
     id = created.request_id;
     quMatchedRequestId = id;
   }
@@ -14011,7 +14063,14 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // Clear form
   ['ahSn','ahSwid','ahClinic','ahDoctor','quShock','quShockOut','ahNotes','quProviderLink','quReplacementSn','quReplacementType','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
+  // Client-reported (2026-09-26, Isaac): "doesn't let you select app
+  // type until you refresh sometimes." Real cause: continuing a matched
+  // job locks this dropdown (updateAhIntakeFieldsForSn, "App Type (on
+  // file)") -- this reset cleared the VALUE but never the disabled lock,
+  // so the next brand-new entry inherited a dropdown nobody could click.
   document.getElementById('ahType').value='';
+  document.getElementById('ahType').disabled=false;
+  document.getElementById('ahTypeLabel').textContent='App Type *';
   document.getElementById('ahLookupNotice').innerHTML = '';
   const ahSnUnknownResetEl = document.getElementById('ahSnUnknown');
   if (ahSnUnknownResetEl) { ahSnUnknownResetEl.checked = false; syncReplSnUnknown('ahSn','ahSnUnknown'); toggleSnUnknownReason('ahSnUnknownReasonRow','ahSnUnknown'); }
@@ -15890,6 +15949,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
+    refreshHistoryCatalogIfLoaded();
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
     delete CHECKIN_AUTOFILL_TRACK.ci;
     const ciSnUnknownEl = document.getElementById('ciSnUnknown');
@@ -16315,6 +16375,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
+    refreshHistoryCatalogIfLoaded();
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
     delete CHECKIN_AUTOFILL_TRACK.mwCi;
     const mwCiSnUnknownEl = document.getElementById('mwCiSnUnknown');
