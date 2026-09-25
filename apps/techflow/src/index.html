@@ -9542,7 +9542,7 @@ function renderFinalQcList() {
   // should show for Leithan every time" -- now also matches
   // replacement_sn (the outgoing/physical unit he actually has), not
   // just the original app_sn.
-  const filtered = q ? finalQcCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.service_display_id||'').toLowerCase().includes(q) || (r.request_id||'').toLowerCase().includes(q)) : finalQcCache;
+  const filtered = q ? finalQcCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.doctor||'').toLowerCase().includes(q) || (r.service_display_id||'').toLowerCase().includes(q) || (r.request_id||'').toLowerCase().includes(q)) : finalQcCache;
   // Client-requested (2026-08-27, screenshot): for Leithan specifically,
   // a REFURB/REPAIR-REFURB row must have its Electrical Safety (§10)
   // fields completed + signed off before it can ship -- Final + Bill is
@@ -9577,7 +9577,7 @@ function renderFinalQcList() {
         <div style="display:flex;align-items:center;gap:8px;width:100%">
           <div class="qi" style="${needsElecSafety?'cursor:pointer':''}" ${needsElecSafety?`onclick="toggleLeithanElecRow('${r.request_id}')"`:''}>
             <div class="qi-id">${displaySn}${r.replacement_sn?` <span style="color:var(--muted);font-size:11px;font-weight:400">(outgoing · original ${r.app_sn||'—'})</span>`:''} ${needsElecSafety?`<span style="color:var(--muted);font-size:11px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
-            <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
+            <div class="qi-nm">${r.clinic}${(r.doctor && r.doctor !== r.clinic && !/^(rts|n\/a)$/i.test(r.doctor)) ? ` (Dr. ${r.doctor})` : ''} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
           </div>
           <!-- Client-requested (2026-09-01 call): when a job was sent to
                Final QC, to the left of the Final + Bill button.
