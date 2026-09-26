@@ -2607,7 +2607,7 @@ canvas { max-width: 100%; }
                -- 'Backlog' as a status value/id (stabBacklog, sub-backlog,
                setSub target, DB status string) is untouched, same
                display-only rename pattern as RTS -> TRT Stock earlier. -->
-          <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Pending Replacement <span class="stab-badge" id="backlogTabCount">0</span></div>
+          <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Held Units <span class="stab-badge" id="backlogTabCount">0</span></div>
           <!-- Client-requested (2026-09-10 pt 2, Isaac): Taylor gets a
                dedicated Credit Hold tab (she can technically see it via the
                Held tab's filter, but she wanted the same standalone visual
@@ -5335,16 +5335,36 @@ function applySnCap(snInputId, appType) {}
 // plain OP155 prefix, every other real type (100 S APP, 200 S APP, 350 S
 // APP, 500 S APP, 1 MIL S APP) gets OP155S, matching the OP155/OP155S
 // distinction this app already uses everywhere else (seriesFromSn,
-// appSnLooksValid, snMaxLenForType). Never overwrites a serial the tech
-// already typed or scanned -- fires only into a genuinely empty field.
-// Cart types are excluded -- they carry no OP155-style serial at all
-// (see appSnLooksValid's own CART exemption).
+// appSnLooksValid, snMaxLenForType). Cart types are excluded -- they
+// carry no OP155-style serial at all (see appSnLooksValid's own CART
+// exemption).
+//
+// Reported again 2026-09-27: "when you click 100 app, the S should go
+// away. When you click 100S, the S should come back." The first version
+// only ever filled an EMPTY box, so once a prefix was sitting there,
+// changing the App Type left the wrong one behind -- which is the whole
+// bug, since changing your mind about the type is exactly when the
+// prefix needs to change. It now rewrites the prefix in place and keeps
+// whatever digits have already been entered (OP155S008342 -> 100 APP
+// becomes OP155008342, and back again).
+//
+// It still refuses to touch a value that does not start with one of our
+// two prefixes. A half-arrived barcode scan looks like anything at all
+// mid-keystroke, and rewriting it would corrupt the serial -- the same
+// class of bug that got the hard maxLength cap removed in applySnCap
+// above.
 function applySnTypePrefix(snInputId, appType) {
   const el = document.getElementById(snInputId);
-  if (!el || el.value.trim()) return;
-  if (appType === '100 CART' || appType === 'S CART') return;
-  if (appType === '100 APP') el.value = 'OP155';
-  else if (appType) el.value = 'OP155S';
+  if (!el) return;
+  if (appType === '100 CART' || appType === 'S CART' || !appType) return;
+  const want = appType === '100 APP' ? 'OP155' : 'OP155S';
+  const cur = el.value.trim();
+  if (!cur) { el.value = want; return; }
+  // OP155S must be tested first -- OP155 is a prefix of it.
+  const m = /^(OP155S|OP155)(.*)$/i.exec(cur);
+  if (!m) return;
+  const next = want + m[2];
+  if (next !== cur) el.value = next;
 }
 
 // The printed label on these applicators (a full GS1 UDI DataMatrix) encodes
@@ -10956,7 +10976,7 @@ async function grabOrder(id) {
   if (APP.session.name === 'Taylor') {
     const result = await api('move_to_backlog', {request_id:id});
     if (!result || result.status !== 'Backlog') return; // case already toasted the real error
-    toast(id+' moved to Pending Replacement');
+    toast(id+' moved to Held Units');
     renderReadyQueue(); renderBacklogTab();
     return;
   }
@@ -11796,7 +11816,7 @@ function renderBacklogTab() {
         </div>
       </td>
     </tr>` : ''}`;
-  }).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing in Pending Replacement</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing in Held Units</td></tr>';
   rows.forEach(r => wireAppSnScanExtraction('backlogReplSn-'+r.request_id));
   rows.forEach(r => wireReplacementSnConditionCheck('backlogReplSn-'+r.request_id));
 }
@@ -12380,14 +12400,31 @@ async function renderActiveJobs() {
              customer/Taylor actually said at check-in. Read-only, same
              jiField helper Job Intake Details uses -- collapses to
              nothing when there is no check-in text (legacy rows, or a
-             job that was never really checked in at all). The editable
-             Tech Notes field right below is untouched -- still the raw
-             tech_notes value, still saves exactly as it always has. -->
+             job that was never really checked in at all).
+
+             Item 19 (2026-09-27 call): "it shouldn't pre-populate here.
+             That should be blank. The tech note should be blank. It
+             shouldn't populate tech check-in notes again in tech notes."
+             At check-in the customer's text is copied into tech_notes as
+             well as check_in_notes, so this box opened with Taylor's words
+             already in it and the tech either typed underneath them or
+             wiped them. It now shows splitTicketNotes' tech half -- blank
+             on a job nobody has added to yet -- exactly what the read-only
+             Check-In Notes row above already does.
+
+             Saving is unaffected: the box still writes straight to
+             tech_notes, so the first save after a tech edits a job drops
+             the duplicated check-in prefix from that column. Nothing is
+             lost -- check_in_notes is its own column and is not touched --
+             and splitTicketNotes already reads a clean tech_notes
+             correctly (its final return hands back tn as the tech half,
+             which is exactly this case), so old and new rows display
+             right. -->
         ${jiField('Check-In Notes', (() => { const n = splitTicketNotes(r); return n.legacy ? '' : noteHtml(n.checkIn); })())}
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
-            <input class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." value="${r.tech_notes||''}">
+            <input class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." value="${splitTicketNotes(r).tech}">
           </div>
           <div class="wip-field">
             <div class="wip-label">Provider Form Link</div>
