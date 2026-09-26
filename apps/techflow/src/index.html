@@ -1590,10 +1590,14 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .kpi-mini-top { display: flex; flex-direction: column; align-items: center; gap: 9px; }
 .kpi-mini-ic {
   display: inline-flex; align-items: center; justify-content: center;
-  flex: none; width: 28px; height: 28px; border-radius: 9px;
+  flex: none; width: 34px; height: 34px; border-radius: 11px;
   background: var(--mini-s); color: var(--mini-c);
 }
-.kpi-mini-ic svg { width: 15px; height: 15px; }
+.kpi-mini-ic svg { width: 18px; height: 18px; }
+/* Lucide's own stroke-width of 2 is drawn for a 24px icon; nothing here
+   renders that big, so it comes out heavier than intended. 1.75 is the
+   weight the reference is drawn at. */
+svg[stroke="currentColor"] { stroke-width: 1.75; }
 #liveKpisCompact .kpi-mini-v { font-size: 18px; font-weight: 700; letter-spacing: -.015em; }
 #liveKpisCompact .kpi-mini-l { margin-top: 9px; font-size: 10px; letter-spacing: .04em; color: var(--ph); line-height: 1.45; }
 /* Nine across needs roughly 1030px of row. Narrower than that the tiles
@@ -8657,6 +8661,13 @@ const ICONS = {
   flag:     iconSvg('<path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/>', 14),
   kpiPackage:  iconSvg('<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/>', 20),
   // kpiActivity (Lucide "activity" -- exact match, unchanged shape).
+  // --- Live Room rail (2026-09-27). Lucide, fetched from source. ---
+  hourglass:     iconSvg('<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>', 20),
+  packageCheck:  iconSvg('<path d="M12 22V12"/><path d="m16 17 2 2 4-4"/><path d="M21 11.127V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.729l7 4a2 2 0 0 0 2 .001l1.32-.753"/><path d="M3.29 7 12 12l8.71-5"/><path d="m7.5 4.27 8.997 5.148"/>', 20),
+  database:      iconSvg('<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>', 20),
+  trendingUp:    iconSvg('<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>', 20),
+  timer:         iconSvg('<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>', 20),
+  calendarDays:  iconSvg('<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M8 13h.01"/><path d="M12 13h.01"/><path d="M16 13h.01"/><path d="M8 17h.01"/><path d="M12 17h.01"/><path d="M16 17h.01"/>', 20),
   kpiActivity: iconSvg('<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>', 20),
   kpiClock:    iconSvg('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>', 20),
   // kpiCheck (Lucide "circle-check-big" -- the current, non-deprecated
@@ -10202,15 +10213,15 @@ async function renderLiveRoom() {
   // inventing a new one.
   const miniKpi = (cls, icon, val, label) => `<div class="kpi-mini ${cls}"><div class="kpi-mini-top"><span class="kpi-mini-ic">${ICONS[icon]}</span><div class="kpi-mini-v">${val}</div></div><div class="kpi-mini-l">${label}</div></div>`;
   document.getElementById('liveKpisCompact').innerHTML =
-    miniKpi('mini-warning', 'history', oldestWaitingLabel, 'Oldest Waiting Applicator') +
+    miniKpi('mini-warning', 'hourglass', oldestWaitingLabel, 'Oldest Waiting Applicator') +
     miniKpi('', 'kpiClock', avgWaitTime, 'Avg Wait Before Pickup') +
     miniKpi('mini-purple', 'wrench', avgRepairTime, 'Avg Repair Time') +
-    miniKpi('mini-success', 'truck', receivedToday, 'Received Today') +
+    miniKpi('mini-success', 'packageCheck', receivedToday, 'Received Today') +
     miniKpi('mini-success', 'kpiCheck', completedToday.length, 'Completed Today') +
-    miniKpi('mini-warning', 'kpiPackage', currentBacklog, 'Current Backlog') +
-    miniKpi('mini-success', 'scale', fpyToday, 'First Pass Yield') +
-    miniKpi('', 'zap', avgTurnaroundToday, 'Avg Turnaround Today') +
-    miniKpi('', 'kpiActivity', avgTurnaroundWeek, 'Avg Turnaround This Week');
+    miniKpi('mini-warning', 'database', currentBacklog, 'Current Backlog') +
+    miniKpi('mini-success', 'trendingUp', fpyToday, 'First Pass Yield') +
+    miniKpi('', 'timer', avgTurnaroundToday, 'Avg Turnaround Today') +
+    miniKpi('', 'calendarDays', avgTurnaroundWeek, 'Avg Turnaround This Week');
 
   orderFeedCache = await api('list_service_open');
   renderOrderFeedBody();

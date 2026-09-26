@@ -134,15 +134,15 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
         </div>
 
         <div class="smg" style="margin-bottom:20px" id="liveKpisCompact">
-          ${mini('mini-warning', 'history', '23d', 'Oldest Waiting Applicator')}
+          ${mini('mini-warning', 'hourglass', '23d', 'Oldest Waiting Applicator')}
           ${mini('', 'kpiClock', '4.0 days', 'Avg Wait Before Pickup')}
           ${mini('mini-purple', 'wrench', '0.4 days', 'Avg Repair Time')}
-          ${mini('mini-success', 'truck', '0', 'Received Today')}
+          ${mini('mini-success', 'packageCheck', '0', 'Received Today')}
           ${mini('mini-success', 'kpiCheck', '0', 'Completed Today')}
-          ${mini('mini-warning', 'kpiPackage', '142', 'Current Backlog')}
-          ${mini('mini-success', 'scale', '98%', 'First Pass Yield')}
-          ${mini('', 'zap', '\u2014', 'Avg Turnaround Today')}
-          ${mini('', 'kpiActivity', '3.6 days', 'Avg Turnaround This Week')}
+          ${mini('mini-warning', 'database', '142', 'Current Backlog')}
+          ${mini('mini-success', 'trendingUp', '98%', 'First Pass Yield')}
+          ${mini('', 'timer', '\u2014', 'Avg Turnaround Today')}
+          ${mini('', 'calendarDays', '3.6 days', 'Avg Turnaround This Week')}
         </div>
 
         <div class="subtabs">
