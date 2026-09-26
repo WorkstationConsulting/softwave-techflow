@@ -1566,23 +1566,47 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
   display: flex; gap: 0;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--r);
+  border-radius: var(--r-lg);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 #liveKpisCompact .kpi-mini {
+  position: relative;
   flex: 1 1 0; min-width: 0;
+  padding: 17px 13px;
   background: none; border: 0; border-radius: 0; box-shadow: none;
-  border-left: 1px solid var(--border);
 }
-#liveKpisCompact .kpi-mini:first-child { border-left: 0; }
+/* The divider is a pseudo-element rather than a border so it can stop
+   short of the rail's top and bottom edge -- a full-height rule reads
+   as a table, an inset hairline reads as one object. */
+#liveKpisCompact .kpi-mini::before {
+  content: ''; position: absolute; left: 0; top: 16px; bottom: 16px;
+  width: 1px; background: var(--divider);
+}
+#liveKpisCompact .kpi-mini:first-child::before { display: none; }
+/* Each tile carries its accent through these two custom properties, so
+   the badge, its tint and the number all move together and the mini-*
+   variants stay one line each. */
+#liveKpisCompact .kpi-mini { --mini-c: var(--info); --mini-s: var(--info-s); }
+#liveKpisCompact .mini-success { --mini-c: var(--success); --mini-s: var(--success-s); }
+#liveKpisCompact .mini-warning { --mini-c: var(--warning); --mini-s: var(--warning-s); }
+#liveKpisCompact .mini-purple  { --mini-c: var(--purple);  --mini-s: var(--purple-s); }
+.kpi-mini-top { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.kpi-mini-ic {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: none; width: 28px; height: 28px; border-radius: 9px;
+  background: var(--mini-s); color: var(--mini-c);
+}
+.kpi-mini-ic svg { width: 15px; height: 15px; }
+#liveKpisCompact .kpi-mini-v { font-size: 20px; font-weight: 700; letter-spacing: -.015em; }
+#liveKpisCompact .kpi-mini-l { margin-top: 10px; font-size: 10px; letter-spacing: .06em; color: var(--ph); line-height: 1.5; }
 /* Nine cells need real width to stay on one line. Below that the rail
    scrolls sideways rather than wrapping, which would leave dangling
    hairlines mid-rail; on a phone it drops back to stacked cards. */
 @media (max-width: 1250px) {
   #liveKpisCompact { overflow-x: auto; scrollbar-width: none; }
   #liveKpisCompact::-webkit-scrollbar { display: none; }
-  #liveKpisCompact .kpi-mini { flex: 0 0 150px; }
+  #liveKpisCompact .kpi-mini { flex: 0 0 168px; }
 }
 @media (max-width: 640px) {
   #liveKpisCompact {
@@ -1591,8 +1615,9 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
   }
   #liveKpisCompact .kpi-mini {
     flex: none; border: 1px solid var(--border); border-radius: var(--r);
-    background: var(--surface); box-shadow: var(--shadow-sm);
+    background: var(--surface); box-shadow: var(--shadow-sm); padding: 14px 12px;
   }
+  #liveKpisCompact .kpi-mini::before { display: none; }
 }
 .kpi-mini { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 12px; box-shadow: var(--shadow-sm); text-align: center; }
 .kpi-mini-v { font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; color: var(--navy-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -10174,17 +10199,17 @@ async function renderLiveRoom() {
   // above, used by Billing/CS/Audit's KPI rows): no icon, the color
   // signal lives on the number itself. Following that instead of
   // inventing a new one.
-  const miniKpi = (cls, val, label) => `<div class="kpi-mini ${cls}"><div class="kpi-mini-v">${val}</div><div class="kpi-mini-l">${label}</div></div>`;
+  const miniKpi = (cls, icon, val, label) => `<div class="kpi-mini ${cls}"><div class="kpi-mini-top"><span class="kpi-mini-ic">${ICONS[icon]}</span><div class="kpi-mini-v">${val}</div></div><div class="kpi-mini-l">${label}</div></div>`;
   document.getElementById('liveKpisCompact').innerHTML =
-    miniKpi('mini-warning', oldestWaitingLabel, 'Oldest Waiting Applicator') +
-    miniKpi('', avgWaitTime, 'Avg Wait Before Pickup') +
-    miniKpi('mini-purple', avgRepairTime, 'Avg Repair Time') +
-    miniKpi('mini-success', receivedToday, 'Received Today') +
-    miniKpi('mini-success', completedToday.length, 'Completed Today') +
-    miniKpi('mini-warning', currentBacklog, 'Current Backlog') +
-    miniKpi('mini-success', fpyToday, 'First Pass Yield') +
-    miniKpi('', avgTurnaroundToday, 'Avg Turnaround Today') +
-    miniKpi('', avgTurnaroundWeek, 'Avg Turnaround This Week');
+    miniKpi('mini-warning', 'history', oldestWaitingLabel, 'Oldest Waiting Applicator') +
+    miniKpi('', 'kpiClock', avgWaitTime, 'Avg Wait Before Pickup') +
+    miniKpi('mini-purple', 'wrench', avgRepairTime, 'Avg Repair Time') +
+    miniKpi('mini-success', 'truck', receivedToday, 'Received Today') +
+    miniKpi('mini-success', 'kpiCheck', completedToday.length, 'Completed Today') +
+    miniKpi('mini-warning', 'kpiPackage', currentBacklog, 'Current Backlog') +
+    miniKpi('mini-success', 'scale', fpyToday, 'First Pass Yield') +
+    miniKpi('', 'zap', avgTurnaroundToday, 'Avg Turnaround Today') +
+    miniKpi('', 'kpiActivity', avgTurnaroundWeek, 'Avg Turnaround This Week');
 
   orderFeedCache = await api('list_service_open');
   renderOrderFeedBody();
