@@ -1247,6 +1247,16 @@ body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
 .swid-ref { display: none !important; }
 .history-section-label { padding: 7px 10px; margin-top: 6px; background: var(--panel); border-bottom: 1px solid var(--border); font-size:11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text2); font-family: var(--mono); }
 mark { background: var(--mark-bg); color: var(--mark-fg); border-radius: 2px; padding: 0 1px; }
+/* Item 1: Final QC board, one section per day. */
+.fqc-day { border: 1px solid var(--border); border-radius: var(--r-sm); padding: 8px; margin-bottom: 10px; }
+.fqc-day-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--faint); padding: 2px 4px 8px; }
+.fqc-day-n { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--muted);
+  background: var(--panel); border-radius: var(--r-pill); padding: 1px 8px; }
+.fqc-day-today { background: var(--flag-s); border-color: var(--danger); }
+.fqc-day-today .fqc-day-hd { color: var(--danger); }
+.fqc-day-today .fqc-day-n { background: var(--surface); color: var(--danger); }
 
 /* ── CASCADED GROUPING — Clinic → App SN ────────────────────────── */
 .cascade-group { border-bottom: 1px solid var(--divider); }
@@ -9665,6 +9675,42 @@ function toggleFinalQcDetailRow(requestId) {
   // -- it just redraws from the already-fetched rows, instant, no refetch.
   renderLeithanOvernightListBody();
 }
+// Item 1 (2026-09-27 call). Splits the board into one section per shop
+// day, newest first, and tints the current day. rowHtml is the existing
+// per-row renderer, passed straight through, so the rows themselves are
+// untouched.
+//
+// Rows with no work_completed_at (legacy, or anything that reached this
+// status without the normal transfer) collect in their own group at the
+// bottom rather than being dropped or silently dated today.
+function finalQcGroupedHtml(rows, rowHtml) {
+  const groups = new Map();
+  for (const r of rows) {
+    const day = r.work_completed_at ? shopDayFromTs(r.work_completed_at) : '';
+    if (!groups.has(day)) groups.set(day, []);
+    groups.get(day).push(r);
+  }
+  // Empty key sorts last: undated is the one group with no position in time.
+  const days = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : (a < b ? 1 : a > b ? -1 : 0)));
+  const today = currentShopDay();
+  return days.map(day => {
+    const list = groups.get(day);
+    const isToday = day === today;
+    const label = day === '' ? 'No date recorded'
+      : isToday ? `Today \u00b7 ${prettyShopDay(day)}`
+      : prettyShopDay(day);
+    return `<div class="fqc-day${isToday ? ' fqc-day-today' : ''}">
+      <div class="fqc-day-hd"><span>${label}</span><span class="fqc-day-n">${list.length}</span></div>
+      ${list.map(rowHtml).join('')}
+    </div>`;
+  }).join('');
+}
+// Midday UTC so the label cannot slip a day against the stored date.
+function prettyShopDay(day) {
+  return new Date(day + 'T12:00:00Z').toLocaleDateString(undefined,
+    { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
+}
+
 function renderFinalQcList() {
   const finalQcCountEl = document.getElementById('finalQcCount');
   const finalQcListEl = document.getElementById('finalQcList');
@@ -9692,7 +9738,7 @@ function renderFinalQcList() {
   // else's Final QC list (Taylor, Terence, billing role) is unaffected.
   finalQcListEl.innerHTML = filtered.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'No pending Final QC'}</div>`
-    : filtered.map(r => {
+    : finalQcGroupedHtml(filtered, r => {
         // Client-requested (2026-09-11, Isaac): "make sure everyone who has
         // access to final QC can do the electrical safety test... add all
         // abilities Leithan's currently has for anyone that's switched to
@@ -9766,7 +9812,7 @@ function renderFinalQcList() {
         ${needsElecSafety ? leithanElecFieldsHtml(r) : ''}
         ${finalQcDetailExpanded.has(r.request_id) ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">${buildFinalQcDetailHtml(r)}</div>` : ''}
       </div>`;
-      }).join('');
+      });
 }
 // Client-requested (2026-09-10, Isaac, replacing the broken Recharge
 // History button): "add another list where all that he's done is there
