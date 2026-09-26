@@ -51,56 +51,56 @@
      nav, primary buttons, links and focus rings. Token name kept as --navy
      so none of the ~600 existing rules (or the JS that reads var(--navy))
      need to change. */
-  --navy:     #1D4ED8;
-  --navy-h:   #1E3A8A;
-  --navy-s:   rgba(29,78,216,.08);
-  --navy-s2:  rgba(29,78,216,.15);
+  --navy:     #0B1F3A;
+  --navy-h:   #0F2A52;
+  --navy-s:   rgba(11,31,58,.07);
+  --navy-s2:  rgba(11,31,58,.13);
   --navy-ink: #14213D;   /* dark blue-black, for headings and dark surfaces */
 
   /* Neutral — a blue-biased grey family, so nothing reads as flat mid-grey */
-  --bg:       #F4F7FC;
+  --bg:       #F8FAFC;
   --surface:  #FFFFFF;
-  --panel:    #F6F9FD;
+  --panel:    #F1F5F9;
   /* Cards now carry a real hairline as well as a soft shadow -- the
      reference design defines its cards with a visible edge, not shadow
      alone, which is what stops a white card on a near-white page from
      dissolving into it. */
-  --border:   #D2DCEA;
-  --border2:  #B9C6D9;
-  --divider:  #E1E8F2;
+  --border:   rgba(15,23,42,.08);
+  --border2:  rgba(15,23,42,.13);
+  --divider:  rgba(15,23,42,.05);
 
   /* Text */
-  --text:     #0B1524;
-  --text2:    #253248;
-  --muted:    #3E4C63;
-  --faint:    #55627A;
-  --ph:       #6B7A93;
+  --text:     #0F172A;
+  --text2:    #1E293B;
+  --muted:    #111827;
+  --faint:    #334155;
+  --ph:       #475569;
 
   /* Semantic — color ONLY for meaning, never decoration */
-  --success:  #15803D;
-  --success-s:#E7F8EE;
+  --success:  #166534;
+  --success-s:#DCFCE7;
   --warning:  #B45309;
-  --warning-s:#FFF3E4;
-  --danger:   #C2262D;
-  --danger-s: #FDECEC;
+  --warning-s:#FEF3C7;
+  --danger:   #B91C1C;
+  --danger-s: #FEE2E2;
   /* Row-highlight tint for "this serial is also in Important Spreadsheet"
      (Ready Queue) -- a low-alpha overlay rather than a flat background so
      it blends with whatever surface it sits on, tuned per theme below
      since a flat red reads very differently against a white/dark/gray
      base. Deliberately distinct from --danger-s (that one's sized for a
      small badge chip, not a whole table row). */
-  --flag-s:   rgba(194,38,45,.16);
+  --flag-s:   rgba(185,28,28,.22);
   --info:     #1D4ED8;
-  --info-s:   #E6EDFB;
-  --purple:   #6D28D9;
-  --purple-s: #F2ECFE;
+  --info-s:   #DBEAFE;
+  --purple:   #4C1D95;
+  --purple-s: #EDE9FE;
 
   /* Typography */
-  --font:  -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font:  'Inter', system-ui, sans-serif;
   --mono:  'JetBrains Mono', 'Fira Code', monospace;
   /* Headline voice only (page titles, sidebar wordmark) -- see the
      <link> comment in <head>. Not used for body/UI/table text. */
-  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Archivo', 'Inter', system-ui, sans-serif;
 
   /* Geometry — the reference design's rounder card language. Cards sit at
      16-18px, controls at 10px, chips fully round. One token change
@@ -113,9 +113,9 @@
 
   /* Elevation — deliberately faint. The hairline border does the
      separating; the shadow only lifts the card a little off the page. */
-  --shadow-sm: 0 1px 2px rgba(16,24,40,.04);
-  --shadow-md: 0 2px 6px rgba(16,24,40,.06), 0 1px 2px rgba(16,24,40,.04);
-  --shadow-lg: 0 16px 40px rgba(16,24,40,.14), 0 2px 8px rgba(16,24,40,.06);
+  --shadow-sm: 0 1px 2px rgba(15,23,42,.04), 0 1px 3px rgba(15,23,42,.06);
+  --shadow-md: 0 1px 2px rgba(15,23,42,.04), 0 4px 10px rgba(15,23,42,.07);
+  --shadow-lg: 0 4px 8px rgba(15,23,42,.04), 0 12px 28px rgba(15,23,42,.12);
 
   /* Stat-card tints (Live Room + the KPI rows). Tokens, not literals, so the
      dark theme can restate them -- a fixed pastel fill would keep a light card
@@ -895,6 +895,8 @@ input, select, textarea { font-family: var(--font); }
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
   box-shadow: var(--shadow-sm); padding: 18px 20px 20px;
   display: flex; flex-direction: column; gap: 6px;
+  /* Client-requested (2026-09-26): the words in these cards read centred. */
+  text-align: center; align-items: center;
   /* Lets a full-bleed sparkline clip to the card's own corner radius. */
   overflow: hidden;
   /* No colored left-border accent here on purpose -- a flat wall of
@@ -1541,7 +1543,7 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .note-area:focus { border-color: var(--navy); background: var(--surface); }
 .sh { font-size:11px; font-weight: 700; letter-spacing: .10em; text-transform: uppercase; color: var(--faint); margin: 10px 0 7px; }
 .smg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.smc { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 15px 17px; box-shadow: var(--shadow-sm); }
+.smc { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 15px 17px; box-shadow: var(--shadow-sm); text-align: center; }
 .smc-v { font-family: var(--font-display); font-size: 27px; font-weight: 600; letter-spacing: -.028em; line-height: 1.08; color: var(--navy-ink); font-variant-numeric: tabular-nums; }
 .smc-l { font-size:11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); margin-top: 5px; }
 /* Live Room's compact KPI row only -- a separate class rather than
@@ -1567,7 +1569,7 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 @media (max-width: 640px) {
   #liveKpisCompact { grid-template-columns: repeat(2, 1fr); }
 }
-.kpi-mini { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 15px 17px; box-shadow: var(--shadow-sm); }
+.kpi-mini { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 15px 17px; box-shadow: var(--shadow-sm); text-align: center; }
 .kpi-mini-v { font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; color: var(--navy-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kpi-mini.mini-success .kpi-mini-v { color: var(--success); }
 .kpi-mini.mini-warning .kpi-mini-v { color: var(--warning); }
