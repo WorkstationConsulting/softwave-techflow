@@ -2938,6 +2938,14 @@ canvas { max-width: 100%; }
                 <button class="hf-btn" id="myHistFilterNeedsReplacement" onclick="setMyHistoryFilter('needs_replacement')">Needs Replacement</button>
                 <button class="hf-btn" id="myHistFilterReturnToStock" onclick="setMyHistoryFilter('return_to_stock')">Return to Stock</button>
                 <button class="hf-btn" id="myHistFilterCheckedInToday" onclick="setMyHistoryFilter('checked_in_today')">Checked In Today</button>
+                <!-- Item 11: the TRT section's own tabs, scoped to this tech. -->
+                <button class="hf-btn" id="myHistFilterTrtStock" onclick="setMyHistoryFilter('trt_stock')">TRT Stock</button>
+                <button class="hf-btn" id="myHistFilterBacklog" onclick="setMyHistoryFilter('backlog')">Backlog</button>
+                <button class="hf-btn" id="myHistFilterHeldUnits" onclick="setMyHistoryFilter('held_units')">Held Units</button>
+                <button class="hf-btn" id="myHistFilterToMts" onclick="setMyHistoryFilter('to_mts')">To MTS</button>
+                <button class="hf-btn" id="myHistFilterReturnedFromMts" onclick="setMyHistoryFilter('returned_from_mts')">Returned from MTS</button>
+                <button class="hf-btn" id="myHistFilterCreditHold" onclick="setMyHistoryFilter('credit_hold')">Credit Hold</button>
+                <button class="hf-btn" id="myHistFilterOoo" onclick="setMyHistoryFilter('ooo')">OOO</button>
               </div>
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Status</th><th>Date</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
@@ -2979,7 +2987,7 @@ canvas { max-width: 100%; }
                 <span class="p-meta">held units · not in the Ready Queue</span>
                 <span class="p-meta mono" style="font-size:11px" id="heldTabCount">—</span>
               </div>
-              <input type="text" id="heldSearch" placeholder="Search serial…" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+              <input type="text" id="heldSearch" placeholder="Search serial…" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:180px">
               <input type="date" id="heldDateFilter" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
               <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="setDateFilterToday('heldDateFilter','renderHeldTab')">Today</button>
               <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="clearDateFilter('heldDateFilter','renderHeldTab')">Clear</button>
@@ -3015,7 +3023,7 @@ canvas { max-width: 100%; }
                      100% width basis); flex-shrink:0 + white-space:nowrap
                      on the button keeps IT full-size and on one line no
                      matter how much the input compresses. -->
-                <input class="fi" id="mtsReturnSn" placeholder="Scan or type serial to check in from MTS…" style="max-width:150px;min-width:0;flex:1" onkeydown="if(event.key==='Enter')checkInReturnedFromMts()">
+                <input class="fi" id="mtsReturnSn" placeholder="Scan or type serial to check in from MTS…" style="max-width:180px;min-width:0;flex:1" onkeydown="if(event.key==='Enter')checkInReturnedFromMts()">
                 <button class="tb-btn dark" style="flex-shrink:0;white-space:nowrap" onclick="checkInReturnedFromMts()">Check In from MTS →</button>
               </div>
             </div>
@@ -15079,15 +15087,24 @@ let techActivityGroups = [];
 function techActivityRowsFor(day) {
   return APP.data.service.filter(r => !r.voided && r.work_completed_at && shopDayFromTs(r.work_completed_at) === day);
 }
+function isoPrevDay(day) {
+  const d = new Date(day + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+// Same guard as isoNextWorkDay: two hops always clears a weekend.
+function isoPrevWorkDay(day) {
+  let d = day;
+  for (let i = 0; i < 7 && isoIsWeekend(d); i++) d = isoPrevDay(d);
+  return d;
+}
 function techActivityShiftDay(delta) {
   const el = document.getElementById('techActivityDate');
   const cur = el.value || currentShopDay();
-  if (delta > 0) el.value = isoNextDay(cur);
-  else {
-    const d = new Date(cur + 'T00:00:00Z');
-    d.setUTCDate(d.getUTCDate() - 1);
-    el.value = d.toISOString().slice(0, 10);
-  }
+  // Step off the current day FIRST, then skip any weekend that lands on --
+  // stepping to a work day directly would stick on the current one when it
+  // is already a weekday.
+  el.value = delta > 0 ? isoNextWorkDay(isoNextDay(cur)) : isoPrevWorkDay(isoPrevDay(cur));
   renderTechActivity();
 }
 function techActivityToday() {
@@ -15269,8 +15286,27 @@ function setMyHistoryFilter(f) {
   document.getElementById('myHistFilterNeedsReplacement')?.classList.toggle('on', f==='needs_replacement');
   document.getElementById('myHistFilterReturnToStock')?.classList.toggle('on', f==='return_to_stock');
   document.getElementById('myHistFilterCheckedInToday')?.classList.toggle('on', f==='checked_in_today');
+  // Item 11 status tabs. Driven off the same table the filter itself uses,
+  // so adding a tab there cannot leave its button stuck unhighlighted.
+  for (const key of Object.keys(MY_HISTORY_STATUS_FILTERS)) {
+    const id = 'myHistFilter' + key.split('_').map(s => s[0].toUpperCase() + s.slice(1)).join('');
+    document.getElementById(id)?.classList.toggle('on', f === key);
+  }
   renderMyHistory();
 }
+// Item 11. Held Units is the renamed Pending Replacement tab, which covers
+// both the units waiting on a replacement and the ones parked in Backlog,
+// matching what the TRT section shows under that tab.
+const MY_HISTORY_STATUS_FILTERS = {
+  trt_stock:          ['TRT Stock'],
+  backlog:            ['Backlog'],
+  held_units:         ['Waiting for Replacement', 'Backlog'],
+  to_mts:             ['To MTS'],
+  returned_from_mts:  ['Returned from MTS'],
+  credit_hold:        ['Credit Hold'],
+  ooo:                ['Out of Order'],
+};
+
 function renderMyHistory() {
   const me = APP.session.name;
   // Perry never appears as a job's technician -- his whole job is boxing
@@ -15308,6 +15344,11 @@ function renderMyHistory() {
     h = APP.data.service.filter(r => r.technician===me && NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn);
   } else if (myHistoryFilter === 'return_to_stock') {
     h = APP.data.service.filter(r => r.technician===me && (r.work_done||'').toUpperCase()==='RETURN TO STOCK');
+  } else if (MY_HISTORY_STATUS_FILTERS[myHistoryFilter]) {
+    // Status tabs (item 11). Voided rows are left out for the same reason
+    // the TRT tabs leave them out -- a voided unit is not sitting anywhere.
+    const want = MY_HISTORY_STATUS_FILTERS[myHistoryFilter];
+    h = APP.data.service.filter(r => r.technician === me && !r.voided && want.includes(r.status));
   } else if (myHistoryFilter === 'checked_in_today') {
     // nyDateFromTs (not localDateStr/local comparison) -- shop-floor
     // "today" is always the real Eastern calendar day, never whichever
