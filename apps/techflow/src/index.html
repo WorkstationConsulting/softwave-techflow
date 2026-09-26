@@ -6391,12 +6391,16 @@ async function demoApi(action, p) {
       // result, not "was this today" -- two small live queries, same
       // pattern loadBillingDiagnostics already uses for a day-bounded
       // qc_events count.
+      // Item 7: the window is whatever the Day/Week/Month tab says, not
+      // always today. The end stays "tomorrow" in every case -- the range
+      // is always up to and including now.
+      const rangeStart = liveRangeStart(liveRange);
       const dayEnd = localDateStr(new Date(Date.now() + 86400000));
       const [{ count: passedTodayCount }, { count: qcdTodayCount }] = await Promise.all([
         sb.from('qc_events').select('qc_event_id', {count:'exact', head:true})
-          .eq('qc_stage', 'final').eq('result', 'pass').gte('performed_at', todayStr).lt('performed_at', dayEnd),
+          .eq('qc_stage', 'final').eq('result', 'pass').gte('performed_at', rangeStart).lt('performed_at', dayEnd),
         sb.from('qc_events').select('qc_event_id', {count:'exact', head:true})
-          .eq('qc_stage', 'final').gte('performed_at', todayStr).lt('performed_at', dayEnd),
+          .eq('qc_stage', 'final').gte('performed_at', rangeStart).lt('performed_at', dayEnd),
       ]);
       return {
         apps_done_today: shippedTodayRows.length,
@@ -9683,6 +9687,50 @@ function toggleFinalQcDetailRow(requestId) {
   // -- it just redraws from the already-fetched rows, instant, no refetch.
   renderLeithanOvernightListBody();
 }
+// Item 3 (2026-09-27 call). Working days between two shop days, so a
+// weekend never counts against a unit. Both arguments are YYYY-MM-DD.
+function workDaysBetween(fromDay, toDay) {
+  if (!fromDay || !toDay || fromDay >= toDay) return 0;
+  let n = 0, d = fromDay;
+  // 400 is a stop for malformed input, not a real limit -- anything that
+  // far back is already far past any threshold we check.
+  for (let i = 0; i < 400 && d < toDay; i++) {
+    d = isoNextDay(d);
+    if (!isoIsWeekend(d)) n++;
+  }
+  return n;
+}
+const FINAL_QC_OVERDUE_DAYS = 2;
+// Item 2. Eastern hour, like every other time decision in this app -- a
+// tech in another timezone must not get a different end of day. The
+// reminder appears for the last two hours before the 5pm cut-off.
+function isEndOfShopDay() {
+  const hour = Number(new Intl.DateTimeFormat('en-US',
+    { timeZone: 'America/New_York', hour: '2-digit', hour12: false }).format(new Date()));
+  return hour >= SHOP_DAY_ENDS_HOUR - 2 && hour < SHOP_DAY_ENDS_HOUR;
+}
+// Returns the two notices for the top of the board, as HTML.
+function finalQcNoticesHtml(rows) {
+  const today = currentShopDay();
+  const overdue = rows.filter(r => r.work_completed_at &&
+    workDaysBetween(shopDayFromTs(r.work_completed_at), today) > FINAL_QC_OVERDUE_DAYS);
+  const todayCount = rows.filter(r => r.work_completed_at &&
+    shopDayFromTs(r.work_completed_at) === today).length;
+  let out = '';
+  if (overdue.length) {
+    const oldest = overdue.reduce((a, b) =>
+      a.work_completed_at < b.work_completed_at ? a : b);
+    const oldestDays = workDaysBetween(shopDayFromTs(oldest.work_completed_at), today);
+    out += `<div class="alert-strip">${ICONS.alertTriangle} ${overdue.length} unit${overdue.length === 1 ? '' : 's'} ` +
+      `waiting more than ${FINAL_QC_OVERDUE_DAYS} working days \u2014 oldest is ${oldestDays} days (${escapeHtml(oldest.replacement_sn || oldest.app_sn || 'no serial')})</div>`;
+  }
+  if (todayCount && isEndOfShopDay()) {
+    out += `<div class="alert-strip" style="border-left-color:var(--warning);color:var(--warning);background:var(--warning-s)">` +
+      `${ICONS.kpiPackage} Before you finish: ${todayCount} unit${todayCount === 1 ? '' : 's'} left in today\u2019s section \u2014 check the rack holds ${todayCount}</div>`;
+  }
+  return out;
+}
+
 // Item 1 (2026-09-27 call). Splits the board into one section per shop
 // day, newest first, and tints the current day. rowHtml is the existing
 // per-row renderer, passed straight through, so the rows themselves are
@@ -9744,7 +9792,7 @@ function renderFinalQcList() {
   // fields completed + signed off before it can ship -- Final + Bill is
   // disabled until leithanElecComplete has this request_id. Everyone
   // else's Final QC list (Taylor, Terence, billing role) is unaffected.
-  finalQcListEl.innerHTML = filtered.length === 0
+  finalQcListEl.innerHTML = finalQcNoticesHtml(finalQcCache) + (filtered.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'No pending Final QC'}</div>`
     : finalQcGroupedHtml(filtered, r => {
         // Client-requested (2026-09-11, Isaac): "make sure everyone who has
@@ -9820,7 +9868,7 @@ function renderFinalQcList() {
         ${needsElecSafety ? leithanElecFieldsHtml(r) : ''}
         ${finalQcDetailExpanded.has(r.request_id) ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">${buildFinalQcDetailHtml(r)}</div>` : ''}
       </div>`;
-      });
+      }));
 }
 // Client-requested (2026-09-10, Isaac, replacing the broken Recharge
 // History button): "add another list where all that he's done is there
@@ -10201,7 +10249,7 @@ async function renderLiveRoom() {
       <div class="kpi-body">
         <div class="kpi-lbl">To Be Shipped</div>
         <div class="kpi-val">${k.to_be_shipped_today}</div>
-        <div class="kpi-d">${qcSeries ? (kpiTrendChip(qcSeries.passed, 'vs prior week') || 'Leithan passed today') : 'Leithan passed today'}</div>
+        <div class="kpi-d">${qcSeries ? (kpiTrendChip(qcSeries.passed, 'vs prior week') || `Leithan passed ${LIVE_RANGE_LABEL[liveRange]}`) : `Leithan passed ${LIVE_RANGE_LABEL[liveRange]}`}</div>
       </div>
       ${qcSeries ? `<div class="kpi-spark">${sparklineSvg(qcSeries.passed)}</div>` : ''}
     </div>
@@ -10210,7 +10258,7 @@ async function renderLiveRoom() {
       <div class="kpi-body">
         <div class="kpi-lbl">Confirmed Shipped</div>
         <div class="kpi-val">${k.confirmed_shipped_today}</div>
-        <div class="kpi-d">${qcSeries ? (kpiTrendChip(qcSeries.all, 'vs prior week') || "Leithan QC'd today (pass + fail)") : "Leithan QC'd today (pass + fail)"}</div>
+        <div class="kpi-d">${qcSeries ? (kpiTrendChip(qcSeries.all, 'vs prior week') || `Leithan QC'd ${LIVE_RANGE_LABEL[liveRange]} (pass + fail)`) : `Leithan QC'd ${LIVE_RANGE_LABEL[liveRange]} (pass + fail)`}</div>
       </div>
       ${qcSeries ? `<div class="kpi-spark">${sparklineSvg(qcSeries.all)}</div>` : ''}
     </div>`;
@@ -17688,9 +17736,32 @@ function setLiveDate() {
   const el = document.getElementById('liveDate');
   if (el) el.textContent = new Date().toLocaleDateString('en-US', {timeZone:'America/New_York',weekday:'long',month:'long',day:'numeric',year:'numeric'});
 }
+// Items 6 and 7 (2026-09-27 call). Day is the default, matching the tab
+// that starts lit.
+let liveRange = 'day';
+const LIVE_RANGE_LABEL = { day: 'today', week: 'this week', month: 'this month' };
+// The first day the range covers, as YYYY-MM-DD Eastern. Week starts
+// Monday -- the shop works Monday to Friday (item 10), so a Sunday-start
+// week would split a working week across two buckets.
+function liveRangeStart(range) {
+  const today = nyDateFromTs(new Date().toISOString());
+  if (range === 'month') return today.slice(0, 8) + '01';
+  if (range !== 'week') return today;
+  const d = new Date(today + 'T12:00:00Z');
+  const back = (d.getUTCDay() + 6) % 7; // Monday = 0
+  d.setUTCDate(d.getUTCDate() - back);
+  return d.toISOString().slice(0, 10);
+}
 function setPt(btn) {
   btn.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
   btn.classList.add('on');
+  // Only the Live Room's own Day/Week/Month strip drives the KPI range --
+  // .ptabs is shared with the TRT tabs and others, which must not.
+  if (!btn.closest('#view-live')) return;
+  const next = (btn.textContent || '').trim().toLowerCase();
+  if (!LIVE_RANGE_LABEL[next] || next === liveRange) return;
+  liveRange = next;
+  renderLiveRoom();
 }
 // Shock count fields (Actual/Outgoing) are free-text TEXT columns already --
 // the # / % toggle just picks the placeholder and normalizes the suffix on
