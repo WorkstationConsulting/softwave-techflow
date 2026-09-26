@@ -2052,6 +2052,27 @@ canvas { max-width: 100%; }
   </div>
 </div>
 
+<!-- Merge ticket A into ticket B (client-requested 2026-09-25, Isaac). -->
+<div class="modal-bg" id="mergeTicketModal">
+  <div class="modal-card" style="width:460px">
+    <div class="modal-hd"><div class="modal-title">Merge Ticket</div><button class="close-btn" onclick="closeModal('mergeTicketModal')">✕</button></div>
+    <div class="modal-body">
+      <div id="mgSummary" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+      <div class="fg">
+        <label class="fl">Merge Into Ticket *</label>
+        <input class="fi" id="mgInto" placeholder="SW-0000" autocomplete="off" oninput="this.value=this.value.toUpperCase(); mgPreviewTarget()">
+        <div id="mgPreview" style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5"></div>
+      </div>
+      <div class="fg"><label class="fl">Reason *</label><textarea class="note-area" id="mgReason" placeholder="e.g. this unit shipped under the replacement ticket"></textarea></div>
+      <div style="font-size:11.5px;color:var(--muted);line-height:1.6">The merged ticket keeps its full history and stays searchable. It is not voided, nothing is billed, and the ticket it merges into is not changed.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="primary-action" id="confirmMergeBtn" style="margin:0;flex:1" onclick="confirmMergeTicket()">Merge Ticket</button>
+      <button class="btn-g" onclick="closeModal('mergeTicketModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="finalQcFailModal">
   <div class="modal-card" style="width:440px">
     <div class="modal-hd"><div class="modal-title">Final QC Fail — Return to Technician</div><button class="close-btn" onclick="closeModal('finalQcFailModal')">✕</button></div>
@@ -2066,9 +2087,25 @@ canvas { max-width: 100%; }
           <label class="btn-g" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer">
             <input type="radio" name="fqFailCategory" value="cosmetic" style="margin:0"> Cosmetic
           </label>
+          <!-- Client-requested (2026-09-25, Isaac): "add a typo option for
+               leithan along side the cosmetic or functional, so he can change
+               the serial numbers". A typo is NOT a quality failure: it does not
+               go back to the technician, it does not write a qc_events fail row
+               (which would dent First Pass Yield for a keyboard slip), and the
+               job stays exactly where it is so Leithan can pass it straight
+               after. It writes a correction_record, the same audit trail the
+               Admin correction tool already uses. -->
+          <label class="btn-g" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer">
+            <input type="radio" name="fqFailCategory" value="typo" style="margin:0"> Typo
+          </label>
         </div>
       </div>
-      <div class="fg"><label class="fl">Reason for Failure *</label><textarea class="note-area" id="fqFailReason" placeholder="What needs to be fixed before this can pass?"></textarea></div>
+      <div class="fg" id="fqTypoFields" style="display:none">
+        <label class="fl">Corrected Serial Number *</label>
+        <input class="fi" id="fqTypoSn" placeholder="OP155XXXXXX" autocomplete="off" oninput="this.value=this.value.toUpperCase()">
+        <div id="fqTypoHint" style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5"></div>
+      </div>
+      <div class="fg"><label class="fl" id="fqFailReasonLabel">Reason for Failure *</label><textarea class="note-area" id="fqFailReason" placeholder="What needs to be fixed before this can pass?"></textarea></div>
     </div>
     <div class="modal-foot">
       <button class="danger-action" id="confirmFinalQcFailBtn" style="margin:0;flex:1" onclick="confirmFinalQcFail()">✗ Fail + Return to Technician</button>
@@ -2128,6 +2165,16 @@ canvas { max-width: 100%; }
      (anywhere except the Grab button itself -- see renderReadyQueueBody).
      Lets a tech understand why a unit is here before claiming it, without
      asking Taylor or hunting the paper provider sheet. -->
+<!-- One technician’s jobs for one shop day (2026-09-26, Isaac). Rows open
+     the same Work Done details everyone else sees; nothing is editable here. -->
+<div class="modal-bg" id="techActivityModal">
+  <div class="modal-card" style="width:620px;max-height:85vh;display:flex;flex-direction:column">
+    <div class="modal-hd"><div class="modal-title" id="techActivityTitle">Technician</div><button class="close-btn" onclick="closeModal('techActivityModal')">✕</button></div>
+    <div class="modal-body" id="techActivityBody" style="overflow-y:auto"></div>
+    <div class="modal-foot"><button class="btn-g" style="margin:0;flex:1" onclick="closeModal('techActivityModal')">Close</button></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="jobIntakeModal">
   <div class="modal-card" style="width:520px;max-height:85vh;display:flex;flex-direction:column">
     <div class="modal-hd"><div class="modal-title" id="jobIntakeTitle">Job Intake Details</div><button class="close-btn" onclick="closeModal('jobIntakeModal')">✕</button></div>
@@ -2206,7 +2253,14 @@ canvas { max-width: 100%; }
       <div class="alert-strip">Use this when a customer calls about an urgent need. This bumps the priority on an existing order or creates a new alert.</div>
       <div class="fg"><label class="fl">Clinic / SWID</label><input class="fi" id="prClinic" placeholder="Type clinic name or SWID..."></div>
       <div class="fg"><label class="fl">App Type (required if SN entered)</label>
-        <select class="fi" id="prType" onchange="togglePriorityCartCount();applySnCap('prSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+        <!-- Client-reported (2026-09-26, Isaac): "you forgot the S in OP155S
+             for the S app types" / "now it's showing [nothing] for 100 app
+             type selection too" -- both symptoms, one cause: this field
+             never got the same SN-prefix wiring the other four App Type
+             selectors got the same day (Ad-Hoc, Check-In, My Work Check-In,
+             Replacement). Not an S-specific bug -- applySnTypePrefix was
+             simply never called here at all, for any type. -->
+        <select class="fi" id="prType" onchange="togglePriorityCartCount();applySnCap('prSn',this.value);applySnTypePrefix('prSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
       </div>
       <!-- Client-requested (2026-08-16, resolves the earlier "don't let
            them add a priority app without a serial number, unless it's a
@@ -2649,9 +2703,9 @@ canvas { max-width: 100%; }
             <!-- Client-requested (2026-09-25 call, Isaac): a one-line yellow nudge so nobody Ad-Hocs a unit that is
                  already in the Ready Queue and mistypes its serial. Uses the app's own warning tokens so it
                  reads in every theme. -->
-            <div style="background:var(--warning-s);border:1px solid rgba(180,83,9,.28);color:var(--warn);border-radius:var(--r-sm);padding:7px 12px;font-size:12px;font-weight:600;margin:-8px 0 18px">Look through Ready Queue before Ad-Hocing.</div>
+            <div style="background:var(--warning-s);border:1px solid rgba(180,83,9,.28);color:var(--warn);border-radius:var(--r-sm);padding:7px 12px;font-size:12px;font-weight:600;margin:-8px 0 18px">Search SN in Ready Queue before Ad-Hocing.</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
-              <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select></div>
+              <div class="fg" style="margin:0"><label class="fl" id="ahTypeLabel">App Type *</label><select class="fi" id="ahType" onchange="applySnCap('ahSn',this.value);applySnTypePrefix('ahSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="ahSn" placeholder="OP155XXXXXXX" oninput="onAhSnInput()">
                 <!-- Client-requested (2026-09-03 call, "I meant Ad-Hoc
                      Entry"): same bypass as Check-In -- see ciSnUnknown.
@@ -2770,7 +2824,7 @@ canvas { max-width: 100%; }
                 <div class="wip-col">
                   <div class="wip-col-label" style="display:flex;justify-content:space-between;align-items:center">
                     <span>This Unit</span>
-                    <div class="unit-toggle" data-for-group="quShock,quShockOut"><button type="button" class="ut-btn on" onclick="setShockUnit(this,'#','quShock,quShockOut')">#</button><button type="button" class="ut-btn" onclick="setShockUnit(this,'%','quShock,quShockOut')">%</button></div>
+                    <div class="unit-toggle" data-for-group="quShock,quShockOut"><button type="button" class="ut-btn" onclick="setShockUnit(this,'#','quShock,quShockOut')">#</button><button type="button" class="ut-btn on" onclick="setShockUnit(this,'%','quShock,quShockOut')">%</button></div>
                   </div>
                   <div class="fg" style="margin:0"><label class="fl">Actual Shock Count</label><div class="unit-input"><input class="fi" id="quShock" placeholder="e.g. 340,000" oninput="updateShockMatchWarning('quWorkDone','quShock','quShockOut','quShockWarn')"></div></div>
                   <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000" oninput="updateShockMatchWarning('quWorkDone','quShock','quShockOut','quShockWarn')"></div>
@@ -2783,7 +2837,7 @@ canvas { max-width: 100%; }
                   <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK + REPAIR-SENT TO MTS. -->
                   <div class="fg" id="quReplacementGroup" style="display:none">
                     <label class="fl" id="quReplacementTypeLabel">Replacement App Type *</label>
-                    <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                    <select class="fi" id="quReplacementType" onchange="applySnCap('quReplacementSn',this.value);applySnTypePrefix('quReplacementSn',this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select>
                     <label class="fl" id="quReplacementSnLabel" style="margin-top:8px">Replacement App SN *</label>
                     <input class="fi" id="quReplacementSn" placeholder="OP155S… (unit going out to customer)">
                     <!-- Client-requested (2026-09-17, Isaac): "unknown"
@@ -3022,7 +3076,7 @@ canvas { max-width: 100%; }
               <!-- Not actually required (see submitCheckInMyWork) -- the *
                    was misleading, dropped per client request 2026-08-13. -->
               <div class="fg" style="margin:0"><label class="fl">App Type</label>
-                <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value);checkSnAppTypeSMismatch(document.getElementById('mwCiSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+                <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value);applySnTypePrefix('mwCiSn',this.value);checkSnAppTypeSMismatch(document.getElementById('mwCiSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select>
               </div>
               <div class="fg" style="margin:0" id="mwCiDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0;display:none" id="mwCiTrtDoctorWrap">
@@ -3216,7 +3270,7 @@ canvas { max-width: 100%; }
             <!-- Not actually required (see submitCheckIn) -- the * was
                  misleading, dropped per client request 2026-08-13. -->
             <div class="fg" style="margin:0"><label class="fl">App Type</label>
-              <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value);checkSnAppTypeSMismatch(document.getElementById('ciSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option><option>100 CART</option><option>S CART</option></select>
+              <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value);applySnTypePrefix('ciSn',this.value);checkSnAppTypeSMismatch(document.getElementById('ciSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select>
             </div>
             <div class="fg" style="margin:0" id="ciDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0;display:none" id="ciTrtDoctorWrap">
@@ -3792,6 +3846,10 @@ canvas { max-width: 100%; }
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
               <div class="fg" style="margin:0"><label class="fl">Technician</label><input class="fi" id="rcTechName" readonly></div>
               <div class="fg" style="margin:0"><label class="fl">Recharge Date *</label><input class="fi" type="date" id="rcDate" onchange="rcValidate()"></div>
+            <!-- Electrical Safety backfill notice (2026-09-25, Isaac). Hidden
+                 unless this serial really is going out as a replacement with no
+                 §10 on record. -->
+            <div id="rcElecBackfillNote" style="display:none;grid-column:1/-1;background:var(--warning-s);border:1px solid rgba(180,83,9,.28);color:var(--warn);border-radius:var(--r-sm);padding:8px 12px;font-size:12px;font-weight:600;line-height:1.5"></div>
             </div>
           </div>
         </details>
@@ -4523,6 +4581,30 @@ canvas { max-width: 100%; }
            that one record instead of a search results list, staying
            pinned on screen until Clear is clicked or a new search
            replaces it. -->
+      <!-- Tech Activity (2026-09-26, Isaac, for Terrance). Read-only.
+           The shop day ends at 5pm: anything completed after that counts
+           toward the next day, which is why this never says "today" without
+           showing the date it means. -->
+      <div class="view" id="view-techkpi">
+        <div class="pg-hd">
+          <div>
+            <div class="pg-title">Tech Activity</div>
+            <div class="pg-sub">What each technician finished, by shop day. The day ends at 5:00 PM &mdash; work after that counts toward the next day.</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn-g" onclick="techActivityShiftDay(-1)">&larr; Prev</button>
+            <input class="fi" type="date" id="techActivityDate" style="width:170px" onchange="renderTechActivity()">
+            <button class="btn-g" onclick="techActivityShiftDay(1)">Next &rarr;</button>
+            <button class="btn-g" onclick="techActivityToday()">Today</button>
+          </div>
+        </div>
+        <div class="smg" style="margin-bottom:20px" id="techActivityTotals"></div>
+        <div class="panel">
+          <div class="p-hd"><span class="p-title">By Technician</span><span class="p-meta" id="techActivityMeta"></span></div>
+          <div id="techActivityList"></div>
+        </div>
+      </div>
+
       <div class="view" id="view-seriallookup">
         <div class="pg-hd">
           <div><div class="pg-title">Serial Lookup</div><div class="pg-sub">Scan or type an applicator serial — shows just that one record</div></div>
@@ -4819,6 +4901,60 @@ canvas { max-width: 100%; }
      ensureXLSX()/ensurePDFLib() below -- most sessions never pay for either. -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<!-- Client-requested (2026-09-26): error monitoring, tuned
+     to stay real-bugs-only and stay inside the free-tier quota (~5,000
+     events/month). This is Sentry's "Loader Script" (the project's own key
+     is baked into the script URL below, generated from the Sentry onboarding
+     wizard) -- customized via window.sentryOnLoad, which MUST be defined
+     before the loader tag runs so it is ready the instant the SDK loads.
+     tracesSampleRate is 0 (no performance tracing/replay -- error-only), so
+     the whole free quota goes to actual crashes. -->
+<script>
+  window.sentryOnLoad = function () {
+    const OWN_HOSTS = ['techflow.workstationconsulting.com', location.hostname];
+    // Well-documented third-party/extension noise -- never a real bug in this
+    // codebase. Kept short and specific on purpose: a broad ignore pattern
+    // here would silently eat a real error that happens to share a word.
+    const IGNORE_MESSAGES = [
+      'ResizeObserver loop limit exceeded',
+      'ResizeObserver loop completed with undelivered notifications',
+      'Non-Error promise rejection captured',
+      'Script error.',
+      'top.GLOBALS',
+      /^Load failed$/,
+      /extension\//i,
+      /^(chrome|moz|safari)-extension:\/\//i,
+    ];
+    // A pathological retry loop (this app has a few -- withRetry, the
+    // realtime reconnect, the update-watch poll) could otherwise report the
+    // same failure hundreds of times and burn a month's quota in an hour.
+    // Once one browser session has reported this many, it has told Sentry
+    // everything it needs to -- stop, rather than keep paying for repeats.
+    const SENTRY_MAX_EVENTS_PER_SESSION = 25;
+    let sentryEventCount = 0;
+    Sentry.init({
+      environment: location.hostname === 'techflow.workstationconsulting.com' ? 'production' : 'staging',
+      tracesSampleRate: 0, // error-only: the whole free-tier quota goes to real bugs, not performance samples
+      ignoreErrors: IGNORE_MESSAGES,
+      beforeSend(event) {
+        if (sentryEventCount >= SENTRY_MAX_EVENTS_PER_SESSION) return null;
+        // Drop anything whose stack trace never touches OUR code. A browser
+        // extension, an injected script, or a stray error attributed to the
+        // wrong origin all look like this -- real TechFlow bugs always have
+        // at least one frame on this app's own domain. Events with no frames
+        // at all (e.g. a deliberate Sentry.captureMessage) are let through.
+        const frames = event.exception?.values?.flatMap(v => v.stacktrace?.frames || []) || [];
+        if (frames.length && !frames.some(f => f.filename && OWN_HOSTS.some(host => f.filename.includes(host)))) return null;
+        sentryEventCount++;
+        return event;
+      },
+    });
+  };
+</script>
+<script
+  src="https://js.sentry-cdn.com/d85f7d698796df3c10f329754e457578.min.js"
+  crossorigin="anonymous"
+></script>
 <script>
 // ══ SUPABASE CLIENT ══════════════════════════════════════════════════════════
 // Auth boot used to hand-roll a localStorage purge here (inspecting raw
@@ -5158,6 +5294,12 @@ const STATUS_TO_DB = {
   // For App Not Here/Sent to MTS job with no replacement SN on hand
   // lands here instead of blocking the save outright. Migration 68.
   'Waiting for Replacement':'waiting_replacement',
+  // Client-requested (2026-09-25, Isaac): "being able to merge ticket a to
+  // ticket b so it doesnt generate a duplicate record". A terminal state, NOT
+  // a void -- Isaac was explicit the history stays. Migration 78 widens the
+  // status CHECK; both KPI functions that read status use allow-lists, so a
+  // merged ticket leaves the backlog and throughput numbers by itself.
+  'Merged':'merged',
 };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
 // Next Day Air Early/Next Day Air/2nd Day Air/Pickup already have canonical
@@ -5169,6 +5311,24 @@ const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v
 // genuinely have no existing equivalent.
 const PRIORITY_TO_DB = {'Regular':'regular','2-Day':'2_day','Overnight':'overnight','Early AM Overnight':'early_am_overnight','Pickup':'pickup','N/A':'n_a','Next Day Air Saver':'next_day_air_saver','UPS Ground':'ups_ground','3 Day Select':'three_day_select','Saturday Delivery':'saturday_delivery'};
 const PRIORITY_FROM_DB = Object.fromEntries(Object.entries(PRIORITY_TO_DB).map(([k,v])=>[v,k]));
+
+// ══ SHOP DAY ═══════════════════════════════════════════════════════════════
+// Client-requested (2026-09-26, Isaac): "the day technically ends at 5pm so
+// anything after should roll over to the next day". Eastern, like every other
+// day boundary in this app -- never the viewer’s own timezone, which would
+// give a tech in another timezone a different day’s worth of work.
+const SHOP_DAY_ENDS_HOUR = 17;
+function shopDayFromTs(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hour12: false }).format(d));
+  const day = nyDateFromTs(iso);
+  return hour >= SHOP_DAY_ENDS_HOUR ? isoNextDay(day) : day;
+}
+// The shop day we are currently in, for defaulting the date picker.
+function currentShopDay() {
+  return shopDayFromTs(new Date().toISOString());
+}
 
 function techIdToName(id) { const u = APP.data.users.find(x=>x.user_id===id); return u ? escapeHtml(u.name) : ''; }
 function techNameToId(name) { const u = APP.data.users.find(x=>x.name===name); return u ? u.user_id : null; }
@@ -5190,6 +5350,24 @@ function snMaxLenForType(appType) { return appType && appType.includes('S') ? 12
 // extraction already shrinks the field to a clean serial after scanning,
 // and typed entry never needed a hard DOM cap in the first place.
 function applySnCap(snInputId, appType) {}
+
+// Client-requested (2026-09-26, Isaac): "after someone selects an app
+// type let it populate the prefix of the app type... any app type apart
+// from regular 100 [APP] should prefix OP155S" -- 100 APP alone gets the
+// plain OP155 prefix, every other real type (100 S APP, 200 S APP, 350 S
+// APP, 500 S APP, 1 MIL S APP) gets OP155S, matching the OP155/OP155S
+// distinction this app already uses everywhere else (seriesFromSn,
+// appSnLooksValid, snMaxLenForType). Never overwrites a serial the tech
+// already typed or scanned -- fires only into a genuinely empty field.
+// Cart types are excluded -- they carry no OP155-style serial at all
+// (see appSnLooksValid's own CART exemption).
+function applySnTypePrefix(snInputId, appType) {
+  const el = document.getElementById(snInputId);
+  if (!el || el.value.trim()) return;
+  if (appType === '100 CART' || appType === 'S CART') return;
+  if (appType === '100 APP') el.value = 'OP155';
+  else if (appType) el.value = 'OP155S';
+}
 
 // The printed label on these applicators (a full GS1 UDI DataMatrix) encodes
 // GTIN (AI 01), Serial Number (AI 21), and manufacture date (AI 11) all in
@@ -5314,11 +5492,78 @@ function checkReplacementSnCondition(sn) {
   const LABELS = { needs_work:'Needs Work', hold:'Hold', quarantine:'Quarantine', scrapped:'Scrapped', allocated:'Allocated', shipped:'Shipped' };
   toast(`Heads up — ${s} is marked ${LABELS[state.condition]||state.condition} in TRT Stock, not Ready. Double check before sending it out as a replacement.`);
 }
+// Client-requested (2026-09-25, Isaac): "it should require it to backfill it
+// for the trt stock recharge sheet for the replacement sn if it isn’t already
+// at 100%/if they refurbished it and added an el pos number".
+//
+// Read as: a unit going out AS A REPLACEMENT needs a real Electrical Safety
+// (§10) record on its own TRT Stock recharge sheet, unless it is already at
+// 100% or nothing was ever done to it.
+//
+// Isaac confirmed 2026-09-26 that "100%" means the Actual Shot Count field.
+// That field is free text and the live data proves it cannot be trusted as a
+// gate: across the 126 units currently used as replacements it holds "0",
+// "71", "100000", "35000", "26%", "N/A", "500K" and blanks. A bare "100" is
+// genuinely ambiguous -- 100 shocks or 100 percent -- so it is NOT read as
+// full. Only an explicit percentage of 100 ("100%") counts, and everything
+// else falls through to the refurbished-without-§10 rule. Erring toward
+// asking for the safety record is the right direction to be wrong in.
+//
+// Proof of Electrical Safety is a completed recharge_generations row with at
+// least one non-blank §10 reading -- the same database-backed check the
+// replacement auto-pass gate already uses, never a session flag, which only
+// says what happened in one browser tab.
+// True only when the Actual Shot Count is an explicit 100 PERCENT. "100" on
+// its own is left out on purpose: in the live data that column mixes counts
+// and percentages in the same field, so a bare number cannot be read either
+// way with confidence, and guessing wrong here skips a safety record.
+function isExplicitlyFullShotCount(v) {
+  const t = (v || '').toString().trim();
+  return /^100\s*%$/.test(t);
+}
+// True only when the Actual Shot Count is an explicit 100 PERCENT. "100" on
+// its own is left out on purpose: in the live data that column mixes counts
+// and percentages in the same field, so a bare number cannot be read either
+// way with confidence, and guessing wrong here skips a safety record.
+function isExplicitlyFullShotCount(v) {
+  const t = (v || '').toString().trim();
+  return /^100\s*%$/.test(t);
+}
+async function replacementSnNeedsElecBackfill(sn) {
+  const s = (sn || '').trim().toUpperCase();
+  if (!s) return false;
+  // Is this serial actually used as a replacement anywhere?
+  const usedAsReplacement = APP.data.service.some(r => !r.voided && (r.replacement_sn || '').trim().toUpperCase() === s);
+  if (!usedAsReplacement) return false;
+  // Its own tickets, newest first -- the unit’s own history, not the job it
+  // is being used on.
+  const own = APP.data.service.filter(r => !r.voided && (r.app_sn || '').trim().toUpperCase() === s);
+  // Already at 100%? Then it is a full unit and there is nothing to backfill.
+  if (own.some(r => isExplicitlyFullShotCount(r.shock_actual))) return false;
+  // Was work ever done on it? If not, there is nothing to backfill either.
+  const worked = own.some(r => ['REFURB','REPAIR-REFURB'].includes((r.work_done || '').toUpperCase()));
+  if (!worked) return false;
+  // Does a real Electrical Safety record already exist for it?
+  const { data, error } = await sb.from('recharge_generations')
+    .select('form_snapshot').eq('app_sn', s).eq('status', 'complete')
+    .order('generated_at', {ascending:false}).limit(1);
+  if (error) return false; // never block the shop floor on a failed lookup
+  const elecTest = data?.[0]?.form_snapshot?.elecTest || [];
+  return !elecTest.some(v => (v || '').toString().trim());
+}
+
 function wireReplacementSnConditionCheck(inputId) {
   const el = document.getElementById(inputId);
   if (!el || el.dataset.condCheckWired) return;
   el.dataset.condCheckWired = '1';
-  el.addEventListener('blur', () => checkReplacementSnCondition(el.value));
+  el.addEventListener('blur', () => {
+    checkReplacementSnCondition(el.value);
+    // Same posture as the condition nudge above: tell them here, early,
+    // rather than only at the recharge sheet where it becomes a hard stop.
+    replacementSnNeedsElecBackfill(el.value).then(needs => {
+      if (needs) toast(`${(el.value||'').trim().toUpperCase()} has no Electrical Safety (\u00a710) on record \u2014 it needs backfilling on its TRT Stock recharge sheet before it goes out as a replacement.`);
+    });
+  });
 }
 // Static fields wired once at boot; dynamically-rendered per-row fields
 // (Active Jobs' snEdit/replacement inputs, Backlog's replacement input)
@@ -5444,6 +5689,9 @@ function mapServiceRow(r, qc) {
     qc_final_failed_today: !!qc.final_failed_today,
     status: r.voided ? 'Voided' : (STATUS_FROM_DB[r.status] || r.status),
     _rawStatus: STATUS_FROM_DB[r.status] || r.status, // status ignoring the voided flag — used by the Voids screen
+    // Merge pointers (migration 78). Read-only everywhere except mergeTickets().
+    merged_into_request_id: r.merged_into_request_id || null,
+    merged_at: r.merged_at || null,
   };
 }
 
@@ -5456,6 +5704,8 @@ async function refreshServiceData() {
   // "open orders" never silently truncate. History/Billing "all time" search
   // still only sees this same window — full historical search needs real
   // pagination as a follow-up, this isn't a complete fix for that screen.
+  // 'merged' is deliberately absent: a merged ticket is finished work, so it
+  // loads with the historical rows, not the active ones.
   const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order','backlog','credit_hold'];
   const [{ data: activeRows, error: activeErr }, { data: recentRows, error: recentErr }] = await Promise.all([
     sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false}),
@@ -5839,6 +6089,26 @@ async function refreshCustomersData() {
     service_count: String(svcCounts[c.swid]||0),
     last_arrival: svcLast[c.swid]?.date || '', last_technician: svcLast[c.swid]?.technician || '',
   }));
+}
+
+// Client-reported (2026-09-26, Isaac): a unit sent to MTS via Ad-Hoc
+// "isn't showing in the client history" -- the underlying data was fine
+// (confirmed: the applicators row and its at_mts flag were written
+// correctly), the CLIENT HISTORY SCREEN'S OWN CACHE was stale. Client
+// History only re-fetches applicators/customers when you NAVIGATE INTO
+// it (refreshOperationalData's needsCatalog gate) -- if it was already
+// open (e.g. Isaac helping John look something up) when a check-in
+// happened on another screen, the new record never showed up without a
+// full navigation away and back. This nudges those two tables to
+// refresh after ANY check-in, but only if History's catalog was already
+// loaded this session (checked via APP.data.applicators.length) --
+// someone who never opens History never pays for this at all.
+// Fire-and-forget: a real check-in must never be held up by this.
+function refreshHistoryCatalogIfLoaded() {
+  if (APP.data.applicators && APP.data.applicators.length) {
+    refreshApplicatorsData();
+    refreshCustomersData();
+  }
 }
 
 async function refreshPriorityAlerts() {
@@ -8362,6 +8632,13 @@ const NAV_SECTIONS = {
       // tab but no sidebar item). Removing it from either of THOSE would
       // have cut off real access, not just trimmed a duplicate.
       {id:'tickets',icon:'tickets',label:'Tickets'},
+      // Client-requested (2026-09-26, Isaac): "is there a simple way we can
+      // add for the tech manager(Terence) to be able to see a list of what
+      // each person worked on at the end of each day". Terrance is role
+      // 'admin' already, so this needs no new permission and no migration;
+      // it is read-only and shows nobody anything they cannot already reach
+      // through Client History, just gathered per tech per day.
+      {id:'techkpi',icon:'mywork',label:'Tech Activity'},
     ]},
     { section: 'WORKFLOW', items: [
       {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
@@ -8440,7 +8717,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',scanship:'Scan to Ship',seriallookup:'Serial Lookup'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',techkpi:'Tech Activity',scanship:'Scan to Ship',seriallookup:'Serial Lookup'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
@@ -8616,6 +8893,7 @@ function goTo(id, el) {
     if (id==='voids') renderVoids();
     if (id==='kpidash') renderKpiDashboard();
     if (id==='kpihistory') renderKpiHistory();
+    if (id==='techkpi') renderTechActivity();
     if (id==='scanship') renderScanToShip();
     if (id==='seriallookup') renderSerialLookup();
   };
@@ -8671,6 +8949,7 @@ function statusBadge(s) {
     'Pending Tracking': ['b-final',   'PENDING SHIP'],
     'Shipped':          ['b-shipped', 'SHIPPED'],
     'Failed QC':        ['b-fail',    'FAILED QC'],
+    'Merged':           ['b-shipped', 'MERGED'],
   };
   const [cls, lbl] = map[s] || ['b-pending', (s||'—').toUpperCase()];
   return `<span class="badge ${cls}">${lbl}</span>`;
@@ -8772,6 +9051,137 @@ let finalQcCanFinalHere = false;
 //   - the original must have no final QC result of its own
 // Checked against production: hides 33, none of which has its own final QC,
 // every twin has a billing row + tracking number, none has two twins.
+// ══ MERGE TICKET A INTO TICKET B ═══════════════════════════════════════════
+// Client-requested 2026-09-25 (Isaac). The duplicate being closed: a unit is
+// checked in on ticket A, a second ticket B actually ships it (usually the
+// replacement route), and A is stranded at Pending Final QC forever --
+// inflating the Final QC board and the backlog. The Final QC board already
+// HIDES the provable cases (fulfilledUnderReplacementIds, display-only); this
+// is the real resolution, done deliberately by a person, one pair at a time.
+//
+// Rules this enforces, all of them learned from what went wrong before:
+//   * A is never voided. Isaac: "not voided but reconciled properly."
+//   * B is never touched. Only A changes, so no second shipment and no second
+//     billing row can be created by merging -- the exact failure that made
+//     the stranded-originals mess expensive to unpick.
+//   * A must not already be shipped. A shipped ticket is real, billed work;
+//     merging it away would delete revenue from the accounting export.
+//   * B must exist, be a different ticket, and not itself be merged --
+//     otherwise a chain of merges could point nowhere.
+async function mergeTickets(fromId, intoId, reason, opts = {}) {
+  const a = APP.data.service.find(r => r.request_id === fromId);
+  const b = APP.data.service.find(r => r.request_id === intoId);
+  if (!a) { toast('Could not find the ticket being merged'); return false; }
+  if (!b) { toast(`${intoId} is not a ticket in this system`); return false; }
+  if (a.request_id === b.request_id) { toast('A ticket cannot be merged into itself'); return false; }
+  if (a.status === 'Shipped') { toast(`${fromId} already shipped \u2014 it is real billed work and must not be merged away`); return false; }
+  if (a.status === 'Merged') { toast(`${fromId} is already merged into ${a.merged_into_request_id || 'another ticket'}`); return false; }
+  if (b.status === 'Merged') { toast(`${intoId} is itself merged into ${b.merged_into_request_id || 'another ticket'} \u2014 merge into that one instead`); return false; }
+  if (a.voided || b.voided) { toast('Voided tickets cannot be merged'); return false; }
+  if (!reason) { toast('A reason is required'); return false; }
+
+  const { data, error } = await withRetry(() => sb.from('service_requests')
+    .update({ status: 'merged', merged_into_request_id: intoId, merged_at: new Date().toISOString(), merged_by: APP.session.user_id })
+    .eq('request_id', fromId).eq('voided', false)
+    .not('status', 'eq', 'shipped') // re-checked at the database, not just in this tab
+    .select('request_id'), {label:'Merge ticket'});
+  if (error) { toast(friendlyError(error, 'Merge failed')); return false; }
+  if (!data || !data.length) { toast(`${fromId} did not merge \u2014 someone may have changed it. Refresh and look again.`); return false; }
+
+  // Same trail the Admin correction tool writes, so a merge is reviewable
+  // next to every other after-the-fact change.
+  await sb.from('correction_records').insert({
+    corrected_by: APP.session.user_id, entity_type: 'service_request', entity_id: fromId,
+    field_name: 'merged_into_request_id', original_value: a.status || '(unknown status)',
+    corrected_value: intoId, reason,
+  });
+  await logAudit('work', 'Ticket merged', `${fromId} (${a.app_sn||'no serial'}) → ${intoId} · ${reason}`, fromId, a.app_sn||'', APP.session.name);
+  if (!opts.skipRefresh) await refreshServiceData();
+  if (!opts.silent) toast(`${fromId} merged into ${intoId}`);
+  return true;
+}
+
+// The modal is opened from wherever a stranded ticket is visible.
+let pendingMerge = null;
+function openMergeTicket(fromId) {
+  const a = APP.data.service.find(r => r.request_id === fromId);
+  if (!a) return;
+  pendingMerge = a;
+  document.getElementById('mgSummary').innerHTML =
+    `Merging <b>${fromId}</b> \u00b7 ${escapeHtml(a.app_sn||'no serial')} \u00b7 ${escapeHtml(a.clinic||'unknown clinic')} \u00b7 ${a.status||''}`;
+  document.getElementById('mgInto').value = '';
+  document.getElementById('mgReason').value = '';
+  document.getElementById('mgPreview').innerHTML = '';
+  // If the board already knows which ticket fulfilled this one, offer it.
+  const fu = fulfilledUnderReplacementIds(APP.data.service);
+  const suggested = fu.get(fromId);
+  if (suggested) {
+    document.getElementById('mgInto').value = suggested;
+    mgPreviewTarget();
+  }
+  document.getElementById('mergeTicketModal').classList.add('show');
+}
+function mgPreviewTarget() {
+  const id = (document.getElementById('mgInto').value || '').trim().toUpperCase();
+  const el = document.getElementById('mgPreview');
+  if (!id) { el.innerHTML = ''; return; }
+  const b = APP.data.service.find(r => r.request_id === id);
+  el.innerHTML = b
+    ? `Into <b>${id}</b> \u00b7 ${escapeHtml(b.app_sn||'no serial')} \u00b7 ${escapeHtml(b.clinic||'unknown clinic')} \u00b7 ${b.status||''}`
+    : `<span style="color:var(--danger)">No ticket ${escapeHtml(id)} in this system</span>`;
+}
+async function confirmMergeTicket() {
+  if (!pendingMerge) return;
+  const intoId = (document.getElementById('mgInto').value || '').trim().toUpperCase();
+  const reason = document.getElementById('mgReason').value.trim();
+  const btn = document.getElementById('confirmMergeBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Merging\u2026'; }
+  try {
+    const ok = await mergeTickets(pendingMerge.request_id, intoId, reason);
+    if (ok) { closeModal('mergeTicketModal'); pendingMerge = null; renderAdmin(); }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Merge Ticket'; }
+  }
+}
+
+// ══ AUTO-MERGE ══════════════════════════════════════════════════════════════
+// Client-requested (2026-09-26, Isaac): "can it auto merge correctly
+// automatically instead of Leithan having to do that? It takes time away
+// from him if he has to do that manually."
+//
+// Deliberately narrow: this only auto-merges the pairs fulfilledUnderReplacementIds
+// already proves -- an explicit outgoing_service_job_id link, the replacement
+// really shipped with a real Final QC pass, and the two tickets share a
+// clinic. That is the exact strict rule already used to HIDE these tickets
+// from the Final QC board (display-only, live since 2026-09-25) -- this just
+// makes the hide real instead of cosmetic. Anything looser (a serial-only
+// match, a different clinic, a reverse case) is NOT auto-merged; those still
+// need a person and stay on the manual Merge button. Fails safe: on any
+// error it stops and reports, it never retries silently, and every merge
+// still writes the same correction_record + audit entry a manual one does.
+let autoMergeRanThisSession = false;
+async function autoMergeFulfilledTickets() {
+  if (autoMergeRanThisSession) return;
+  if (!canFinalQC()) return; // same access class as the manual Merge button
+  autoMergeRanThisSession = true;
+  const fu = fulfilledUnderReplacementIds(APP.data.service);
+  const todo = [...fu.entries()].filter(([origId]) => {
+    const a = APP.data.service.find(r => r.request_id === origId);
+    return a && a.status === 'Pending Final QC' && !a.voided;
+  });
+  if (!todo.length) return;
+  let merged = 0, failed = 0;
+  for (const [origId, intoId] of todo) {
+    const ok = await mergeTickets(origId, intoId,
+      'Auto-merged: proven fulfilled under a shipped replacement ticket (matching outgoing_service_job_id, same clinic, real Final QC pass)',
+      { silent: true, skipRefresh: true });
+    if (ok) merged++; else failed++;
+  }
+  if (merged) await refreshServiceData();
+  if (merged) toast(`Auto-merged ${merged} ticket${merged===1?'':'s'} already fulfilled under a replacement`);
+  if (failed) toast(`${failed} ticket${failed===1?'':'s'} matched for auto-merge but did not merge — check the Final QC board`);
+}
+
 function fulfilledUnderReplacementIds(rows) {
   const byId = new Map();
   for (const r of rows) byId.set(r.request_id, r);
@@ -9253,7 +9663,7 @@ function renderFinalQcList() {
   // should show for Leithan every time" -- now also matches
   // replacement_sn (the outgoing/physical unit he actually has), not
   // just the original app_sn.
-  const filtered = q ? finalQcCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.service_display_id||'').toLowerCase().includes(q) || (r.request_id||'').toLowerCase().includes(q)) : finalQcCache;
+  const filtered = q ? finalQcCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.doctor||'').toLowerCase().includes(q) || (r.service_display_id||'').toLowerCase().includes(q) || (r.request_id||'').toLowerCase().includes(q)) : finalQcCache;
   // Client-requested (2026-08-27, screenshot): for Leithan specifically,
   // a REFURB/REPAIR-REFURB row must have its Electrical Safety (§10)
   // fields completed + signed off before it can ship -- Final + Bill is
@@ -9288,7 +9698,7 @@ function renderFinalQcList() {
         <div style="display:flex;align-items:center;gap:8px;width:100%">
           <div class="qi" style="${needsElecSafety?'cursor:pointer':''}" ${needsElecSafety?`onclick="toggleLeithanElecRow('${r.request_id}')"`:''}>
             <div class="qi-id">${displaySn}${r.replacement_sn?` <span style="color:var(--muted);font-size:11px;font-weight:400">(outgoing · original ${r.app_sn||'—'})</span>`:''} ${needsElecSafety?`<span style="color:var(--muted);font-size:11px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
-            <div class="qi-nm">${r.clinic} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
+            <div class="qi-nm">${r.clinic}${(r.doctor && r.doctor !== r.clinic && !/^(rts|n\/a)$/i.test(r.doctor)) ? ` (Dr. ${r.doctor})` : ''} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
           </div>
           <!-- Client-requested (2026-09-01 call): when a job was sent to
                Final QC, to the left of the Final + Bill button.
@@ -9317,6 +9727,10 @@ function renderFinalQcList() {
                Client-requested (2026-09-10): now expands inline ("cascade")
                instead of opening the modal -- see toggleFinalQcDetailRow. -->
           <button class="qc-btn" style="background:var(--panel)" onclick="toggleFinalQcDetailRow('${r.request_id}')">${finalQcDetailExpanded.has(r.request_id)?'▴ Hide Details':'▾ View Details'}</button>
+          <!-- Client-requested (2026-09-25, Isaac): merge, for the case where
+               this ticket’s unit already went out under another one. Live
+               board only, never the history list further down. -->
+          <button class="qc-btn" style="background:var(--panel)" onclick="openMergeTicket('${r.request_id}')">⇄ Merge</button>
         </div>
         ${needsElecSafety ? leithanElecFieldsHtml(r) : ''}
         ${finalQcDetailExpanded.has(r.request_id) ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">${buildFinalQcDetailHtml(r)}</div>` : ''}
@@ -11275,8 +11689,8 @@ function renderBacklogTab() {
     const needsRepl = NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn;
     const isUpgrade = (r.work_done||'').toUpperCase() === 'UPGRADE TO';
     const replTypeOptions = isUpgrade
-      ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
-      : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+      ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
+      : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'];
     // How long since it hit the dock (checked in), regardless of how long
     // it's specifically sat in Backlog status -- answers "how long has
     // this actually been here" the way the floor actually thinks about it.
@@ -11637,10 +12051,10 @@ async function renderActiveJobs() {
     const replacementSnLabel = isUpgrade ? 'Work Done *' : (snOptional ? 'Replacement App SN' : 'Replacement App SN *');
     const replacementHint = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
     const replacementTypeOptions = isUpgrade
-      ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+      ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
       : currentWork === 'RETURN TO STOCK'
-      ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
-      : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+      ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
+      : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'];
     // Final QC fail routes the job straight back here (see 'final_qc' in
     // demoApi) and prepends "QC FAILED: <reason>" to tech_notes -- surfaced
     // as a red alert right on the card instead of buried in the Tech Notes
@@ -11675,7 +12089,7 @@ async function renderActiveJobs() {
             <div class="wip-label">App Type *</div>
             <select class="wip-val" id="jt-${r.request_id}" onchange="autoFillOutgoingShockPct(document.getElementById('jw-${r.request_id}')?.value, this.value, 'jso-${r.request_id}'); const b=document.getElementById('jref110btn-${r.request_id}'); if(b) b.style.display = (this.value && !this.value.includes('S')) ? '' : 'none'; checkSnAppTypeSMismatch('${r.app_sn||''}', this.value);">
               <option value="">Select</option>
-              ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o=>`<option value="${o}" ${r.app_type===o?'selected':''}>${o}</option>`).join('')}
+              ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'].map(o=>`<option value="${o}" ${r.app_type===o?'selected':''}>${o}</option>`).join('')}
             </select>
           </div>
           <!-- Client-requested (2026-09-08, Phase 3): if this row hasn't
@@ -11891,6 +12305,19 @@ async function renderActiveJobs() {
         </div>
         <!-- Client-requested (2026-09-13 call, in-person): moved down here
              from up near Shipment Priority -- "where it was initially." -->
+        <!-- Client-reported (2026-09-26, Isaac): "for the tech notes and
+             check in notes/customer notes it doesn't show when in
+             active" -- Job Intake Details and Work Done Details both
+             already split check-in text from tech notes (splitTicketNotes,
+             2026-09-15); the Active Jobs card never got the same read-only
+             display, so a tech working a job here never saw what the
+             customer/Taylor actually said at check-in. Read-only, same
+             jiField helper Job Intake Details uses -- collapses to
+             nothing when there is no check-in text (legacy rows, or a
+             job that was never really checked in at all). The editable
+             Tech Notes field right below is untouched -- still the raw
+             tech_notes value, still saves exactly as it always has. -->
+        ${jiField('Check-In Notes', (() => { const n = splitTicketNotes(r); return n.legacy ? '' : noteHtml(n.checkIn); })())}
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
@@ -12010,7 +12437,7 @@ async function renderActiveJobs() {
     </div>`;
   }).join('');
   combined.forEach(r => {
-    initShockUnit('js-'+r.request_id+',jso-'+r.request_id);
+    initShockUnit('js-'+r.request_id+',jso-'+r.request_id, r.app_type);
     // Fresh DOM elements every render -- can't wire these once at boot
     // like the static fields (see wireAllStaticAppSnFields).
     wireAppSnScanExtraction('snEditSn-'+r.request_id);
@@ -12234,10 +12661,10 @@ function onInlineWorkChange(id) {
   // version of this same logic).
   const isReturnToStock = w === 'RETURN TO STOCK';
   const replacementTypeOptions = isUpgrade
-    ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+    ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
     : isReturnToStock
-    ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
-    : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+    ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
+    : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'];
   if (typeEl) {
     const current = typeEl.value;
     typeEl.innerHTML = '<option value="">Select</option>' + replacementTypeOptions.map(o => `<option value="${o}" ${current===o?'selected':''}>${o}</option>`).join('');
@@ -13064,10 +13491,10 @@ function applyReplacementTypeOptions(selectEl, workDone) {
   // NOT HERE/REPAIR-REPLACEMENT where it's a real outgoing unit.
   const isReturnToStock = w === 'RETURN TO STOCK';
   const options = isUpgrade
-    ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
+    ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
     : isReturnToStock
-    ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART']
-    : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'];
+    ? ['N/A','100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
+    : ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'];
   if (!selectEl) return;
   const current = selectEl.value;
   selectEl.innerHTML = '<option value="">Select</option>' + options.map(o => `<option value="${o}" ${current===o?'selected':''}>${o}</option>`).join('');
@@ -13280,7 +13707,7 @@ function fillAdHocFromMatch(sr) {
   if (shockEl && sr.shock_actual && !shockEl.value) shockEl.value = sr.shock_actual;
   const shockOutEl = document.getElementById('quShockOut');
   if (shockOutEl && sr.shock_outgoing && !shockOutEl.value) shockOutEl.value = sr.shock_outgoing;
-  initShockUnit('quShock,quShockOut');
+  initShockUnit('quShock,quShockOut', document.getElementById('ahType')?.value);
   if (sr.parts_replaced) setRepairTags('quPartsTags', sr.parts_replaced);
   const replEl = document.getElementById('quReplacementSn');
   if (replEl && sr.replacement_sn && !replEl.value) replEl.value = sr.replacement_sn;
@@ -13370,6 +13797,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
       ad_hoc: true,
     });
     if (!created) return; // check_in already toasted the real error
+    refreshHistoryCatalogIfLoaded();
     id = created.request_id;
     quMatchedRequestId = id;
   }
@@ -13513,7 +13941,18 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // SCRAP always overrides -- never goes through Done/Pending Final QC or
   // sits In Progress, straight to Out of Order regardless of which button
   // was clicked (client-requested 2026-08-15).
-  if (NEEDS_SCRAP.has(w)) params.status = 'Out of Order';
+  // Client-requested (2026-09-26, Isaac): "any ad hoc done should be
+  // going straight to active jobs tab not just moved to where they
+  // selected." Scoped to Ad-Hoc/Quick Update only -- saveInlineUpdate
+  // (the Active Jobs card's own save) is untouched, still routes
+  // straight to Out of Order the moment Scrap is marked Done there, per
+  // his earlier request (2026-08-15). saveQuickUpdate is NEVER called
+  // with markDone=true from Ad-Hoc's own UI (confirmed: every call site
+  // is either the default or an explicit false), so gating this on
+  // markDone means it simply never fires from Ad-Hoc anymore -- the job
+  // lands In Progress here, and only jumps to Out of Order once someone
+  // actually marks it Done from Active Jobs.
+  if (markDone && NEEDS_SCRAP.has(w)) params.status = 'Out of Order';
   // REMOVED (2026-09-08): same fix as saveInlineUpdate's identical
   // override -- see that one's fuller comment. This had no markDone gate
   // at all, jumping straight to 'TRT Stock' status on a plain
@@ -13525,7 +13964,11 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // condition) once the job actually reaches it normally.
   // Client-requested (2026-08-16): REPAIR-SENT TO MTS routes straight to
   // "To MTS" instead of the normal pipeline, same override pattern.
-  if (NEEDS_MTS.has(w)) params.status = 'To MTS';
+  // Client-requested (2026-09-26, Isaac): same fix as Scrap just above
+  // -- see that comment for the full reasoning. saveInlineUpdate keeps
+  // its own unconditional MTS override exactly as it was
+  // (2026-08-16), so Active Jobs behaves exactly as before.
+  if (markDone && NEEDS_MTS.has(w)) params.status = 'To MTS';
   // Client-requested (2026-08-17): a TRT Stock unit (clinic 'TRT Stock',
   // no real customer) marked Done with no replacement SN tying it to
   // another job has nowhere real to ship to -- Backlog instead, same
@@ -13562,12 +14005,20 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   await api('update_status', params);
   // REMOVED (2026-09-08): redundant now, case 'final_qc' does this same
   // applicators sync itself once RETURN TO STOCK actually reaches it.
-  if (NEEDS_MTS.has(w) && sr?.app_sn) {
+  // Client-requested (2026-09-26, Isaac): both of these used to fire the
+  // instant Send to MTS was picked, regardless of markDone -- that would
+  // have left the applicator's own inventory record saying "at MTS" and a
+  // real audit trail entry saying it was shipped, while the ticket itself
+  // now correctly sits In Progress in Active Jobs (see the markDone gate
+  // just above on params.status). Gated the same way so the applicator
+  // record and the audit log only say "gone to MTS" once the job is
+  // actually marked Done, matching what really happened.
+  if (markDone && NEEDS_MTS.has(w) && sr?.app_sn) {
     await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
   }
 
   // Auto-log MTS event if REPAIR-SENT TO MTS
-  if (NEEDS_MTS.has(w)) {
+  if (markDone && NEEDS_MTS.has(w)) {
     logAudit('mts', 'Sent to MTS Germany',
       `App SN: ${sr?.app_sn||''} · Reason: ${params.mts_reason}`,
       id, sr?.app_sn||'', APP.session.name);
@@ -13576,11 +14027,18 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // Clear form
   ['ahSn','ahSwid','ahClinic','ahDoctor','quShock','quShockOut','ahNotes','quProviderLink','quReplacementSn','quReplacementType','quMtsReason','quScrapReason']
     .forEach(i => { const el=document.getElementById(i); if(el) el.value=''; });
+  // Client-reported (2026-09-26, Isaac): "doesn't let you select app
+  // type until you refresh sometimes." Real cause: continuing a matched
+  // job locks this dropdown (updateAhIntakeFieldsForSn, "App Type (on
+  // file)") -- this reset cleared the VALUE but never the disabled lock,
+  // so the next brand-new entry inherited a dropdown nobody could click.
   document.getElementById('ahType').value='';
+  document.getElementById('ahType').disabled=false;
+  document.getElementById('ahTypeLabel').textContent='App Type *';
   document.getElementById('ahLookupNotice').innerHTML = '';
   const ahSnUnknownResetEl = document.getElementById('ahSnUnknown');
   if (ahSnUnknownResetEl) { ahSnUnknownResetEl.checked = false; syncReplSnUnknown('ahSn','ahSnUnknown'); toggleSnUnknownReason('ahSnUnknownReasonRow','ahSnUnknown'); }
-  initShockUnit('quShock,quShockOut');
+  initShockUnit('quShock,quShockOut', document.getElementById('ahType')?.value);
   quMatchedRequestId = null;
   setRepairTags('quPartsTags', '');
   document.getElementById('quWorkDone').value='';
@@ -14401,6 +14859,107 @@ function fillAhFromKnown(clinic, appType) {
 function openAlreadyInReadyQueueModal() {
   document.getElementById('alreadyReadyModal').classList.add('show');
 }
+// ══ TECH ACTIVITY (Terrance) ═══════════════════════════════════════════════
+// A day’s finished work, grouped by technician. Counts what was COMPLETED
+// (work_completed_at), not what was checked in or grabbed -- "what each person
+// worked on" is the work they finished, and a job grabbed at 4pm and finished
+// the next morning belongs to the morning. Voided jobs are left out; merged
+// ones are kept, because the work really was done even if the ticket was later
+// folded into another.
+let techActivityGroups = [];
+function techActivityRowsFor(day) {
+  return APP.data.service.filter(r => !r.voided && r.work_completed_at && shopDayFromTs(r.work_completed_at) === day);
+}
+function techActivityShiftDay(delta) {
+  const el = document.getElementById('techActivityDate');
+  const cur = el.value || currentShopDay();
+  if (delta > 0) el.value = isoNextDay(cur);
+  else {
+    const d = new Date(cur + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() - 1);
+    el.value = d.toISOString().slice(0, 10);
+  }
+  renderTechActivity();
+}
+function techActivityToday() {
+  document.getElementById('techActivityDate').value = currentShopDay();
+  renderTechActivity();
+}
+function renderTechActivity() {
+  const el = document.getElementById('techActivityDate');
+  if (!el) return;
+  if (!el.value) el.value = currentShopDay();
+  const day = el.value;
+  const rows = techActivityRowsFor(day);
+
+  // Group by the technician who did the work.
+  const byTech = new Map();
+  rows.forEach(r => {
+    const name = r.technician || 'Unassigned';
+    if (!byTech.has(name)) byTech.set(name, []);
+    byTech.get(name).push(r);
+  });
+  const techs = [...byTech.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+  // The rows carry an index into this list rather than the name itself --
+  // a name with an apostrophe (or any quote) would otherwise break the
+  // onclick attribute it gets inlined into.
+  techActivityGroups = techs.map(([name]) => name);
+
+  // Only the status is trustworthy here: qc_result lives on Final QC history
+  // rows, not on APP.data.service, so testing it would have silently counted
+  // nothing and quietly understated the number.
+  const passed = rows.filter(r => r.status === 'Shipped').length;
+  const awaiting = rows.filter(r => r.status === 'Pending Final QC').length;
+  const mini = (cls, val, label) => `<div class="kpi-mini ${cls}"><div class="kpi-mini-v">${val}</div><div class="kpi-mini-l">${label}</div></div>`;
+  document.getElementById('techActivityTotals').innerHTML =
+    mini('', rows.length, 'Jobs Completed') +
+    mini('', techs.length, 'Technicians Working') +
+    mini('mini-warning', awaiting, 'Still at Final QC') +
+    mini('mini-success', passed, 'Through Final QC');
+
+  const nice = new Date(day + 'T12:00:00Z').toLocaleDateString(undefined, {timeZone:'UTC', weekday:'short', month:'short', day:'numeric'});
+  document.getElementById('techActivityMeta').textContent = `${nice} \u00b7 5:00 PM cut-off`;
+
+  document.getElementById('techActivityList').innerHTML = techs.length === 0
+    ? '<div class="empty-state">No work completed on this shop day</div>'
+    : techs.map(([name, list], i) => {
+        const counts = {};
+        list.forEach(r => { const w = r.work_done || 'Not set'; counts[w] = (counts[w] || 0) + 1; });
+        const breakdown = Object.entries(counts).sort((a,b) => b[1]-a[1]).map(([w,c]) => `${escapeHtml(w)} \u00d7${c}`).join(' \u00b7 ');
+        return `<div class="ready-row" style="cursor:pointer" onclick="showTechActivityDetail(${i})">
+          <div class="rr-body">
+            <div class="rr-name">${escapeHtml(name)}</div>
+            <div class="rr-meta">${breakdown || 'No work type recorded'}</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+            <span class="badge b-shipped">${list.length} job${list.length===1?'':'s'}</span>
+            <button class="tb-btn" onclick="event.stopPropagation();showTechActivityDetail(${i})">View</button>
+          </div>
+        </div>`;
+      }).join('');
+}
+
+// The per-tech list. Same click-to-open-details idea as the Ready Queue, so
+// Terrance can see exactly what was done on any one job.
+function showTechActivityDetail(i) {
+  const name = techActivityGroups[i];
+  if (name === undefined) return;
+  const day = document.getElementById('techActivityDate').value || currentShopDay();
+  const list = techActivityRowsFor(day).filter(r => (r.technician || 'Unassigned') === name)
+    .sort((a,b) => (b.work_completed_at||'').localeCompare(a.work_completed_at||''));
+  document.getElementById('techActivityTitle').textContent = `${name} \u00b7 ${list.length} job${list.length===1?'':'s'}`;
+  document.getElementById('techActivityBody').innerHTML = list.length === 0
+    ? '<div class="empty-state">Nothing recorded for this technician on that day</div>'
+    : list.map(r => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
+        <div class="rr-body">
+          <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
+          <div class="rr-meta">${escapeHtml(r.work_done || 'Work type not set')} \u00b7 ${new Date(r.work_completed_at).toLocaleTimeString(undefined, {timeZone:'America/New_York', hour:'numeric', minute:'2-digit'})} \u00b7 ${r.request_id}</div>
+        </div>
+        <div style="flex-shrink:0">${statusBadge(r.status)}</div>
+      </div>`).join('');
+  document.getElementById('techActivityModal').classList.add('show');
+}
+
 function goToReadyQueueFromModal() {
   closeModal('alreadyReadyModal');
   const tab = document.getElementById('stabReady');
@@ -14753,6 +15312,10 @@ async function renderAdmin() {
   if (myCheckInsDateEl && !myCheckInsDateEl.value) myCheckInsDateEl.value = localDateStr();
   renderMyCheckIns();
 
+  // Runs before the list is fetched so a ticket that qualifies never
+  // flashes on screen as "stranded" before disappearing -- it is simply
+  // already merged by the time list_final_qc is read.
+  if (canFinalHere) await autoMergeFulfilledTickets();
   finalQcCache = canFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
   finalQcCanFinalHere = canFinalHere;
   renderFinalQcList();
@@ -14785,8 +15348,31 @@ function openFinalQcFail(id) {
   document.getElementById('fqFailSummary').textContent =
     `${r.app_sn||''} · ${r.clinic||''} — will return to ${r.technician || 'the assigned technician'}`;
   document.getElementById('fqFailReason').value = '';
-  document.querySelectorAll('input[name="fqFailCategory"]').forEach(el => el.checked = false);
+  document.querySelectorAll('input[name="fqFailCategory"]').forEach(el => { el.checked = false; el.onchange = onFqFailCategoryChange; });
+  document.getElementById('fqTypoSn').value = '';
+  document.getElementById('fqTypoHint').textContent = '';
+  onFqFailCategoryChange();
   document.getElementById('finalQcFailModal').classList.add('show');
+}
+
+// Typo turns this modal into a serial correction: different field, different
+// wording, different button. Everything else about the modal is unchanged, so
+// Functional/Cosmetic behave exactly as they always have.
+function onFqFailCategoryChange() {
+  const cat = document.querySelector('input[name="fqFailCategory"]:checked')?.value;
+  const isTypo = cat === 'typo';
+  const r = pendingFinalQcFail;
+  document.getElementById('fqTypoFields').style.display = isTypo ? '' : 'none';
+  document.getElementById('fqFailReasonLabel').textContent = isTypo ? 'What was wrong with the serial? *' : 'Reason for Failure *';
+  document.getElementById('fqFailReason').placeholder = isTypo
+    ? 'e.g. transposed digits on check-in'
+    : 'What needs to be fixed before this can pass?';
+  const btn = document.getElementById('confirmFinalQcFailBtn');
+  if (btn) btn.textContent = isTypo ? 'Save Corrected Serial' : '\u2717 Fail + Return to Technician';
+  const sum = document.getElementById('fqFailSummary');
+  if (sum && r) sum.textContent = isTypo
+    ? `${r.app_sn||''} \u00b7 ${r.clinic||''} \u2014 corrects the serial everywhere it was recorded for this job; stays in Final QC`
+    : `${r.app_sn||''} \u00b7 ${r.clinic||''} \u2014 will return to ${r.technician || 'the assigned technician'}`;
 }
 let finalQcFailBusy = false;
 async function confirmFinalQcFail() {
@@ -14795,7 +15381,8 @@ async function confirmFinalQcFail() {
   const reason = document.getElementById('fqFailReason').value.trim();
   if (!reason) { toast('Reason for failure is required'); document.getElementById('fqFailReason').focus(); return; }
   const categoryEl = document.querySelector('input[name="fqFailCategory"]:checked');
-  if (!categoryEl) { toast('Select a fail category (Functional or Cosmetic)'); return; }
+  if (!categoryEl) { toast('Select a category (Functional, Cosmetic or Typo)'); return; }
+  if (categoryEl.value === 'typo') { await applyFinalQcSerialTypo(r, reason); return; }
   finalQcFailBusy = true;
   const btn = document.getElementById('confirmFinalQcFailBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; }
@@ -14808,6 +15395,84 @@ async function confirmFinalQcFail() {
   } finally {
     finalQcFailBusy = false;
     if (btn) { btn.disabled = false; btn.textContent = '✗ Fail + Return to Technician'; }
+  }
+}
+
+// Leithan double-checks the serial at his station, so this is where a
+// mistyped one gets caught. Client-requested 2026-09-25 (Isaac): the
+// corrected serial "should be the finalized serial that populates and
+// backfills for incorrect typed apps".
+//
+// Backfill scope is deliberately narrow: only rows that belong to THIS
+// request_id are rewritten (service_requests, its billing entry, its
+// recharge sheet). Tables keyed by serial alone (stock_records,
+// recharge_generations, applicators) are NOT rewritten, because a mistyped
+// serial can be a real other unit’s serial -- silently rewriting those
+// would move a different applicator’s history onto this job. Anything
+// found there is reported to Leithan instead, so a person decides.
+async function applyFinalQcSerialTypo(r, reason) {
+  const el = document.getElementById('fqTypoSn');
+  const corrected = (el?.value || '').trim().toUpperCase();
+  const original = (r.app_sn || '').trim();
+  if (!corrected) { toast('Enter the corrected serial number'); el?.focus(); return; }
+  if (corrected === original) { toast('That is the same serial that is already on this job'); return; }
+
+  // Refuse if the corrected serial already belongs to another live job --
+  // that is two units being conflated, not a typo, and it needs a person.
+  const clash = APP.data.service.find(s => s.request_id !== r.request_id && !s.voided &&
+    (s.app_sn || '').trim().toUpperCase() === corrected && s.status !== 'Shipped');
+  if (clash) {
+    toast(`${corrected} is already on ${clash.request_id} (${clash.clinic||'unknown clinic'}) \u2014 correct that one first or raise it with Isaac`);
+    return;
+  }
+
+  finalQcFailBusy = true;
+  const btn = document.getElementById('confirmFinalQcFailBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving\u2026'; }
+  try {
+    // The correction record goes in FIRST: if the updates below fail half
+    // way, the trail still says what was attempted and by whom.
+    const { error: corrErr } = await sb.from('correction_records').insert({
+      corrected_by: APP.session.user_id, entity_type: 'service_request', entity_id: r.request_id,
+      field_name: 'app_sn', original_value: original || '(blank)', corrected_value: corrected,
+      reason: `Final QC typo correction \u00b7 ${reason}`,
+    });
+    if (corrErr) { toast(friendlyError(corrErr, 'Could not record the correction')); return; }
+
+    const { data: srRows, error: srErr } = await withRetry(() => sb.from('service_requests')
+      .update({ app_sn: corrected })
+      .eq('request_id', r.request_id).eq('voided', false).select('request_id'),
+      {label:'Final QC serial correction'});
+    if (srErr) { toast(friendlyError(srErr, 'Correction recorded, but the job could not be updated')); return; }
+    if (!srRows || !srRows.length) { toast('Correction recorded, but the job did not update \u2014 refresh and try again'); return; }
+
+    // Same job, other tables. Both are keyed by request_id, so neither can
+    // touch another unit. A failure here is reported, never swallowed.
+    const also = [];
+    const { data: bRows, error: bErr } = await sb.from('billing_entries').update({ app_sn: corrected }).eq('request_id', r.request_id).select('billing_id');
+    if (bErr) also.push('billing entry failed'); else if (bRows && bRows.length) also.push(`${bRows.length} billing row${bRows.length===1?'':'s'}`);
+    const { data: rcRows, error: rcErr } = await sb.from('recharge_sheets').update({ app_sn: corrected }).eq('request_id', r.request_id).select('sheet_id');
+    if (rcErr) also.push('recharge sheet failed'); else if (rcRows && rcRows.length) also.push(`${rcRows.length} recharge sheet${rcRows.length===1?'':'s'}`);
+
+    // Serial-keyed tables: look, report, do not touch.
+    let stranded = 0;
+    if (original) {
+      const { data: st } = await sb.from('stock_records').select('stock_record_id').eq('app_sn', original).is('exited_at', null);
+      stranded = (st || []).length;
+    }
+
+    await logAudit('work', 'Final QC serial typo corrected',
+      `${r.request_id} \u00b7 "${original||'(blank)'}" \u2192 "${corrected}" \u00b7 ${reason}`,
+      r.request_id, corrected, APP.session.name);
+
+    closeModal('finalQcFailModal');
+    toast(`Serial corrected to ${corrected}${also.length ? ' \u00b7 also updated ' + also.join(', ') : ''}`);
+    if (stranded) toast(`Heads up: ${stranded} open stock record${stranded===1?'':'s'} still under ${original} \u2014 tell Isaac so stock can be sorted out`);
+    await refreshServiceData();
+    renderAdmin();
+  } finally {
+    finalQcFailBusy = false;
+    if (btn) { btn.disabled = false; btn.textContent = 'Save Corrected Serial'; }
   }
 }
 
@@ -15248,6 +15913,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
+    refreshHistoryCatalogIfLoaded();
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
     delete CHECKIN_AUTOFILL_TRACK.ci;
     const ciSnUnknownEl = document.getElementById('ciSnUnknown');
@@ -15673,6 +16339,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
+    refreshHistoryCatalogIfLoaded();
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
     delete CHECKIN_AUTOFILL_TRACK.mwCi;
     const mwCiSnUnknownEl = document.getElementById('mwCiSnUnknown');
@@ -16791,8 +17458,8 @@ function setPt(btn) {
 // storing mixed units.
 function shockUnitToggleHtml(idsCsv) {
   return `<div class="unit-toggle" data-for-group="${idsCsv}">
-    <button type="button" class="ut-btn on" onclick="setShockUnit(this,'#','${idsCsv}')">#</button>
-    <button type="button" class="ut-btn" onclick="setShockUnit(this,'%','${idsCsv}')">%</button>
+    <button type="button" class="ut-btn" onclick="setShockUnit(this,'#','${idsCsv}')">#</button>
+    <button type="button" class="ut-btn on" onclick="setShockUnit(this,'%','${idsCsv}')">%</button>
   </div>`;
 }
 function setShockUnit(btn, unit, idsCsv) {
@@ -16814,14 +17481,82 @@ function setShockUnit(btn, unit, idsCsv) {
 // adopt that unit for further editing -- matches the "convert at entry"
 // behavior this change is built around, rather than silently picking one
 // field's unit and ignoring the other's.
-function initShockUnit(idsCsv) {
+// Client-requested (2026-09-26, Isaac): "it should always be preset to %
+// ... if it's a s it should be preset to #" -- read against the existing
+// S-series rule right above (autoFillOutgoingShockPct/the REFURB-always-
+// 100% comment): 100-series units are measured in percent of capacity,
+// S-series units vary shot-by-shot and are genuinely counted. So the
+// blank-field default is % UNLESS the applicator type is S-series, in
+// which case it is #. A field that already holds a real value keeps
+// inferring from that value first, same as before -- the new default
+// only applies to a genuinely empty pair (a new check-in/job).
+function initShockUnit(idsCsv, appType) {
   const ids = idsCsv.split(',').filter(Boolean);
   const wrap = document.querySelector(`.unit-toggle[data-for-group="${idsCsv}"]`);
   if (!wrap || !ids.length) return;
-  const isPct = ids.some(id => (document.getElementById(id)?.value || '').trim().endsWith('%'));
+  const values = ids.map(id => (document.getElementById(id)?.value || '').trim());
+  const hasValue = values.some(v => v);
+  const isPct = hasValue
+    ? values.some(v => v.endsWith('%'))
+    : !(appType || '').includes('S');
   ids.forEach(id => { const input = document.getElementById(id); if (input) input.dataset.unit = isPct ? '%' : '#'; });
   wrap.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', isPct ? i === 1 : i === 0));
+  ids.forEach(wireShockFieldFormatting);
 }
+// Client-requested (2026-09-26, Isaac): "cap to only 3 characters and
+// automatically put the % behind it if they have percentage selected...
+// should only accept numbers... prompt them to select # or % if they try
+// to type more than 3 characters in % field."
+//
+// The cap and the prompt apply ONLY in percent mode (0-100 needs at most 3
+// digits) -- a raw shot count routinely runs to six digits ("e.g.
+// 340,000"), so capping # mode at 3 characters would silently truncate
+// real data. In # mode this only strips non-digits; nothing else changes.
+function shockFieldKeydown(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (['Backspace','Delete','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Enter'].includes(e.key)) return;
+  if (!/^[0-9]$/.test(e.key)) { e.preventDefault(); return; }
+  const el = e.target;
+  if ((el.dataset.unit || '#') !== '%') return;
+  const digits = el.value.replace(/[^0-9]/g, '');
+  // Only block a 4th digit when nothing is selected to replace it --
+  // typing over a selection (e.g. after select-all) must still work.
+  if (digits.length >= 3 && el.selectionStart === el.selectionEnd) {
+    e.preventDefault();
+    toast('That looks longer than a percent (0-100) \u2014 switch to # if this is a raw shot count');
+  }
+}
+// Paste/autofill bypasses keydown entirely, so input is sanitized again
+// here: strip anything that is not a digit, then re-apply the % cap.
+function shockFieldSanitize(el) {
+  const unit = el.dataset.unit || '#';
+  let digits = el.value.replace(/[^0-9]/g, '');
+  if (unit === '%' && digits.length > 3) digits = digits.slice(0, 3);
+  if (el.value !== digits) el.value = digits;
+}
+// The % suffix is applied on blur, not on every keystroke, so the cursor
+// never jumps mid-type; shockVal() already does the same append at save
+// time as a second, independent safety net for any path that bypasses
+// this wiring (e.g. a value set directly by code, not typed).
+function shockFieldBlur(el) {
+  shockFieldSanitize(el);
+  if ((el.dataset.unit || '#') === '%' && el.value && !el.value.endsWith('%')) el.value += '%';
+}
+// Strip the suffix back off on focus so the digits are what the tech
+// actually edits -- shockFieldBlur puts it back when they leave again.
+function shockFieldFocus(el) {
+  if (el.value.endsWith('%')) el.value = el.value.slice(0, -1);
+}
+function wireShockFieldFormatting(id) {
+  const el = document.getElementById(id);
+  if (!el || el.dataset.shockWired) return;
+  el.dataset.shockWired = '1';
+  el.addEventListener('keydown', shockFieldKeydown);
+  el.addEventListener('input', () => shockFieldSanitize(el));
+  el.addEventListener('blur', () => shockFieldBlur(el));
+  el.addEventListener('focus', () => shockFieldFocus(el));
+}
+
 function shockVal(inputId) {
   const input = document.getElementById(inputId);
   if (!input) return '';
@@ -17461,6 +18196,7 @@ function rcOnAppIdentityChange() {
   const type = document.getElementById('rcAppType').value;
   const serial = document.getElementById('rcAppSerial').value.trim();
   const strip = document.getElementById('rcRefurbStrip');
+  rcCheckElecBackfill(document.getElementById('rcAppSn')?.value || (type && serial ? type + serial : ''));
   if (!type || !serial) { strip.textContent = ''; rcValidate(); return; }
   strip.textContent = 'Loading recharge count…';
   // Preview only, queries the actual history directly (recharge_generations)
@@ -17616,6 +18352,22 @@ function rcFilterElectrodeSerial(el) {
   if (/^n(\/a?)?$/i.test(v)) return; // "n", "n/", or "n/a" (any case) -- leave as typed
   el.value = v.replace(/\D/g,'').slice(0,5);
 }
+// Set by rcCheckElecBackfill whenever the serial on the sheet changes.
+// rcValidate is synchronous and runs on every keystroke, so the database
+// answer is resolved once, here, rather than being awaited inside it.
+let rcElecBackfillRequired = false;
+async function rcCheckElecBackfill(sn) {
+  rcElecBackfillRequired = await replacementSnNeedsElecBackfill(sn);
+  const note = document.getElementById('rcElecBackfillNote');
+  if (note) {
+    note.style.display = rcElecBackfillRequired ? '' : 'none';
+    note.textContent = rcElecBackfillRequired
+      ? 'This serial goes out as a replacement and has no Electrical Safety (\u00a710) on record. It must be backfilled here before this sheet can be generated.'
+      : '';
+  }
+  rcValidate();
+}
+
 function rcValidate() {
   const isLeithan = hasElecSafetyAccess();
   const identityOk = document.getElementById('rcAppSerial').value.trim() &&
@@ -17630,14 +18382,21 @@ function rcValidate() {
     : identityOk &&
       document.getElementById('rcRef110').value.trim() &&
       document.getElementById('rcRef1116').value.trim() &&
-      document.getElementById('rcElPos').value.trim();
+      document.getElementById('rcElPos').value.trim() &&
+      // Client-requested (2026-09-25, Isaac): a replacement serial with no
+      // §10 on record cannot have its sheet generated by someone who has no
+      // Electrical Safety access -- only whoever runs the device can backfill
+      // it, and the whole point is that the record is real.
+      !rcElecBackfillRequired;
   const btn = document.getElementById('rcGenerateBtn');
   btn.disabled = !ok;
   document.getElementById('rcValidationMsg').textContent = ok
     ? 'Ready to generate.'
     : isLeithan
       ? 'Fill in Applicator Serial/Type, Recharge Date, all of Electrical Safety (§10), then sign off to enable Generate.'
-      : 'Fill in Applicator Serial/Type, Recharge Date, and all of §12 to enable Generate.';
+        : rcElecBackfillRequired
+        ? 'Electrical Safety (\u00a710) is required for this replacement serial and has to be filled in by someone with Electrical Safety access.'
+        : 'Fill in Applicator Serial/Type, Recharge Date, and all of §12 to enable Generate.';
 }
 
 // Click-to-sign (Isaac: "similar to how DocuSign click to sign is for
@@ -19722,7 +20481,16 @@ function accountingRowFields(r) {
     destination_swid: r.destination_swid || '',
     destination_doctor: r.destination_doctor || '',
     outgoing_service_job_id: r.outgoing_service_job_id || '',
-    tech_notes: r.tech_notes,
+    // Client-requested (2026-09-25, Isaac): "on the accounting sheet it
+    // should be a column for tech notes and a separate column for check in
+    // notes". Both columns already existed, but tech_notes is dual-written
+    // with the check-in text at check-in, so Technician Notes repeated what
+    // Check-In Notes already said and accounting could not tell them apart.
+    // splitTicketNotes strips the check-in copy only when tech_notes BEGINS
+    // with that exact text, so appended tech content (QC FAILED:, SCRAP:,
+    // "Used to replace:", "Tech Marked As Unknown") survives untouched, and
+    // pre-migration-75 rows (legacy:true) export exactly as they did before.
+    tech_notes: splitTicketNotes(r).tech,
     // "Cartridges Sent" is written at Final QC pass time (fqCarts field) and
     // only ever required for Leithan/billing -- everyone else passing Final
     // QC leaves it blank, and on backlog units Leithan has no way to know
