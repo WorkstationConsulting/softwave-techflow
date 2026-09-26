@@ -10266,6 +10266,18 @@ async function renderLiveRoom() {
   const currentBacklog = APP.data.service.filter(r =>
     ['Checked In', 'TRT Stock', 'Needs Sorting', 'Credit Hold'].includes(r.status)
   ).length;
+  // Item 9 (2026-09-27 call). Ready Queue IS status "Checked In" -- the same
+  // equivalence list_ready_queue uses, and the same one the 2026-09-02
+  // redefinition above already relies on, so these two figures overlap on
+  // purpose: customer backlog is a subset of total, not a separate pile.
+  const customerBacklog = APP.data.service.filter(r => r.status === 'Checked In').length;
+  // A stocked unit counts as still-to-do unless the work done on it was a
+  // refurb. REPAIR-REFURB counts as refurbished; plain REPAIR does not.
+  const trtStockUnrefurbished = APP.data.service.filter(r =>
+    r.status === 'TRT Stock' && !/REFURB/i.test(r.work_done || '')
+  ).length;
+  const totalBacklog = customerBacklog + trtStockUnrefurbished +
+    APP.data.service.filter(r => r.status === 'Needs Sorting').length;
   // Shop-wide First Pass Yield -- same formula as My Work's per-tech FTQ
   // stat, just without the technician filter.
   const shippedAll = APP.data.service.filter(r => r.status === 'Shipped');
@@ -10288,6 +10300,8 @@ async function renderLiveRoom() {
     miniKpi('mini-success', receivedToday, 'Received Today') +
     miniKpi('mini-success', completedToday.length, 'Completed Today') +
     miniKpi('mini-warning', currentBacklog, 'Current Backlog') +
+    miniKpi('mini-warning', customerBacklog, 'Customer Backlog') +
+    miniKpi('mini-warning', totalBacklog, 'Total Backlog') +
     miniKpi('mini-success', fpyToday, 'First Pass Yield') +
     miniKpi('', avgTurnaroundToday, 'Avg Turnaround Today') +
     miniKpi('', avgTurnaroundWeek, 'Avg Turnaround This Week');
