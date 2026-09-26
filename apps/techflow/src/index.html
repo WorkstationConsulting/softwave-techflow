@@ -806,8 +806,8 @@ input, select, textarea { font-family: var(--font); }
   cursor: pointer; flex-shrink: 0; margin-right: 14px; transition: all .13s ease;
 }
 .sb-toggle:hover { background: var(--sb-active-bg); color: var(--navy); border-color: var(--navy-s2); }
-.crumb { font-size: 13px; color: var(--faint); }
-.crumb span { color: var(--navy-ink); font-weight: 600; }
+.crumb { font-size: 13px; color: var(--muted); }
+.crumb span { color: var(--text); font-weight: 600; }
 .tb-right { display: flex; align-items: center; gap: 10px; }
 .live-chip {
   display: flex; align-items: center; gap: 7px;
@@ -877,8 +877,8 @@ input, select, textarea { font-family: var(--font); }
   border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
   padding: 20px 24px;
 }
-.pg-title { font-family: var(--font-display); font-size: 27px; font-weight: 600; letter-spacing: -.03em; color: var(--navy-ink); line-height: 1.18; }
-.pg-sub { font-size: 13px; color: var(--faint); margin-top: 6px; line-height: 1.45; }
+.pg-title { font-family: var(--font-display); font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--text); line-height: 1.18; }
+.pg-sub { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
 .pg-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 /* ── KPI ROW — borderless metric strip ──────────────────────────── */
@@ -1555,21 +1555,46 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
    .kpi:not(:has(.kpi-icon)) above, used by Billing/CS/Audit), where the
    color signal lives on the number itself instead of a decorative icon.
    Following that instead of a new pattern. */
-/* Live Room's nine compact stats. Five across, then four -- the ninth spans
-   the leftover cell so the block ends flush instead of trailing a ragged gap
-   (the old auto-fit grid gave six then three, with three empty cells). The
-   :nth-child(9):last-child guard means it only does this while there really
-   are nine; add or remove one and it falls back to a plain grid. */
-#liveKpisCompact { grid-template-columns: repeat(5, 1fr); gap: 10px; }
-#liveKpisCompact .kpi-mini:nth-child(9):last-child { grid-column: span 2; }
+/* Live Room's nine compact stats, as ONE continuous rail rather than nine
+   separate cards (client-requested 2026-09-27, with our rounded corners
+   kept). The rail is the card: it owns the border, the radius and the
+   shadow, and overflow:hidden clips the cells back to its corners so the
+   first and last cell round correctly without needing their own radii.
+   Each cell is divided by a hairline on its left, suppressed on the first.
+   The ID beats .smg's own grid, so the shared class is left alone. */
+#liveKpisCompact {
+  display: flex; gap: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+#liveKpisCompact .kpi-mini {
+  flex: 1 1 0; min-width: 0;
+  background: none; border: 0; border-radius: 0; box-shadow: none;
+  border-left: 1px solid var(--border);
+}
+#liveKpisCompact .kpi-mini:first-child { border-left: 0; }
+/* Nine cells need real width to stay on one line. Below that the rail
+   scrolls sideways rather than wrapping, which would leave dangling
+   hairlines mid-rail; on a phone it drops back to stacked cards. */
 @media (max-width: 1250px) {
-  #liveKpisCompact { grid-template-columns: repeat(3, 1fr); }
-  #liveKpisCompact .kpi-mini:nth-child(9):last-child { grid-column: auto; }
+  #liveKpisCompact { overflow-x: auto; scrollbar-width: none; }
+  #liveKpisCompact::-webkit-scrollbar { display: none; }
+  #liveKpisCompact .kpi-mini { flex: 0 0 150px; }
 }
 @media (max-width: 640px) {
-  #liveKpisCompact { grid-template-columns: repeat(2, 1fr); }
+  #liveKpisCompact {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    background: none; border: 0; border-radius: 0; box-shadow: none; overflow: visible;
+  }
+  #liveKpisCompact .kpi-mini {
+    flex: none; border: 1px solid var(--border); border-radius: var(--r);
+    background: var(--surface); box-shadow: var(--shadow-sm);
+  }
 }
-.kpi-mini { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 15px 17px; box-shadow: var(--shadow-sm); text-align: center; }
+.kpi-mini { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 12px; box-shadow: var(--shadow-sm); text-align: center; }
 .kpi-mini-v { font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; color: var(--navy-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kpi-mini.mini-success .kpi-mini-v { color: var(--success); }
 .kpi-mini.mini-warning .kpi-mini-v { color: var(--warning); }
