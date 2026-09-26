@@ -12638,8 +12638,9 @@ async function renderActiveJobs() {
               const isReplacementOut = wu === 'REPLACEMENT' || wu === 'REPLACEMENT FOR APP NOT HERE';
               const isOtherOverride = NEEDS_SCRAP.has(wu) || NEEDS_MTS.has(wu) || wu === 'RETURN TO STOCK';
               const isInternalComplete = isTrtStockRow && !toBacklog && !isReplacementOut && !isOtherOverride;
-              const btnText = toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
-              const labelText = toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
+              const isMtsBound = NEEDS_MTS.has(wu);
+              const btnText = toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow && isMtsBound ? 'Send to MTS →' : isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
+              const labelText = toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow && isMtsBound ? 'Sends to MTS' : isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
               const btnClick = isInternalComplete ? `checkRechargeSheetThenComplete('${r.request_id}')` : `saveInlineUpdate('${r.request_id}',true)`;
               return `<button class="inline-done" id="jdone-${r.request_id}" onclick="${btnClick}">${btnText}</button>
             <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>`;
