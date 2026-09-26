@@ -51,10 +51,10 @@
      nav, primary buttons, links and focus rings. Token name kept as --navy
      so none of the ~600 existing rules (or the JS that reads var(--navy))
      need to change. */
-  --navy:     #2563EB;
-  --navy-h:   #1D4ED8;
-  --navy-s:   rgba(37,99,235,.08);
-  --navy-s2:  rgba(37,99,235,.15);
+  --navy:     #1D4ED8;
+  --navy-h:   #1E3A8A;
+  --navy-s:   rgba(29,78,216,.08);
+  --navy-s2:  rgba(29,78,216,.15);
   --navy-ink: #14213D;   /* dark blue-black, for headings and dark surfaces */
 
   /* Neutral — a blue-biased grey family, so nothing reads as flat mid-grey */
@@ -65,16 +65,16 @@
      reference design defines its cards with a visible edge, not shadow
      alone, which is what stops a white card on a near-white page from
      dissolving into it. */
-  --border:   #E7EDF7;
-  --border2:  #D8E2F0;
-  --divider:  #EEF3FA;
+  --border:   #D2DCEA;
+  --border2:  #B9C6D9;
+  --divider:  #E1E8F2;
 
   /* Text */
-  --text:     #101B31;
-  --text2:    #2F3E56;
-  --muted:    #4C5C75;
-  --faint:    #64748B;
-  --ph:       #7A8AA3;
+  --text:     #0B1524;
+  --text2:    #253248;
+  --muted:    #3E4C63;
+  --faint:    #55627A;
+  --ph:       #6B7A93;
 
   /* Semantic — color ONLY for meaning, never decoration */
   --success:  #15803D;
@@ -90,17 +90,17 @@
      base. Deliberately distinct from --danger-s (that one's sized for a
      small badge chip, not a whole table row). */
   --flag-s:   rgba(194,38,45,.16);
-  --info:     #2563EB;
-  --info-s:   #EAF1FE;
+  --info:     #1D4ED8;
+  --info-s:   #E6EDFB;
   --purple:   #6D28D9;
   --purple-s: #F2ECFE;
 
   /* Typography */
-  --font:  'Inter', system-ui, sans-serif;
+  --font:  -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --mono:  'JetBrains Mono', 'Fira Code', monospace;
   /* Headline voice only (page titles, sidebar wordmark) -- see the
      <link> comment in <head>. Not used for body/UI/table text. */
-  --font-display: 'Archivo', 'Inter', system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
 
   /* Geometry — the reference design's rounder card language. Cards sit at
      16-18px, controls at 10px, chips fully round. One token change
@@ -121,9 +121,17 @@
      dark theme can restate them -- a fixed pastel fill would keep a light card
      under light-on-dark text and swallow the number whole. */
   --tint-ok:#EDFAF2;      --tint-ok-bd:#D5F0E1;      --tint-ok-ic:#D3EFDF;
-  --tint-info:#EDF4FE;    --tint-info-bd:#D8E6FC;    --tint-info-ic:#D6E5FC;
+  --tint-info:#E9F0FC;    --tint-info-bd:#CBDCF8;    --tint-info-ic:#C9DAF8;
   --tint-warn:#FFF6EC;    --tint-warn-bd:#FBE6CD;    --tint-warn-ic:#FAE2C7;
   --tint-purple:#F5F0FE;  --tint-purple-bd:#E6DBFB;  --tint-purple-ic:#E4D8FA;
+
+  /* Segmented control's selected chip. Its own tokens because 'raised'
+     means a LIGHTER chip than the track, and in dark mode --surface is
+     darker than --panel, so reusing those would sink the selection
+     instead of lifting it. */
+  --seg-on-bg: #FFFFFF;
+  --seg-on-bd: var(--border);
+  --seg-on-shadow: 0 1px 3px rgba(16,24,40,.10), 0 1px 1px rgba(16,24,40,.04);
 
   /* Sidebar width */
   --sw: 248px;
@@ -137,7 +145,7 @@
   --sb-border:  rgba(255,255,255,.11);
   --sb-text:    #C9D8F2;
   --sb-text-dim:#93A9CE;
-  --sb-active-bg: #2563EB;
+  --sb-active-bg: #1D4ED8;
   --sb-active-text: #FFFFFF;
 
   /* ── BACKWARD COMPAT ALIASES ──────────────────────────────── */
@@ -198,8 +206,10 @@
   --tint-info:rgba(91,141,239,.12);    --tint-info-bd:rgba(91,141,239,.26);    --tint-info-ic:rgba(91,141,239,.24);
   --tint-warn:rgba(251,191,36,.10);    --tint-warn-bd:rgba(251,191,36,.22);    --tint-warn-ic:rgba(251,191,36,.20);
   --tint-purple:rgba(196,168,255,.12); --tint-purple-bd:rgba(196,168,255,.26); --tint-purple-ic:rgba(196,168,255,.24);
+  --seg-on-bg:#2A3752; --seg-on-bd:rgba(255,255,255,.16);
+  --seg-on-shadow:0 1px 3px rgba(0,0,0,.40), 0 1px 1px rgba(0,0,0,.24);
   --sb-bg:#0B2049; --sb-bg2:#132C5C; --sb-border:rgba(255,255,255,.10);
-  --sb-text:#C3D4EF; --sb-text-dim:#8EA4C9; --sb-active-bg:#2563EB; --sb-active-text:#FFFFFF;
+  --sb-text:#C3D4EF; --sb-text-dim:#8EA4C9; --sb-active-bg:#1D4ED8; --sb-active-text:#FFFFFF;
 }
 
 /* Gray mode */
@@ -208,8 +218,10 @@
   --border:#CFD9E8; --border2:#BFCCDF; --divider:#D7DFEC;
   --text:#0C1729; --text2:#22314A; --muted:#44556F; --faint:#556780;
   --flag-s:rgba(194,38,45,.20);
+  --seg-on-bg:#FFFFFF; --seg-on-bd:#C3CFE0;
+  --seg-on-shadow:0 1px 3px rgba(16,24,40,.14), 0 1px 1px rgba(16,24,40,.06);
   --sb-bg:#0E2A5E; --sb-bg2:#17376F; --sb-border:rgba(255,255,255,.11);
-  --sb-text:#C9D8F2; --sb-text-dim:#93A9CE; --sb-active-bg:#2563EB; --sb-active-text:#FFFFFF;
+  --sb-text:#C9D8F2; --sb-text-dim:#93A9CE; --sb-active-bg:#1D4ED8; --sb-active-text:#FFFFFF;
 }
 
 /* ── RESET ─────────────────────────────────────────────────────── */
@@ -218,6 +230,9 @@ html, body {
   height: 100%; font-family: var(--font); font-size: 13px;
   line-height: 1.5; color: var(--text); background: var(--bg);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-synthesis: none;
 }
 button { font-family: var(--font); cursor: pointer; }
 input, select, textarea { font-family: var(--font); }
@@ -857,10 +872,13 @@ input, select, textarea { font-family: var(--font); }
    the page read as "boxes in a grid." */
 .pg-hd {
   display: flex; align-items: flex-start; justify-content: space-between;
-  margin-bottom: 26px; gap: 16px; flex-wrap: wrap;
+  margin-bottom: 20px; gap: 16px; flex-wrap: wrap;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
+  padding: 20px 24px;
 }
-.pg-title { font-family: var(--font-display); font-size: 28px; font-weight: 800; letter-spacing: -.028em; color: var(--navy-ink); line-height: 1.15; }
-.pg-sub { font-size: 13.5px; color: var(--faint); margin-top: 5px; }
+.pg-title { font-family: var(--font-display); font-size: 27px; font-weight: 600; letter-spacing: -.03em; color: var(--navy-ink); line-height: 1.18; }
+.pg-sub { font-size: 13px; color: var(--faint); margin-top: 6px; line-height: 1.45; }
 .pg-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
 /* ── KPI ROW — borderless metric strip ──────────────────────────── */
@@ -872,11 +890,11 @@ input, select, textarea { font-family: var(--font); }
    client-requested (2026-08-15): freed up room for more KPI tiles in this
    row (the Shipped Today -> To Be Shipped/Confirmed Shipped split) by
    letting it grow past 4 columns instead of staying locked to exactly 4. */
-#liveKpis { grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); }
+#liveKpis { grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); margin-bottom: 10px; }
 .kpi {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
-  box-shadow: var(--shadow-sm); padding: 20px;
-  display: flex; flex-direction: column; gap: 5px;
+  box-shadow: var(--shadow-sm); padding: 18px 20px 20px;
+  display: flex; flex-direction: column; gap: 6px;
   /* Lets a full-bleed sparkline clip to the card's own corner radius. */
   overflow: hidden;
   /* No colored left-border accent here on purpose -- a flat wall of
@@ -893,19 +911,19 @@ input, select, textarea { font-family: var(--font); }
    (billing/CS/audit KPI rows, which don't render a .kpi-icon) fall back to
    the plain stacked layout above unchanged. */
 .kpi:has(.kpi-icon) {
-  display: grid; grid-template-columns: auto 1fr;
-  align-items: center; gap: 14px;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
 }
-.kpi:has(.kpi-icon) .kpi-icon { grid-column: 1; grid-row: 1; }
-.kpi:has(.kpi-icon) .kpi-body { grid-column: 2; grid-row: 1; }
 /* The number is the thing people read from across the room -- it carries
    more weight here than on the no-icon rows, which sit in denser grids. */
 .kpi:has(.kpi-icon) .kpi-val { font-size: 32px; }
+/* Bare glyph, no tinted tile -- matches the reference card, and keeps a
+   row of these from reading as a wall of coloured squares. */
 .kpi-icon {
-  width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
+  width: 20px; height: 20px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  background: var(--info-s); color: var(--info);
+  background: none; color: var(--navy);
 }
+.kpi-icon svg { width: 20px; height: 20px; }
 /* Trend chip. Live Room dropped its sparklines and trend chips on 2026-09-25
    (client request: the stat cards read as plain cards, like the Tickets row),
    so this is now used only by the KPI Dashboard's First Pass Yield headline
@@ -957,9 +975,9 @@ input, select, textarea { font-family: var(--font); }
 .kpi.kpi-warn:not(:has(.kpi-icon)) .kpi-val    { color: var(--warning); }
 .kpi.kpi-purple:not(:has(.kpi-icon)) .kpi-val  { color: var(--purple); }
 .kpi-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.kpi-lbl { font-size:11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
-.kpi-val { font-family: var(--font); font-size: 30px; font-weight: 700; letter-spacing: -.03em; line-height: 1.05; color: var(--navy-ink); }
-.kpi-d { font-size: 11.5px; font-weight: 500; color: var(--faint); }
+.kpi-lbl { font-size:11.5px; font-weight: 600; letter-spacing: .055em; text-transform: uppercase; color: var(--faint); }
+.kpi-val { font-family: var(--font-display); font-size: 32px; font-weight: 600; letter-spacing: -.028em; line-height: 1.08; color: var(--navy-ink); font-variant-numeric: tabular-nums; }
+.kpi-d { font-size: 12px; font-weight: 400; color: var(--faint); line-height: 1.45; }
 .kpi-d .up { color: var(--success); }
 .kpi-d .dn { color: var(--danger); }
 /* KPI Dashboard explicitly kept out of the border-left removal above -- its
@@ -1055,14 +1073,28 @@ textarea.fi { min-height: 70px; resize: vertical; }
    ("+" landing on its own line above "Ad-Hoc Entry"). flex-shrink:0 on
    each item plus overflow-x on the row means the strip now scrolls
    horizontally instead of crushing itself illegibly when it doesn't fit. */
-.subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 18px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.subtabs {
+  display: flex; gap: 2px; margin-bottom: 18px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  width: max-content; max-width: 100%;
+}
+.subtabs::-webkit-scrollbar { display: none; }
 .stab {
-  padding: 9px 14px; font-size: 12.5px; font-weight: 500; color: var(--faint);
-  border-bottom: 2px solid transparent; cursor: pointer; display: flex; align-items: center; gap: 6px;
-  transition: color .13s ease, border-color .13s ease; white-space: nowrap; flex-shrink: 0;
+  padding: 8px 16px; font-size: 12.5px; font-weight: 500; color: var(--muted);
+  border-radius: var(--r-pill); cursor: pointer; display: flex; align-items: center; gap: 6px;
+  transition: color .18s ease, background .18s ease, box-shadow .18s ease;
+  white-space: nowrap; flex-shrink: 0; border: 1px solid transparent;
 }
 .stab:hover { color: var(--navy-ink); }
-.stab.on { color: var(--navy); border-bottom-color: var(--navy); font-weight: 600; }
+/* The raised white chip is what marks the selection -- same treatment
+   the reference uses, and what iOS does on its own segmented control. */
+.stab.on {
+  color: var(--navy-ink); font-weight: 600;
+  background: var(--seg-on-bg); border-color: var(--seg-on-bd);
+  box-shadow: var(--seg-on-shadow);
+}
 .stab-badge { background: var(--panel); color: var(--faint); font-size:11px; font-weight: 600; font-family: var(--font); padding: 1px 7px; border-radius: var(--r-pill); border: 1px solid var(--border); }
 .stab.on .stab-badge { background: var(--navy); color: #fff; border-color: transparent; }
 .subview { display: none; }
@@ -1508,10 +1540,10 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 .note-area { width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 7px 9px; font-family: var(--font); font-size: 12px; min-height: 70px; resize: vertical; outline: none; color: var(--text); }
 .note-area:focus { border-color: var(--navy); background: var(--surface); }
 .sh { font-size:11px; font-weight: 700; letter-spacing: .10em; text-transform: uppercase; color: var(--faint); margin: 10px 0 7px; }
-.smg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.smc { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px; text-align: center; }
-.smc-v { font-family: var(--mono); font-size: 20px; font-weight: 700; line-height: 1; color: var(--text); }
-.smc-l { font-size:11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); margin-top: 4px; }
+.smg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.smc { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 15px 17px; box-shadow: var(--shadow-sm); }
+.smc-v { font-family: var(--font-display); font-size: 27px; font-weight: 600; letter-spacing: -.028em; line-height: 1.08; color: var(--navy-ink); font-variant-numeric: tabular-nums; }
+.smc-l { font-size:11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); margin-top: 5px; }
 /* Live Room's compact KPI row only -- a separate class rather than
    restyling .smc itself, since that's also used elsewhere (My Work
    stats) and shouldn't change shape there.
@@ -1535,12 +1567,12 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 @media (max-width: 640px) {
   #liveKpisCompact { grid-template-columns: repeat(2, 1fr); }
 }
-.kpi-mini { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 16px; }
-.kpi-mini-v { font-family: var(--mono); font-size: 19px; font-weight: 700; line-height: 1.15; color: var(--text); white-space: nowrap; }
+.kpi-mini { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 15px 17px; box-shadow: var(--shadow-sm); }
+.kpi-mini-v { font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; color: var(--navy-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .kpi-mini.mini-success .kpi-mini-v { color: var(--success); }
 .kpi-mini.mini-warning .kpi-mini-v { color: var(--warning); }
 .kpi-mini.mini-purple  .kpi-mini-v { color: var(--purple); }
-.kpi-mini-l { font-size:11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin-top: 3px; }
+.kpi-mini-l { font-size:11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); margin-top: 4px; }
 
 /* FTQ / Score strip — data widget, not a branded card */
 .score-strip {

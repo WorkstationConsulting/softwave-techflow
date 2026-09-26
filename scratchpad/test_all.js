@@ -123,11 +123,18 @@ const check = (label, ok, extra) => { console.log((ok ? '  PASS ' : '  FAIL ') +
     const tr = (isaac.split('<tr ').find(t => t.includes("'" + id + "'")) || '');
     check("Isaac's " + id + ' shows shipped-under and no button', /under SW-\d+/.test(tr) && !/moveBackToActive/.test(tr));
   }
-  // SW-2707 was the original genuine example but has since shipped for
-  // real (2026-09-26) -- swapped to SW-2754, confirmed still genuinely
-  // pending_final_qc, not merged, no outgoing_service_job_id.
-  const tr2754 = (isaac.split('<tr ').find(t => t.includes("'SW-2754'")) || '');
-  check("Isaac's genuine SW-2754 still has its button", /moveBackToActive/.test(tr2754));
+  // Picked from live data rather than hardcoded: SW-2707 and then SW-2754
+  // each got used as "the genuine example" and each then shipped for real
+  // within a day, failing this check for no reason. Any Isaac ticket that
+  // is genuinely Pending Final QC and NOT in the leftover set proves the
+  // same thing, so find one at run time instead of naming one.
+  const genuineIsaac = rows.find(r => r.technician === 'Isaac' && r.status === 'Pending Final QC' && !leftoverIds.has(r.request_id));
+  if (!genuineIsaac) {
+    check("a genuine Pending Final QC ticket of Isaac's exists to test", false, 'none in live data right now');
+  } else {
+    const trGenuine = (isaac.split('<tr ').find(t => t.includes("'" + genuineIsaac.request_id + "'")) || '');
+    check("Isaac's genuine " + genuineIsaac.request_id + ' still has its button', /moveBackToActive/.test(trGenuine));
+  }
 
   // ---- Ready Queue ----
   console.log('[ready queue]');
