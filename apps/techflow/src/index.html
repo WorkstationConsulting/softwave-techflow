@@ -1563,27 +1563,23 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
    Each cell is divided by a hairline on its left, suppressed on the first.
    The ID beats .smg's own grid, so the shared class is left alone. */
 #liveKpisCompact {
-  display: flex; gap: 0;
-  background: var(--surface);
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  /* The 1px gaps ARE the dividers: the rail underneath is tinted, every
+     tile is opaque, so exactly one hairline shows between any two
+     neighbours and none along the outside. */
+  gap: 1px;
+  background: var(--divider);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 #liveKpisCompact .kpi-mini {
-  position: relative;
-  flex: 1 1 0; min-width: 0;
-  padding: 17px 13px;
-  background: none; border: 0; border-radius: 0; box-shadow: none;
+  min-width: 0;
+  padding: 15px 7px 16px;
+  background: var(--surface); border: 0; border-radius: 0; box-shadow: none;
 }
-/* The divider is a pseudo-element rather than a border so it can stop
-   short of the rail's top and bottom edge -- a full-height rule reads
-   as a table, an inset hairline reads as one object. */
-#liveKpisCompact .kpi-mini::before {
-  content: ''; position: absolute; left: 0; top: 16px; bottom: 16px;
-  width: 1px; background: var(--divider);
-}
-#liveKpisCompact .kpi-mini:first-child::before { display: none; }
 /* Each tile carries its accent through these two custom properties, so
    the badge, its tint and the number all move together and the mini-*
    variants stay one line each. */
@@ -1591,33 +1587,38 @@ mark { background: var(--warning-s); color: var(--text); border-radius: 2px; pad
 #liveKpisCompact .mini-success { --mini-c: var(--success); --mini-s: var(--success-s); }
 #liveKpisCompact .mini-warning { --mini-c: var(--warning); --mini-s: var(--warning-s); }
 #liveKpisCompact .mini-purple  { --mini-c: var(--purple);  --mini-s: var(--purple-s); }
-.kpi-mini-top { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.kpi-mini-top { display: flex; flex-direction: column; align-items: center; gap: 9px; }
 .kpi-mini-ic {
   display: inline-flex; align-items: center; justify-content: center;
   flex: none; width: 28px; height: 28px; border-radius: 9px;
   background: var(--mini-s); color: var(--mini-c);
 }
 .kpi-mini-ic svg { width: 15px; height: 15px; }
-#liveKpisCompact .kpi-mini-v { font-size: 20px; font-weight: 700; letter-spacing: -.015em; }
-#liveKpisCompact .kpi-mini-l { margin-top: 10px; font-size: 10px; letter-spacing: .06em; color: var(--ph); line-height: 1.5; }
-/* Nine cells need real width to stay on one line. Below that the rail
-   scrolls sideways rather than wrapping, which would leave dangling
-   hairlines mid-rail; on a phone it drops back to stacked cards. */
-@media (max-width: 1250px) {
-  #liveKpisCompact { overflow-x: auto; scrollbar-width: none; }
-  #liveKpisCompact::-webkit-scrollbar { display: none; }
-  #liveKpisCompact .kpi-mini { flex: 0 0 168px; }
+#liveKpisCompact .kpi-mini-v { font-size: 18px; font-weight: 700; letter-spacing: -.015em; }
+#liveKpisCompact .kpi-mini-l { margin-top: 9px; font-size: 10px; letter-spacing: .04em; color: var(--ph); line-height: 1.45; }
+/* Nine across needs roughly 1030px of row. Narrower than that the tiles
+   regroup evenly rather than scrolling sideways or being clipped; the
+   gap hairlines stay right at every count, including the wrapped rows. */
+@media (max-width: 1180px) {
+  #liveKpisCompact { grid-template-columns: repeat(5, 1fr); }
+  /* Nine into five leaves one empty cell, and an empty cell shows the
+     tinted rail through as a grey block. The ninth takes the slack. The
+     :nth-child(9):last-child guard means it only does this while there
+     really are nine stats. */
+  #liveKpisCompact .kpi-mini:nth-child(9):last-child { grid-column: span 2; }
+}
+@media (max-width: 860px) {
+  #liveKpisCompact { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 640px) {
   #liveKpisCompact {
-    display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    grid-template-columns: repeat(2, 1fr); gap: 10px;
     background: none; border: 0; border-radius: 0; box-shadow: none; overflow: visible;
   }
   #liveKpisCompact .kpi-mini {
-    flex: none; border: 1px solid var(--border); border-radius: var(--r);
+    border: 1px solid var(--border); border-radius: var(--r);
     background: var(--surface); box-shadow: var(--shadow-sm); padding: 14px 12px;
   }
-  #liveKpisCompact .kpi-mini::before { display: none; }
 }
 .kpi-mini { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 14px 12px; box-shadow: var(--shadow-sm); text-align: center; }
 .kpi-mini-v { font-family: var(--font-display); font-size: 21px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; color: var(--navy-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
