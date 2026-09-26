@@ -8963,7 +8963,7 @@ function renderOrderFeedBody() {
   // "did an applicator come in today" actually gets checked day to day,
   // same substring-match-on-both pattern already used everywhere else this
   // was asked for.
-  const filtered = q ? orderFeedCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q)) : orderFeedCache;
+  const filtered = q ? orderFeedCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.doctor||'').toLowerCase().includes(q)) : orderFeedCache;
   const feedCount = document.getElementById('orderFeedCount');
   if (feedCount) feedCount.textContent = `${filtered.length} open order${filtered.length!==1?'s':''}`;
   const bodyEl = document.getElementById('orderFeedBody');
@@ -9749,7 +9749,7 @@ function renderFinalQcHistoryList() {
   const countEl = document.getElementById('finalQcHistoryCount');
   if (!listEl) return;
   const q = (document.getElementById('finalQcHistorySearch')?.value||'').trim().toLowerCase();
-  const filtered = q ? finalQcHistoryRows.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.service_display_id||'').toLowerCase().includes(q)) : finalQcHistoryRows;
+  const filtered = q ? finalQcHistoryRows.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.doctor||'').toLowerCase().includes(q) || (r.service_display_id||'').toLowerCase().includes(q)) : finalQcHistoryRows;
   if (countEl) countEl.textContent = finalQcHistoryRows.length;
   listEl.innerHTML = filtered.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'Nothing in your Final QC history yet'}</div>`
@@ -9799,7 +9799,7 @@ function renderLeithanOvernightListBody() {
   const countEl = document.getElementById('leithanOvernightCount');
   if (!listEl) return;
   const q = (document.getElementById('leithanOvernightSearch')?.value||'').trim().toLowerCase();
-  const filtered = q ? leithanOvernightRows.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.tracking||'').toLowerCase().includes(q)) : leithanOvernightRows;
+  const filtered = q ? leithanOvernightRows.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.replacement_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.doctor||'').toLowerCase().includes(q) || (r.tracking||'').toLowerCase().includes(q)) : leithanOvernightRows;
   if (countEl) countEl.textContent = leithanOvernightRows.length;
   listEl.innerHTML = filtered.length === 0
     ? `<div class="empty-state">${q ? 'No match' : 'No overnight units passed by Leithan in the last 30 days'}</div>`
@@ -10690,7 +10690,7 @@ function renderReadyQueueBody() {
   const q = (document.getElementById('readyQueueSearch')?.value||'').trim().toLowerCase();
   // Client-requested (2026-09-25 call, Isaac): search by clinic name as well as serial. clinic is
   // stored HTML-escaped, so &amp; is undone before comparing or a search for 'A & B' would miss.
-  let ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').replace(/&amp;/g,'&').toLowerCase().includes(q)) : readyQueueCache.slice();
+  let ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').replace(/&amp;/g,'&').toLowerCase().includes(q) || (r.doctor||'').toLowerCase().includes(q)) : readyQueueCache.slice();
   ready = ready.filter(r => matchesDateFilter(r, 'readyQueueDateFilter'));
   const order = {'Overnight':0,'Early AM Overnight':0,'Next Day Air Saver':0,'2-Day':1,'3 Day Select':1,'Saturday Delivery':1,'Pickup':2,'Regular':3,'Ground':3,'UPS Ground':3};
   ready.sort((a,b) => (order[a.priority]??3) - (order[b.priority]??3));
@@ -11022,7 +11022,7 @@ function renderImportantSpreadsheetBody(t) {
   const isAdmin = APP.session?.role === 'admin';
   const q = (document.getElementById(t.search)?.value||'').trim().toLowerCase();
   const all = (APP.data.priorityAlerts || []).filter(a => isAdmin || !a.picked_up_by);
-  const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q)) : all;
+  const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q) || (a.doctor||'').toLowerCase().includes(q)) : all;
   const countEl = document.getElementById(t.count);
   if (countEl) countEl.textContent = `${rows.length} open`;
   bodyEl.innerHTML = rows.length ? rows.map(a => {
@@ -11106,7 +11106,7 @@ function renderImportantSpreadsheetHistoryBody(t) {
   if (!bodyEl) return;
   const q = (document.getElementById(t.search)?.value||'').trim().toLowerCase();
   const all = APP.data.priorityAlertsHistory || [];
-  const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q)) : all;
+  const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q) || (a.doctor||'').toLowerCase().includes(q)) : all;
   const countEl = document.getElementById(t.count);
   if (countEl) countEl.textContent = `${rows.length} handled`;
   bodyEl.innerHTML = rows.length ? rows.map(a => `<tr>
@@ -11662,7 +11662,7 @@ function renderConfirmedShippedTab() {
   const all = APP.data.service
     .filter(r => r.status === 'Shipped' && r.confirmed_shipped_at)
     .sort((a,b) => (b.confirmed_shipped_at||'').localeCompare(a.confirmed_shipped_at||''));
-  const rows = (q ? all.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q)) : all).slice(0, 300);
+  const rows = (q ? all.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').toLowerCase().includes(q) || (r.doctor||'').toLowerCase().includes(q)) : all).slice(0, 300);
   const countEl = document.getElementById('confirmedShippedCount');
   if (countEl) countEl.textContent = all.length;
   const body = document.getElementById('confirmedShippedBody');
