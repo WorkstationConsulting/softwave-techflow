@@ -131,7 +131,7 @@
   --sb-bg2:     #141D33;
   --sb-border:  #232E48;
   --sb-text:    #CBD5E1;
-  --sb-text-dim:#94A2BC;
+  --sb-text-dim:#64748B;
   --sb-active-bg: #1D4ED8;
   --sb-active-text: #FFFFFF;
 
@@ -12672,23 +12672,25 @@ async function renderActiveJobs() {
              At check-in the customer's text is copied into tech_notes as
              well as check_in_notes, so this box opened with Taylor's words
              already in it and the tech either typed underneath them or
-             wiped them. It now shows splitTicketNotes' tech half -- blank
-             on a job nobody has added to yet -- exactly what the read-only
-             Check-In Notes row above already does.
+             wiped them. Built and reads splitTicketNotes' tech half here --
+             blank on a job nobody has added to yet -- exactly what the
+             read-only Check-In Notes row above already does.
 
-             Saving is unaffected: the box still writes straight to
-             tech_notes, so the first save after a tech edits a job drops
-             the duplicated check-in prefix from that column. Nothing is
-             lost -- check_in_notes is its own column and is not touched --
-             and splitTicketNotes already reads a clean tech_notes
-             correctly (its final return hands back tn as the tech half,
-             which is exactly this case), so old and new rows display
-             right. -->
+             HELD BACK from production (2026-09-27): this changes what the
+             accounting export's Technician Notes column shows Amanda (the
+             next save would stop writing the duplicated check-in prefix
+             into tech_notes), which per the standing rule needs Isaac/
+             Amanda's OK first, and phase 2 also needs an audit of every
+             other place that scans tech_notes for check-in content. The
+             line below is reverted to production's current behaviour so a
+             build of this branch matches what is actually live; re-apply
+             it (value="${splitTicketNotes(r).tech}") once that sign-off is
+             in. -->
         ${jiField('Check-In Notes', (() => { const n = splitTicketNotes(r); return n.legacy ? '' : noteHtml(n.checkIn); })())}
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
-            <input class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." value="${splitTicketNotes(r).tech}">
+            <input class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." value="${r.tech_notes||''}">
           </div>
           <div class="wip-field">
             <div class="wip-label">Provider Form Link</div>
