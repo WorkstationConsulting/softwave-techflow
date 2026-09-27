@@ -9687,6 +9687,35 @@ function toggleFinalQcDetailRow(requestId) {
   // -- it just redraws from the already-fetched rows, instant, no refetch.
   renderLeithanOvernightListBody();
 }
+// Item 10. Seconds since Eastern midnight, and the Eastern calendar date.
+function etDateAndSecs(iso) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(iso)).map(x => [x.type, x.value]));
+  return { date: parts.year + '-' + parts.month + '-' + parts.day,
+           secs: (+parts.hour) * 3600 + (+parts.minute) * 60 + (+parts.second) };
+}
+// Days between two timestamps with Saturday and Sunday (Eastern) removed.
+function businessDaysBetweenTs(fromIso, toIso) {
+  const DAY = 86400000;
+  const a = new Date(fromIso).getTime(), b = new Date(toIso).getTime();
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return NaN;
+  if (b <= a) return (b - a) / DAY;
+  const A = etDateAndSecs(fromIso), B = etDateAndSecs(toIso);
+  let weekend = 0;
+  if (A.date === B.date) {
+    if (isoIsWeekend(A.date)) weekend = b - a;
+  } else {
+    if (isoIsWeekend(A.date)) weekend += DAY - A.secs * 1000;
+    if (isoIsWeekend(B.date)) weekend += B.secs * 1000;
+    // 4000 is a stop for malformed input, not a real limit (~11 years).
+    let d = isoNextDay(A.date);
+    for (let i = 0; i < 4000 && d < B.date; i++) { if (isoIsWeekend(d)) weekend += DAY; d = isoNextDay(d); }
+  }
+  return (b - a - weekend) / DAY;
+}
+
 // Item 3 (2026-09-27 call). Working days between two shop days, so a
 // weekend never counts against a unit. Both arguments are YYYY-MM-DD.
 function workDaysBetween(fromDay, toDay) {
@@ -10278,7 +10307,7 @@ async function renderLiveRoom() {
   const todayStr = localDateStr();
   const now = new Date();
   const startOfWeek = new Date(now); startOfWeek.setDate(now.getDate() - now.getDay()); startOfWeek.setHours(0,0,0,0);
-  const turnaroundOf = r => (new Date(r.work_completed_at) - new Date(r.checked_in_at)) / 86400000;
+  const turnaroundOf = r => businessDaysBetweenTs(r.checked_in_at, r.work_completed_at);
   const completedRows = APP.data.service.filter(r => r.work_completed_at && r.checked_in_at);
   const completedToday = completedRows.filter(r => nyDateFromTs(r.work_completed_at) === todayStr);
   const completedThisWeek = completedRows.filter(r => new Date(r.work_completed_at) >= startOfWeek);
@@ -10286,8 +10315,8 @@ async function renderLiveRoom() {
   const avgTurnaroundToday = avgOf(completedToday);
   const avgTurnaroundWeek = avgOf(completedThisWeek);
   const withGrab = completedRows.filter(r => r.grabbed_at);
-  const avgWaitTime = withGrab.length ? (withGrab.reduce((a,r)=>a+(new Date(r.grabbed_at)-new Date(r.checked_in_at))/86400000,0)/withGrab.length).toFixed(1)+' days' : '—';
-  const avgRepairTime = withGrab.length ? (withGrab.reduce((a,r)=>a+(new Date(r.work_completed_at)-new Date(r.grabbed_at))/86400000,0)/withGrab.length).toFixed(1)+' days' : '—';
+  const avgWaitTime = withGrab.length ? (withGrab.reduce((a,r)=>a+businessDaysBetweenTs(r.checked_in_at, r.grabbed_at),0)/withGrab.length).toFixed(1)+' days' : '—';
+  const avgRepairTime = withGrab.length ? (withGrab.reduce((a,r)=>a+businessDaysBetweenTs(r.grabbed_at, r.work_completed_at),0)/withGrab.length).toFixed(1)+' days' : '—';
   const readyRows = APP.data.service.filter(r => r.status === 'Checked In' && r.checked_in_at);
   const oldestWaitingDays = readyRows.length ? Math.max(...readyRows.map(r => Math.floor((now - new Date(r.checked_in_at))/86400000))) : null;
   const oldestWaitingLabel = oldestWaitingDays == null ? '—' : oldestWaitingDays+'d';
