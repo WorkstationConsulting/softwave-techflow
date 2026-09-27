@@ -2679,6 +2679,36 @@ canvas { max-width: 100%; }
             <div id="waitingReplacementStockAlert" style="display:none;margin-bottom:10px"></div>
             <div id="waitingReplacementJobs"></div>
           </div>
+          <!-- Item 11 (2026-09-27 call, Isaac): the TRT Stock / To MTS / Credit
+               Hold / OOO panel again, at the bottom of Active Jobs, showing
+               only what THIS account worked on. The panel under My Work > TRT
+               is unchanged and still shows everyone. -->
+          <div id="myHeldSection" style="margin-top:22px;display:none">
+            <div class="panel">
+              <div class="p-hd">
+                <div style="display:flex;align-items:center;gap:8px">
+                  <span class="p-title">My TRT Stock / To MTS / Credit Hold / OOO</span>
+                  <span class="p-meta">units you worked · held, not in the Ready Queue</span>
+                  <span class="p-meta mono" style="font-size:11px" id="myHeldTabCount">—</span>
+                </div>
+              </div>
+              <div style="padding:10px 16px 0">
+                <div class="ptabs">
+                  <button class="ptab on" data-tab="TRT Stock" data-label="TRT Stock" onclick="setMyHeldFilter(this,'TRT Stock')">TRT Stock</button>
+                  <button class="ptab" data-tab="To MTS" data-label="To MTS" onclick="setMyHeldFilter(this,'To MTS')">To MTS</button>
+                  <button class="ptab" data-tab="Returned from MTS" data-label="Returned from MTS" onclick="setMyHeldFilter(this,'Returned from MTS')">Returned from MTS</button>
+                  <button class="ptab" data-tab="Credit Hold" data-label="Credit Hold" onclick="setMyHeldFilter(this,'Credit Hold')">Credit Hold</button>
+                  <button class="ptab" data-tab="Out of Order" data-label="OOO" onclick="setMyHeldFilter(this,'Out of Order')">OOO</button>
+                </div>
+              </div>
+              <div class="tbl-wrap">
+                <table>
+                  <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Status</th><th></th></tr></thead>
+                  <tbody id="myHeldTabBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- Client-requested (2026-08-19): "merge ad hoc and quick update,
@@ -12060,44 +12090,14 @@ function setHeldFilter(btn, status) {
   heldTabFilter = status;
   renderHeldTab();
 }
-function renderHeldTab() {
-  // Client-requested (2026-08-17): units sent to MTS that are ALSO
-  // waiting on a replacement (status='Backlog', not 'To MTS' -- they went
-  // through the sendJobToBacklogWaitingReplacement escape hatch instead
-  // of the normal save path) now show up in the To MTS filter too, on top
-  // of staying in its own Backlog/Waiting for Replacement view -- dual-
-  // listed, not moved, since both are true about them at once.
-  // isMtsBacklog is the shared check for "does this row belong in the To
-  // MTS list even though its status isn't literally 'To MTS'."
-  // Client-requested (2026-08-19): only dual-list a Backlog row here once
-  // it actually HAS a replacement SN -- before that, it's not really "at
-  // MTS awaiting return" (the "Scan it in above once it's back" messaging
-  // below would be actively wrong), it's just an ordinary Backlog row that
-  // happens to have this work type, still waiting on someone to find a
-  // replacement at all.
-  // UPDATED (2026-09-08, later call): sendJobToBacklogWaitingReplacement
-  // now sets 'Waiting for Replacement' (migration 68), not 'Backlog' --
-  // checking both keeps this working for any row going forward AND any
-  // historical row still sitting at the old status from before the
-  // change.
-  const isMtsBacklog = r => (r.status === 'Backlog' || r.status === 'Waiting for Replacement') && (r.work_done||'').toUpperCase() === 'REPAIR-SENT TO MTS' && !!r.replacement_sn;
-  const allHeld = APP.data.service.filter(r => ['TRT Stock','Credit Hold','Out of Order','To MTS','Returned from MTS'].includes(r.status) || isMtsBacklog(r));
-  const countEl = document.getElementById('heldTabCount');
-  if (countEl) countEl.textContent = allHeld.length;
-  const body = document.getElementById('heldTabBody');
-  if (!body) return;
-  let rows = allHeld.filter(r => heldTabFilter === 'To MTS' ? (r.status === 'To MTS' || isMtsBacklog(r)) : r.status === heldTabFilter);
-  // Client-requested (2026-08-24): serial search on every list screen.
-  const heldQ = (document.getElementById('heldSearch')?.value||'').trim().toLowerCase();
-  if (heldQ) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(heldQ));
-  // Client-requested (2026-09-03): date filter, same as every other
-  // applicator-list screen.
-  rows = rows.filter(r => matchesDateFilter(r, 'heldDateFilter'));
-  // To MTS rows (real status or Backlog-but-really-at-MTS) are physically
-  // away -- there's nothing to triage until they're scanned back in (see
-  // checkInReturnedFromMts above), so no quick-sort actions for those.
-  // Every other status gets the normal set.
-  body.innerHTML = rows.length ? rows.map(r => `
+// Item 11: "is this row really at MTS even though its status is Backlog" --
+// hoisted out of renderHeldTab so the personal panel uses the identical test.
+const isMtsBacklogRow = r => (r.status === 'Backlog' || r.status === 'Waiting for Replacement') && (r.work_done||'').toUpperCase() === 'REPAIR-SENT TO MTS' && !!r.replacement_sn;
+const HELD_STATUSES = ['TRT Stock','Credit Hold','Out of Order','To MTS','Returned from MTS'];
+
+// One row template for BOTH held-units panels.
+function heldRowsHtml(rows, isMtsBacklog) {
+  return rows.length ? rows.map(r => `
     <tr>
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
@@ -12117,6 +12117,79 @@ function renderHeldTab() {
       </td>
     </tr>
   `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing held</td></tr>';
+}
+
+// Item 11: the same panel at the bottom of Active Jobs, only for units where
+// the logged-in tech is the recorded technician. The TRT section under
+// My Work still shows every technician, as before (item 12).
+let myHeldTabFilter = 'TRT Stock';
+function setMyHeldFilter(btn, status) {
+  btn.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  myHeldTabFilter = status;
+  renderMyHeldTab();
+}
+function renderMyHeldTab() {
+  const sec = document.getElementById('myHeldSection');
+  const body = document.getElementById('myHeldTabBody');
+  if (!sec || !body) return;
+  // Techs and admins only -- Perry boxes and ships and is never a job's
+  // technician, and other roles have no Active Jobs of their own.
+  const role = APP.session?.role;
+  sec.style.display = (role === 'tech' || role === 'admin') ? '' : 'none';
+  const me = APP.session?.name;
+  const mine = APP.data.service.filter(r => r.technician === me && !r.voided &&
+    (HELD_STATUSES.includes(r.status) || isMtsBacklogRow(r)));
+  const inTab = (r, tab) => tab === 'To MTS' ? (r.status === 'To MTS' || isMtsBacklogRow(r)) : r.status === tab;
+  // Counts on the tab labels, so a tech can see at a glance where theirs are.
+  sec.querySelectorAll('.ptab[data-tab]').forEach(b => {
+    const n = mine.filter(r => inTab(r, b.dataset.tab)).length;
+    b.textContent = b.dataset.label + (n ? ' ' + n : '');
+  });
+  const countEl = document.getElementById('myHeldTabCount');
+  if (countEl) countEl.textContent = mine.length;
+  body.innerHTML = heldRowsHtml(mine.filter(r => inTab(r, myHeldTabFilter)), isMtsBacklogRow);
+}
+
+function renderHeldTab() {
+  renderMyHeldTab();
+  // Client-requested (2026-08-17): units sent to MTS that are ALSO
+  // waiting on a replacement (status='Backlog', not 'To MTS' -- they went
+  // through the sendJobToBacklogWaitingReplacement escape hatch instead
+  // of the normal save path) now show up in the To MTS filter too, on top
+  // of staying in its own Backlog/Waiting for Replacement view -- dual-
+  // listed, not moved, since both are true about them at once.
+  // isMtsBacklog is the shared check for "does this row belong in the To
+  // MTS list even though its status isn't literally 'To MTS'."
+  // Client-requested (2026-08-19): only dual-list a Backlog row here once
+  // it actually HAS a replacement SN -- before that, it's not really "at
+  // MTS awaiting return" (the "Scan it in above once it's back" messaging
+  // below would be actively wrong), it's just an ordinary Backlog row that
+  // happens to have this work type, still waiting on someone to find a
+  // replacement at all.
+  // UPDATED (2026-09-08, later call): sendJobToBacklogWaitingReplacement
+  // now sets 'Waiting for Replacement' (migration 68), not 'Backlog' --
+  // checking both keeps this working for any row going forward AND any
+  // historical row still sitting at the old status from before the
+  // change.
+  const isMtsBacklog = isMtsBacklogRow;
+  const allHeld = APP.data.service.filter(r => ['TRT Stock','Credit Hold','Out of Order','To MTS','Returned from MTS'].includes(r.status) || isMtsBacklog(r));
+  const countEl = document.getElementById('heldTabCount');
+  if (countEl) countEl.textContent = allHeld.length;
+  const body = document.getElementById('heldTabBody');
+  if (!body) return;
+  let rows = allHeld.filter(r => heldTabFilter === 'To MTS' ? (r.status === 'To MTS' || isMtsBacklog(r)) : r.status === heldTabFilter);
+  // Client-requested (2026-08-24): serial search on every list screen.
+  const heldQ = (document.getElementById('heldSearch')?.value||'').trim().toLowerCase();
+  if (heldQ) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(heldQ));
+  // Client-requested (2026-09-03): date filter, same as every other
+  // applicator-list screen.
+  rows = rows.filter(r => matchesDateFilter(r, 'heldDateFilter'));
+  // To MTS rows (real status or Backlog-but-really-at-MTS) are physically
+  // away -- there's nothing to triage until they're scanned back in (see
+  // checkInReturnedFromMts above), so no quick-sort actions for those.
+  // Every other status gets the normal set.
+  body.innerHTML = heldRowsHtml(rows, isMtsBacklog);
 }
 
 // Client-requested (2026-08-16): scan-based check-in for units physically
