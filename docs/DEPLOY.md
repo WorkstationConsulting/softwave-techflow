@@ -63,25 +63,36 @@ time from the same method. The point is the method, not any one script.
 
 ## The current known gap (as of 2026-09-27)
 
-`main`'s source currently contains **staging-only visual work that was
-never deployed to production**, discovered while trying to make a fresh
-build of `main` reproduce live byte-for-byte:
+`main`'s source still contains **two staging-only features that were
+never deployed to production**, discovered and partly closed while
+trying to make a fresh build of `main` reproduce live byte-for-byte. A
+fresh build's `<style>` block went from 195 differing lines against live
+down to 77 — a plain 11px-legibility-floor pass and a literal-color
+token swap were reverted (see the commit that touches `--sb-text-dim`
+and the one after it). What's left, deliberately untouched:
 
-- KPI sparklines / the dashboard-card redesign for Live Room tiles
-  (`.kpi-spark`, `.kpi-trend`, the `.kpi:has(.kpi-icon)` grid layout)
-- A modal open/close animation rework
-- A "chart with aside" layout change on the KPI Dashboard
+- **KPI sparklines / the dashboard-card redesign** for Live Room tiles
+  (`.kpi-spark`, `.kpi-trend`, the `.kpi:has(.kpi-icon)` grid layout,
+  and the JS that renders it in `renderLiveRoom` — `sparklineSvg`,
+  `kpiTrendChip`, around index.html:10211–10322)
+- **A "chart with aside" layout** on the KPI Dashboard, with its own JS
+  (`kpiThroughputSummary`, around index.html:21943)
+- A modal open/close animation rework (`.modal-bg`/`.modal-card`
+  transition-based show/hide, plus a `close-btn` size change and a
+  `prefers-reduced-motion` block) — CSS only, no JS dependency found,
+  should be safe to fold into the same pass as the two above
 
-None of this is live. All of it is real, working code on `main` — it was
-just never meant to ship to production, and ended up committed there
-instead of only on the UI branch.
+None of this is live. All of it is real, working code — it was just
+never meant to ship to production, and ended up committed to `main`
+instead of staying only on the UI branch.
 
-**This has not been reverted yet, on purpose.** Doing it properly means
-the same diff-and-verify rigor as an actual deploy: identifying every
-line each of those features touched, reverting precisely that, and
-re-confirming a fresh build matches live — not a fast hand-patch at the
-end of a long session, which is exactly how this kind of drift happens
-in the first place. Track this as the next piece of deploy hygiene work.
+**Why the JS-linked parts weren't reverted in the same pass as the CSS
+cleanup:** `renderLiveRoom` is the exact function edited live three
+times on 2026-09-27 (Wait/Repair/Turnaround, the range filter). Ripping
+sparkline markup and its CSS out together needs its own dedicated,
+separately-verified pass — build, diff, verify, browser-test, deploy
+check — not a rushed hand-patch bundled onto the end of an already long
+session, which is exactly how this drift happened the first time.
 
 Until it's done: **do not build `main` and deploy it directly.** Use the
 patch-the-live-bytes method above for any production change, however
