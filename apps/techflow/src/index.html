@@ -12925,7 +12925,22 @@ function onInlineWorkChange(id) {
     // full, broader replApplies set (BAD CHIP/REPAIR-REPLACEMENT/UPGRADE
     // TO keep their existing, unchanged behavior). "Don't Have It Yet"
     // stays enabled either way -- it's a different button, not gated here.
-    const needsGate = (w === 'REPLACEMENT' || NEEDS_MTS.has(w)) && !liveReplSn;
+    // Items 13 and 14 (2026-09-27 call): "somebody has sent the MTS select, it
+    // doesn't let them click... if it's a TRT stock and they want to send it
+    // to MTS, it asks them for a replacement."
+    //
+    // Root cause: on 2026-09-13 Isaac asked that a TRT Stock unit sent to MTS
+    // never need a replacement SN, and replacementSnApplies() implements that
+    // by HIDING the field. This gate, added four days later on 2026-09-17,
+    // was written against the raw work types and never got the same
+    // exception -- so for exactly that combination the field was hidden, the
+    // button was greyed until it was filled, and it could never be filled.
+    // The only way through was Save Update.
+    //
+    // Tying the gate to replApplies -- the same value that decides whether
+    // the field is shown -- means the two can no longer disagree. Every
+    // other clinic's Replacement / Sent to MTS is gated exactly as before.
+    const needsGate = (w === 'REPLACEMENT' || NEEDS_MTS.has(w)) && replApplies && !liveReplSn;
     doneBtn.disabled = needsGate;
     doneBtn.style.opacity = needsGate ? '.5' : '';
     doneBtn.style.cursor = needsGate ? 'not-allowed' : '';
