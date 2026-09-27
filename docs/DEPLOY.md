@@ -1,0 +1,97 @@
+# How TechFlow actually gets deployed
+
+Read this before touching production, or before wondering why `main`
+doesn't look byte-identical to what's live.
+
+## The short version
+
+- **`main`** — the real, readable source of the app
+  (`apps/techflow/src/index.html`). All functional work happens here.
+  This is what should be live, and there is a known, tracked gap right
+  now (see below) between this file and what actually is live.
+- **`ui-redesign-2026-09`** — staging-only visual work. Never goes to
+  production directly. Anything approved from here gets ported into
+  `main` deliberately, one change at a time — never merged wholesale.
+- **`prod-snapshot`** — a read-only mirror of exactly what's live,
+  refreshed after every verified deploy. If you want to know what users
+  are actually seeing right now, without prod access, read
+  `snapshots/prod-live.html` on that branch. Never branch work off it.
+
+## Why production isn't just "build main and push it"
+
+Production (techflow.workstationconsulting.com) is not deployed by
+building `main` and shipping the result. It's deployed by **patching the
+live minified bytes directly** — fetching what's currently live, applying
+a verified diff of only the intended change, and pushing that back.
+
+This exists for a real reason: a fresh build of `main` at any point in
+this project's history has differed from what was actually live by more
+than whitespace — sometimes a hand-fixed color that never made it back
+into source, sometimes (right now) entire staging features that
+accidentally landed in `main`'s history. Building and shipping `main`
+blind would ship whatever untracked drift happens to be sitting in it,
+with no review.
+
+### The deploy method, in outline
+
+1. Fetch the current live file and confirm it's what you think it is.
+2. Build the last commit that's known to match live, and build the new
+   commit you want to ship, with the same pipeline.
+3. Diff those two builds — this isolates *only* your intended change,
+   not any pre-existing drift between source and live.
+4. Replay that diff onto the live bytes (line-level, then a
+   statement-level pass for the single-line minified JS block; anything
+   that can't be placed exactly-and-uniquely is reported, never guessed).
+5. Run the full verification battery on the result before it ships:
+   every script block parses; no new undefined identifiers or CSS
+   variables (checked with a real JS parser, not string matching); the
+   things that must never move (Sentry config, the Supabase key,
+   database write calls, billing references) are byte-identical to
+   before; the app's own test suites pass against the *patched file*,
+   not just the source; a real headless-Chromium load produces zero new
+   console errors.
+6. Deploy through the Vercel API (the usual git-push deploy path isn't
+   available on this account), with a guard that refuses to run if live
+   production has moved since step 1.
+7. After deploying: fetch live again, confirm it's byte-identical to
+   what was verified, re-run the test suites against the live bytes, and
+   check Sentry for anything new.
+
+The scripts that do this live in a session-scoped scratch folder (not
+committed — they're tooling, not the product) and get regenerated each
+time from the same method. The point is the method, not any one script.
+
+## The current known gap (as of 2026-09-27)
+
+`main`'s source currently contains **staging-only visual work that was
+never deployed to production**, discovered while trying to make a fresh
+build of `main` reproduce live byte-for-byte:
+
+- KPI sparklines / the dashboard-card redesign for Live Room tiles
+  (`.kpi-spark`, `.kpi-trend`, the `.kpi:has(.kpi-icon)` grid layout)
+- A modal open/close animation rework
+- A "chart with aside" layout change on the KPI Dashboard
+
+None of this is live. All of it is real, working code on `main` — it was
+just never meant to ship to production, and ended up committed there
+instead of only on the UI branch.
+
+**This has not been reverted yet, on purpose.** Doing it properly means
+the same diff-and-verify rigor as an actual deploy: identifying every
+line each of those features touched, reverting precisely that, and
+re-confirming a fresh build matches live — not a fast hand-patch at the
+end of a long session, which is exactly how this kind of drift happens
+in the first place. Track this as the next piece of deploy hygiene work.
+
+Until it's done: **do not build `main` and deploy it directly.** Use the
+patch-the-live-bytes method above for any production change, however
+small.
+
+## If you're setting up Vercel
+
+The Production Branch setting (Vercel project → Settings → Git) should
+point at a branch nobody pushes ordinary work to — not `main` — for
+exactly the reason above. Until the drift is fully closed, an automatic
+build-and-deploy from `main` would ship untested visual changes. Ask
+whoever has Vercel access to confirm this is set before giving anyone
+push access that Vercel recognizes.
