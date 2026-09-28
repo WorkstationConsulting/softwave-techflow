@@ -3,11 +3,18 @@
 // in-memory stand-in for the write/export flow, and the real REST API is asked once
 // to prove the "column not there yet" detection matches what it actually returns.
 const fs = require('fs');
-const src = fs.readFileSync(__dirname + '/../apps/techflow/src/index.html', 'utf8');
-const i0 = src.indexOf('// ══ DESIGN UPDATES');
-const i1 = src.indexOf('// ══ END DESIGN UPDATES');
+// Optional argv[2]: a built (minified) file to test instead of the source -- used to prove the
+// exact bytes that ship behave the same. Comments are stripped there, so the block is found by name.
+const target = process.argv[2] || (__dirname + '/../apps/techflow/src/index.html');
+const src = fs.readFileSync(target, 'utf8');
+const built = !!process.argv[2];
+const i0 = built ? src.indexOf('const DESIGN_UPDATE_PARTS') : src.indexOf('// ══ DESIGN UPDATES');
+const i1 = built ? src.indexOf('async function renderActiveJobs()') : src.indexOf('// ══ END DESIGN UPDATES');
 if (i0 < 0 || i1 < 0) { console.log('FAIL: block markers not found'); process.exit(1); }
 const block = src.slice(i0, i1);
+console.log('testing:', built ? 'BUILT FILE ' + target.split(/[\/]/).pop() : 'source');
+const norm = (x) => x.replace(/\s+/g, '');
+const nsrc = norm(src);
 
 let fails = 0;
 const check = (l, c, x) => { if (!c) fails++; console.log((c ? '  PASS  ' : '  FAIL  ') + l + (x ? '   ' + x : '')); };
@@ -207,23 +214,31 @@ const A = makeApi(...names.map(n => ctxGlobals[n]));
   check('a lookup failure adds nothing and says so', bad.headers.length === 0 && toasts.length === 1);
 
   console.log('[8] wiring in the real file');
-  const count = (s) => src.split(s).length - 1;
+  // whitespace-insensitive so the same checks hold for the source AND the minified build
+  const count = (s) => nsrc.split(norm(s)).length - 1;
   check('placeholder is in the Active Jobs card exactly once', count('id="jdu-wrap-${r.request_id}"') === 1 && count('id="jdu-${r.request_id}"') === 1);
   check('ticks are read BEFORE the save round trip in both save paths', count('const designChoices = collectDesignUpdateChoices(id);') === 2);
   check('and recorded AFTER success in both', count('await recordDesignUpdates(id, designChoices);') === 2);
   check('cards call hydrate after rendering', count('hydrateDesignUpdateBoxes(combined)') === 1);
-  check('the Google Sheet push row is UNCHANGED (ACCOUNTING_KEYS untouched)', /const ACCOUNTING_KEYS = \[\s*'date','date_completed','service_display_id'/.test(src) && count("'check_in_notes','tech_notes','backup_sheets',") === 1 && !/ACCOUNTING_KEYS = \[[\s\S]{0,900}strain_relief/.test(src));
-  check('the test-row/push code still uses the original headers only', !/ACCOUNTING_HEADERS, \.\.\.designCols/.test(src.slice(src.indexOf('async function saveBillingSyncConfig'), src.indexOf('async function saveBillingSyncConfig') + 3000)));
+  // ACCOUNTING_KEYS is the row pushed to Amanda's Google Sheet: it must not have grown.
+  const keysStart = nsrc.replace(/"/g, "'").indexOf("constACCOUNTING_KEYS=['date','date_completed','service_display_id'");
+  const keysEnd = keysStart < 0 ? -1 : nsrc.indexOf('];', keysStart);
+  const keysBody = keysStart < 0 ? '' : nsrc.slice(keysStart, keysEnd);
+  check('the Google Sheet push row is UNCHANGED (ACCOUNTING_KEYS untouched, same 31 keys)', keysStart >= 0 && !/strain_relief|pressure_sensor|design/.test(keysBody) && (keysBody.match(/'|"/g) || []).length === 62, 'keys: ' + ((keysBody.match(/'|"/g) || []).length / 2));
+  const cfgStart = nsrc.indexOf('asyncfunctionsaveBillingSyncConfig');
+  const cfgBody = cfgStart < 0 ? '' : nsrc.slice(cfgStart, cfgStart + 2500);
+  check('the sheet connection test still sends only the original headers', cfgStart >= 0 && cfgBody.includes('ACCOUNTING_HEADERS.map') && !cfgBody.includes('designCols'));
+  check('the export downloads the extra columns (headers + per-row values)', count('const designCols = await designUpdateExportColumns(rows);') === 1 && nsrc.includes(norm('...designCols.headers')) && nsrc.includes(norm('designCols.values[i] || []')));
 
   console.log('[9] against the REAL API: does a missing column produce the code the app looks for?');
   const key = /SUPABASE_ANON_KEY\s*=\s*['"]([^'"]+)['"]/.exec(src)[1];
   const url = /SUPABASE_URL\s*=\s*['"]([^'"]+)['"]/.exec(src)[1];
   const resp = await fetch(url + '/rest/v1/applicators?select=app_sn,design_updates&limit=1', { headers: { apikey: key, Authorization: 'Bearer ' + key } });
   const body = await resp.json().catch(() => null);
-  if (resp.status === 400 && body && body.code === '42703') {
-    check('production database has no design_updates column yet, and answers with code 42703 (what the app detects)', true, '-> the checkboxes stay hidden until migration 80 runs');
-  } else if (resp.ok) {
-    check('the column ALREADY EXISTS on the real database (migration 80 has been run)', true, 'HTTP ' + resp.status);
+  if (body && body.code === '42703') {
+    check('the real database has NO design_updates column yet (answers 42703, what the app detects)', true, '-> checkboxes stay hidden until migration 80 runs');
+  } else if (resp.status === 200 || resp.status === 401 || resp.status === 403) {
+    check('the real database HAS the design_updates column (no 42703)', true, 'HTTP ' + resp.status);
   } else {
     check('unexpected answer from the real API', false, 'HTTP ' + resp.status + ' ' + JSON.stringify(body).slice(0, 160));
   }

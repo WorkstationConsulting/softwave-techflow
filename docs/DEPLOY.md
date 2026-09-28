@@ -106,3 +106,29 @@ exactly the reason above. Until the drift is fully closed, an automatic
 build-and-deploy from `main` would ship untested visual changes. Ask
 whoever has Vercel access to confirm this is set before giving anyone
 push access that Vercel recognizes.
+
+## Running TechFlow on your own computer
+
+```
+node apps/techflow/serve-local.js
+```
+
+Then open http://localhost:5500. No install needed (Node only). It serves
+`apps/techflow/src/index.html` straight from git and re-reads it on every
+request, so saving an edit and refreshing shows it. To test *exactly what
+users see*, pass a saved copy of the live file instead:
+`node apps/techflow/serve-local.js path\to\live-copy.html`. The `prod-snapshot`
+branch keeps one at `snapshots/prod-live.html`.
+
+**The local copy uses the real database.** The database address and key are
+built into the app, and there is one Supabase project shared by staging,
+production and localhost. Anything saved from localhost is real and visible to
+everyone. So:
+
+- Test with an obviously fake serial and clinic (for example serial
+  `OP155S999901`, clinic `ZZ TEST - DELETE ME`) and never on a customer's unit.
+- Remove the test job afterwards with **Delete this job** at the bottom of its
+  card (it is voided, not erased, so the audit trail stays), and undo any
+  per-serial data you wrote with a one-line SQL `UPDATE` on that serial.
+- Sentry ignores errors from localhost on purpose, so a local crash will not
+  appear there; watch the browser console (F12) instead.
