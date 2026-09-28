@@ -15493,6 +15493,21 @@ function techActivityToday() {
   document.getElementById('techActivityDate').value = currentShopDay();
   renderTechActivity();
 }
+// The work actually done on a TRT Stock unit that then went out as a
+// replacement. Empty for every other job. The three labels are the only
+// ones saveInlineUpdate writes ("Repair + Refurb" first, so it is preferred
+// over the shorter "Repair").
+function trtStockWorkFromNotes(r) {
+  const m = /Work done:\s*(Repair \+ Refurb|Repair|Refurb)/.exec((r && r.tech_notes) || '');
+  return m ? m[1] : '';
+}
+// What a job should read as on Tech Activity.
+function techActivityWorkLabel(r) {
+  const base = r.work_done || 'Not set';
+  const stockWork = trtStockWorkFromNotes(r);
+  return stockWork ? base + ' (TRT Stock \u00b7 ' + stockWork + ')' : base;
+}
+
 function renderTechActivity() {
   const el = document.getElementById('techActivityDate');
   if (!el) return;
@@ -15532,7 +15547,7 @@ function renderTechActivity() {
     ? '<div class="empty-state">No work completed on this shop day</div>'
     : techs.map(([name, list], i) => {
         const counts = {};
-        list.forEach(r => { const w = r.work_done || 'Not set'; counts[w] = (counts[w] || 0) + 1; });
+        list.forEach(r => { const w = techActivityWorkLabel(r); counts[w] = (counts[w] || 0) + 1; });
         const breakdown = Object.entries(counts).sort((a,b) => b[1]-a[1]).map(([w,c]) => `${escapeHtml(w)} \u00d7${c}`).join(' \u00b7 ');
         return `<div class="ready-row" style="cursor:pointer" onclick="showTechActivityDetail(${i})">
           <div class="rr-body">
@@ -15561,7 +15576,7 @@ function showTechActivityDetail(i) {
     : list.map(r => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
         <div class="rr-body">
           <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
-          <div class="rr-meta">${escapeHtml(r.work_done || 'Work type not set')} \u00b7 ${new Date(r.work_completed_at).toLocaleTimeString(undefined, {timeZone:'America/New_York', hour:'numeric', minute:'2-digit'})} \u00b7 ${r.request_id}</div>
+          <div class="rr-meta">${escapeHtml(techActivityWorkLabel(r))} \u00b7 ${new Date(r.work_completed_at).toLocaleTimeString(undefined, {timeZone:'America/New_York', hour:'numeric', minute:'2-digit'})} \u00b7 ${r.request_id}</div>
         </div>
         <div style="flex-shrink:0">${statusBadge(r.status)}</div>
       </div>`).join('');
