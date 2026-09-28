@@ -4641,13 +4641,13 @@ canvas { max-width: 100%; }
 
       <div class="view" id="view-seriallookup">
         <div class="pg-hd">
-          <div><div class="pg-title">Serial Lookup</div><div class="pg-sub">Scan or type an applicator serial — shows just that one record</div></div>
+          <div><div class="pg-title">Lookup</div><div class="pg-sub">Scan or type an applicator serial, or search by clinic name</div></div>
         </div>
         <div class="panel pp" style="max-width:560px;margin:0 auto 20px auto">
           <div class="fg" style="margin:0">
-            <label class="fl">Applicator Serial Number</label>
-            <input class="fi" id="serialLookupInput" placeholder="Scan or type serial…" autocomplete="off"
-                   style="font-size:20px;font-family:var(--mono);padding:14px;text-align:center;text-transform:uppercase"
+            <label class="fl">Serial Number or Clinic Name</label>
+            <input class="fi" id="serialLookupInput" placeholder="Serial or clinic name…" autocomplete="off"
+                   style="font-size:18px;padding:14px;text-align:center"
                    onkeydown="if(event.key==='Enter'){event.preventDefault();submitSerialLookup();}">
           </div>
           <div style="display:flex;gap:8px;margin-top:12px">
@@ -6121,12 +6121,21 @@ async function refreshApplicatorsData() {
   APP.data.applicators = (rows||[]).map(a => {
     const c = custMap[a.current_customer_swid];
     const st = statsBySn[a.app_sn] || {count:0, refurb:0, repair:0, last:'', lastShock:'', lastTech:'', lastClinic:''};
-    // The swid->customers join is only reliable when a real SWID was
-    // entered at check-in -- Ad-Hoc Entry's SWID is optional, so it's
-    // often blank, leaving this join empty even though the clinic name the
-    // tech actually typed is sitting right there on the service_requests
-    // row. Fall back to that instead of showing a bare "Unknown".
-    const clinicName = c ? c.clinic_name : st.lastClinic;
+    // Prefer the clinic the tech actually typed on the most recent
+    // service_requests row. The swid->customers join is only as good as the
+    // SWID entered at check-in: Ad-Hoc Entry's SWID is optional, and when a
+    // tech does not have one the check-in writes SWID 1, whose customers row
+    // is the literal placeholder "(Unlogged - no SWID on check-in)". Letting
+    // that win would replace a real, searchable clinic name with a
+    // placeholder -- which is what made a unit unfindable in Client History
+    // by clinic name (Isaac, 2026-09-28).
+    //
+    // NOTE the property is `clinic`, not `clinic_name`: refreshCustomersData
+    // renames it when it builds APP.data.customers. Reading `clinic_name`
+    // here returned undefined for every matched customer, and because `c`
+    // was still truthy it also swallowed the fallback -- so all 227 matched
+    // applicators showed a blank clinic.
+    const clinicName = st.lastClinic || (c && c.clinic) || '';
     return {
       app_sn: a.app_sn, app_type: a.app_type,
       current_owner_swid: String(a.current_customer_swid ?? ''),
@@ -6175,8 +6184,9 @@ async function refreshCustomersData() {
 // Fire-and-forget: a real check-in must never be held up by this.
 function refreshHistoryCatalogIfLoaded() {
   if (APP.data.applicators && APP.data.applicators.length) {
-    refreshApplicatorsData();
-    refreshCustomersData();
+    // Same ordering rule as refreshOperationalData: applicators joins against
+    // customers, so customers has to land first or the join races.
+    refreshCustomersData().then(() => refreshApplicatorsData());
   }
 }
 
@@ -6259,7 +6269,11 @@ async function refreshOperationalData(viewId) {
   // session rather than one per navigation.
   const needsSnIndex = viewId === 'mywork' || viewId === 'admin';
   const jobs = [refreshPriorityAlerts(), refreshAnnouncementsData()];
-  if (needsCatalog) jobs.push(refreshApplicatorsData(), refreshCustomersData());
+  // customers MUST finish before applicators: refreshApplicatorsData builds
+  // its swid->clinic map from APP.data.customers, so running them together
+  // meant the join saw whichever response landed first (and on the first
+  // navigation of a session, an empty list).
+  if (needsCatalog) jobs.push(refreshCustomersData().then(() => refreshApplicatorsData()));
   if (needsSnIndex) jobs.push(refreshKnownAppSns());
   if (needsImpSpreadHistory) jobs.push(refreshPriorityAlertsHistory());
   await Promise.all(jobs);
@@ -8720,7 +8734,7 @@ const NAV_SECTIONS = {
       // just removes the ability to navigate to or create new entries.
     ]},
     { section: 'RECORDS', items: [
-      {id:'seriallookup', icon:'scan',label:'Serial Lookup'},
+      {id:'seriallookup', icon:'scan',label:'Lookup'},
       {id:'history', icon:'history',label:'Client History'},
       {id:'billing', icon:'billing',label:'Billing Log'},
       {id:'voids',   icon:'voids',label:'Voids & Corrections'},
@@ -8753,7 +8767,7 @@ const NAV_SECTIONS = {
       {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
     ]},
     { section: 'RECORDS', items: [
-      {id:'seriallookup', icon:'scan',label:'Serial Lookup'},
+      {id:'seriallookup', icon:'scan',label:'Lookup'},
       {id:'history', icon:'history',label:'Client History'},
       {id:'billing', icon:'billing',label:'Billing Log'},
       {id:'voids',   icon:'voids',label:'Voids & Corrections'},
@@ -8790,7 +8804,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',techkpi:'Tech Activity',scanship:'Scan to Ship',seriallookup:'Serial Lookup'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',techkpi:'Tech Activity',scanship:'Scan to Ship',seriallookup:'Lookup'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
@@ -10606,6 +10620,9 @@ async function submitScanShip() {
 // screen (serialLookupCurrentSn is module-level, not reset by navigation)
 // until Clear is clicked or a different serial is looked up.
 let serialLookupCurrentSn = null;
+// What the user actually typed. Kept alongside the serial so a clinic
+// search stays pinned across navigation the same way a serial does.
+let serialLookupCurrentQuery = '';
 function renderSerialLookup() {
   wireAppSnScanExtraction('serialLookupInput');
   const input = document.getElementById('serialLookupInput');
@@ -10622,32 +10639,74 @@ function renderSerialLookup() {
       }, 150);
     });
   }
-  if (input && serialLookupCurrentSn) input.value = serialLookupCurrentSn;
-  if (serialLookupCurrentSn) renderSerialLookupResultFor(serialLookupCurrentSn);
+  if (input && serialLookupCurrentQuery) input.value = serialLookupCurrentQuery;
+  if (serialLookupCurrentQuery) renderSerialLookupResultFor(serialLookupCurrentQuery);
   else { const r = document.getElementById('serialLookupResult'); if (r) r.innerHTML = ''; }
 }
 function submitSerialLookup() {
   const input = document.getElementById('serialLookupInput');
   const raw = input?.value.trim() || '';
-  if (!raw) { toast('Enter or scan a serial number'); return; }
+  if (!raw) { toast('Enter a serial number or clinic name'); return; }
+  // A scan still gets unwrapped to its serial; typed text is left as typed so
+  // a clinic name survives intact.
   const sn = extractScannedAppSn(raw);
-  input.value = sn;
-  serialLookupCurrentSn = sn;
-  renderSerialLookupResultFor(sn);
+  const looksLikeSerial = APP.data.service.some(r => (r.app_sn || '').toUpperCase() === sn.toUpperCase());
+  serialLookupCurrentQuery = looksLikeSerial ? sn : raw;
+  serialLookupCurrentSn = looksLikeSerial ? sn : null;
+  input.value = serialLookupCurrentQuery;
+  renderSerialLookupResultFor(serialLookupCurrentQuery);
 }
 function clearSerialLookup() {
   serialLookupCurrentSn = null;
+  serialLookupCurrentQuery = '';
   const input = document.getElementById('serialLookupInput');
   if (input) input.value = '';
   const r = document.getElementById('serialLookupResult');
   if (r) r.innerHTML = '';
 }
-function renderSerialLookupResultFor(sn) {
+// Opens one specific record from a clinic result list.
+function openLookupSerial(sn) {
+  serialLookupCurrentSn = sn;
+  serialLookupCurrentQuery = sn;
+  const input = document.getElementById('serialLookupInput');
+  if (input) input.value = sn;
+  renderSerialLookupResultFor(sn);
+}
+// Every unit this clinic has had through the shop, newest arrival first.
+function lookupClinicMatches(q) {
+  const s = q.trim().toLowerCase();
+  if (!s) return [];
+  return APP.data.service
+    .filter(r => !r.voided && (r.clinic || '').toLowerCase().includes(s))
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+}
+function renderSerialLookupResultFor(query) {
   const resultEl = document.getElementById('serialLookupResult');
   if (!resultEl) return;
+  const sn = (query || '').toUpperCase();
   const matches = APP.data.service.filter(r => (r.app_sn||'').toUpperCase() === sn);
   if (!matches.length) {
-    resultEl.innerHTML = `<div class="panel pp" style="text-align:center;color:var(--faint)">No record found for ${escapeHtml(sn)}</div>`;
+    // Not a serial we hold -- treat it as a clinic name.
+    const byClinic = lookupClinicMatches(query);
+    if (!byClinic.length) {
+      resultEl.innerHTML = `<div class="panel pp" style="text-align:center;color:var(--faint)">No serial or clinic found for ${escapeHtml(query)}</div>`;
+      return;
+    }
+    const shown = byClinic.slice(0, 40);
+    resultEl.innerHTML = `
+      <div class="panel pp">
+        <div style="font-size:13px;color:var(--text2);margin-bottom:10px">
+          ${byClinic.length} record${byClinic.length===1?'':'s'} matching <b>${escapeHtml(query)}</b>${byClinic.length>shown.length?` · showing the first ${shown.length}`:''}
+        </div>
+        ${shown.map(r => `
+          <div class="ready-row" style="cursor:pointer" onclick="openLookupSerial('${escapeHtml((r.app_sn||'').toUpperCase())}')">
+            <div class="rr-body">
+              <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> · ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
+              <div class="rr-meta">${escapeHtml(r.work_done || 'Work type not set')} · ${escapeHtml(r.date || '—')} · ${escapeHtml(r.request_id)}</div>
+            </div>
+            <div style="flex-shrink:0">${statusBadge(r.status)}</div>
+          </div>`).join('')}
+      </div>`;
     return;
   }
   // "The record" a quick lookup like this means is whatever's actually
