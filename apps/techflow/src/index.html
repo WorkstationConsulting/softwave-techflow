@@ -12777,13 +12777,6 @@ async function renderActiveJobs() {
               <div class="wip-label">Parts Replaced / Reason</div>
               <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
             </div>
-            <!-- Isaac 2026-09-28: tick when the new MTS part goes on. Filled in and
-                 revealed by hydrateDesignUpdateBoxes only once the design_updates
-                 column exists, so this stays invisible until then. -->
-            <div class="wip-field inline-grid single" id="jdu-wrap-${r.request_id}" style="display:none">
-              <div class="wip-label">Design updates fitted <span style="color:var(--faint);font-weight:400">(tick when you install the new part on this unit)</span></div>
-              <div id="jdu-${r.request_id}" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px"></div>
-            </div>
           </div>
           <div class="wip-col" id="jcol-outgoing-${r.request_id}" style="display:${needsReplSn?'block':'none'}">
             <div class="wip-col-label">Outgoing Unit</div>
@@ -13050,9 +13043,6 @@ async function renderActiveJobs() {
     // Restore Parts Replaced chips -- see partsSnapshot above.
     if (partsSnapshot) setRepairTags('jp-'+reopenId, partsSnapshot);
   }
-  // Isaac 2026-09-28: design-update checkboxes. Async and non-blocking; a
-  // failure here only means the boxes stay hidden.
-  hydrateDesignUpdateBoxes(combined).catch(() => {});
 }
 
 function toggleJobCard(id) {
