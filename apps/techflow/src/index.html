@@ -15501,6 +15501,31 @@ function trtStockWorkFromNotes(r) {
   const m = /Work done:\s*(Repair \+ Refurb|Repair|Refurb)/.exec((r && r.tech_notes) || '');
   return m ? m[1] : '';
 }
+// Where a TRT Stock unit went after it was worked on. Returns null when it
+// was not used for anything -- Isaac: "if it was just worked on without
+// being used for nothing else then just what was done".
+//
+// Matched on the CUSTOMER job's replacement_sn, which is where the stock
+// unit's serial is recorded when it goes out. Serial comparison is
+// case-insensitive and trimmed, since serials are typed and scanned.
+function trtStockUsedFor(r) {
+  const sn = (r && r.app_sn || '').trim().toUpperCase();
+  if (!sn || !clinicIsTrtStock(r.clinic)) return null;
+  const used = (APP.data.service || []).find(x => x && !x.voided
+    && x.request_id !== r.request_id
+    && (x.replacement_sn || '').trim().toUpperCase() === sn);
+  if (!used) return null;
+  // app_sn is genuinely empty on "REPLACEMENT FOR APP NOT HERE" -- the
+  // customer's unit never came in, so there is no serial to show.
+  return { clinic: used.clinic || 'Unknown clinic', replacedSn: (used.app_sn || '').trim(), jobId: used.request_id };
+}
+// The "what it was used for" line, or empty when there is nothing to say.
+function trtStockUsedForText(r) {
+  const u = trtStockUsedFor(r);
+  if (!u) return '';
+  return 'Used for replacement for ' + u.clinic + (u.replacedSn ? ' \u00b7 replaced ' + u.replacedSn : '') + ' \u00b7 ' + u.jobId;
+}
+
 // What a job should read as on Tech Activity.
 function techActivityWorkLabel(r) {
   const base = r.work_done || 'Not set';
@@ -15576,6 +15601,7 @@ function showTechActivityDetail(i) {
     : list.map(r => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
         <div class="rr-body">
           <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
+          ${(() => { const t = trtStockUsedForText(r); return t ? `<div class="rr-meta" style="color:var(--navy);font-weight:600">${escapeHtml(t)}</div>` : ''; })()}
           <div class="rr-meta">${escapeHtml(techActivityWorkLabel(r))} \u00b7 ${new Date(r.work_completed_at).toLocaleTimeString(undefined, {timeZone:'America/New_York', hour:'numeric', minute:'2-digit'})} \u00b7 ${r.request_id}</div>
         </div>
         <div style="flex-shrink:0">${statusBadge(r.status)}</div>
