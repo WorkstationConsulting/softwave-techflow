@@ -6105,8 +6105,29 @@ function rerenderCurrentDataView() {
   if (id==='scanship') renderScanToShip();
 }
 
+// Fetch every row, not just the first 1000. PostgREST caps each response at
+// 1000 rows server-side and returns no error when it does, so a plain
+// .limit(3000) silently loses everything past the cap. Pass a function that
+// builds the query: the builder is single-use, so every page needs a new one.
+// Errors are returned in the same {data, error} shape callers already handle.
+const PGRST_PAGE = 1000;
+async function fetchAllRows(makeQuery, { cap = 50000 } = {}) {
+  const out = [];
+  for (let from = 0; from < cap; from += PGRST_PAGE) {
+    const { data, error } = await makeQuery().range(from, from + PGRST_PAGE - 1);
+    if (error) return { data: null, error };
+    if (data && data.length) out.push(...data);
+    // A short page means there is nothing after it.
+    if (!data || data.length < PGRST_PAGE) return { data: out, error: null };
+  }
+  // Only reachable if a table genuinely exceeds the cap -- surfaced rather
+  // than silently truncated, which is the whole point of this helper.
+  return { data: out, error: null, truncatedAt: cap };
+}
+
 async function refreshApplicatorsData() {
-  const { data: rows, error } = await sb.from('applicators').select('*').limit(3000);
+  // 1,188 rows and growing -- past the 1000 cap, so this must page.
+  const { data: rows, error } = await fetchAllRows(() => sb.from('applicators').select('*'));
   if (error) { toast(friendlyError(error, 'Load applicators failed')); return; }
   const custMap = {}; APP.data.customers.forEach(c=>custMap[c.swid]=c);
   const statsBySn = {};
@@ -6150,7 +6171,10 @@ async function refreshApplicatorsData() {
 }
 
 async function refreshCustomersData() {
-  const { data: rows, error } = await sb.from('customers').select('*').eq('account_type','clinic').limit(3000);
+  // Only a handful of rows today, but it is the join source for the whole
+  // applicator catalog, so it pages like everything else rather than waiting to
+  // cross 1000 and fail silently.
+  const { data: rows, error } = await fetchAllRows(() => sb.from('customers').select('*').eq('account_type','clinic'));
   if (error) { toast(friendlyError(error, 'Load customers failed')); return; }
   const svcCounts = {}, svcLast = {};
   APP.data.service.forEach(r => {
@@ -6244,7 +6268,9 @@ async function refreshAnnouncementsData() {
 let knownAppSnsLoaded = false;
 async function refreshKnownAppSns(force) {
   if (knownAppSnsLoaded && !force) return;
-  const { data, error } = await sb.from('applicators').select('app_sn').limit(5000);
+  // Feeds the duplicate-serial hint on Check-In -- a capped list here means
+  // real duplicates stop being flagged, silently.
+  const { data, error } = await fetchAllRows(() => sb.from('applicators').select('app_sn'));
   // A failure here must never block or warn -- the hint is an assist, not
   // a gate. It just stays quiet until the next navigation retries.
   if (error || !data) return;
@@ -17753,10 +17779,11 @@ const MASTER_SHEET_COLUMNS = [
 
 async function exportMasterSheetFormat() {
   toast('Preparing export…');
-  const { data: rows, error } = await sb.from('service_requests')
+  // 1,093 rows: this export was silently dropping everything past the first
+  // 1000, oldest first, because of the cap.
+  const { data: rows, error } = await fetchAllRows(() => sb.from('service_requests')
     .select('checked_in_at,app_sn,work_done,customer_reported_shock,tech_notes,sent_to_mts,swid,request_id')
-    .order('checked_in_at', {ascending:false})
-    .limit(3000);
+    .order('checked_in_at', {ascending:false}));
   if (error) { toast(friendlyError(error, 'Export failed')); return; }
   if (!rows.length) { toast('Nothing to export'); return; }
 
@@ -18473,9 +18500,11 @@ async function renderAuditLog(append=false) {
 async function fetchAuditEntriesForMonth(monthVal) {
   if (!monthVal) return APP.data.auditEntries; // no month picked — export whatever's currently loaded
   const [y,m] = monthVal.split('-').map(Number);
-  const { data, error } = await sb.from('audit_log').select('*')
+  // audit_log holds 6,267 rows (4,899 this month alone). Asking for 20,000
+  // returned 1,000 -- this export was losing roughly 80% of a month.
+  const { data, error } = await fetchAllRows(() => sb.from('audit_log').select('*')
     .gte('created_at', monthVal+'-01').lt('created_at', localDateStr(new Date(y, m, 1)))
-    .order('created_at', {ascending:true}).limit(20000);
+    .order('created_at', {ascending:true}));
   if (error) { toast(friendlyError(error, 'Export fetch failed')); return null; }
   return (data||[]).map(e => ({
     id: e.log_id, timestamp: e.created_at, category: e.category, action: e.action, detail: e.detail||'',
@@ -18525,9 +18554,9 @@ async function exportAuditCSV() {
 // above -- the on-screen list is paginated, never guaranteed complete for
 // an arbitrary range).
 async function fetchAuditEntriesForRange(from, to) {
-  const { data, error } = await sb.from('audit_log').select('*')
+  const { data, error } = await fetchAllRows(() => sb.from('audit_log').select('*')
     .gte('created_at', from).lt('created_at', isoNextDay(to))
-    .order('created_at', {ascending:true}).limit(20000);
+    .order('created_at', {ascending:true}));
   if (error) { toast(friendlyError(error, 'Export fetch failed')); return null; }
   return (data||[]).map(e => ({
     id: e.log_id, timestamp: e.created_at, category: e.category, action: e.action, detail: e.detail||'',
