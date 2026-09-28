@@ -6186,7 +6186,7 @@ function refreshHistoryCatalogIfLoaded() {
   if (APP.data.applicators && APP.data.applicators.length) {
     // Same ordering rule as refreshOperationalData: applicators joins against
     // customers, so customers has to land first or the join races.
-    refreshCustomersData().then(() => refreshApplicatorsData());
+    refreshCustomersData().catch(() => {}).then(() => refreshApplicatorsData());
   }
 }
 
@@ -6273,7 +6273,12 @@ async function refreshOperationalData(viewId) {
   // its swid->clinic map from APP.data.customers, so running them together
   // meant the join saw whichever response landed first (and on the first
   // navigation of a session, an empty list).
-  if (needsCatalog) jobs.push(refreshCustomersData().then(() => refreshApplicatorsData()));
+ // customers MUST finish before applicators: refreshApplicatorsData builds its
+  // swid->clinic map from APP.data.customers. The .catch is load-bearing -- without
+  // it a failed customers fetch would ALSO stop applicators loading, leaving Client
+  // History with an empty catalog and no way to tell that from "no matches".
+  // Ordering is kept; the dependency on success is not.
+  if (needsCatalog) jobs.push(refreshCustomersData().catch(() => {}).then(() => refreshApplicatorsData()));
   if (needsSnIndex) jobs.push(refreshKnownAppSns());
   if (needsImpSpreadHistory) jobs.push(refreshPriorityAlertsHistory());
   await Promise.all(jobs);
@@ -17241,7 +17246,11 @@ async function searchHistory() {
 
   if (filtered.length === 0 && customers.length === 0 && unknownCheckins.length === 0) {
     document.getElementById('historyList').innerHTML = q
-      ? '<div class="empty-state">No matches</div>'
+      ? (APP.data.applicators && APP.data.applicators.length
+          ? '<div class="empty-state">No matches</div>'
+          // An empty catalog is not the same as a search with no hits, and
+          // showing "No matches" for both hid exactly that for a long time.
+          : '<div class="empty-state">Applicator list has not loaded — press Sync, or reopen this screen</div>')
       : '<div class="empty-state">No recent activity yet</div>';
     return;
   }
