@@ -132,16 +132,3 @@ everyone. So:
   per-serial data you wrote with a one-line SQL `UPDATE` on that serial.
 - Sentry ignores errors from localhost on purpose, so a local crash will not
   appear there; watch the browser console (F12) instead.
-
-### Signing in on localhost
-
-The sign-in email normally sends you to the *live* site, so a local session can
-never finish. `serve-local.js` fixes that while serving (it rewrites the one
-magic-link call in memory; the file on disk and the live site are untouched),
-so the link returns to the address you opened. One-time setup in Supabase:
-**Authentication → URL Configuration → Redirect URLs → add
-`http://localhost:5500/**`**. Without it Supabase ignores the request and falls
-back to the live site. Then: open localhost:5500, enter your allowed email,
-click the link in the email (it now opens localhost), and the name picker
-appears. Nothing about authentication or database access is relaxed; you are
-still a real signed-in user choosing a name and PIN.
