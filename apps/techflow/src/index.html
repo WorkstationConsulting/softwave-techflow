@@ -6451,7 +6451,7 @@ async function demoApi(action, p) {
         to_be_shipped_today: passedTodayCount || 0,
         confirmed_shipped_today: qcdTodayCount || 0,
         in_progress: D.service.filter(r=>r.status==='In Progress').length,
-        pending_final_qc: (() => { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id)).length; })(),
+        pending_final_qc: (() => { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id) && !isStockServiceJob(r, D.service)).length; })(),
         ready_queue: D.service.filter(r=>r.status==='Checked In').length,
       };
     }
@@ -6461,7 +6461,7 @@ async function demoApi(action, p) {
     // queue, which used to fill this feed with rows nobody was touching.
     case 'list_service_open': return D.service.filter(r=>r.status==='In Progress').slice(0,50);
     case 'list_ready_queue': return D.service.filter(r=>r.status==='Checked In');
-    case 'list_final_qc': { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id)); }
+    case 'list_final_qc': { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id) && !isStockServiceJob(r, D.service)); }
     case 'list_billing': {
       // Bug fix (2026-09-08): same gap as renderBillingTable -- Phase 5's
       // Internal TRT Stock completion never sets qc_final='pass' or
@@ -9248,6 +9248,13 @@ async function confirmMergeTicket() {
 // still writes the same correction_record + audit entry a manual one does.
 let autoMergeRanThisSession = false;
 async function autoMergeFulfilledTickets() {
+  // Disabled 2026-09-28 (Isaac): every pair this matched was a TRT Stock work
+  // record plus the clinic's replacement -- two legitimate billing lines, not a
+  // duplicate. Merging them deleted the TRT Stock line. They are now kept apart
+  // and labelled instead (see isStockServiceJob). The manual Merge button is
+  // unchanged for real duplicates.
+  return;
+  /* eslint-disable no-unreachable */
   if (autoMergeRanThisSession) return;
   if (!canFinalQC()) return; // same access class as the manual Merge button
   autoMergeRanThisSession = true;
@@ -9267,6 +9274,33 @@ async function autoMergeFulfilledTickets() {
   if (merged) await refreshServiceData();
   if (merged) toast(`Auto-merged ${merged} ticket${merged===1?'':'s'} already fulfilled under a replacement`);
   if (failed) toast(`${failed} ticket${failed===1?'':'s'} matched for auto-merge but did not merge — check the Final QC board`);
+}
+
+// The customer job that went out on this unit as a replacement, or null.
+// Keyed on the replacement's own outgoing_service_job_id foreign key -- not a
+// serial guess -- so it is exact.
+function replacementJobFor(r, rows) {
+  if (!r || !r.request_id) return null;
+  const list = rows || APP.data.service || [];
+  return list.find(x => x && !x.voided
+    && x.outgoing_service_job_id === r.request_id
+    && x.request_id !== r.request_id) || null;
+}
+// A work record that a clinic's replacement went out on. The unit is
+// SoftWave's own stock, so this is a TRT Stock service line with the work
+// done -- never a second line under the clinic's name, and never Leithan's
+// to Final QC (the outgoing unit is QC'd on the clinic's record).
+//
+// A record that was ITSELF fulfilled by a replacement is excluded, and that
+// exclusion is load-bearing. When a clinic's unit is replaced, that unit goes
+// to stock and can later ship to a different clinic. findOutgoingServiceJobId
+// resolves a serial to the most recent job carrying it, so the later clinic's
+// replacement can point back at the FIRST clinic's own job. Without this
+// guard that job -- a real customer line -- would be relabelled TRT Stock and
+// dropped out of Final QC.
+function isStockServiceJob(r, rows) {
+  if (!r || r.replacement_sn) return false;
+  return !!replacementJobFor(r, rows);
 }
 
 function fulfilledUnderReplacementIds(rows) {
@@ -15559,8 +15593,18 @@ function trtStockWorkFromNotes(r) {
 // case-insensitive and trimmed, since serials are typed and scanned.
 function trtStockUsedFor(r) {
   const sn = (r && r.app_sn || '').trim().toUpperCase();
-  if (!sn || !clinicIsTrtStock(r.clinic)) return null;
-  const used = (APP.data.service || []).find(x => x && !x.voided
+  if (!sn) return null;
+  // Two ways a unit is stock: the job is booked under TRT Stock, or a
+  // clinic's replacement went out on it (Isaac 2026-09-28 -- those are
+  // booked under the CLINIC's name, which is what made them look like
+  // duplicates). The explicit foreign key is preferred when present.
+  // Goes through isStockServiceJob, not replacementJobFor directly, so this
+  // line and the Final QC / Tech Activity labelling always agree about what
+  // counts as stock work -- including its guard against a clinic's own job
+  // being pointed at by a later replacement.
+  const linked = isStockServiceJob(r) ? replacementJobFor(r) : null;
+  if (!linked && !clinicIsTrtStock(r.clinic)) return null;
+  const used = linked || (APP.data.service || []).find(x => x && !x.voided
     && x.request_id !== r.request_id
     && (x.replacement_sn || '').trim().toUpperCase() === sn);
   if (!used) return null;
@@ -15579,7 +15623,11 @@ function trtStockUsedForText(r) {
 function techActivityWorkLabel(r) {
   const base = r.work_done || 'Not set';
   const stockWork = trtStockWorkFromNotes(r);
-  return stockWork ? base + ' (TRT Stock \u00b7 ' + stockWork + ')' : base;
+  if (stockWork) return base + ' (TRT Stock \u00b7 ' + stockWork + ')';
+  // Booked under the clinic, but it is stock work -- count it separately
+  // from the clinic's own replacement line (Isaac 2026-09-28).
+  if (isStockServiceJob(r)) return base + ' (TRT Stock)';
+  return base;
 }
 
 function renderTechActivity() {
@@ -15649,7 +15697,7 @@ function showTechActivityDetail(i) {
     ? '<div class="empty-state">Nothing recorded for this technician on that day</div>'
     : list.map(r => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
         <div class="rr-body">
-          <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
+          <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(isStockServiceJob(r) ? 'TRT Stock' : (r.clinic || 'Unknown clinic'))}</div>
           ${(() => { const t = trtStockUsedForText(r); return t ? `<div class="rr-meta" style="color:var(--navy);font-weight:600">${escapeHtml(t)}</div>` : ''; })()}
           <div class="rr-meta">${escapeHtml(techActivityWorkLabel(r))} \u00b7 ${new Date(r.work_completed_at).toLocaleTimeString(undefined, {timeZone:'America/New_York', hour:'numeric', minute:'2-digit'})} \u00b7 ${r.request_id}</div>
         </div>
