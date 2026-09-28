@@ -1,0 +1,30 @@
+-- Client-requested (2026-09-28, Isaac): track the MTS design improvements
+-- (Version 2 strain relief, pressure sensor with oil) per applicator.
+--
+--   "a checkbox for the technicians to check off for each of the two new
+--    parts... the install date/repair order is recorded automatically...
+--    This indicator and install date would need to stay attached to the
+--    Serial Number as it comes back in and out of the service center."
+--
+-- The record has to follow the SERIAL, not any one service ticket, so it
+-- lives on applicators (one row per serial, permanent). One jsonb column
+-- rather than four typed ones so the next design change Isaac wants to
+-- track is just another key -- no further migration.
+--
+-- Shape, one key per part; a key is present only once the part is installed:
+--   {
+--     "strain_relief_v2":    { "on": "2026-11-03", "ticket": "SW-3001",
+--                              "sid": "SRV-...", "by": "Magen", "at": "<iso>" },
+--     "pressure_sensor_oil": { ... }
+--   }
+-- "on" is the Eastern calendar date the box was ticked; "ticket"/"sid" are
+-- the repair it was ticked on (the "repair order").
+--
+-- Additive and safe on the shared database: nullable-free (NOT NULL with a
+-- default, so every existing row is instantly valid), no backfill, no index,
+-- no change to any existing column. The app feature-detects the column, so
+-- the front end can be deployed before or after this runs.
+-- The existing applicators policy (authenticated_softwavetrt, ALL) already
+-- covers writes to it.
+ALTER TABLE public.applicators
+  ADD COLUMN IF NOT EXISTS design_updates jsonb NOT NULL DEFAULT '{}'::jsonb;

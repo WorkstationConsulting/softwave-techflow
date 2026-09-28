@@ -12266,6 +12266,204 @@ async function resumeWaitingReplacement(id) {
   renderActiveJobs();
 }
 
+// ══ DESIGN UPDATES (MTS strain relief / pressure sensor) ═══════════════════
+// Client-requested (2026-09-28, Isaac): MTS is changing two parts, and he needs
+// to track how the improvements perform in the field:
+//   "a checkbox for the technicians to check off for each of the two new
+//    parts... the install date/repair order is recorded automatically...
+//    This indicator and install date would need to stay attached to the
+//    Serial Number as it comes back in and out of the service center...
+//    added to the billing export."
+//
+// The record follows the SERIAL, so it lives on applicators.design_updates
+// (migration 80), not on any one ticket. Nothing here is a schema guess: the
+// column is feature-detected, so this code can ship before or after the
+// migration runs. Until the column exists the checkboxes stay hidden and the
+// export is byte-for-byte what it was.
+const DESIGN_UPDATE_PARTS = [
+  { key: 'strain_relief_v2',    label: 'Version 2 strain relief',  header: 'Version 2 Strain Relief',  short: 'Strain Relief' },
+  { key: 'pressure_sensor_oil', label: 'Pressure sensor with oil', header: 'Pressure Sensor with Oil', short: 'Pressure Sensor' },
+];
+// Serial-number cutover: from this number up, new applicators already have the
+// part fitted at the factory and should read as installed without a tech
+// ticking anything. Isaac has not given the numbers yet, so both are null and
+// the rule is inert. Per series because the two prefixes number independently.
+// To switch it on, e.g.: { strain_relief_v2: { OP155S: 9000, OP155: 14000 } }
+const DESIGN_CUTOVER = { strain_relief_v2: null, pressure_sensor_oil: null };
+function designCutoverApplies(sn, key) {
+  const cfg = DESIGN_CUTOVER[key];
+  if (!cfg) return false;
+  const m = /^(OP155S|OP155)(\d+)$/i.exec(String(sn || '').trim());
+  if (!m) return false;
+  const cut = cfg[m[1].toUpperCase()];
+  return cut != null && parseInt(m[2], 10) >= cut;
+}
+let designUpdatesBySn = {};
+let designUpdatesAvailable = null;   // null = not checked yet, false = column missing
+const designUpdateDraft = {};        // in-progress ticks, so a background refresh can't wipe them
+
+// What one export row should say about one part. "As of" that repair: a unit
+// serviced BEFORE the part went in must read FALSE on that older row, or the
+// reliability report would credit the new part with failures it never had.
+function designPartStateForRow(du, key, sn, row) {
+  if (designCutoverApplies(sn, key)) return { on: true, date: 'Factory', sid: '' };
+  const part = du && du[key];
+  if (!part) return { on: false, date: '', sid: '' };
+  const rowDate = (row && (row.date_completed || row.date)) || '';
+  const sameRepair = !!(part.sid && row && row.service_display_id && part.sid === row.service_display_id);
+  const asOf = sameRepair || !rowDate || !part.on || part.on <= rowDate;
+  return asOf ? { on: true, date: part.on || '', sid: part.sid || part.ticket || '' } : { on: false, date: '', sid: '' };
+}
+
+// Applies a tech's ticks to a serial's existing record. First install wins: a
+// later repair ticking the same part never moves the original date. A tech can
+// only UNDO their own tick (same ticket), never someone else's earlier install.
+function mergeDesignChoices(du, choices, ctx) {
+  const next = { ...(du || {}) };
+  const installed = [], removed = [];
+  for (const p of DESIGN_UPDATE_PARTS) {
+    if (!(p.key in choices)) continue;
+    const want = !!choices[p.key], have = next[p.key];
+    if (want && !have) {
+      next[p.key] = { on: ctx.today, ticket: ctx.ticket, sid: ctx.sid || '', by: ctx.by, at: ctx.atIso };
+      installed.push(p.key);
+    } else if (!want && have && have.ticket === ctx.ticket) {
+      delete next[p.key];
+      removed.push(p.key);
+    }
+  }
+  return { du: next, installed, removed, changed: installed.length + removed.length > 0 };
+}
+
+async function loadDesignUpdatesFor(sns) {
+  if (designUpdatesAvailable === false) return;
+  const list = [...new Set((sns || []).filter(Boolean))];
+  if (!list.length) return;
+  const { data, error } = await sb.from('applicators').select('app_sn,design_updates').in('app_sn', list);
+  if (error) {
+    // 42703 = undefined column: migration 80 has not been run yet. Anything
+    // else (a dropped connection) is left unknown so the next render retries.
+    if (error.code === '42703' || /design_updates/.test(error.message || '')) designUpdatesAvailable = false;
+    return;
+  }
+  designUpdatesAvailable = true;
+  list.forEach(sn => { designUpdatesBySn[sn] = {}; });
+  (data || []).forEach(a => { designUpdatesBySn[a.app_sn] = a.design_updates || {}; });
+}
+
+function designUpdateBoxesHtml(id, sn) {
+  const du = designUpdatesBySn[sn] || {};
+  return DESIGN_UPDATE_PARTS.map(p => {
+    const have = du[p.key];
+    const factory = !have && designCutoverApplies(sn, p.key);
+    // Already fitted on an EARLIER repair (or at the factory): show it ticked
+    // and locked, so it can't be re-dated or ticked off by mistake.
+    const locked = factory || (have && have.ticket !== id);
+    const draft = (designUpdateDraft[id] || {})[p.key];
+    const checked = locked || (draft !== undefined ? draft : !!have);
+    const note = factory ? 'Fitted at the factory'
+      : have ? 'Installed ' + escapeHtml(have.on || '') + (have.sid || have.ticket ? ' · ' + escapeHtml(have.sid || have.ticket) : '')
+      : '';
+    return `<label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:${locked ? 'default' : 'pointer'}"><input type="checkbox" id="jdu-${p.key}-${id}" ${checked ? 'checked' : ''} ${locked ? 'disabled' : ''} onchange="onDesignUpdateChange('${id}')"> ${p.label}${note ? ` <span style="color:var(--faint)">${note}</span>` : ''}</label>`;
+  }).join('');
+}
+function onDesignUpdateChange(id) {
+  const d = designUpdateDraft[id] || (designUpdateDraft[id] = {});
+  DESIGN_UPDATE_PARTS.forEach(p => {
+    const el = document.getElementById('jdu-' + p.key + '-' + id);
+    if (el && !el.disabled) d[p.key] = el.checked;
+  });
+}
+// Fills the placeholder in each Active Jobs card. Runs after the cards render,
+// and does nothing at all until the column exists.
+async function hydrateDesignUpdateBoxes(jobs) {
+  await loadDesignUpdatesFor(jobs.map(r => r.app_sn));
+  if (designUpdatesAvailable !== true) return;
+  jobs.forEach(r => {
+    const box = document.getElementById('jdu-' + r.request_id);
+    const wrap = document.getElementById('jdu-wrap-' + r.request_id);
+    if (!box || !wrap) return;
+    box.innerHTML = designUpdateBoxesHtml(r.request_id, r.app_sn);
+    wrap.style.display = '';
+  });
+}
+// Read the ticks BEFORE the save round trip: the card re-renders (or is removed
+// entirely on Transfer) as soon as the save lands, taking the checkboxes with it.
+// null = no editable boxes on screen, so there is nothing to record.
+function collectDesignUpdateChoices(id) {
+  const out = {};
+  let any = false;
+  for (const p of DESIGN_UPDATE_PARTS) {
+    const el = document.getElementById('jdu-' + p.key + '-' + id);
+    if (!el || el.disabled) continue;
+    out[p.key] = !!el.checked;
+    any = true;
+  }
+  return any ? out : null;
+}
+// Called after a save has succeeded. A failure here must never undo or block
+// the repair save that already went through, so it only warns.
+async function recordDesignUpdates(id, choices) {
+  if (!choices || designUpdatesAvailable !== true) return;
+  try {
+    const r = APP.data.service.find(x => x.request_id === id);
+    const sn = r && r.app_sn;
+    if (!sn) return;
+    const { data, error } = await sb.from('applicators').select('design_updates').eq('app_sn', sn).maybeSingle();
+    if (error) throw error;
+    if (!data) return;   // no applicators row for this serial, so nothing to attach it to
+    const now = new Date().toISOString();
+    const res = mergeDesignChoices(data.design_updates, choices, {
+      ticket: id, sid: r.service_display_id || '', by: APP.session.name, today: nyDateFromTs(now), atIso: now,
+    });
+    delete designUpdateDraft[id];
+    if (!res.changed) return;
+    const { error: upErr } = await sb.from('applicators').update({ design_updates: res.du }).eq('app_sn', sn);
+    if (upErr) throw upErr;
+    designUpdatesBySn[sn] = res.du;
+    const labelOf = k => (DESIGN_UPDATE_PARTS.find(p => p.key === k) || {}).label || k;
+    res.installed.forEach(k => logAudit('work', 'Design update installed', `${labelOf(k)} on ${sn}`, id, sn, APP.session.name));
+    res.removed.forEach(k => logAudit('work', 'Design update un-ticked', `${labelOf(k)} on ${sn}`, id, sn, APP.session.name));
+    toast(res.installed.length ? `Recorded on ${sn}: ${res.installed.map(labelOf).join(', ')}` : `Removed from ${sn}: ${res.removed.map(labelOf).join(', ')}`);
+  } catch (e) {
+    toast('Saved, but the part install could not be recorded: ' + (e.message || e));
+  }
+}
+// Extra CSV columns for the accounting export -- CSV only. The Google Sheet
+// push keeps its exact current width (ACCOUNTING_KEYS is untouched), so
+// nothing lands in a column of Amanda's master sheet it did not land in before.
+// Empty (no columns, identical file to today) until the migration has run.
+async function designUpdateExportColumns(rows) {
+  const none = { headers: [], values: [] };
+  // Already known to be missing (an Active Jobs render found out) -- skip the
+  // doomed round trip so the export behaves exactly as it always did.
+  if (designUpdatesAvailable === false) return none;
+  const sns = [...new Set(rows.map(r => r.app_sn).filter(Boolean))];
+  if (!sns.length) return none;
+  const bySn = {};
+  for (let i = 0; i < sns.length; i += 150) {
+    const { data, error } = await sb.from('applicators').select('app_sn,design_updates').in('app_sn', sns.slice(i, i + 150));
+    if (error) {
+      if (error.code === '42703' || /design_updates/.test(error.message || '')) { designUpdatesAvailable = false; return none; }
+      toast('The part-install columns could not be added to this export (' + (error.message || 'lookup failed') + ')');
+      return none;
+    }
+    (data || []).forEach(a => { bySn[a.app_sn] = a.design_updates || {}; });
+  }
+  const headers = [];
+  DESIGN_UPDATE_PARTS.forEach(p => headers.push(p.header, p.short + ' Install Date', p.short + ' Install Service ID'));
+  const values = rows.map(r => {
+    const out = [];
+    DESIGN_UPDATE_PARTS.forEach(p => {
+      const s = designPartStateForRow(bySn[r.app_sn], p.key, r.app_sn, r);
+      out.push(s.on ? 'TRUE' : 'FALSE', s.date, s.sid);
+    });
+    return out;
+  });
+  return { headers, values };
+}
+// ══ END DESIGN UPDATES ═════════════════════════════════════════════════════
+
 async function renderActiveJobs() {
   renderActiveJobsAnnouncements();
   const me = APP.session.name;
@@ -12579,6 +12777,13 @@ async function renderActiveJobs() {
               <div class="wip-label">Parts Replaced / Reason</div>
               <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
             </div>
+            <!-- Isaac 2026-09-28: tick when the new MTS part goes on. Filled in and
+                 revealed by hydrateDesignUpdateBoxes only once the design_updates
+                 column exists, so this stays invisible until then. -->
+            <div class="wip-field inline-grid single" id="jdu-wrap-${r.request_id}" style="display:none">
+              <div class="wip-label">Design updates fitted <span style="color:var(--faint);font-weight:400">(tick when you install the new part on this unit)</span></div>
+              <div id="jdu-${r.request_id}" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px"></div>
+            </div>
           </div>
           <div class="wip-col" id="jcol-outgoing-${r.request_id}" style="display:${needsReplSn?'block':'none'}">
             <div class="wip-col-label">Outgoing Unit</div>
@@ -12845,6 +13050,9 @@ async function renderActiveJobs() {
     // Restore Parts Replaced chips -- see partsSnapshot above.
     if (partsSnapshot) setRepairTags('jp-'+reopenId, partsSnapshot);
   }
+  // Isaac 2026-09-28: design-update checkboxes. Async and non-blocking; a
+  // failure here only means the boxes stay hidden.
+  hydrateDesignUpdateBoxes(combined).catch(() => {});
 }
 
 function toggleJobCard(id) {
@@ -13196,6 +13404,7 @@ async function completeInternalStock(id) {
   if (btn?.disabled) return;
   const origText = btn?.textContent;
   if (btn) { btn.disabled = true; btn.textContent = 'Completing…'; }
+  const designChoices = collectDesignUpdateChoices(id);
   try {
     const result = await api('complete_internal_stock', {
       request_id: id, app_type: appType, work_done: w,
@@ -13207,6 +13416,7 @@ async function completeInternalStock(id) {
       user: APP.session.name,
     });
     if (!result) return; // case already toasted the real error
+    await recordDesignUpdates(id, designChoices);
     // Bug fix (2026-09-16, found while removing the recharge-sheet-
     // required gate above): this always said "billed (no Final QC
     // required)" even for REFURB/REPAIR-REFURB, which actually routes to
@@ -13460,6 +13670,9 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // treatment saveQuickUpdate's button already had, applied here too.
   const inlineSaveBtn = document.getElementById(markDone ? 'jdone-'+id : 'jsave-'+id);
   if (inlineSaveBtn) { inlineSaveBtn.disabled = true; inlineSaveBtn.dataset.origText = inlineSaveBtn.textContent; inlineSaveBtn.textContent = markDone ? 'Sending…' : 'Saving…'; }
+  // Isaac 2026-09-28: read the design-update ticks now -- the card re-renders
+  // (or disappears on Transfer) as soon as the save lands.
+  const designChoices = collectDesignUpdateChoices(id);
   const result = await api('update_status', params);
   if (!result) {
     // No re-render on this path (nothing changed), so the disabled state
@@ -13467,6 +13680,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     if (inlineSaveBtn) { inlineSaveBtn.disabled = false; inlineSaveBtn.textContent = inlineSaveBtn.dataset.origText || inlineSaveBtn.textContent; }
     return; // demoApi's case already toasted the real error -- don't also claim success
   }
+  await recordDesignUpdates(id, designChoices);
   // REMOVED (2026-09-08): the applicators-table sync for RETURN TO STOCK
   // used to happen here, paired with the status override just removed
   // above -- now redundant, case 'final_qc' does this same sync itself
@@ -21016,7 +21230,7 @@ function getAccountingRows(from, to, basis) {
     });
 }
 
-function exportAccountingSheet() {
+async function exportAccountingSheet() {
   const from = document.getElementById('acctExportFrom').value;
   const to = document.getElementById('acctExportTo').value;
   const basis = document.getElementById('acctExportDateBasis')?.value || 'qc';
@@ -21034,10 +21248,13 @@ function exportAccountingSheet() {
   // someone switches the basis dropdown. Header now spells out exactly
   // which one it is, every time, so there's never ambiguity reading the
   // sheet without the context of which dropdown option was picked.
-  const dateHeaders = [...ACCOUNTING_HEADERS];
+  // Isaac 2026-09-28: version-2 strain relief / pressure-sensor-with-oil columns,
+  // CSV only. Empty until migration 80 has run, so the file is unchanged before that.
+  const designCols = await designUpdateExportColumns(rows);
+  const dateHeaders = [...ACCOUNTING_HEADERS, ...designCols.headers];
   dateHeaders[0] = basis === 'qc' ? 'Date (QC’d)' : 'Date (Work Completed)';
   const csv = [dateHeaders.join(','),
-    ...rows.map(r => ACCOUNTING_KEYS.map(k => `"${String(r[k]||'').replace(/"/g,'""')}"`).join(','))
+    ...rows.map((r, i) => [...ACCOUNTING_KEYS.map(k => r[k]), ...(designCols.values[i] || [])].map(v => `"${String(v||'').replace(/"/g,'""')}"`).join(','))
   ].join('\n');
   // Real live bug (2026-09-08, reported: "let's fix wtv that extra ǎË
   // is"): a CSV with no UTF-8 BOM opened in Excel on Windows defaults to

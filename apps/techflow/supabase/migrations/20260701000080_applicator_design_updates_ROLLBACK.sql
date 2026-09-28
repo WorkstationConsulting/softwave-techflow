@@ -1,0 +1,11 @@
+-- Undo for 20260701000080_applicator_design_updates.sql
+--
+-- WARNING: this drops the recorded install dates for every serial. Only run
+-- it if nothing real has been recorded yet, or after exporting the column:
+--   SELECT app_sn, design_updates FROM public.applicators
+--   WHERE design_updates <> '{}'::jsonb;
+--
+-- The front end feature-detects the column, so dropping it simply hides the
+-- checkboxes and leaves the export without the design-update columns; nothing
+-- else in the app depends on it.
+ALTER TABLE public.applicators DROP COLUMN IF EXISTS design_updates;
