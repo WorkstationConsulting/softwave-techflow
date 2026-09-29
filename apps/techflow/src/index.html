@@ -4908,7 +4908,7 @@ canvas { max-width: 100%; }
         <input type="checkbox" id="editCanFinalQC" style="accent-color:var(--navy);width:14px;height:14px">
         Can perform Final QC + create billing entries
       </label>
-      <div style="font-size:11px;color:var(--faint);margin-top:8px">Taylor can toggle these when Perry, Alex, or any tech is covering for Terence or Leithan.</div>
+      <div style="font-size:11px;color:var(--faint);margin-top:8px">These follow the job, not the person \u2014 tick them for whoever is covering the role.</div>
       <!-- Client-requested (2026-09-16, Isaac): Ready Queue sort options
            (Credit Hold/Needs Sorting/Out of Order/straight to TRT Stock)
            tied to a real, reassignable permission -- not admin role, not
@@ -4916,6 +4916,14 @@ canvas { max-width: 100%; }
       <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer;margin-top:10px">
         <input type="checkbox" id="editCanTriageReadyQueue" style="accent-color:var(--navy);width:14px;height:14px">
         Can sort Ready Queue (Credit Hold / Needs Sorting / Out of Order / TRT Stock)
+      </label>
+      <!-- Added 2026-09-29. users.can_stage_ship already existed and was
+           loaded on every sign-in, but had no toggle and was read nowhere --
+           the shipping job was keyed on the name 'Perry' instead, so renaming
+           that account took shipping down mid-day. This is the real control. -->
+      <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer;margin-top:10px">
+        <input type="checkbox" id="editCanStageShip" style="accent-color:var(--navy);width:14px;height:14px">
+        Staging &amp; shipping only (Box &amp; Ship view, no Final QC or Recharge)
       </label>
       <!-- Client-requested (2026-08-15 call): "View Only" for accounts like
            the Operational Director -- can see statuses without making
@@ -8494,9 +8502,9 @@ function startSession(u, colorIdx=0) {
   // renderMyHistory) instead of what he's worked on.
   ['stabReady','stabActive','stabAdhoc','stabImpSpread','stabRcDrafts','stabTrtStock'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.style.display = (u.name === 'Perry') ? 'none' : '';
+    if (el) el.style.display = isShippingOnly(u) ? 'none' : '';
   });
-  if (u.name === 'Perry') {
+  if (isShippingOnly(u)) {
     const historyTab = document.getElementById('stabHistory');
     if (historyTab) setSub(historyTab, 'sub-history');
   }
@@ -8607,7 +8615,16 @@ function renderWorkDoneSelects() {
   if (partsEl) { const current = getRepairTags('quPartsTags'); partsEl.innerHTML = repairTagChipsHtml(current, 'quPartsTags'); }
 }
 
-function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && u.name!=='Perry' && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
+// Whose job is staging and confirming shipments. Driven by the real,
+// admin-settable capability (users.can_stage_ship) -- never by anyone's name.
+// Renaming a person, or handing the job to someone else, must never change
+// what the software lets them do.
+function isShippingOnly(u) {
+  const user = u || APP.data.users.find(x => x.user_id === APP.session?.user_id);
+  return !!(user && user.can_stage_ship);
+}
+
+function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return u && !isShippingOnly(u) && (u.role==='billing'||u.role==='admin'||u.can_final_qc); }
 // Client-requested (2026-09-16, Isaac): Ready Queue sort options (Credit
 // Hold/Needs Sorting/Out of Order/straight to TRT Stock) for whoever
 // actually does intake triage -- "let it be under her role... if we give
@@ -8863,7 +8880,7 @@ function buildNav() {
   // the full generator screen (still restricted there), but the nav item
   // now takes him straight to his own Final QC / Electrical Safety flow
   // instead of being invisible. See the matching goTo() change below.
-  const hiddenRechargeUser = ['Perry'].includes(APP.session?.name);
+  const hiddenRechargeUser = isShippingOnly();
   sections = sections.map(sec => ({ ...sec, items: sec.items.filter(item => !(hiddenRechargeUser && (item.id === 'recharge' || (item.href && item.href.includes('swrecharge'))))) }));
   // Perry's old "Awaiting Shipping · Box & Ship" manual form is retired --
   // replaced by Scan to Ship (see view-scanship / case 'scan_ship'), a
@@ -8872,7 +8889,7 @@ function buildNav() {
   // renderAdmin()/awaitingShippingPanel code is left in place but
   // permanently hidden, not deleted, matching how this app retires a
   // feature elsewhere (e.g. the Repair/MTS Log nav entry).
-  if (APP.session?.name === 'Perry') {
+  if (isShippingOnly()) {
     sections = sections.map(sec => sec.section === 'WORKFLOW'
       ? { ...sec, items: [...sec.items.filter(item => !(item.id==='recharge' || (item.href && item.href.includes('swrecharge')))), { id:'scanship', icon:'scan', label:'Scan to Ship' }] }
       : sec);
@@ -8971,7 +8988,7 @@ function stopMyWorkAutoRefresh() {
   if (myWorkInterval) { clearInterval(myWorkInterval); myWorkInterval = null; }
 }
 function goTo(id, el) {
-  const hiddenRechargeUser = ['Perry'].includes(APP.session?.name);
+  const hiddenRechargeUser = isShippingOnly();
   if (id === 'recharge' && hiddenRechargeUser) {
     toast('Recharge Sheet is not available for this user.');
     id = 'live';
@@ -15972,7 +15989,7 @@ function renderMyHistory() {
   // Row cap, applied AFTER the sort below -- see the note there for why
   // the order of those two operations matters.
   let cap = 100;
-  if (me === 'Perry') {
+  if (isShippingOnly()) {
     cap = 30;
     h = APP.data.service.filter(r => r.confirmed_shipped_by===me);
   } else if (myHistoryFilter === 'all_final_qc') {
@@ -16204,7 +16221,7 @@ async function renderAdmin() {
   // this same view via his "Awaiting Shipping · Box & Ship" nav item, so
   // this can't rely on nav-level hiding alone.
   const isFullAdmin = APP.session.role !== 'tech' && APP.session.role !== 'billing';
-  const isPerry = APP.session?.name === 'Perry';
+  const isPerry = isShippingOnly();
   const canFinalHere = !isPerry && (APP.session.role === 'billing' || APP.session.role === 'admin' || canFinalQC());
   ['adminCheckInPanel','adminTriageGrid','adminExportBtnWrap','adminTechViewPanel'].forEach(id => {
     const el = document.getElementById(id);
@@ -16501,7 +16518,7 @@ function checkFqTrackingFormat() {
 // values are untouched -- UI/computation removal only, same treatment as
 // shipping_cost's removal on 2026-08-18.
 function openFinalQc(id) {
-  if (APP.session?.name === 'Perry') { toast('Perry does not have Final QC access — ask Leithan, Taylor, or Terence.'); return; }
+  if (isShippingOnly()) { toast('Your account is set up for staging and shipping, not Final QC — ask whoever holds Final QC.'); return; }
   const r = APP.data.service.find(s => s.request_id===id);
   if (!r) return;
   pendingFinalQc = r;
@@ -18156,6 +18173,8 @@ function openDrawer(userId) {
   const fqc = document.getElementById('editCanFinalQC');
   const vo = document.getElementById('editViewOnly');
   const trq = document.getElementById('editCanTriageReadyQueue');
+  const css = document.getElementById('editCanStageShip');
+  if (css) css.checked = !!u.can_stage_ship;
   if (userId) {
     const u = APP.data.users.find(x => x.user_id===userId);
     document.getElementById('drawerTitle').textContent = 'Edit User';
@@ -18199,6 +18218,7 @@ async function saveUserAction() {
   const can_final_qc = document.getElementById('editCanFinalQC')?.checked || false;
   const view_only = document.getElementById('editViewOnly')?.checked || false;
   const can_triage_ready_queue = document.getElementById('editCanTriageReadyQueue')?.checked || false;
+  const can_stage_ship = document.getElementById('editCanStageShip')?.checked || false;
   if (!name) { toast('Name required'); return; }
   // Client-requested (2026-08-17): was locked to exactly 4 numeric digits
   // -- check_tech_pin already does a plain bcrypt comparison against
@@ -18238,6 +18258,10 @@ async function saveUserAction() {
     p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id || null,
     p_name: name, p_role: role, p_active: active, p_can_room_qc: false, p_can_final_qc: can_final_qc,
     p_view_only: view_only, p_can_triage_ready_queue: can_triage_ready_queue,
+    // Migration 82. Without this parameter the toggle reads the checkbox and
+    // then silently drops it -- exactly the failure described above for
+    // can_triage_ready_queue before migration 77 fixed it.
+    p_can_stage_ship: can_stage_ship,
   });
   if (error) { toast(friendlyError(error, 'Save failed')); return; }
 
@@ -18328,6 +18352,7 @@ async function toggleActive(id) {
   const { error } = await sb.rpc('admin_upsert_user', {
     p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_target_id: id,
     p_name: u.name, p_role: u.role, p_active: !u.active, p_can_room_qc: u.can_room_qc, p_can_final_qc: u.can_final_qc,
+    p_can_stage_ship: u.can_stage_ship,
     p_view_only: !!u.view_only, p_can_triage_ready_queue: !!u.can_triage_ready_queue,
   });
   if (error) { toast(friendlyError(error, 'Update failed')); return; }
@@ -19380,7 +19405,7 @@ async function rcFilenameFor(type, serial, dedupSuffix) {
 }
 
 function rcOpenConfirm() {
-  if (['Perry','Leithan'].includes(APP.session?.name)) { toast('Recharge Sheet generator is restricted for this user.'); return; }
+  if (isShippingOnly() || APP.session?.name === 'Leithan') { toast('Recharge Sheet generator is restricted for this user.'); return; }
   const input = rcReadInput();
   document.getElementById('rcConfirmType').textContent = input.applicatorType;
   document.getElementById('rcConfirmSerial').textContent = input.applicatorSerial;
@@ -19463,7 +19488,7 @@ async function rcSaveForLeithan() {
 
 async function rcConfirmGenerate() {
   if (rcGenerating) return;
-  if (APP.session?.name === 'Perry') { toast('Recharge Sheet generator is restricted for this user.'); return; }
+  if (isShippingOnly()) { toast('Recharge Sheet generator is restricted for this user.'); return; }
   // Client-requested (2026-09-11, Isaac): "techs don't have the device to
   // do the electrical safety tests in the tech room so they can't input
   // that but fill out the sheet" -- confirmed against real data every TRT
@@ -19637,7 +19662,7 @@ function renderRechargeSheet() {
   // Client-requested (2026-08-27): Leithan is no longer blocked here --
   // he gets the reduced Electrical Safety + sign-off flow instead (see
   // rcValidate/.rc-tech-only). Perry stays fully restricted, unchanged.
-  const restricted = APP.session?.name === 'Perry';
+  const restricted = isShippingOnly();
   if (restricted) {
     const genBtn = document.getElementById('rcGenerateBtn');
     if (genBtn) { genBtn.disabled = true; genBtn.textContent = 'Recharge Sheet is not available for this user'; }
