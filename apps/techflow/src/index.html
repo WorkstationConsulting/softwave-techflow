@@ -12971,7 +12971,7 @@ async function renderActiveJobs() {
               </div>
             </div>
             <div class="wip-field inline-grid single">
-              <div class="wip-label">Parts Replaced / Reason</div>
+              <div class="wip-label">Parts Replaced / Reason${['REPAIR','REPAIR-REFURB'].includes(currentWork) ? ' *' : ''}</div>
               <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
             </div>
           </div>
@@ -13704,13 +13704,31 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // Reference Drive Levels 1-10 is the read-only field auto-synced from
   // Outgoing Shock Count -- still required in the sense that Outgoing
   // Shock Count itself has to be filled in for it to have a value.
+  const actualShockVal = document.getElementById('js-'+id)?.value.trim() || '';
   const elPosVal = document.getElementById('jelpos-'+id)?.value.trim() || '';
   const electrodeSnVal = document.getElementById('jelecsn-'+id)?.value.trim() || '';
   const ref110Val = document.getElementById('jref110-'+id)?.value.trim() || '';
   const ref1116Val = document.getElementById('jref1116-'+id)?.value.trim() || '';
   if (markDone && ['REFURB','REPAIR-REFURB'].includes(wu)) {
-    if (!elPosVal || !ref110Val || !ref1116Val) {
-      toast('El_Pos, Outgoing Shock Count, and Reference Drive Levels 11-16 are all required for REFURB/REPAIR-REFURB before Final QC.');
+    // Actual Shock Count added 2026-09-29 (Isaac: "make all the other fields
+    // mandatory like the el POS") -- it was the one recharge figure on this
+    // card with no guard, and the one sitting empty in his screenshot.
+    if (!actualShockVal || !elPosVal || !ref110Val || !ref1116Val) {
+      toast('Actual Shock Count, El_Pos, Outgoing Shock Count and Reference Drive Levels 11-16 are all required for REFURB/REPAIR-REFURB before Final QC.');
+      return;
+    }
+  }
+  // Isaac 2026-09-29: "make it compulsory to also select a part (other than
+  // electrode) if refurb+repair or repair is selected". A repair means
+  // something was actually replaced, and recording WHICH part is the whole
+  // point of the chips -- an electrode swap on its own does not say what was
+  // repaired. 'no-problem-found' does not count either: it is the explicit
+  // opposite of a repair.
+  if (markDone && ['REPAIR','REPAIR-REFURB'].includes(wu)) {
+    const chosen = getRepairTags('jp-'+id).split(',').map(s => s.trim()).filter(Boolean);
+    const realPart = chosen.some(t => !/electrode|no-?problem-?found/i.test(t));
+    if (!realPart) {
+      toast('Pick the part that was replaced (something other than the electrode) before sending a ' + w + ' to Final QC.');
       return;
     }
   }
