@@ -2612,26 +2612,26 @@ canvas { max-width: 100%; }
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
-          <!-- Client-requested (2026-08-17): "add the confirmed shipped
-               tab to the bottom for everyone to see" -- no visibility
-               restriction (unlike Backlog/Check-In above, this one's open
-               to every role). -->
-          <div class="stab" id="stabConfirmedShipped" onclick="setSub(this,'sub-confirmedshipped')">Confirmed Shipped <span class="stab-badge" id="confirmedShippedCount">0</span></div>
-          <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
-          <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
-          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
           <!-- Client-requested (2026-09-01 call, per the handbook's own
                "waiting on a replacement" framing): tab display label only
                -- 'Backlog' as a status value/id (stabBacklog, sub-backlog,
                setSub target, DB status string) is untouched, same
                display-only rename pattern as RTS -> TRT Stock earlier. -->
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Held Units <span class="stab-badge" id="backlogTabCount">0</span></div>
+          <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
+          <!-- Client-requested (2026-08-17): "add the confirmed shipped
+               tab to the bottom for everyone to see" -- no visibility
+               restriction (unlike Backlog/Check-In above, this one's open
+               to every role). -->
+          <div class="stab" id="stabConfirmedShipped" onclick="setSub(this,'sub-confirmedshipped')">Confirmed Shipped <span class="stab-badge" id="confirmedShippedCount">0</span></div>
+          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
           <!-- Client-requested (2026-09-10 pt 2, Isaac): Taylor gets a
                dedicated Credit Hold tab (she can technically see it via the
                Held tab's filter, but she wanted the same standalone visual
                view the other buckets have). Taylor-only, wired in the same
                forEach that hides her other tabs. -->
           <div class="stab" id="stabCreditHold" style="display:none" onclick="setSub(this,'sub-credithold')">Credit Hold <span class="stab-badge" id="creditHoldTabCount">0</span></div>
+          <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -2996,7 +2996,7 @@ canvas { max-width: 100%; }
                 <span class="p-title">Waiting for Replacement</span>
                 <span class="p-meta">grabbed, then deferred · not assigned to anyone</span>
               </div>
-              <input type="text" id="backlogSearch" placeholder="Search serial…" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+              <input type="text" id="backlogSearch" placeholder="Search backlog — serial or clinic…" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
               <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="backlogNeedsReplOnly" onchange="renderBacklogTab()"> Needs Replacement only</label>
               <input type="date" id="backlogDateFilter" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
               <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="setDateFilterToday('backlogDateFilter','renderBacklogTab')">Today</button>
@@ -3016,7 +3016,7 @@ canvas { max-width: 100%; }
                 <span class="p-meta">held units · not in the Ready Queue</span>
                 <span class="p-meta mono" style="font-size:11px" id="heldTabCount">—</span>
               </div>
-              <input type="text" id="heldSearch" placeholder="Search serial…" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:180px">
+              <input type="text" id="heldSearch" placeholder="Search held units — serial or clinic…" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:180px">
               <input type="date" id="heldDateFilter" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
               <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="setDateFilterToday('heldDateFilter','renderHeldTab')">Today</button>
               <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="clearDateFilter('heldDateFilter','renderHeldTab')">Clear</button>
@@ -3208,7 +3208,7 @@ canvas { max-width: 100%; }
                 <span class="p-title">TRT Stock</span>
                 <span class="p-meta">internal units · not tied to a customer</span>
               </div>
-              <input type="text" id="trtStockSearch" placeholder="Search serial…" oninput="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+              <input type="text" id="trtStockSearch" placeholder="Search TRT stock — serial or clinic…" oninput="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
               <select id="trtStockConditionFilter" onchange="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
                 <option value="">All conditions</option>
                 <option value="needs_work">Needs Work</option>
@@ -5426,6 +5426,12 @@ function applySnCap(snInputId, appType) {}
 function applySnTypePrefix(snInputId, appType) {
   const el = document.getElementById(snInputId);
   if (!el) return;
+  // Client-reported (2026-09-29, Isaac): tick "App SN unknown", then pick an
+  // App Type, and the prefix was written straight back into the field the
+  // checkbox had just emptied -- "if they choose a different app SN after
+  // they clicked it, it stays". The field is disabled precisely because the
+  // serial is unknown, so nothing may auto-fill it.
+  if (el.disabled) return;
   if (appType === '100 CART' || appType === 'S CART' || !appType) return;
   const want = appType === '100 APP' ? 'OP155' : 'OP155S';
   const cur = el.value.trim();
@@ -11735,7 +11741,11 @@ function syncReplSnUnknown(snInputId, checkboxId) {
   const snEl = document.getElementById(snInputId);
   if (snEl) {
     snEl.disabled = checked;
-    if (checked) snEl.value = '';
+    // Isaac: "every time you click this, it auto clears it out every time,
+    // doesn't matter if you click a new SN or not". Cleared on BOTH ticking
+    // and unticking -- unticking used to leave behind whatever the App Type
+    // prefix had auto-filled while the box was disabled.
+    snEl.value = '';
     // Client-requested (2026-09-08, later call): show "unknown" clearly,
     // highlighted, instead of just an empty/disabled-looking field.
     // Capture the real original placeholder BEFORE ever overwriting it.
@@ -11936,7 +11946,7 @@ function renderTrtStockTab() {
   if (countEl) countEl.textContent = allTrt.length;
   // Client-requested (2026-08-24): serial search on every list screen.
   const trtQ = (document.getElementById('trtStockSearch')?.value||'').trim().toLowerCase();
-  let rows = trtQ ? allTrt.filter(r => (r.app_sn||'').toLowerCase().includes(trtQ)) : allTrt;
+  let rows = trtQ ? allTrt.filter(r => matchesSnOrClinic(r, trtQ)) : allTrt;
   rows = rows.filter(r => matchesDateFilter(r, 'trtStockDateFilter'));
   if (document.getElementById('trtStockReturnOnly')?.checked) {
     rows = rows.filter(r => (r.work_done||'').toUpperCase() === 'RETURN TO STOCK');
@@ -12094,6 +12104,15 @@ async function showTrtLastActivityModal(appSn) {
   }).join('');
 }
 
+// Isaac 2026-09-29: "You should be able to search by clinic and by SN." These
+// three lists each matched the serial only, so a tech who knew the clinic but
+// not the serial had nothing to type. Shared so they stay in step.
+function matchesSnOrClinic(r, q) {
+  if (!q) return true;
+  return (r.app_sn || '').toLowerCase().includes(q)
+    || (r.clinic || '').toLowerCase().includes(q)
+    || (r.replacement_sn || '').toLowerCase().includes(q);
+}
 function renderBacklogTab() {
   const allBacklog = APP.data.service.filter(r => r.status === 'Backlog');
   // backlogTabCount doubles as this tab's nav badge (see stabBacklog) --
@@ -12102,7 +12121,7 @@ function renderBacklogTab() {
   if (countEl) countEl.textContent = allBacklog.length;
   // Client-requested (2026-08-24): serial search on every list screen.
   const backlogQ = (document.getElementById('backlogSearch')?.value||'').trim().toLowerCase();
-  let rows = backlogQ ? allBacklog.filter(r => (r.app_sn||'').toLowerCase().includes(backlogQ)) : allBacklog;
+  let rows = backlogQ ? allBacklog.filter(r => matchesSnOrClinic(r, backlogQ)) : allBacklog;
   rows = rows.filter(r => matchesDateFilter(r, 'backlogDateFilter'));
   if (document.getElementById('backlogNeedsReplOnly')?.checked) {
     rows = rows.filter(r => NEEDS_REPLACEMENT_SN.has((r.work_done||'').toUpperCase()) && !r.replacement_sn);
@@ -12304,7 +12323,7 @@ function renderHeldTab() {
   let rows = allHeld.filter(r => heldTabFilter === 'To MTS' ? (r.status === 'To MTS' || isMtsBacklog(r)) : r.status === heldTabFilter);
   // Client-requested (2026-08-24): serial search on every list screen.
   const heldQ = (document.getElementById('heldSearch')?.value||'').trim().toLowerCase();
-  if (heldQ) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(heldQ));
+  if (heldQ) rows = rows.filter(r => matchesSnOrClinic(r, heldQ));
   // Client-requested (2026-09-03): date filter, same as every other
   // applicator-list screen.
   rows = rows.filter(r => matchesDateFilter(r, 'heldDateFilter'));
