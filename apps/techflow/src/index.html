@@ -4609,6 +4609,17 @@ canvas { max-width: 100%; }
           <button class="primary-action" style="width:100%;margin-top:12px" onclick="submitScanShip()">Verify Shipment →</button>
           <div id="scanShipResult" style="margin-top:14px;text-align:center;font-size:13px;min-height:20px"></div>
         </div>
+        <!-- Isaac 2026-09-29: confirmed shipments, in their own card above the
+             queue, sectioned by the day they were verified -- the same layout
+             as the Final QC queue. -->
+        <div class="panel">
+          <div class="p-hd">
+            <span class="p-title">Confirmed Shipments</span>
+            <span class="p-meta">physically verified · newest first</span>
+            <span class="p-meta mono" style="font-size:11px" id="scanShipConfirmedCount">—</span>
+          </div>
+          <div id="scanShipConfirmedList" style="max-height:420px;overflow:auto"></div>
+        </div>
         <div class="panel">
           <div class="p-hd"><span class="p-title">Awaiting Confirmation</span><span class="p-meta">shipped · not yet physically confirmed</span></div>
           <div class="tbl-wrap" style="max-height:420px">
@@ -9946,10 +9957,13 @@ function finalQcNoticesHtml(rows) {
 // Rows with no work_completed_at (legacy, or anything that reached this
 // status without the normal transfer) collect in their own group at the
 // bottom rather than being dropped or silently dated today.
-function finalQcGroupedHtml(rows, rowHtml) {
+// dayOf lets a caller group on a different timestamp -- Scan to Ship groups
+// on when a shipment was CONFIRMED, not when the work was finished.
+function finalQcGroupedHtml(rows, rowHtml, dayOf) {
   const groups = new Map();
   for (const r of rows) {
-    const day = r.work_completed_at ? shopDayFromTs(r.work_completed_at) : '';
+    const stamp = dayOf ? dayOf(r) : r.work_completed_at;
+    const day = stamp ? shopDayFromTs(stamp) : '';
     if (!groups.has(day)) groups.set(day, []);
     groups.get(day).push(r);
   }
@@ -10631,6 +10645,39 @@ async function pickUpPriorityAlert(alertId) {
 // The queue list is read-only context (what's currently waiting); the
 // actual ship action only ever happens through the scan input, matched
 // server-side against the exact same pool.
+// Isaac 2026-09-29: "after each confirmation for the day... the date verified
+// essentially, in its own card". Grouped by the day the shipment was
+// CONFIRMED, newest first, using the same day-section layout as Final QC.
+// Capped at the most recent 200 so a long history cannot slow the screen a
+// scanner is being used on.
+function renderScanShipConfirmed() {
+  const listEl = document.getElementById('scanShipConfirmedList');
+  const countEl = document.getElementById('scanShipConfirmedCount');
+  if (!listEl) return;
+  const done = APP.data.service
+    .filter(r => r.confirmed_shipped_at)
+    .sort((a, b) => (b.confirmed_shipped_at || '').localeCompare(a.confirmed_shipped_at || ''))
+    .slice(0, 200);
+  const today = currentShopDay();
+  const todayCount = done.filter(r => shopDayFromTs(r.confirmed_shipped_at) === today).length;
+  if (countEl) countEl.textContent = todayCount + ' today \u00b7 ' + done.length + ' shown';
+  if (!done.length) {
+    listEl.innerHTML = '<div class="empty-state compact">Nothing confirmed yet</div>';
+    return;
+  }
+  listEl.innerHTML = finalQcGroupedHtml(done, r => {
+    const at = r.confirmed_shipped_at
+      ? new Date(r.confirmed_shipped_at).toLocaleTimeString(undefined, {timeZone:'America/New_York', hour:'numeric', minute:'2-digit'})
+      : '';
+    return `<div class="ready-row">
+      <div class="rr-body">
+        <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
+        <div class="rr-meta"><span class="mono">${escapeHtml(r.tracking || 'no tracking #')}</span>${r.confirmed_shipped_by ? ' \u00b7 ' + escapeHtml(r.confirmed_shipped_by) : ''}${at ? ' \u00b7 ' + escapeHtml(at) : ''}</div>
+      </div>
+    </div>`;
+  }, r => r.confirmed_shipped_at);
+}
+
 function renderScanToShip() {
   renderScanShipQueue();
   const input = document.getElementById('scanShipInput');
@@ -10647,6 +10694,7 @@ function renderScanToShip() {
 // note instead of a blank -- Perry has nothing to scan for it and it'll
 // need a manual fix, not silently sit here unexplained.
 function renderScanShipQueue() {
+  renderScanShipConfirmed();
   const queue = APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at);
   const countEl = document.getElementById('scanShipCount');
   if (countEl) countEl.textContent = queue.length + ' awaiting confirmation';
