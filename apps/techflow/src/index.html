@@ -180,7 +180,9 @@
 [data-theme="dark"] {
   --bg:#0A0E18; --surface:#111827; --panel:#1A2035;
   --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.14); --divider:rgba(255,255,255,.06);
-  --text:#E8EEF7; --text2:#B4C1D4; --muted:#94A2BC; --faint:#7C8EB4;
+  /* faint was 4.90 against --panel here, the weakest anywhere in the app.
+     Lightened (not darkened -- this sits on a dark surface) to 6.76:1. */
+  --text:#E8EEF7; --text2:#B4C1D4; --muted:#94A2BC; --faint:#98A8CB;
   --navy:#4A72D8; --navy-h:#5B83E8; --navy-s:rgba(74,114,216,.10); --navy-s2:rgba(74,114,216,.18);
   --ph:#7C8EB4; --s2:#1A2035; --s3:#222D45;
   --flag-s:rgba(239,68,68,.28);
@@ -193,7 +195,10 @@
 [data-theme="gray"] {
   --bg:#DFE5EE; --surface:#EBF0F6; --panel:#D8E0EA;
   --border:rgba(15,23,42,.10); --border2:rgba(15,23,42,.16); --divider:rgba(15,23,42,.07);
-  --text:#0B1525; --text2:#1A2940; --muted:#4A5E75; --faint:#485A76;
+  /* Isaac 2026-09-29: the shop computer runs this theme and the small grey
+     text was hard to read on it. muted was 5.01 and faint 5.26 against this
+     panel -- just over the 4.5 floor, at 10-11px. Both now about 7.3:1. */
+  --text:#0B1525; --text2:#1A2940; --muted:#334155; --faint:#37455B;
   --flag-s:rgba(185,28,28,.24);
 }
 
