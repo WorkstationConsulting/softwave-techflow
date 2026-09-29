@@ -2972,13 +2972,12 @@ canvas { max-width: 100%; }
                 <button class="hf-btn" id="myHistFilterTrtStock" onclick="setMyHistoryFilter('trt_stock')">TRT Stock</button>
                 <button class="hf-btn" id="myHistFilterBacklog" onclick="setMyHistoryFilter('backlog')">Backlog</button>
                 <button class="hf-btn" id="myHistFilterHeldUnits" onclick="setMyHistoryFilter('held_units')">Held Units</button>
-                <button class="hf-btn" id="myHistFilterToMts" onclick="setMyHistoryFilter('to_mts')">To MTS</button>
                 <button class="hf-btn" id="myHistFilterReturnedFromMts" onclick="setMyHistoryFilter('returned_from_mts')">Returned from MTS</button>
                 <button class="hf-btn" id="myHistFilterCreditHold" onclick="setMyHistoryFilter('credit_hold')">Credit Hold</button>
                 <button class="hf-btn" id="myHistFilterOoo" onclick="setMyHistoryFilter('ooo')">OOO</button>
               </div>
             </div>
-            <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Status</th><th>Date</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
+            <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Status</th><th>Checked In</th><th>Last Service</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
           </div>
         </div>
 
@@ -15852,7 +15851,6 @@ const MY_HISTORY_STATUS_FILTERS = {
   trt_stock:          ['TRT Stock'],
   backlog:            ['Backlog'],
   held_units:         ['Waiting for Replacement', 'Backlog'],
-  to_mts:             ['To MTS'],
   returned_from_mts:  ['Returned from MTS'],
   credit_hold:        ['Credit Hold'],
   ooo:                ['Out of Order'],
@@ -15944,7 +15942,15 @@ function renderMyHistory() {
   // Sorted on checked_in_at (the raw timestamp) because the visible Date
   // column is nyDateFromTs(checked_in_at) -- so the column this orders by is
   // exactly the column being read. Rows with no checked_in_at sort last.
-  h = h.slice().sort((a, b) => (b.checked_in_at || '').localeCompare(a.checked_in_at || '')).slice(0, cap);
+  // The date a job last MOVED, not the date it arrived. work_completed_at is
+  // stamped when the work is finished (and never cleared by a later QC fail),
+  // so it is the newer of the two whenever the job has been worked at all.
+  const lastActivity = (r) => {
+    const a = r.work_completed_at || '';
+    const b = r.checked_in_at || '';
+    return a > b ? a : b;
+  };
+  h = h.slice().sort((a, b) => lastActivity(b).localeCompare(lastActivity(a))).slice(0, cap);
   // Client-requested (2026-09-03, Isaac): "add the same modal view you get
   // when you click on an app in ready queue but with the information from
   // the my active job the tech inputted" -- rows are now clickable, same
@@ -15958,7 +15964,7 @@ function renderMyHistory() {
   // offer no button. Display only; same strict rule as the Final QC board (fulfilledUnderReplacementIds).
   const fulfilledMap = fulfilledUnderReplacementIds(APP.data.service);
   document.getElementById('myHistoryBody').innerHTML = h.length === 0
-    ? '<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
+    ? '<tr><td colspan="7" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
     : h.map(r => {
         // Client-requested (2026-09-08, later call): a TRT Stock unit
         // consumed as a replacement should read "Used for Replacement"
@@ -15984,7 +15990,8 @@ function renderMyHistory() {
         return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
         <td class="sn">${r.app_sn}</td><td>${r.clinic}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
-        <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.date}</td>
+        <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.date||'—'}</td>
+        <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.work_completed_at ? nyDateFromTs(r.work_completed_at) : '—'}</td>
         <td>${fulfilledBy ? '' : r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="event.stopPropagation();moveBackToActive('${r.request_id}')">→ Active Jobs</button>`
           : justFailed ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;background:var(--danger-s);color:var(--danger);border-color:transparent" onclick="event.stopPropagation();jumpToFailedJobInActive('${r.request_id}')">Failed — Open →</button>`
           : ''}</td>
