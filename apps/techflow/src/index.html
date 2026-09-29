@@ -6561,14 +6561,29 @@ async function demoApi(action, p) {
           .sort((a,b) => (b.last_serviced||'').localeCompare(a.last_serviced||''))
           .slice(0,25);
         const recentUnknown = unknownAll.slice().sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,15);
-        return {applicators: recent, customers: [], unknownCheckins: recentUnknown, isRecent: true};
+        return {applicators: recent, customers: [], unknownCheckins: recentUnknown, clinicHistory: [], isRecent: true};
       }
       // Client-requested (2026-09-08, later call): search by Service ID
       // (SRV-...) too -- that's a service_requests field, not an
       // applicators one, so match it there first and fold the matching
       // app_sns into the applicator search below.
       const serviceIdMatchSns = new Set(D.service.filter(r => (r.service_display_id||'').toLowerCase().includes(q)).map(r => r.app_sn));
+      // The clinic's own visit history. Matched on the clinic name recorded on
+      // each visit, not on the applicator's current owner -- a unit that has
+      // since moved on still belongs in the history of the clinic it served.
+      //
+      // Merged rows are deliberately INCLUDED. They are TRT Stock work that was
+      // wrongly treated as a duplicate; hiding them is why Isaac could not see
+      // OP155S003216 in the meeting. Voided rows stay out -- those really were
+      // cancelled.
+      const clinicHistory = D.service
+        .filter(r => !r.voided && ((r.clinic||'').toLowerCase().includes(q)
+          || (r.app_sn||'').toLowerCase().includes(q)
+          || (r.replacement_sn||'').toLowerCase().includes(q)))
+        .sort((a, b) => (b.checked_in_at||'').localeCompare(a.checked_in_at||''))
+        .slice(0, 60);
       return {
+        clinicHistory,
         applicators: D.applicators.filter(a =>
           (a.app_sn||'').toLowerCase().includes(q) ||
           (a.current_owner_clinic||'').toLowerCase().includes(q) ||
@@ -17572,7 +17587,61 @@ async function searchHistory() {
           <span>Arrived ${r.date||'—'}${r.technician?' · '+r.technician:''}</span>
         </div></div>`).join('')}`;
 
-  document.getElementById('historyList').innerHTML = appsHtml + custHtml + unknownHtml;
+  document.getElementById('historyList').innerHTML = historyTimelineHtml(result.clinicHistory || [], q) + appsHtml + custHtml + unknownHtml;
+}
+
+// One visit, told as a sentence rather than a row of codes. What came in, what
+// was done to it, the shocks on arrival, and where it went -- which is exactly
+// the list Alexa gave: "what came back, and what went out, and what we shipped".
+function historyVisitHtml(r, all) {
+  // What this visit sent OUT, if anything.
+  const sentOut = (r.replacement_sn||'').trim();
+  // Whether THIS unit later left as somebody else's replacement. The link is
+  // the real foreign key the outgoing job writes back, not a serial guess.
+  const wentOutAs = all.find(x => x && !x.voided && x.outgoing_service_job_id === r.request_id);
+  const bits = [];
+  if (r.work_done) bits.push(escapeHtml(r.work_done));
+  if (r.shock_actual) bits.push('shocks in: ' + escapeHtml(r.shock_actual));
+  if (r.technician) bits.push(escapeHtml(r.technician));
+  const story = [];
+  if (sentOut) story.push('replaced by <span class="mono">' + escapeHtml(sentOut) + '</span>');
+  if (wentOutAs) story.push('this unit went out to ' + escapeHtml(wentOutAs.clinic || 'another clinic'));
+  if (r.status === 'Merged') story.push('recorded as TRT Stock work');
+  return `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
+    <div class="rr-body">
+      <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
+      <div class="rr-meta">${bits.join(' \u00b7 ') || 'No work recorded yet'}</div>
+      ${story.length ? `<div class="rr-meta" style="color:var(--navy);font-weight:600">${story.join(' \u00b7 ')}</div>` : ''}
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+      ${r.provider_form_link ? `<a href="${escapeHtml(r.provider_form_link)}" target="_blank" class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : ''}
+      <span style="font-size:11px;color:var(--muted);font-family:var(--mono)">${escapeHtml(r.date || '')}</span>
+      ${statusBadge(r.status)}
+    </div>
+  </div>`;
+}
+
+// The clinic's history, newest visit first. Isaac, in the same meeting: "I want
+// it to say, okay, we shipped this emergency replacement on this date, and then
+// we got their applicator in on this date and we kept it."
+function historyTimelineHtml(rows, q) {
+  if (!q || !rows.length) return '';
+  const clinics = [...new Set(rows.map(r => r.clinic).filter(Boolean))];
+  // More than one clinic name in one result usually means the same clinic typed
+  // two ways (Isaac: "tech types Glenn Frieder Chiropractic, but it could go out
+  // as Frieder Chiropractic"). Say so rather than quietly merging them.
+  const note = clinics.length > 1
+    ? '<div class="rr-meta" style="padding:6px 16px;color:var(--warning)">' + clinics.length + ' clinic names in these results \u2014 check whether some are the same clinic spelled differently</div>'
+    : '';
+  return `<div class="panel" style="margin-bottom:14px">
+    <div class="p-hd">
+      <span class="p-title">Service History</span>
+      <span class="p-meta">every visit \u00b7 newest first</span>
+      <span class="p-meta mono" style="font-size:11px">${rows.length} visit${rows.length === 1 ? '' : 's'}</span>
+    </div>
+    ${note}
+    <div style="max-height:460px;overflow:auto">${rows.map(r => historyVisitHtml(r, APP.data.service || [])).join('')}</div>
+  </div>`;
 }
 
 // Lightweight detail for an unknown-SN check-in (see searchHistory) -- no
