@@ -2988,28 +2988,6 @@ canvas { max-width: 100%; }
              is unchanged, just relocated. -->
         <div class="subview" id="sub-backlog">
           <div class="panel">
-            <!-- Client-requested (2026-08-17): renamed from "General
-                 Backlog" -- Clinic column (and everything else about this
-                 table) unchanged, just the title. -->
-            <div class="p-hd">
-              <div style="display:flex;align-items:center;gap:8px">
-                <span class="p-title">Waiting for Replacement</span>
-                <span class="p-meta">grabbed, then deferred · not assigned to anyone</span>
-              </div>
-              <input type="text" id="backlogSearch" placeholder="Search backlog — serial or clinic…" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
-              <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="backlogNeedsReplOnly" onchange="renderBacklogTab()"> Needs Replacement only</label>
-              <input type="date" id="backlogDateFilter" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
-              <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="setDateFilterToday('backlogDateFilter','renderBacklogTab')">Today</button>
-              <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="clearDateFilter('backlogDateFilter','renderBacklogTab')">Clear</button>
-            </div>
-            <div class="tbl-wrap">
-              <table>
-                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Work</th><th>Days In</th><th></th></tr></thead>
-                <tbody id="backlogTabBody"></tbody>
-              </table>
-            </div>
-          </div>
-          <div class="panel">
             <div class="p-hd">
               <div style="display:flex;align-items:center;gap:8px">
                 <span class="p-title">TRT Stock / To MTS / Credit Hold / OOO</span>
@@ -3060,6 +3038,28 @@ canvas { max-width: 100%; }
               <table>
                 <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Status</th><th></th></tr></thead>
                 <tbody id="heldTabBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <!-- Client-requested (2026-08-17): renamed from "General
+                 Backlog" -- Clinic column (and everything else about this
+                 table) unchanged, just the title. -->
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="p-title">Waiting for Replacement</span>
+                <span class="p-meta">grabbed, then deferred · not assigned to anyone</span>
+              </div>
+              <input type="text" id="backlogSearch" placeholder="Search backlog — serial or clinic…" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
+              <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="backlogNeedsReplOnly" onchange="renderBacklogTab()"> Needs Replacement only</label>
+              <input type="date" id="backlogDateFilter" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
+              <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="setDateFilterToday('backlogDateFilter','renderBacklogTab')">Today</button>
+              <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="clearDateFilter('backlogDateFilter','renderBacklogTab')">Clear</button>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Work</th><th>Days In</th><th></th></tr></thead>
+                <tbody id="backlogTabBody"></tbody>
               </table>
             </div>
           </div>
@@ -6487,7 +6487,7 @@ async function demoApi(action, p) {
         to_be_shipped_today: passedTodayCount || 0,
         confirmed_shipped_today: qcdTodayCount || 0,
         in_progress: D.service.filter(r=>r.status==='In Progress').length,
-        pending_final_qc: (() => { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id) && !isStockServiceJob(r, D.service)).length; })(),
+        pending_final_qc: (() => { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id) && !isStockServiceJob(r, D.service) && !replacementAlreadyShipped(r, D.service)).length; })(),
         ready_queue: D.service.filter(r=>r.status==='Checked In').length,
       };
     }
@@ -6497,7 +6497,7 @@ async function demoApi(action, p) {
     // queue, which used to fill this feed with rows nobody was touching.
     case 'list_service_open': return D.service.filter(r=>r.status==='In Progress').slice(0,50);
     case 'list_ready_queue': return D.service.filter(r=>r.status==='Checked In');
-    case 'list_final_qc': { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id) && !isStockServiceJob(r, D.service)); }
+    case 'list_final_qc': { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id) && !isStockServiceJob(r, D.service) && !replacementAlreadyShipped(r, D.service)); }
     case 'list_billing': {
       // Bug fix (2026-09-08): same gap as renderBillingTable -- Phase 5's
       // Internal TRT Stock completion never sets qc_final='pass' or
@@ -9337,6 +9337,30 @@ function replacementJobFor(r, rows) {
 function isStockServiceJob(r, rows) {
   if (!r || r.replacement_sn) return false;
   return !!replacementJobFor(r, rows);
+}
+
+// The other direction: a CLINIC's job whose replacement unit has already left
+// the building. Found 2026-09-29 while asking why Final QC still read 72 --
+// six jobs were sitting in the queue waiting to be tested on a unit that was
+// already at the customer's clinic. There is physically nothing for Leithan to
+// check, so they can never clear.
+//
+// fulfilledUnderReplacementIds only matches when the OTHER ticket points back
+// via outgoing_service_job_id AND both share a clinic name. These six are
+// linked the opposite way -- this job names the stock serial in its own
+// replacement_sn -- so that rule never saw them.
+//
+// Strict on purpose: the named serial must belong to a different job that has
+// genuinely shipped. A unit merely sitting in stock, or still in the queue
+// itself, is NOT enough -- that job is legitimately still waiting.
+function replacementAlreadyShipped(r, rows) {
+  const sn = (r && r.replacement_sn || '').trim().toUpperCase();
+  if (!sn) return null;
+  const list = rows || APP.data.service || [];
+  return list.find(x => x && !x.voided
+    && x.request_id !== r.request_id
+    && (x.app_sn || '').trim().toUpperCase() === sn
+    && x.status === 'Shipped') || null;
 }
 
 function fulfilledUnderReplacementIds(rows) {
