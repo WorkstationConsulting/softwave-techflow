@@ -5703,6 +5703,9 @@ function mapServiceRow(r, qc) {
     app_type: r.app_type, app_sn: r.app_sn || '',
     shock_reported: escapeHtml(r.customer_reported_shock), shock_actual: escapeHtml(r.actual_shock_count),
     shock_outgoing: escapeHtml(r.outgoing_shock_count), work_completed_at: r.work_completed_at||'',
+    // Migration 81. Blank until that runs, which is why every reader below
+    // falls back rather than assuming a date is there.
+    sent_to_mts_at: r.sent_to_mts_at||'',
     // grabbed_at = when a tech first picked this job up (set by every
     // claim path: Ready Queue grab, TRT Stock grab, IS-claim job-grab) --
     // "First Worked On" for the Wait Time / Repair Time turnaround split
@@ -13863,6 +13866,13 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   if (NEEDS_MTS.has(wu)) {
     const sr = APP.data.service.find(r=>r.request_id===id);
     if (sr?.app_sn) await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
+    // Migration 81: record WHEN it went, not just that it did. Fire-and-forget
+    // and error-swallowing on purpose -- the job has already saved by this
+    // point, and a missing column (front end deployed before the migration) or
+    // a hiccup here must never fail or undo a real save. Only stamped if it is
+    // not already set, so a unit that goes to MTS, returns and goes again keeps
+    // the first send, which is what the column documents.
+    sb.from('service_requests').update({sent_to_mts_at: new Date().toISOString()}).eq('request_id', id).is('sent_to_mts_at', null).then(()=>{}, ()=>{});
     logAudit('mts','Sent to MTS Germany',`App: ${sr?.app_sn||''} · ${document.getElementById('jmr-'+id)?.value||''}`,id,sr?.app_sn||'',APP.session.name);
   }
   // Client-requested (2026-09-01 call): Transfer to Final QC on a
@@ -14793,6 +14803,13 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
 
   // Auto-log MTS event if REPAIR-SENT TO MTS
   if (markDone && NEEDS_MTS.has(w)) {
+    // Migration 81: record WHEN it went, not just that it did. Fire-and-forget
+    // and error-swallowing on purpose -- the job has already saved by this
+    // point, and a missing column (front end deployed before the migration) or
+    // a hiccup here must never fail or undo a real save. Only stamped if it is
+    // not already set, so a unit that goes to MTS, returns and goes again keeps
+    // the first send, which is what the column documents.
+    sb.from('service_requests').update({sent_to_mts_at: new Date().toISOString()}).eq('request_id', id).is('sent_to_mts_at', null).then(()=>{}, ()=>{});
     logAudit('mts', 'Sent to MTS Germany',
       `App SN: ${sr?.app_sn||''} · Reason: ${params.mts_reason}`,
       id, sr?.app_sn||'', APP.session.name);
@@ -16007,10 +16024,17 @@ function renderMyHistory() {
   // The date a job last MOVED, not the date it arrived. work_completed_at is
   // stamped when the work is finished (and never cleared by a later QC fail),
   // so it is the newer of the two whenever the job has been worked at all.
+  // Isaac 2026-09-29: "what you sent to MTS should also be part of your tech
+  // activity... it's not assorted according to the date you sent to MTS".
+  // A unit at MTS has no work_completed_at, so before this it could only ever
+  // sort on the day it arrived -- which is why sending one today did not
+  // bring it to the top. Whichever of the three is latest wins; a row missing
+  // any of them still sorts on the ones it has.
   const lastActivity = (r) => {
     const a = r.work_completed_at || '';
     const b = r.checked_in_at || '';
-    return a > b ? a : b;
+    const c = r.sent_to_mts_at || '';
+    return a > b ? (a > c ? a : c) : (b > c ? b : c);
   };
   h = h.slice().sort((a, b) => lastActivity(b).localeCompare(lastActivity(a))).slice(0, cap);
   // Client-requested (2026-09-03, Isaac): "add the same modal view you get
@@ -16053,7 +16077,7 @@ function renderMyHistory() {
         <td class="sn">${r.app_sn}</td><td>${r.clinic}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.date||'—'}</td>
-        <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.work_completed_at ? nyDateFromTs(r.work_completed_at) : '—'}</td>
+        <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.work_completed_at ? nyDateFromTs(r.work_completed_at) : r.sent_to_mts_at ? nyDateFromTs(r.sent_to_mts_at) : '—'}</td>
         <td>${fulfilledBy ? '' : r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="event.stopPropagation();moveBackToActive('${r.request_id}')">→ Active Jobs</button>`
           : justFailed ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;background:var(--danger-s);color:var(--danger);border-color:transparent" onclick="event.stopPropagation();jumpToFailedJobInActive('${r.request_id}')">Failed — Open →</button>`
           : ''}</td>
