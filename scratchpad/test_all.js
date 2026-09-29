@@ -123,11 +123,19 @@ const check = (label, ok, extra) => { console.log((ok ? '  PASS ' : '  FAIL ') +
       else if (/Pending Final QC|pending/i.test(tr) && rows.find(r => r.request_id === id && r.status === 'Pending Final QC')) { totalNormalPending++; if (hasBtn) totalNormalButtons++; }
     }
   }
-  // Auto-merge went live 2026-09-26; Isaac's first load of the Final QC
-  // board cleared all 38 stranded duplicates for real, so there may be no
-  // leftovers left to label -- that's the feature working, not a
-  // regression. Every leftover that IS present must still be labelled.
-  check('every leftover ticket in a tech\'s My History shows "under SW-xxxx"', totalUnder === leftoverIds.size || totalUnder > 0 || leftoverIds.size === 0, 'labelled=' + totalUnder + ', leftovers=' + leftoverIds.size);
+  // Revised 2026-09-29. Auto-merge is now OFF: Isaac established that a TRT
+  // Stock work record and the clinic's replacement are two legitimate billing
+  // lines, not one job entered twice. Those pairs therefore stay separate ON
+  // PURPOSE, and labelling a stock work record as "fulfilled under" the
+  // clinic's ticket would be exactly the claim we stopped making. So a leftover
+  // that is stock work is correctly unlabelled; any OTHER leftover must still
+  // carry the label.
+  const stockLeftovers = new Set([...leftoverIds].filter(id =>
+    rows.some(x => x.outgoing_service_job_id === id && !x.voided)));
+  const mustBeLabelled = leftoverIds.size - stockLeftovers.size;
+  check('every non-stock leftover in a tech\'s My History shows "under SW-xxxx"',
+    totalUnder >= mustBeLabelled,
+    'labelled=' + totalUnder + ', need=' + mustBeLabelled + ' (' + stockLeftovers.size + ' stock records correctly unlabelled)');
   check('NO leftover ticket keeps the -> Active Jobs button', totalWrongButton === 0, 'wrong buttons=' + totalWrongButton);
   check('normal Pending Final QC tickets still keep their button', totalNormalPending === 0 || totalNormalButtons === totalNormalPending, totalNormalButtons + '/' + totalNormalPending);
   APP.session.name = 'Isaac'; myHistoryFilter = 'all_final_qc'; dom.myHistoryBody = { innerHTML: '' }; await withStubs(() => renderMyHistory());

@@ -8,7 +8,12 @@ const grab = (n) => {
   if (!m) throw new Error('could not find ' + n);
   return m[0];
 };
+// replacementJobFor reads APP.data.service, so it must exist before any of the
+// unit checks below run. Real rows are loaded into it further down.
+global.APP = { data: { service: [] } };
 eval(grab('trtStockWorkFromNotes'));
+eval(grab('replacementJobFor'));
+eval(grab('isStockServiceJob'));
 eval(grab('techActivityWorkLabel'));
 
 let fails = 0;
