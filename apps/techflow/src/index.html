@@ -12634,9 +12634,28 @@ async function renderActiveJobs() {
   const failedTodayJobs = myAllJobs.filter(r => r.qc_final_failed_today);
   const qcCompletedTodayIds = new Set([...shippedTodayJobs, ...failedTodayJobs].map(r => r.request_id));
   const firstPassCleanToday = shippedTodayJobs.filter(r => !r.qc_final_ever_failed).length;
+  // The PERCENTAGE stays a Final QC pass rate: of the units that finished QC
+  // today, how many passed first time. A unit sent to MTS or returned to stock
+  // never goes through Final QC at all, so it has no pass/fail to contribute --
+  // counting it here would quietly distort the yield.
   const ftqToday = qcCompletedTodayIds.size > 0 ? Math.round((firstPassCleanToday/qcCompletedTodayIds.size)*100) : 100;
   document.getElementById('myFtqValue').textContent = ftqToday+'%';
-  document.getElementById('myFtqDetail').textContent = `${shippedTodayJobs.length} done · ${failedTodayJobs.length} failed`;
+  // Client-reported (2026-09-29, Isaac): "first pass yield, 3 done -- if you go
+  // to tech activity you see seven jobs. That's really what it should be
+  // showing... I think it's not counting TRT stocks... there were some sent to
+  // MTS, those should also show here."
+  //
+  // Confirmed on live rows for 28 Sep: Robert finished 7 jobs and shipped 3.
+  // "Done" counted jobs SHIPPED today, but a TRT Stock unit returned to stock
+  // and a unit sent to MTS never reach 'Shipped' at all, so they could never
+  // appear no matter how much work went into them.
+  //
+  // Counted on the same basis as Tech Activity -- shopDayFromTs against the
+  // current shop day, NOT the calendar day -- so the two screens agree,
+  // including the 5pm cut-off and the weekend roll-forward.
+  const shopDay = currentShopDay();
+  const workDoneTodayJobs = myAllJobs.filter(r => r.work_completed_at && shopDayFromTs(r.work_completed_at) === shopDay);
+  document.getElementById('myFtqDetail').textContent = `${workDoneTodayJobs.length} done · ${failedTodayJobs.length} failed`;
 
   // Client-requested (2026-09-08, later call): render this before the
   // early-return below (Waiting for Replacement must still show even
