@@ -1542,6 +1542,10 @@ mark { background: var(--mark-bg); color: var(--mark-fg); border-radius: 2px; pa
 .kpi-mini.mini-warning .kpi-mini-v { color: var(--warning); }
 .kpi-mini.mini-purple  .kpi-mini-v { color: var(--purple); }
 .kpi-mini-l { font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin-top: 3px; }
+/* Isaac 2026-09-29: "small parenthesis under each of them with the formula
+   ... so it's self explanatory almost". Deliberately quieter than the label
+   above it so the number still reads first. */
+.kpi-mini-f { font-size: 9px; font-weight: 500; line-height: 1.35; color: var(--faint); opacity: .85; margin-top: 2px; }
 
 /* FTQ / Score strip — data widget, not a branded card */
 .score-strip {
@@ -2982,7 +2986,7 @@ canvas { max-width: 100%; }
                 <button class="hf-btn" id="myHistFilterOoo" onclick="setMyHistoryFilter('ooo')">OOO</button>
               </div>
             </div>
-            <div class="tbl-wrap"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Status</th><th>Checked In</th><th>Last Service</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
+            <div class="tbl-wrap"><table><thead><tr><th>Clinic</th><th>App SN</th><th>Work</th><th>Status</th><th>Checked In</th><th>Last Service</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
           </div>
         </div>
 
@@ -10523,19 +10527,19 @@ async function renderLiveRoom() {
   // above, used by Billing/CS/Audit's KPI rows): no icon, the color
   // signal lives on the number itself. Following that instead of
   // inventing a new one.
-  const miniKpi = (cls, val, label) => `<div class="kpi-mini ${cls}"><div class="kpi-mini-v">${val}</div><div class="kpi-mini-l">${label}</div></div>`;
+  const miniKpi = (cls, val, label, formula) => `<div class="kpi-mini ${cls}"><div class="kpi-mini-v">${val}</div><div class="kpi-mini-l">${label}</div>${formula ? `<div class="kpi-mini-f">${formula}</div>` : ''}</div>`;
   document.getElementById('liveKpisCompact').innerHTML =
-    miniKpi('mini-warning', oldestWaitingLabel, 'Oldest Waiting Applicator') +
-    miniKpi('', avgWaitTime, 'Avg Wait Before Pickup') +
-    miniKpi('mini-purple', avgRepairTime, 'Avg Repair Time') +
-    miniKpi('mini-success', receivedToday, 'Received Today') +
-    miniKpi('mini-success', completedToday.length, 'Completed Today') +
-    miniKpi('mini-warning', currentBacklog, 'Current Backlog') +
-    miniKpi('mini-warning', customerBacklog, 'Customer Backlog') +
-    miniKpi('mini-warning', totalBacklog, 'Total Backlog') +
-    miniKpi('mini-success', fpyToday, 'First Pass Yield') +
-    miniKpi('', avgTurnaroundToday, 'Avg Turnaround Today') +
-    miniKpi('', avgTurnaroundWeek, 'Avg Turnaround This Week');
+    miniKpi('mini-warning', oldestWaitingLabel, 'Oldest Waiting Applicator', 'longest any Ready Queue unit has been waiting since check-in') +
+    miniKpi('', avgWaitTime, 'Avg Wait Before Pickup', 'check-in \u2192 a tech grabbing it, working days') +
+    miniKpi('mini-purple', avgRepairTime, 'Avg Repair Time', 'grabbed \u2192 work finished, working days') +
+    miniKpi('mini-success', receivedToday, 'Received Today', 'units Taylor checked in today') +
+    miniKpi('mini-success', completedToday.length, 'Completed Today', 'work finished today') +
+    miniKpi('mini-warning', currentBacklog, 'Current Backlog', 'Checked In + TRT Stock + Needs Sorting + Credit Hold') +
+    miniKpi('mini-warning', customerBacklog, 'Customer Backlog', 'Checked In only \u2014 part of Current Backlog, not extra') +
+    miniKpi('mini-warning', totalBacklog, 'Total Backlog', 'Checked In + TRT Stock not yet refurbed + Needs Sorting') +
+    miniKpi('mini-success', fpyToday, 'First Pass Yield', 'shipped without ever failing Final QC \u00f7 all QC\u2019d') +
+    miniKpi('', avgTurnaroundToday, 'Avg Turnaround Today', 'check-in \u2192 work finished, working days') +
+    miniKpi('', avgTurnaroundWeek, 'Avg Turnaround This Week', 'same, for everything finished since Sunday');
 
   orderFeedCache = await api('list_service_open');
   renderOrderFeedBody();
@@ -16079,7 +16083,7 @@ function renderMyHistory() {
           ? `${statusBadge(r.status)} ${qcBadge('', 'fail')}`
           : statusBadge(r.status);
         return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
-        <td class="sn">${r.app_sn}</td><td>${r.clinic}</td>
+        <td>${r.clinic}</td><td class="sn">${r.app_sn}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.date||'—'}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.work_completed_at ? nyDateFromTs(r.work_completed_at) : r.sent_to_mts_at ? nyDateFromTs(r.sent_to_mts_at) : '—'}</td>
