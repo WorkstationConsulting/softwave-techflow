@@ -7745,7 +7745,18 @@ async function demoApi(action, p) {
       // one scan, not just whichever happened to be first in the array.
       const trk = (p.tracking||'').trim().toUpperCase();
       const matches = trk ? D.service.filter(r => (r.tracking||'').toUpperCase() === trk && r.status === 'Shipped' && !r.confirmed_shipped_at) : [];
-      if (!matches.length) return {ok:false};
+      if (!matches.length) {
+        // Nothing left to confirm under this tracking number. Before calling
+        // it wrong, check whether it is a label that has ALREADY been done --
+        // the same filter above excludes those, which is why a repeat scan
+        // used to look identical to a bad one.
+        const done = trk ? D.service.filter(r => (r.tracking||'').toUpperCase() === trk && r.confirmed_shipped_at) : [];
+        if (done.length) {
+          const first = done.slice().sort((a, b) => (a.confirmed_shipped_at||'').localeCompare(b.confirmed_shipped_at||''))[0];
+          return { ok:false, alreadyConfirmed:true, at:first.confirmed_shipped_at, by:first.confirmed_shipped_by, units:done.length };
+        }
+        return {ok:false};
+      }
       const { data: confirmed, error } = await withRetry(() => sb.from('billing_entries')
         .update({confirmed_shipped_at:new Date().toISOString(), confirmed_shipped_by:APP.session.user_id})
         .in('request_id', matches.map(m=>m.request_id)).is('confirmed_shipped_at', null)
@@ -10736,6 +10747,21 @@ async function submitScanShip() {
     const result = await api('scan_ship', {tracking: trk});
     if (!result) { scanShipBusy = false; return; } // demoApi already toasted the real error
     if (!result.ok) {
+      if (result.alreadyConfirmed) {
+        // Not an error -- this box is already accounted for. Shows who and
+        // when, in shop time, so nobody has to go and look it up.
+        const when = result.at
+          ? new Date(result.at).toLocaleString(undefined, {timeZone:'America/New_York', month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})
+          : '';
+        const extra = result.units > 1 ? ' · ' + result.units + ' units on this label' : '';
+        resultEl.innerHTML = '<span style="color:var(--warning);font-weight:700">Already verified'
+          + (when ? ' on ' + escapeHtml(when) : '')
+          + (result.by ? ' by ' + escapeHtml(result.by) : '')
+          + escapeHtml(extra) + '</span>';
+        input.value = '';
+        scanShipBusy = false;
+        return;
+      }
       resultEl.innerHTML = `<span style="color:var(--danger);font-weight:700">✕ Incorrect tracking number</span>`;
       input.select();
       return;
