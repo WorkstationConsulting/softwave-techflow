@@ -10686,8 +10686,19 @@ function scanShipFilterInput(el) {
   if (document.getElementById('scanShipOtherCarrier')?.checked) return;
   const v = el.value;
   if (!v) return;
-  if (v[0].toUpperCase() !== '1') { el.value = ''; return; }
-  if (v.length >= 2 && v[1].toUpperCase() !== 'Z') { el.value = ''; }
+  // A real 1Z anywhere in what landed wins immediately -- this is what
+  // rescues a 420 routing scan, which carries the tracking number after the
+  // destination ZIP.
+  const found = v.match(TRACKING_SCAN_PATTERN);
+  if (found) { el.value = found[0].toUpperCase(); return; }
+  // Still a clean 1Z being typed or scanned character by character: leave it
+  // alone so it can finish arriving.
+  const up = v.toUpperCase();
+  if (up[0] === '1' && (v.length < 2 || up[1] === 'Z')) return;
+  // Anything else is another barcode off the same label. Do NOT wipe it
+  // per-character the way this used to -- that is what stopped a 420 scan
+  // ever accumulating far enough to find the 1Z inside it. Let it land, and
+  // let submitScanShip explain what happened.
 }
 
 let scanShipBusy = false;
@@ -10703,6 +10714,14 @@ async function submitScanShip() {
   // coincidentally passed the live 1Z-prefix check) can misalign the very
   // next scan's characters and corrupt an otherwise-good read.
   if (!trk) { resultEl.innerHTML = '<span style="color:var(--danger)">Enter or scan a UPS tracking number</span>'; input.value = ''; return; }
+  // Isaac 2026-09-29: the scanner reads the 420 routing barcode on the same
+  // label. If that is what arrived and there is no 1Z inside it, say which
+  // barcode to scan instead of failing silently.
+  if (!otherCarrier && !TRACKING_STRICT_PATTERN.test(trk) && /^420\d/.test(trk)) {
+    resultEl.innerHTML = '<span style="color:var(--warning);font-weight:700">That is the postal routing barcode (420…), not the tracking number — scan the barcode under the big 1Z instead</span>';
+    input.value = '';
+    return;
+  }
   // "Other" carrier bypasses UPS's strict 1Z+16 format -- a real tracking #
   // from a different courier won't match it and shouldn't be rejected for
   // that alone, same reasoning as the Other checkbox on Final QC.
