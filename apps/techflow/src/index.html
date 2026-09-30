@@ -5803,18 +5803,25 @@ function mapServiceRow(r, qc) {
 async function refreshServiceData() {
   // A flat "500 most recent regardless of status" query silently starts
   // hiding active jobs once >500 requests accumulate (~7 weeks at ~300
-  // units/month). Active (non-terminal) work is naturally bounded by daily
-  // throughput — fetch ALL of it, uncapped — plus a capped recent-history
-  // window for shipped/voided records so Live Room/My Work/Admin/Billing
-  // "open orders" never silently truncate. History/Billing "all time" search
-  // still only sees this same window — full historical search needs real
-  // pagination as a follow-up, this isn't a complete fix for that screen.
+  // units/month). Split instead: all active (non-terminal) work, plus all
+  // historical rows, so Live Room/My Work/Admin/Billing "open orders" and
+  // Client History's all-time lookup never silently truncate.
+  //
+  // BOTH halves page through fetchAllRows now. Neither was capped on purpose,
+  // but PostgREST answers any query with at most 1000 rows and reports no
+  // error when it does, so "uncapped" and ".limit(1500)" were both really
+  // "the first 1000". Today that is 407 active and 755 historical, so nothing
+  // was being dropped yet -- but Pending Final QC alone is 286 and growing,
+  // and a history screen that quietly forgets its oldest rows is worse than
+  // no history screen. This is the "real pagination as a follow-up" the
+  // previous version of this comment said was still owed.
+  //
   // 'merged' is deliberately absent: a merged ticket is finished work, so it
   // loads with the historical rows, not the active ones.
   const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order','backlog','credit_hold'];
   const [{ data: activeRows, error: activeErr }, { data: recentRows, error: recentErr }] = await Promise.all([
-    sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false}),
-    sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false}).limit(1500),
+    fetchAllRows(() => sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false})),
+    fetchAllRows(() => sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false})),
   ]);
   if (activeErr || recentErr) { toast('Load service data failed: '+(activeErr||recentErr).message); return; }
   const rows = [...(activeRows||[]), ...(recentRows||[])];
@@ -6202,6 +6209,9 @@ async function refreshApplicatorsData() {
       refurb_count: String(st.refurb), repair_count: String(st.repair),
       last_status: a.status==='in_service' ? 'Shipped' : a.status, at_mts: a.status==='at_mts' ? 'True':'False',
       last_technician: st.lastTech || '',
+      // Master sheet column D ("Manufacturing Date:"). Already selected by
+      // the '*' above -- just never carried through this mapping before.
+      manufacturing_date: a.manufacturing_date || '',
     };
   });
 }
@@ -6223,6 +6233,8 @@ async function refreshCustomersData() {
   });
   APP.data.customers = (rows||[]).map(c => ({
     swid: String(c.swid), clinic: escapeHtml(c.clinic_name), primary_doctor: escapeHtml(c.doctor_name),
+    // Master sheet column H ("Email:"). Alexa reads it off the sheet today.
+    email: escapeHtml(c.email),
     first_seen: nyDateFromTs(c.created_at), last_seen: nyDateFromTs(c.updated_at),
     service_count: String(svcCounts[c.swid]||0),
     last_arrival: svcLast[c.swid]?.date || '', last_technician: svcLast[c.swid]?.technician || '',
@@ -6579,9 +6591,13 @@ async function demoApi(action, p) {
       const clinicHistory = D.service
         .filter(r => !r.voided && ((r.clinic||'').toLowerCase().includes(q)
           || (r.app_sn||'').toLowerCase().includes(q)
-          || (r.replacement_sn||'').toLowerCase().includes(q)))
+          || (r.replacement_sn||'').toLowerCase().includes(q)
+          // Alexa searches by whatever she has in front of her -- the
+          // doctor's name as often as the clinic's.
+          || (r.doctor||'').toLowerCase().includes(q)
+          || (r.service_display_id||'').toLowerCase().includes(q)))
         .sort((a, b) => (b.checked_in_at||'').localeCompare(a.checked_in_at||''))
-        .slice(0, 60);
+        .slice(0, 500);
       return {
         clinicHistory,
         applicators: D.applicators.filter(a =>
@@ -17590,40 +17606,87 @@ async function searchHistory() {
   document.getElementById('historyList').innerHTML = historyTimelineHtml(result.clinicHistory || [], q) + appsHtml + custHtml + unknownHtml;
 }
 
-// One visit, told as a sentence rather than a row of codes. What came in, what
-// was done to it, the shocks on arrival, and where it went -- which is exactly
-// the list Alexa gave: "what came back, and what went out, and what we shipped".
-function historyVisitHtml(r, all) {
-  // What this visit sent OUT, if anything.
-  const sentOut = (r.replacement_sn||'').trim();
-  // Whether THIS unit later left as somebody else's replacement. The link is
-  // the real foreign key the outgoing job writes back, not a serial guess.
-  const wentOutAs = all.find(x => x && !x.voided && x.outgoing_service_job_id === r.request_id);
-  const bits = [];
-  if (r.work_done) bits.push(escapeHtml(r.work_done));
-  if (r.shock_actual) bits.push('shocks in: ' + escapeHtml(r.shock_actual));
-  if (r.technician) bits.push(escapeHtml(r.technician));
-  const story = [];
-  if (sentOut) story.push('replaced by <span class="mono">' + escapeHtml(sentOut) + '</span>');
-  if (wentOutAs) story.push('this unit went out to ' + escapeHtml(wentOutAs.clinic || 'another clinic'));
-  if (r.status === 'Merged') story.push('recorded as TRT Stock work');
-  return `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
-    <div class="rr-body">
-      <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
-      <div class="rr-meta">${bits.join(' \u00b7 ') || 'No work recorded yet'}</div>
-      ${story.length ? `<div class="rr-meta" style="color:var(--navy);font-weight:600">${story.join(' \u00b7 ')}</div>` : ''}
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
-      ${r.provider_form_link ? `<a href="${escapeHtml(r.provider_form_link)}" target="_blank" class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : ''}
-      <span style="font-size:11px;color:var(--muted);font-family:var(--mono)">${escapeHtml(r.date || '')}</span>
-      ${statusBadge(r.status)}
-    </div>
-  </div>`;
+// Undo mapServiceRow's escaping, for CSV export only -- a .csv is plain text,
+// so "Smith &amp; Sons Chiro" has to go back to "Smith & Sons Chiro" on the way
+// out. Order matters: &amp; last, or "&amp;lt;" would decode twice.
+function historyPlain(s) {
+  return String(s == null ? '' : s)
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
 }
 
-// The clinic's history, newest visit first. Isaac, in the same meeting: "I want
-// it to say, okay, we shipped this emergency replacement on this date, and then
-// we got their applicator in on this date and we kept it."
+// The master sheet records a ship date as its own column (M) and, informally,
+// in column L as "8/8 REFURB". TechFlow has no separate shipped-on stamp on
+// the service row -- work_completed_at is when the unit left the bench, which
+// is the date the shop writes on the sheet. Shown only once the unit has
+// actually gone, so an in-progress job does not read as already shipped.
+function historyShipDate(r) {
+  if (!r.work_completed_at) return '';
+  return (r.status === 'Shipped' || r.status === 'TRT Stock') ? nyDateFromTs(r.work_completed_at) : '';
+}
+
+// Master column N, "Sent to MTS Y/N?". The sheet answers this with free text
+// ("yes", "SENT TO MTS", "GOING TO MTS 4-30-25"); TechFlow knows the date.
+function historyMtsCell(r) {
+  if (r.sent_to_mts_at) return nyDateFromTs(r.sent_to_mts_at);
+  if (r.status === 'To MTS') return 'Yes';
+  return (r.work_done || '').toUpperCase().indexOf('MTS') >= 0 ? 'Yes' : '';
+}
+
+// One visit as ONE ROW of the master sheet, same columns in the same order.
+// Isaac, in the same meeting: "I want it to say, okay, we shipped this
+// emergency replacement on this date, and then we got their applicator in on
+// this date and we kept it."
+function historyVisitHtml(r, all) {
+  // Column D. The catalog is keyed by serial, so a unit with no serial (an
+  // unknown-SN check-in) simply has no manufacturing date to show.
+  const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn === r.app_sn);
+  // Column H. mapServiceRow does not carry an email, so it comes off the
+  // clinic record via SWID, the one key both rows share.
+  const cust = (APP.data.customers || []).find(c => c.swid && c.swid === r.swid);
+  // Column J, "Notes:". The sheet has one notes column; TechFlow splits what
+  // the front desk wrote at check-in from what the tech wrote afterwards.
+  // Alexa wants both, so both, labelled, newest thought last.
+  const notes = [];
+  if (r.check_in_notes) notes.push(r.check_in_notes);
+  if (r.tech_notes) notes.push(r.tech_notes);
+  if (r.parts_replaced) notes.push('parts: ' + r.parts_replaced);
+  // What the sheet cannot do. A replacement is the single thing Alexa most
+  // often has to reconstruct by eye across rows, so TechFlow states it.
+  const sentOut = (r.replacement_sn||'').trim();
+  const wentOutAs = all.find(x => x && !x.voided && x.outgoing_service_job_id === r.request_id);
+  const swap = [];
+  if (sentOut) swap.push('Replaced by <span class="mono">' + escapeHtml(sentOut) + '</span>');
+  if (wentOutAs) swap.push('Went out to ' + (wentOutAs.clinic || 'another clinic'));
+  if (r.status === 'Merged') swap.push('TRT Stock work');
+  return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
+    <td class="mono" style="white-space:nowrap">${escapeHtml(r.date || '')}</td>
+    <td class="mono">${escapeHtml(r.app_sn || '')}${r.app_sn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
+    <td class="mono" style="text-align:right">${r.shock_actual || ''}</td>
+    <td class="mono" style="white-space:nowrap">${app && app.manufacturing_date ? escapeHtml(app.manufacturing_date) : ''}</td>
+    <td>${escapeHtml(r.work_done || '')}</td>
+    <td>${r.doctor || ''}</td>
+    <td style="font-size:11px">${cust && cust.email ? cust.email : ''}</td>
+    <td>${r.clinic || ''}</td>
+    <td style="font-size:11px;max-width:260px">${notes.join(' \u00b7 ')}</td>
+    <td style="white-space:nowrap">${r.technician || ''}</td>
+    <td class="mono" style="white-space:nowrap">${escapeHtml(historyShipDate(r))}</td>
+    <td class="mono" style="white-space:nowrap">${escapeHtml(historyMtsCell(r))}</td>
+    <td style="font-size:11px">${swap.join('<br>')}</td>
+    <td style="white-space:nowrap">${statusBadge(r.status)}${r.provider_form_link ? ` <a href="${r.provider_form_link}" target="_blank" class="tb-btn" style="padding:2px 6px;font-size:10px" onclick="event.stopPropagation()">Form</a>` : ''}</td>
+  </tr>`;
+}
+
+// The clinic's history as the master sheet lays it out: one row per arrival,
+// the sheet's own columns in the sheet's own order, newest first.
+//
+// Two deliberate differences from the workbook, both on purpose:
+//   - First name/Last name (F,G) are ONE Doctor column. TechFlow stores the
+//     doctor as a single field; splitting it would be guesswork.
+//   - A Replacement column is added. It is the thing the sheet cannot say
+//     without reading several rows side by side, and the thing Isaac asked
+//     for by name.
 function historyTimelineHtml(rows, q) {
   if (!q || !rows.length) return '';
   const clinics = [...new Set(rows.map(r => r.clinic).filter(Boolean))];
@@ -17633,15 +17696,70 @@ function historyTimelineHtml(rows, q) {
   const note = clinics.length > 1
     ? '<div class="rr-meta" style="padding:6px 16px;color:var(--warning)">' + clinics.length + ' clinic names in these results \u2014 check whether some are the same clinic spelled differently</div>'
     : '';
+  // Kept so Export CSV writes exactly the rows on screen, not a re-query.
+  APP.ui.lastClinicHistory = rows;
+  const shipped = rows.filter(r => historyShipDate(r)).length;
+  const mts = rows.filter(r => historyMtsCell(r)).length;
   return `<div class="panel" style="margin-bottom:14px">
     <div class="p-hd">
       <span class="p-title">Service History</span>
-      <span class="p-meta">every visit \u00b7 newest first</span>
-      <span class="p-meta mono" style="font-size:11px">${rows.length} visit${rows.length === 1 ? '' : 's'}</span>
+      <span class="p-meta">every arrival \u00b7 newest first</span>
+      <span class="p-meta mono" style="font-size:11px">${rows.length} arrival${rows.length === 1 ? '' : 's'}${shipped ? ' \u00b7 ' + shipped + ' shipped' : ''}${mts ? ' \u00b7 ' + mts + ' MTS' : ''}</span>
+      <button class="tb-btn" style="margin-left:auto;padding:3px 10px;font-size:11px" onclick="exportClinicHistoryCsv()">Export CSV</button>
     </div>
     ${note}
-    <div style="max-height:460px;overflow:auto">${rows.map(r => historyVisitHtml(r, APP.data.service || [])).join('')}</div>
+    <div class="tbl-wrap" style="max-height:520px;overflow:auto"><table><thead><tr>
+      <th>Date In</th><th>App SN</th><th style="text-align:right">Shocks In</th><th>Mfg Date</th>
+      <th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Clinic</th><th>Notes</th>
+      <th>Done By</th><th title="Date the unit left the bench">Ship Date</th><th>Sent to MTS</th>
+      <th>Replacement</th><th>Status</th>
+    </tr></thead><tbody>
+      ${rows.map(r => historyVisitHtml(r, APP.data.service || [])).join('')}
+    </tbody></table></div>
   </div>`;
+}
+
+// Alexa lives in a spreadsheet. Giving her the same rows as a .csv means this
+// screen can replace the lookup she does in the workbook instead of being one
+// more place to check. Exports exactly what is on screen, in sheet order.
+function exportClinicHistoryCsv() {
+  const rows = APP.ui.lastClinicHistory || [];
+  if (!rows.length) { toast('Nothing to export'); return; }
+  const all = APP.data.service || [];
+  const head = ['Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Clinic','Notes','Done By','Ship Date','Sent to MTS','Replacement','Status'];
+  const cell = (v) => {
+    const s = historyPlain(v);
+    return /[\",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  const lines = [head.join(',')];
+  for (const r of rows) {
+    const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn === r.app_sn);
+    const cust = (APP.data.customers || []).find(c => c.swid && c.swid === r.swid);
+    const notes = [];
+    if (r.check_in_notes) notes.push(r.check_in_notes);
+    if (r.tech_notes) notes.push(r.tech_notes);
+    if (r.parts_replaced) notes.push('parts: ' + r.parts_replaced);
+    const wentOutAs = all.find(x => x && !x.voided && x.outgoing_service_job_id === r.request_id);
+    const swap = [];
+    if ((r.replacement_sn||'').trim()) swap.push('Replaced by ' + r.replacement_sn.trim());
+    if (wentOutAs) swap.push('Went out to ' + historyPlain(wentOutAs.clinic || 'another clinic'));
+    if (r.status === 'Merged') swap.push('TRT Stock work');
+    lines.push([
+      r.date || '', r.app_sn || '', r.shock_actual || '',
+      app && app.manufacturing_date ? app.manufacturing_date : '',
+      r.work_done || '', r.doctor || '', cust && cust.email ? cust.email : '',
+      r.clinic || '', notes.join(' | '), r.technician || '',
+      historyShipDate(r), historyMtsCell(r), swap.join(' | '), r.status || '',
+    ].map(cell).join(','));
+  }
+  // \ufeff so Excel opens it as UTF-8 rather than mangling a clinic name.
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'client-history-' + currentShopDay() + '.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
+  toast('Exported ' + rows.length + ' row' + (rows.length === 1 ? '' : 's'));
 }
 
 // Lightweight detail for an unknown-SN check-in (see searchHistory) -- no
