@@ -1236,6 +1236,49 @@ body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
 .hf-btn:hover { background: var(--panel); color: var(--text); }
 .hf-btn.on { background: var(--navy); color: #fff; border-color: var(--navy); }
 .history-result-grid { display: grid; grid-template-columns: 310px 1fr; gap: 11px; min-height: 500px; }
+
+/* ── Client History sheet ── the master-spreadsheet view ─────────────────────
+   The app-wide table style pads every cell 14px 18px and draws no cell borders,
+   which is right for the roomy tables elsewhere and wrong for a spreadsheet: only
+   five rows fit on screen and nothing separates one column from the next. Scoped
+   to .hs-table so no other table in the app changes. */
+.hs-panel { margin-bottom: 14px; }
+.hs-scroll { overflow: auto; height: calc(100vh - 300px); min-height: 160px; }
+/* The drag handle under the table. A thin bar rather than the browser's own
+   corner resize, which is a few pixels wide and invisible until you hover it. */
+.hs-grip {
+  height: 14px; cursor: ns-resize; background: var(--panel); border-top: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none;
+}
+.hs-grip::before { content: ''; width: 46px; height: 4px; border-radius: 2px; background: var(--border2); }
+.hs-grip:hover::before, .hs-grip:focus-visible::before { background: var(--navy); }
+.hs-grip:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.hs-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 12px; }
+.hs-table th, .hs-table td {
+  padding: 6px 10px; white-space: nowrap; vertical-align: top;
+  border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+}
+.hs-table th:first-child, .hs-table td:first-child { border-left: 1px solid var(--border); }
+.hs-table thead th {
+  position: sticky; top: 0; z-index: 3; background: var(--panel); color: var(--text2);
+  border-top: 1px solid var(--border); padding: 8px 10px;
+}
+/* Clinic stays put while she scrolls across the other fifteen columns. */
+.hs-table th:first-child, .hs-table td:first-child { position: sticky; left: 0; z-index: 2; min-width: 190px; max-width: 250px; white-space: normal; }
+.hs-table thead th:first-child { z-index: 4; }
+.hs-table td:first-child { font-weight: 600; color: var(--text); box-shadow: 1px 0 0 var(--border); }
+.hs-table tbody tr td { background: var(--surface); }
+.hs-table tbody tr:nth-child(even) td { background: var(--panel); }
+.hs-table tbody tr:hover td { background: var(--navy-s); }
+.hs-table .hs-wrap { white-space: normal; min-width: 220px; max-width: 320px; font-size: 11px; }
+.hs-table .hs-email { max-width: 190px; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.hs-panel.hs-full {
+  position: fixed; inset: 0; z-index: 700; margin: 0; border-radius: 0;
+  display: flex; flex-direction: column; background: var(--surface);
+}
+/* !important: a height she dragged to is an inline style, and full screen must win. */
+.hs-panel.hs-full .hs-scroll { height: auto !important; flex: 1; }
+.hs-panel.hs-full .hs-grip { display: none; }
 .app-card { padding: 9px 12px; border-radius: var(--r-sm); cursor: pointer; border: 1px solid var(--border); background: var(--surface); margin-bottom: 4px; transition: all .10s; }
 .app-card:hover { border-color: var(--border2); background: var(--panel); }
 .app-card.selected { border-color: var(--navy); background: var(--navy-s); }
@@ -17704,6 +17747,87 @@ function historyNoServiceHtml(apps, q) {
   </div>`;
 }
 
+// The clinic's email, but ONLY when the customer record really is this clinic.
+//
+// Looking it up by SWID alone was wrong: swid 1 is the placeholder customer
+// "(Unlogged -- no SWID on check-in)", 883 of ~1,160 service records point at it,
+// and it carries one person's email. So the Email column showed that one address
+// against hundreds of unrelated clinics -- of 885 rows that got an email, exactly
+// 1 belonged to its clinic. A blank is honest; the wrong clinic's email is not.
+// Names are compared with punctuation and case stripped, so "Smith & Sons" and
+// "smith &amp; sons" still match.
+function historyClinicEmail(r) {
+  const n = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const c = (APP.data.customers || []).find(x => x.swid && x.swid === r.swid);
+  return (c && c.email && n(c.clinic) && n(c.clinic) === n(r.clinic)) ? c.email : '';
+}
+
+// Height of the sheet's scroll area, as she last dragged it (0 = use the default,
+// which fills the window). Kept in APP.ui and in localStorage so it survives a
+// re-render and a reload. Every storage call is guarded: it can throw in private
+// windows and with site data blocked, and a missing value must never break the page.
+function historySheetHeight() {
+  if (APP.ui.historySheetH) return APP.ui.historySheetH;
+  try {
+    const v = parseInt(localStorage.getItem('tf_hs_height'), 10);
+    if (v > 0) { APP.ui.historySheetH = v; return v; }
+  } catch (e) {}
+  return 0;
+}
+function historySheetSetHeight(h) {
+  const box = document.querySelector('#historySheetPanel .hs-scroll');
+  // Never smaller than a few rows, never taller than the window itself.
+  const max = Math.max(260, (window.innerHeight || 800) - 80);
+  const px = Math.round(Math.min(max, Math.max(160, h)));
+  APP.ui.historySheetH = px;
+  if (box) box.style.height = px + 'px';
+  try { localStorage.setItem('tf_hs_height', String(px)); } catch (e) {}
+}
+function historySheetGripDown(e) {
+  const box = document.querySelector('#historySheetPanel .hs-scroll');
+  if (!box) return;
+  e.preventDefault();
+  const startY = e.clientY, startH = box.getBoundingClientRect().height;
+  const move = (ev) => historySheetSetHeight(startH + (ev.clientY - startY));
+  const up = () => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', up);
+    document.body.style.userSelect = '';
+  };
+  document.body.style.userSelect = 'none';
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', up);
+}
+function historySheetGripKey(e) {
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  e.preventDefault();
+  const box = document.querySelector('#historySheetPanel .hs-scroll');
+  if (!box) return;
+  historySheetSetHeight(box.getBoundingClientRect().height + (e.key === 'ArrowDown' ? 40 : -40));
+}
+
+// Full-screen toggle for the sheet. The state lives in APP.ui, not on the element,
+// so a re-render (a new search, a refresh) keeps whichever view she chose.
+function toggleHistorySheetFull(force) {
+  const on = typeof force === 'boolean' ? force : !APP.ui.historySheetFull;
+  APP.ui.historySheetFull = on;
+  const p = document.getElementById('historySheetPanel');
+  if (p) p.classList.toggle('hs-full', on);
+  const b = document.getElementById('historySheetFullBtn');
+  if (b) b.textContent = on ? 'Close full screen' : 'Full screen';
+  // The page behind a fixed overlay must not scroll under it.
+  document.body.style.overflow = on ? 'hidden' : '';
+  if (on && !APP._hsEsc) {
+    APP._hsEsc = (e) => { if (e.key === 'Escape') toggleHistorySheetFull(false); };
+    document.addEventListener('keydown', APP._hsEsc);
+  } else if (!on && APP._hsEsc) {
+    document.removeEventListener('keydown', APP._hsEsc);
+    APP._hsEsc = null;
+  }
+}
+
 // Undo mapServiceRow's escaping, for CSV export only -- a .csv is plain text,
 // so "Smith &amp; Sons Chiro" has to go back to "Smith & Sons Chiro" on the way
 // out. Order matters: &amp; last, or "&amp;lt;" would decode twice.
@@ -17744,9 +17868,9 @@ function historyVisitHtml(r, all) {
   // Column D. The catalog is keyed by serial, so a unit with no serial (an
   // unknown-SN check-in) simply has no manufacturing date to show.
   const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn === r.app_sn);
-  // Column H. mapServiceRow does not carry an email, so it comes off the
-  // clinic record via SWID, the one key both rows share.
-  const cust = (APP.data.customers || []).find(c => c.swid && c.swid === r.swid);
+  // Column H, via historyClinicEmail -- which checks the customer really is this
+  // clinic, because matching on SWID alone put one person's email on hundreds of rows.
+  const email = historyClinicEmail(r);
   // Column J, "Notes:". The sheet has one notes column; TechFlow splits what
   // the front desk wrote at check-in from what the tech wrote afterwards.
   // Alexa wants both, so both, labelled, newest thought last.
@@ -17770,12 +17894,12 @@ function historyVisitHtml(r, all) {
     <td class="mono" style="white-space:nowrap">${app && app.manufacturing_date ? escapeHtml(app.manufacturing_date) : ''}</td>
     <td>${escapeHtml(r.work_done || '')}</td>
     <td>${r.doctor || ''}</td>
-    <td style="font-size:11px">${cust && cust.email ? cust.email : ''}</td>
-    <td style="font-size:11px;max-width:240px">${notes.join(' \u00b7 ')}</td>
+    <td class="hs-email" title="${email}">${email}</td>
+    <td class="hs-wrap">${notes.join(' \u00b7 ')}</td>
     <td style="white-space:nowrap">${r.technician || ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(historyShipDate(r))}</td>
     <td class="mono" style="font-size:11px">${r.tracking ? escapeHtml(r.tracking) : ''}</td>
-    <td style="font-size:11px">${swap.join('<br>')}</td>
+    <td class="hs-wrap">${swap.join('<br>')}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(historyMtsCell(r))}</td>
     <td style="white-space:nowrap">${r.provider_form_link ? `<a href="${r.provider_form_link}" target="_blank" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : ''}</td>
     <td style="white-space:nowrap">${statusBadge(r.status)}${(() => {
@@ -17817,15 +17941,16 @@ function historyTimelineHtml(rows, q) {
   const shipped = rows.filter(r => historyShipDate(r)).length;
   const tracked = rows.filter(r => r.tracking).length;
   const mts = rows.filter(r => historyMtsCell(r)).length;
-  return `<div class="panel" style="margin-bottom:14px">
+  return `<div class="panel hs-panel${APP.ui.historySheetFull ? ' hs-full' : ''}" id="historySheetPanel">
     <div class="p-hd">
       <span class="p-title">${q ? 'Service History' : 'Recent arrivals'}</span>
       <span class="p-meta">every arrival \u00b7 newest first</span>
       <span class="p-meta mono" style="font-size:11px">${rows.length} arrival${rows.length === 1 ? '' : 's'}${shipped ? ' \u00b7 ' + shipped + ' shipped' : ''}${tracked ? ' \u00b7 ' + tracked + ' tracked' : ''}${mts ? ' \u00b7 ' + mts + ' MTS' : ''}</span>
-      <button class="tb-btn" style="margin-left:auto;padding:3px 10px;font-size:11px" onclick="exportClinicHistoryCsv()">Export CSV</button>
+      <button class="tb-btn" id="historySheetFullBtn" style="margin-left:auto;padding:3px 10px;font-size:11px" onclick="toggleHistorySheetFull()">${APP.ui.historySheetFull ? 'Close full screen' : 'Full screen'}</button>
+      <button class="tb-btn" style="padding:3px 10px;font-size:11px" onclick="exportClinicHistoryCsv()">Export CSV</button>
     </div>
     ${note}
-    <div class="tbl-wrap" style="max-height:520px;overflow:auto"><table><thead><tr>
+    <div class="hs-scroll"${historySheetHeight() ? ' style="height:' + historySheetHeight() + 'px"' : ''}><table class="hs-table"><thead><tr>
       <th>Clinic</th><th>Date In</th><th>App SN</th><th style="text-align:right">Shocks In</th>
       <th>Mfg Date</th><th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Notes</th>
       <th>Done By</th><th title="Date it actually went out, from billing">Ship Date</th>
@@ -17834,6 +17959,9 @@ function historyTimelineHtml(rows, q) {
     </tr></thead><tbody>
       ${rows.map(r => historyVisitHtml(r, APP.data.service || [])).join('')}
     </tbody></table></div>
+    <div class="hs-grip" role="separator" aria-orientation="horizontal" tabindex="0"
+         title="Drag up or down to resize the table (arrow keys work too)"
+         onpointerdown="historySheetGripDown(event)" onkeydown="historySheetGripKey(event)"></div>
   </div>`;
 }
 
@@ -17852,7 +17980,6 @@ function exportClinicHistoryCsv() {
   const lines = [head.join(',')];
   for (const r of rows) {
     const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn === r.app_sn);
-    const cust = (APP.data.customers || []).find(c => c.swid && c.swid === r.swid);
     const notes = [];
     if (r.check_in_notes) notes.push(r.check_in_notes);
     if (r.tech_notes) notes.push(r.tech_notes);
@@ -17865,7 +17992,7 @@ function exportClinicHistoryCsv() {
     lines.push([
       r.clinic || '', r.date || '', r.app_sn || '', r.shock_actual || '',
       app && app.manufacturing_date ? app.manufacturing_date : '',
-      r.work_done || '', r.doctor || '', cust && cust.email ? cust.email : '',
+      r.work_done || '', r.doctor || '', historyClinicEmail(r),
       notes.join(' | '), r.technician || '',
       historyShipDate(r), r.tracking || '', swap.join(' | '), historyMtsCell(r),
       r.provider_form_link || '', r.status || '',
