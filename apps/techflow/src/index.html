@@ -1243,6 +1243,20 @@ body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
    five rows fit on screen and nothing separates one column from the next. Scoped
    to .hs-table so no other table in the app changes. */
 .hs-panel { margin-bottom: 14px; }
+/* Panel header: title + plain subtitle on the left, counts as labelled pills in the
+   middle, actions on the right. Wraps cleanly on a narrow screen. The counts used to
+   be a run-on line of monospace text, which is for serial numbers, not sentences. */
+.hs-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; padding: 14px 18px; background: var(--surface); border-bottom: 1px solid var(--divider); }
+.hs-titles { min-width: 0; flex: 1 1 260px; }
+.hs-title { font-size: 16px; font-weight: 700; letter-spacing: -.015em; line-height: 1.25; color: var(--text); }
+.hs-sub { margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hs-stats { display: flex; flex-wrap: wrap; gap: 6px; }
+.hs-stat { display: inline-flex; align-items: baseline; gap: 5px; padding: 4px 12px; border: 1px solid var(--border2); border-radius: var(--r-pill); background: var(--panel); font-size: 12px; font-weight: 500; color: var(--text2); white-space: nowrap; }
+.hs-stat b { font-size: 13px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.hs-stat.zero { opacity: .55; }
+.hs-actions { display: flex; gap: 6px; }
+.hs-actions .tb-btn { padding: 5px 13px; font-size: 12px; font-weight: 600; border: 1px solid var(--border2); border-radius: var(--r-sm); background: var(--surface); }
+.hs-actions .tb-btn:hover { background: var(--panel); }
 .hs-scroll { overflow: auto; height: calc(100vh - 300px); min-height: 160px; }
 /* The drag handle under the table. A thin bar rather than the browser's own
    corner resize, which is a few pixels wide and invisible until you hover it. */
@@ -1260,8 +1274,9 @@ body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
 }
 .hs-table th:first-child, .hs-table td:first-child { border-left: 1px solid var(--border); }
 .hs-table thead th {
-  position: sticky; top: 0; z-index: 3; background: var(--panel); color: var(--text2);
-  border-top: 1px solid var(--border); padding: 8px 10px;
+  position: sticky; top: 0; z-index: 3; background: var(--panel); color: var(--text);
+  border-top: 1px solid var(--border); border-bottom: 2px solid var(--border2);
+  padding: 9px 10px; font-size: 11px; font-weight: 700; letter-spacing: .05em;
 }
 /* Clinic stays put while she scrolls across the other fifteen columns. */
 .hs-table th:first-child, .hs-table td:first-child { position: sticky; left: 0; z-index: 2; min-width: 190px; max-width: 250px; white-space: normal; }
@@ -17951,13 +17966,21 @@ function historyFields(r, all) {
   const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn === r.app_sn);
   // The sheet has one Notes column; TechFlow splits what the front desk wrote at
   // check-in from what the tech wrote afterwards. Both, in that order.
+  // The same sentence is very often typed into both notes fields (133 of the 179
+  // records that have both), which read as "Tradeshow RTS · Tradeshow RTS". Say it once.
   const notes = [];
-  if (r.check_in_notes) notes.push(r.check_in_notes);
-  if (r.tech_notes) notes.push(r.tech_notes);
-  if (r.parts_replaced) notes.push('parts: ' + r.parts_replaced);
+  const seenNote = {};
+  [r.check_in_notes, r.tech_notes, r.parts_replaced ? 'parts: ' + r.parts_replaced : ''].forEach(n => {
+    const k = String(n || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (k && !seenNote[k]) { seenNote[k] = 1; notes.push(n); }
+  });
+  const shocks = historyRealValue(r.shock_actual);
   return {
     clinic: r.clinic || '', date: r.date || '', appSn: r.app_sn || '',
-    shocks: historyRealValue(r.shock_actual),
+    shocks,
+    // A percentage over 100 cannot be true (17 records have one, e.g. "100000%"). It is
+    // not corrected and not hidden, because what was meant is unknown: it is flagged.
+    shocksDoubt: /%\s*$/.test(shocks) && parseFloat(shocks.replace(/[%,\s]/g, '')) > 100,
     mfg: historySaneMfg(app && app.manufacturing_date),
     work: r.work_done || '', doctor: historyDoctor(r), email: historyClinicEmail(r),
     notes, technician: r.technician || '',
@@ -17980,7 +18003,7 @@ function historyVisitHtml(r, all) {
     <td>${f.clinic}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.date)}</td>
     <td class="mono">${escapeHtml(f.appSn)}${f.appSn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
-    <td class="mono" style="text-align:right">${f.shocks}</td>
+    <td class="mono" style="text-align:right">${f.shocks}${f.shocksDoubt ? ' <span style="color:var(--warning);font-family:var(--sans);font-size:10px" title="A percentage cannot be over 100. Check the original record.">(check)</span>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mfg)}</td>
     <td>${escapeHtml(f.work)}</td>
     <td>${f.doctor}</td>
@@ -18029,12 +18052,19 @@ function historyTimelineHtml(rows, q) {
   const tracked = rows.filter(r => r.tracking).length;
   const mts = rows.filter(r => historyMtsCell(r)).length;
   return `<div class="panel hs-panel${APP.ui.historySheetFull ? ' hs-full' : ''}" id="historySheetPanel">
-    <div class="p-hd">
-      <span class="p-title">${q ? 'Service History' : 'Recent arrivals'}</span>
-      <span class="p-meta">every arrival \u00b7 newest first</span>
-      <span class="p-meta mono" style="font-size:11px">${rows.length} arrival${rows.length === 1 ? '' : 's'}${shipped ? ' \u00b7 ' + shipped + ' shipped' : ''}${tracked ? ' \u00b7 ' + tracked + ' tracked' : ''}${mts ? ' \u00b7 ' + mts + ' MTS' : ''}</span>
-      <button class="tb-btn" id="historySheetFullBtn" style="margin-left:auto;padding:3px 10px;font-size:11px" onclick="toggleHistorySheetFull()">${APP.ui.historySheetFull ? 'Close full screen' : 'Full screen'}</button>
-      <button class="tb-btn" style="padding:3px 10px;font-size:11px" onclick="exportClinicHistoryCsv()">Export CSV</button>
+    <div class="hs-head">
+      <div class="hs-titles">
+        <div class="hs-title">${q ? 'Service History' : 'Recent arrivals'}</div>
+        <div class="hs-sub">${q ? 'Every arrival matching \u201c' + escapeHtml(q) + '\u201d, newest first' : 'The latest check-ins across all clinics, newest first'}</div>
+      </div>
+      <div class="hs-stats">
+        ${[[rows.length, rows.length === 1 ? 'Arrival' : 'Arrivals'], [shipped, 'Shipped'], [tracked, 'Tracked'], [mts, 'Sent to MTS']]
+          .map(([n, label]) => `<span class="hs-stat${n ? '' : ' zero'}"><b>${n}</b> ${label}</span>`).join('')}
+      </div>
+      <div class="hs-actions">
+        <button class="tb-btn" id="historySheetFullBtn" onclick="toggleHistorySheetFull()">${APP.ui.historySheetFull ? 'Close full screen' : 'Full screen'}</button>
+        <button class="tb-btn" onclick="exportClinicHistoryCsv()">Export CSV</button>
+      </div>
     </div>
     ${note}
     <div class="hs-scroll"${historySheetHeight() ? ' style="height:' + historySheetHeight() + 'px"' : ''}><table class="hs-table"><thead><tr>
