@@ -6630,7 +6630,7 @@ async function demoApi(action, p) {
         // the latest arrivals instead of an empty space. 150 is a screenful of
         // scrolling, not a dump of every record.
         const recentArrivals = D.service
-          .filter(r => !r.voided)
+          .filter(historyIsLive)
           .sort((a, b) => (b.checked_in_at||'').localeCompare(a.checked_in_at||''))
           .slice(0, 150);
         return {applicators: recent, customers: [], unknownCheckins: recentUnknown, clinicHistory: recentArrivals, isRecent: true};
@@ -6649,7 +6649,7 @@ async function demoApi(action, p) {
       // OP155S003216 in the meeting. Voided rows stay out -- those really were
       // cancelled.
       const clinicHistory = D.service
-        .filter(r => !r.voided && ((r.clinic||'').toLowerCase().includes(q)
+        .filter(r => historyIsLive(r) && ((r.clinic||'').toLowerCase().includes(q)
           || (r.app_sn||'').toLowerCase().includes(q)
           || (r.replacement_sn||'').toLowerCase().includes(q)
           // Alexa searches by whatever she has in front of her -- the
@@ -17841,15 +17841,92 @@ function historyPlain(s) {
 // Master sheet column M, and the thing Alexa goes to Worldwide Express for:
 // "what we shipped out".
 //
-// billing_entries.sent_out_at is the real date the unit went out the door and
-// is already merged onto every cached row as r.shipped_date (475 of 595
-// shipped units have one). work_completed_at is only when it left the bench --
-// used as a fallback so a unit shipped before billing caught up still shows a
-// date, and never for a unit that has not actually gone.
+// ONLY the date TechFlow actually recorded: billing_entries.sent_out_at, merged
+// onto every cached row as r.shipped_date. That is stamped when the tracking number
+// is entered, so it is the date shipping was recorded, not a carrier scan.
+//
+// There used to be a fallback to work_completed_at (when the tech finished at the
+// bench) for shipped rows with no billing date. Removed 2026-09-30: 121 shipped rows
+// had none, and a bench date under the heading "Ship Date" is a guess that reads as
+// a fact. Blank means TechFlow has no shipping date for it, which is true.
 function historyShipDate(r) {
-  if (r.shipped_date) return r.shipped_date;
-  if (!r.work_completed_at) return '';
-  return (r.status === 'Shipped' || r.status === 'TRT Stock') ? nyDateFromTs(r.work_completed_at) : '';
+  return r.shipped_date || '';
+}
+
+// ── Verified-only helpers ──────────────────────────────────────────────────────
+
+// Is this a live record? mapServiceRow does NOT copy the database's "voided" flag onto
+// the row it builds; it only changes the status to 'Voided'. So "!r.voided" -- which
+// this screen and several older ones used -- was true for every row, and all 258
+// voided records (of 1,205) passed straight through into the sheet, the
+// "went out to" notes and the "also on" flags. Test the status as well.
+function historyIsLive(r) { return !!r && !r.voided && r.status !== 'Voided'; }
+
+// Everything in the sheet must be a real recorded value, not a placeholder typed in
+// its place. None of this changes or deletes anything in the database; it only
+// decides what this screen is willing to present as data.
+
+// "N/A", "n/a", "NA", "none", "-", "?", "-%" are what staff type when there is
+// nothing to enter. They are not values, and in a column of shock counts or doctor
+// names they read as data.
+function historyRealValue(v) {
+  const s = String(v == null ? '' : v).trim();
+  return /^(n\/?a|none|unknown|\?+|-+)%?$/i.test(s) ? '' : s;
+}
+
+// The Doctor field also holds "RTS" (44 rows), "TRT Owned" (14) -- a unit owner
+// or stock status typed where a name goes. Not a doctor.
+function historyDoctor(r) {
+  const d = historyRealValue(r.doctor);
+  return /^(rts|trt owned|trt stock)$/i.test(d) ? '' : d;
+}
+
+// A manufacturing date outside the product's lifetime is a typo, not a date. The
+// catalogue has year 0024 and two dates in 2027.
+function historySaneMfg(d) {
+  const s = String(d || '').slice(0, 10);
+  return (/^\d{4}-\d{2}-\d{2}$/.test(s) && Number(s.slice(0, 4)) >= 2015 && s <= nyDateFromTs(new Date().toISOString())) ? s : '';
+}
+
+// provider_form_link is free text. Of 634 filled in: 513 web links, 79 Windows
+// network paths ("Z:\Shared\..."), 41 "N/A". Only a web link can be clicked; a
+// drive path is shown as text, not as a link that goes nowhere; "N/A" is nothing.
+// The value arrives already HTML-escaped by mapServiceRow, and some carry stray
+// leading/trailing quotes from being pasted.
+function historyForm(r) {
+  const v = String(r.provider_form_link == null ? '' : r.provider_form_link)
+    .trim().replace(/^(&quot;|")+/, '').replace(/(&quot;|")+$/, '');
+  if (/^https?:\/\//i.test(v)) return { kind: 'link', value: v };
+  if (/^([a-z]:[\\/]|\\)/i.test(v)) return { kind: 'drive', value: v };
+  return { kind: '', value: '' };
+}
+
+// Where this unit went after this visit. The link is outgoing_service_job_id. Two
+// jobs in the data are claimed by more than one outgoing record (SW-2886 by both
+// Glenn Frieder and Ethos Chiropractic), so returning the first match showed one
+// clinic as if it were the answer. Return them all, and say when they disagree.
+function historyWentOut(r, all) {
+  const n = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const hits = (all || []).filter(x => historyIsLive(x) && x.request_id !== r.request_id && x.outgoing_service_job_id === r.request_id);
+  const seen = {}, names = [];
+  hits.forEach(x => { const k = n(x.clinic); if (!seen[k]) { seen[k] = 1; names.push(x.clinic || 'another clinic'); } });
+  return { names, conflict: names.length > 1 };
+}
+
+// 5 tracking numbers are on records for different clinics (e.g. "In Motion
+// Chiropractic" and "Ormonds Family Chiro Center" on one number). Some are right (a
+// stock unit shipped on the clinic's label); some are mistakes. Not hidden, not
+// guessed at: flagged, so a person can judge.
+function historyTrackingAlso(r, all) {
+  if (!r.tracking) return [];
+  const n = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
+  const mine = n(r.clinic);
+  const out = [];
+  (all || []).forEach(x => {
+    if (historyIsLive(x) && x.request_id !== r.request_id && x.tracking === r.tracking && n(x.clinic) !== mine
+        && out.indexOf(x.clinic || 'unknown clinic') < 0) out.push(x.clinic || 'unknown clinic');
+  });
+  return out;
 }
 
 // Master column N, "Sent to MTS Y/N?". The sheet answers this with free text
@@ -17864,48 +17941,58 @@ function historyMtsCell(r) {
 // Isaac, in the same meeting: "I want it to say, okay, we shipped this
 // emergency replacement on this date, and then we got their applicator in on
 // this date and we kept it."
-function historyVisitHtml(r, all) {
-  // Column D. The catalog is keyed by serial, so a unit with no serial (an
-  // unknown-SN check-in) simply has no manufacturing date to show.
+// ONE place that decides what each cell of the sheet says. The screen and the CSV
+// export both read from here. They used to each build their own values, and that is
+// exactly how a wrong-clinic email survived in two places at once. Strings that came
+// through mapServiceRow are already HTML-escaped; the screen uses them as they are
+// and the CSV undoes the escaping.
+function historyFields(r, all) {
+  // Manufacturing date is keyed by serial, so a unit with no serial has none.
   const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn === r.app_sn);
-  // Column H, via historyClinicEmail -- which checks the customer really is this
-  // clinic, because matching on SWID alone put one person's email on hundreds of rows.
-  const email = historyClinicEmail(r);
-  // Column J, "Notes:". The sheet has one notes column; TechFlow splits what
-  // the front desk wrote at check-in from what the tech wrote afterwards.
-  // Alexa wants both, so both, labelled, newest thought last.
+  // The sheet has one Notes column; TechFlow splits what the front desk wrote at
+  // check-in from what the tech wrote afterwards. Both, in that order.
   const notes = [];
   if (r.check_in_notes) notes.push(r.check_in_notes);
   if (r.tech_notes) notes.push(r.tech_notes);
   if (r.parts_replaced) notes.push('parts: ' + r.parts_replaced);
-  // What the sheet cannot do. A replacement is the single thing Alexa most
-  // often has to reconstruct by eye across rows, so TechFlow states it.
-  const sentOut = (r.replacement_sn||'').trim();
-  const wentOutAs = all.find(x => x && !x.voided && x.outgoing_service_job_id === r.request_id);
+  return {
+    clinic: r.clinic || '', date: r.date || '', appSn: r.app_sn || '',
+    shocks: historyRealValue(r.shock_actual),
+    mfg: historySaneMfg(app && app.manufacturing_date),
+    work: r.work_done || '', doctor: historyDoctor(r), email: historyClinicEmail(r),
+    notes, technician: r.technician || '',
+    shipDate: historyShipDate(r), tracking: r.tracking || '', trackingAlso: historyTrackingAlso(r, all),
+    replacedBy: (r.replacement_sn || '').trim(), wentOut: historyWentOut(r, all), merged: r.status === 'Merged',
+    mts: historyMtsCell(r), form: historyForm(r), status: r.status || '', where: historyWhereNow(app),
+  };
+}
+
+function historyVisitHtml(r, all) {
+  const f = historyFields(r, all);
+  // What the sheet cannot do: a replacement is the thing Alexa most often has to
+  // reconstruct by eye across several rows, so TechFlow states it.
   const swap = [];
-  if (sentOut) swap.push('Replaced by <span class="mono">' + escapeHtml(sentOut) + '</span>');
-  if (wentOutAs) swap.push('Went out to ' + (wentOutAs.clinic || 'another clinic'));
-  if (r.status === 'Merged') swap.push('TRT Stock work');
+  if (f.replacedBy) swap.push('Replaced by <span class="mono">' + escapeHtml(f.replacedBy) + '</span>');
+  if (f.wentOut.names.length) swap.push('Went out to ' + f.wentOut.names.join(' / ')
+    + (f.wentOut.conflict ? ' <span style="color:var(--warning)" title="More than one record claims this unit">(records disagree)</span>' : ''));
+  if (f.merged) swap.push('TRT Stock work');
   return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')">
-    <td>${r.clinic || ''}</td>
-    <td class="mono" style="white-space:nowrap">${escapeHtml(r.date || '')}</td>
-    <td class="mono">${escapeHtml(r.app_sn || '')}${r.app_sn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
-    <td class="mono" style="text-align:right">${r.shock_actual || ''}</td>
-    <td class="mono" style="white-space:nowrap">${app && app.manufacturing_date ? escapeHtml(app.manufacturing_date) : ''}</td>
-    <td>${escapeHtml(r.work_done || '')}</td>
-    <td>${r.doctor || ''}</td>
-    <td class="hs-email" title="${email}">${email}</td>
-    <td class="hs-wrap">${notes.join(' \u00b7 ')}</td>
-    <td style="white-space:nowrap">${r.technician || ''}</td>
-    <td class="mono" style="white-space:nowrap">${escapeHtml(historyShipDate(r))}</td>
-    <td class="mono" style="font-size:11px">${r.tracking ? escapeHtml(r.tracking) : ''}</td>
+    <td>${f.clinic}</td>
+    <td class="mono" style="white-space:nowrap">${escapeHtml(f.date)}</td>
+    <td class="mono">${escapeHtml(f.appSn)}${f.appSn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
+    <td class="mono" style="text-align:right">${f.shocks}</td>
+    <td class="mono" style="white-space:nowrap">${escapeHtml(f.mfg)}</td>
+    <td>${escapeHtml(f.work)}</td>
+    <td>${f.doctor}</td>
+    <td class="hs-email" title="${f.email}">${f.email}</td>
+    <td class="hs-wrap">${f.notes.join(' \u00b7 ')}</td>
+    <td style="white-space:nowrap">${f.technician}</td>
+    <td class="mono" style="white-space:nowrap">${escapeHtml(f.shipDate)}</td>
+    <td class="mono" style="font-size:11px">${f.tracking ? escapeHtml(f.tracking) : ''}${f.trackingAlso.length ? `<div class="rr-meta" style="font-size:10px;color:var(--warning);font-family:var(--sans)" title="The same tracking number is recorded against a different clinic">also on: ${f.trackingAlso.join(' / ')}</div>` : ''}</td>
     <td class="hs-wrap">${swap.join('<br>')}</td>
-    <td class="mono" style="white-space:nowrap">${escapeHtml(historyMtsCell(r))}</td>
-    <td style="white-space:nowrap">${r.provider_form_link ? `<a href="${r.provider_form_link}" target="_blank" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : ''}</td>
-    <td style="white-space:nowrap">${statusBadge(r.status)}${(() => {
-      const w = historyWhereNow(app);
-      return w ? `<div class="rr-meta" style="font-size:10px">${w}</div>` : '';
-    })()}</td>
+    <td class="mono" style="white-space:nowrap">${escapeHtml(f.mts)}</td>
+    <td style="white-space:nowrap">${f.form.kind === 'link' ? `<a href="${f.form.value}" target="_blank" rel="noopener" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : (f.form.kind === 'drive' ? `<span class="mono" style="font-size:10px;color:var(--muted)" title="${f.form.value}">Shared drive</span>` : '')}</td>
+    <td style="white-space:nowrap">${statusBadge(r.status)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
   </tr>`;
 }
 
@@ -17953,7 +18040,7 @@ function historyTimelineHtml(rows, q) {
     <div class="hs-scroll"${historySheetHeight() ? ' style="height:' + historySheetHeight() + 'px"' : ''}><table class="hs-table"><thead><tr>
       <th>Clinic</th><th>Date In</th><th>App SN</th><th style="text-align:right">Shocks In</th>
       <th>Mfg Date</th><th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Notes</th>
-      <th>Done By</th><th title="Date it actually went out, from billing">Ship Date</th>
+      <th>Done By</th><th title="The date the tracking number was recorded in TechFlow. Blank when none was recorded.">Ship Date</th>
       <th title="What we shipped out \u2014 the number you would look up in Worldwide Express">Tracking #</th>
       <th>Replacement</th><th>Sent to MTS</th><th>Form</th><th>Status</th>
     </tr></thead><tbody>
@@ -17979,23 +18066,15 @@ function exportClinicHistoryCsv() {
   };
   const lines = [head.join(',')];
   for (const r of rows) {
-    const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn === r.app_sn);
-    const notes = [];
-    if (r.check_in_notes) notes.push(r.check_in_notes);
-    if (r.tech_notes) notes.push(r.tech_notes);
-    if (r.parts_replaced) notes.push('parts: ' + r.parts_replaced);
-    const wentOutAs = all.find(x => x && !x.voided && x.outgoing_service_job_id === r.request_id);
+    const f = historyFields(r, all);
     const swap = [];
-    if ((r.replacement_sn||'').trim()) swap.push('Replaced by ' + r.replacement_sn.trim());
-    if (wentOutAs) swap.push('Went out to ' + historyPlain(wentOutAs.clinic || 'another clinic'));
-    if (r.status === 'Merged') swap.push('TRT Stock work');
+    if (f.replacedBy) swap.push('Replaced by ' + f.replacedBy);
+    if (f.wentOut.names.length) swap.push('Went out to ' + f.wentOut.names.join(' / ') + (f.wentOut.conflict ? ' (records disagree)' : ''));
+    if (f.merged) swap.push('TRT Stock work');
     lines.push([
-      r.clinic || '', r.date || '', r.app_sn || '', r.shock_actual || '',
-      app && app.manufacturing_date ? app.manufacturing_date : '',
-      r.work_done || '', r.doctor || '', historyClinicEmail(r),
-      notes.join(' | '), r.technician || '',
-      historyShipDate(r), r.tracking || '', swap.join(' | '), historyMtsCell(r),
-      r.provider_form_link || '', r.status || '',
+      f.clinic, f.date, f.appSn, f.shocks, f.mfg, f.work, f.doctor, f.email,
+      f.notes.join(' | '), f.technician, f.shipDate, f.tracking, swap.join(' | '), f.mts,
+      f.form.value, f.status,
     ].map(cell).join(','));
   }
   // \ufeff so Excel opens it as UTF-8 rather than mangling a clinic name.
