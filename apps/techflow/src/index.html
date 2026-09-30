@@ -17603,7 +17603,67 @@ async function searchHistory() {
           <span>Arrived ${r.date||'—'}${r.technician?' · '+r.technician:''}</span>
         </div></div>`).join('')}`;
 
-  document.getElementById('historyList').innerHTML = historyTimelineHtml(result.clinicHistory || [], q) + appsHtml + custHtml + unknownHtml;
+  document.getElementById('historyList').innerHTML = historyTimelineHtml(result.clinicHistory || [], q)
+    + historyNoServiceHtml(apps, q) + appsHtml + custHtml + unknownHtml;
+}
+
+// Where TechFlow believes a unit physically is right now. Facts only: the
+// live stock-state view, the MTS flag, and the catalogue status. Returns an
+// empty string when it does not know, rather than guessing -- an honest blank
+// is what lets the "no check-in on file" line below mean something.
+// A value going into a JS string literal that is itself inside an HTML
+// attribute (onclick="f('...')") is in TWO nested contexts, and escapeHtml
+// alone is not enough for it: the browser decodes &#39; back to a real quote
+// before the JS is parsed, so an apostrophe still breaks out. Backslash-escape
+// first, THEN escapeHtml, so the decoded result is a valid escaped JS string.
+// A serial with an apostrophe in it is a typo, not an attack, but it would
+// silently break the click either way.
+function jsAttr(s) {
+  return escapeHtml(String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+}
+
+function historyWhereNow(a) {
+  if (!a) return '';
+  const st = APP.data.stockState[(a.app_sn || '').trim().toUpperCase()];
+  if (st) {
+    const LAB = {ready:'Ready', needs_work:'Needs Work', hold:'Hold', quarantine:'Quarantine',
+                 scrapped:'Scrapped', allocated:'Allocated', shipped:'Shipped'};
+    const cond = st.condition && st.condition !== 'ready' ? ' \u00b7 ' + (LAB[st.condition] || st.condition) : '';
+    const since = st.entered_at ? ' since ' + nyDateFromTs(st.entered_at) : '';
+    return 'In TRT Stock' + cond + since;
+  }
+  if (a.at_mts === 'True' || a.at_mts === true) return 'At MTS';
+  if (a.last_status === 'Shipped') return 'Out at the clinic';
+  return '';
+}
+
+// Isaac's item 10. A serial or clinic can match a unit in the catalogue that
+// has no service record at all -- 238 of them today. The old screen showed a
+// card with "0 services" and left it there, which reads identically whether
+// the unit is out at the clinic or standing unchecked-in on the receiving
+// bench. This says which, and says the quiet part out loud when it cannot.
+function historyNoServiceHtml(apps, q) {
+  if (!q) return '';
+  const orphans = (apps || []).filter(a => !Number(a.service_count || 0));
+  if (!orphans.length) return '';
+  return `<div class="panel" style="margin-bottom:14px">
+    <div class="p-hd">
+      <span class="p-title">No service record</span>
+      <span class="p-meta">in the catalogue, never checked in</span>
+      <span class="p-meta mono" style="font-size:11px">${orphans.length} unit${orphans.length === 1 ? '' : 's'}</span>
+    </div>
+    <div class="rr-meta" style="padding:6px 16px">If one of these is physically here, it has not been checked in yet \u2014 there is no arrival on file for it.</div>
+    <div class="tbl-wrap" style="max-height:260px;overflow:auto"><table><thead><tr>
+      <th>Clinic</th><th>App SN</th><th>Where it is now</th><th>First seen</th>
+    </tr></thead><tbody>
+      ${orphans.slice(0, 40).map(a => `<tr style="cursor:pointer" onclick="showAppHistory('${jsAttr(a.app_sn)}')">
+        <td>${a.current_owner_clinic || '<span style="color:var(--muted)">Unknown clinic</span>'}</td>
+        <td class="mono">${escapeHtml(a.app_sn || '')}</td>
+        <td>${historyWhereNow(a) || '<span style="color:var(--muted)">Not known</span>'}</td>
+        <td class="mono" style="font-size:11px">${escapeHtml(a.first_seen || '')}</td>
+      </tr>`).join('')}
+    </tbody></table></div>
+  </div>`;
 }
 
 // Undo mapServiceRow's escaping, for CSV export only -- a .csv is plain text,
@@ -17664,7 +17724,7 @@ function historyVisitHtml(r, all) {
   if (sentOut) swap.push('Replaced by <span class="mono">' + escapeHtml(sentOut) + '</span>');
   if (wentOutAs) swap.push('Went out to ' + (wentOutAs.clinic || 'another clinic'));
   if (r.status === 'Merged') swap.push('TRT Stock work');
-  return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
+  return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')">
     <td>${r.clinic || ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(r.date || '')}</td>
     <td class="mono">${escapeHtml(r.app_sn || '')}${r.app_sn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
@@ -17680,7 +17740,10 @@ function historyVisitHtml(r, all) {
     <td style="font-size:11px">${swap.join('<br>')}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(historyMtsCell(r))}</td>
     <td style="white-space:nowrap">${r.provider_form_link ? `<a href="${r.provider_form_link}" target="_blank" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : ''}</td>
-    <td style="white-space:nowrap">${statusBadge(r.status)}</td>
+    <td style="white-space:nowrap">${statusBadge(r.status)}${(() => {
+      const w = historyWhereNow(app);
+      return w ? `<div class="rr-meta" style="font-size:10px">${w}</div>` : '';
+    })()}</td>
   </tr>`;
 }
 
