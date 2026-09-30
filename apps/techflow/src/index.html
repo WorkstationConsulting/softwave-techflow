@@ -17616,12 +17616,16 @@ function historyPlain(s) {
     .replace(/&amp;/g, '&');
 }
 
-// The master sheet records a ship date as its own column (M) and, informally,
-// in column L as "8/8 REFURB". TechFlow has no separate shipped-on stamp on
-// the service row -- work_completed_at is when the unit left the bench, which
-// is the date the shop writes on the sheet. Shown only once the unit has
-// actually gone, so an in-progress job does not read as already shipped.
+// Master sheet column M, and the thing Alexa goes to Worldwide Express for:
+// "what we shipped out".
+//
+// billing_entries.sent_out_at is the real date the unit went out the door and
+// is already merged onto every cached row as r.shipped_date (475 of 595
+// shipped units have one). work_completed_at is only when it left the bench --
+// used as a fallback so a unit shipped before billing caught up still shows a
+// date, and never for a unit that has not actually gone.
 function historyShipDate(r) {
+  if (r.shipped_date) return r.shipped_date;
   if (!r.work_completed_at) return '';
   return (r.status === 'Shipped' || r.status === 'TRT Stock') ? nyDateFromTs(r.work_completed_at) : '';
 }
@@ -17661,6 +17665,7 @@ function historyVisitHtml(r, all) {
   if (wentOutAs) swap.push('Went out to ' + (wentOutAs.clinic || 'another clinic'));
   if (r.status === 'Merged') swap.push('TRT Stock work');
   return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
+    <td>${r.clinic || ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(r.date || '')}</td>
     <td class="mono">${escapeHtml(r.app_sn || '')}${r.app_sn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
     <td class="mono" style="text-align:right">${r.shock_actual || ''}</td>
@@ -17668,13 +17673,14 @@ function historyVisitHtml(r, all) {
     <td>${escapeHtml(r.work_done || '')}</td>
     <td>${r.doctor || ''}</td>
     <td style="font-size:11px">${cust && cust.email ? cust.email : ''}</td>
-    <td>${r.clinic || ''}</td>
-    <td style="font-size:11px;max-width:260px">${notes.join(' \u00b7 ')}</td>
+    <td style="font-size:11px;max-width:240px">${notes.join(' \u00b7 ')}</td>
     <td style="white-space:nowrap">${r.technician || ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(historyShipDate(r))}</td>
-    <td class="mono" style="white-space:nowrap">${escapeHtml(historyMtsCell(r))}</td>
+    <td class="mono" style="font-size:11px">${r.tracking ? escapeHtml(r.tracking) : ''}</td>
     <td style="font-size:11px">${swap.join('<br>')}</td>
-    <td style="white-space:nowrap">${statusBadge(r.status)}${r.provider_form_link ? ` <a href="${r.provider_form_link}" target="_blank" class="tb-btn" style="padding:2px 6px;font-size:10px" onclick="event.stopPropagation()">Form</a>` : ''}</td>
+    <td class="mono" style="white-space:nowrap">${escapeHtml(historyMtsCell(r))}</td>
+    <td style="white-space:nowrap">${r.provider_form_link ? `<a href="${r.provider_form_link}" target="_blank" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : ''}</td>
+    <td style="white-space:nowrap">${statusBadge(r.status)}</td>
   </tr>`;
 }
 
@@ -17699,20 +17705,22 @@ function historyTimelineHtml(rows, q) {
   // Kept so Export CSV writes exactly the rows on screen, not a re-query.
   APP.ui.lastClinicHistory = rows;
   const shipped = rows.filter(r => historyShipDate(r)).length;
+  const tracked = rows.filter(r => r.tracking).length;
   const mts = rows.filter(r => historyMtsCell(r)).length;
   return `<div class="panel" style="margin-bottom:14px">
     <div class="p-hd">
       <span class="p-title">Service History</span>
       <span class="p-meta">every arrival \u00b7 newest first</span>
-      <span class="p-meta mono" style="font-size:11px">${rows.length} arrival${rows.length === 1 ? '' : 's'}${shipped ? ' \u00b7 ' + shipped + ' shipped' : ''}${mts ? ' \u00b7 ' + mts + ' MTS' : ''}</span>
+      <span class="p-meta mono" style="font-size:11px">${rows.length} arrival${rows.length === 1 ? '' : 's'}${shipped ? ' \u00b7 ' + shipped + ' shipped' : ''}${tracked ? ' \u00b7 ' + tracked + ' tracked' : ''}${mts ? ' \u00b7 ' + mts + ' MTS' : ''}</span>
       <button class="tb-btn" style="margin-left:auto;padding:3px 10px;font-size:11px" onclick="exportClinicHistoryCsv()">Export CSV</button>
     </div>
     ${note}
     <div class="tbl-wrap" style="max-height:520px;overflow:auto"><table><thead><tr>
-      <th>Date In</th><th>App SN</th><th style="text-align:right">Shocks In</th><th>Mfg Date</th>
-      <th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Clinic</th><th>Notes</th>
-      <th>Done By</th><th title="Date the unit left the bench">Ship Date</th><th>Sent to MTS</th>
-      <th>Replacement</th><th>Status</th>
+      <th>Clinic</th><th>Date In</th><th>App SN</th><th style="text-align:right">Shocks In</th>
+      <th>Mfg Date</th><th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Notes</th>
+      <th>Done By</th><th title="Date it actually went out, from billing">Ship Date</th>
+      <th title="What we shipped out \u2014 the number you would look up in Worldwide Express">Tracking #</th>
+      <th>Replacement</th><th>Sent to MTS</th><th>Form</th><th>Status</th>
     </tr></thead><tbody>
       ${rows.map(r => historyVisitHtml(r, APP.data.service || [])).join('')}
     </tbody></table></div>
@@ -17726,7 +17734,7 @@ function exportClinicHistoryCsv() {
   const rows = APP.ui.lastClinicHistory || [];
   if (!rows.length) { toast('Nothing to export'); return; }
   const all = APP.data.service || [];
-  const head = ['Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Clinic','Notes','Done By','Ship Date','Sent to MTS','Replacement','Status'];
+  const head = ['Clinic','Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Notes','Done By','Ship Date','Tracking #','Replacement','Sent to MTS','Form','Status'];
   const cell = (v) => {
     const s = historyPlain(v);
     return /[\",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -17745,11 +17753,12 @@ function exportClinicHistoryCsv() {
     if (wentOutAs) swap.push('Went out to ' + historyPlain(wentOutAs.clinic || 'another clinic'));
     if (r.status === 'Merged') swap.push('TRT Stock work');
     lines.push([
-      r.date || '', r.app_sn || '', r.shock_actual || '',
+      r.clinic || '', r.date || '', r.app_sn || '', r.shock_actual || '',
       app && app.manufacturing_date ? app.manufacturing_date : '',
       r.work_done || '', r.doctor || '', cust && cust.email ? cust.email : '',
-      r.clinic || '', notes.join(' | '), r.technician || '',
-      historyShipDate(r), historyMtsCell(r), swap.join(' | '), r.status || '',
+      notes.join(' | '), r.technician || '',
+      historyShipDate(r), r.tracking || '', swap.join(' | '), historyMtsCell(r),
+      r.provider_form_link || '', r.status || '',
     ].map(cell).join(','));
   }
   // \ufeff so Excel opens it as UTF-8 rather than mangling a clinic name.
