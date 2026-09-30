@@ -3722,6 +3722,10 @@ canvas { max-width: 100%; }
             <button class="hf-btn" id="histGridToggle" onclick="toggleHistGridView()" style="margin-left:8px">⊞ Grid View</button>
           </div>
         </div>
+        <!-- The master-sheet table lives here, full width. It used to render
+             inside the 310px list column below, which is no place for sixteen
+             columns. -->
+        <div id="historySheet"></div>
         <div class="history-result-grid">
           <div class="history-list-col">
             <div style="padding:7px 10px;background:var(--panel);border-bottom:1px solid var(--border);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text2);font-family:var(--mono)" id="historyListLabel">Recent</div>
@@ -6579,7 +6583,14 @@ async function demoApi(action, p) {
           .sort((a,b) => (b.last_serviced||'').localeCompare(a.last_serviced||''))
           .slice(0,25);
         const recentUnknown = unknownAll.slice().sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,15);
-        return {applicators: recent, customers: [], unknownCheckins: recentUnknown, clinicHistory: [], isRecent: true};
+        // The sheet is the screen now, so opening it with nothing typed shows
+        // the latest arrivals instead of an empty space. 150 is a screenful of
+        // scrolling, not a dump of every record.
+        const recentArrivals = D.service
+          .filter(r => !r.voided)
+          .sort((a, b) => (b.checked_in_at||'').localeCompare(a.checked_in_at||''))
+          .slice(0, 150);
+        return {applicators: recent, customers: [], unknownCheckins: recentUnknown, clinicHistory: recentArrivals, isRecent: true};
       }
       // Client-requested (2026-09-08, later call): search by Service ID
       // (SRV-...) too -- that's a service_requests field, not an
@@ -17537,6 +17548,13 @@ async function searchHistory() {
       return true;
     });
 
+  // The sheet is drawn BEFORE the no-matches early return below. A search can
+  // match arrivals without matching a single applicator card (a doctor's name,
+  // say), and the table used to be skipped in exactly that case.
+  const sheetRows = (result.clinicHistory || []).filter(r => historyRowMatchesFilter(r, APP.ui.historyFilter, todayStr));
+  const sheetEl = document.getElementById('historySheet');
+  if (sheetEl) sheetEl.innerHTML = historyTimelineHtml(sheetRows, q) + historyNoServiceHtml(apps, q);
+
   if (filtered.length === 0 && customers.length === 0 && unknownCheckins.length === 0) {
     document.getElementById('historyList').innerHTML = q
       ? (APP.data.applicators && APP.data.applicators.length
@@ -17609,8 +17627,22 @@ async function searchHistory() {
           <span>Arrived ${r.date||'—'}${r.technician?' · '+r.technician:''}</span>
         </div></div>`).join('')}`;
 
-  document.getElementById('historyList').innerHTML = historyTimelineHtml(result.clinicHistory || [], q)
-    + historyNoServiceHtml(apps, q) + appsHtml + custHtml + unknownHtml;
+  document.getElementById('historyList').innerHTML = appsHtml + custHtml + unknownHtml;
+}
+
+// The filter chips (Refurb, Repair, MTS...) used to act only on the applicator
+// cards. The sheet is the main view now, so they have to act on it too or they
+// look broken. Same meanings the cards use, applied to a visit.
+function historyRowMatchesFilter(r, f, todayStr) {
+  if (!f || f === 'all') return true;
+  const w = (r.work_done || '').toUpperCase();
+  if (f === 'refurb') return w.indexOf('REFURB') >= 0;
+  if (f === 'repair') return w.indexOf('REPAIR') >= 0;
+  if (f === 'mts') return !!historyMtsCell(r);
+  if (f === 'needs_replacement') return NEEDS_REPLACEMENT_SN.has(w) && !r.replacement_sn;
+  if (f === 'return_to_stock') return w === 'RETURN TO STOCK';
+  if (f === 'checked_in_today') return r.date === todayStr;
+  return true;
 }
 
 // Where TechFlow believes a unit physically is right now. Facts only: the
@@ -17763,7 +17795,9 @@ function historyVisitHtml(r, all) {
 //     without reading several rows side by side, and the thing Isaac asked
 //     for by name.
 function historyTimelineHtml(rows, q) {
-  if (!q || !rows.length) return '';
+  // No query is allowed now: with nothing typed this is the "recent arrivals"
+  // view, which is what the screen opens on.
+  if (!rows.length) return '';
   const clinics = [...new Set(rows.map(r => r.clinic).filter(Boolean))];
   // More than one clinic name in one result usually means the same clinic typed
   // two ways (Isaac: "tech types Glenn Frieder Chiropractic, but it could go out
@@ -17773,8 +17807,8 @@ function historyTimelineHtml(rows, q) {
   // 42 rows) cannot turn this into a wall of text.
   const shown = clinics.slice(0, 4).join('  /  ');
   const more = clinics.length > 4 ? '  /  +' + (clinics.length - 4) + ' more' : '';
-  const note = clinics.length > 1
-    ? '<div class="rr-meta" style="padding:6px 16px;color:var(--warning)">' + clinics.length
+  const note = q && clinics.length > 1
+    ?'<div class="rr-meta" style="padding:6px 16px;color:var(--warning)">' + clinics.length
       + ' clinic names in these results \u2014 check whether some are the same clinic spelled differently:<br><b>'
       + shown + more + '</b></div>'
     : '';
@@ -17785,7 +17819,7 @@ function historyTimelineHtml(rows, q) {
   const mts = rows.filter(r => historyMtsCell(r)).length;
   return `<div class="panel" style="margin-bottom:14px">
     <div class="p-hd">
-      <span class="p-title">Service History</span>
+      <span class="p-title">${q ? 'Service History' : 'Recent arrivals'}</span>
       <span class="p-meta">every arrival \u00b7 newest first</span>
       <span class="p-meta mono" style="font-size:11px">${rows.length} arrival${rows.length === 1 ? '' : 's'}${shipped ? ' \u00b7 ' + shipped + ' shipped' : ''}${tracked ? ' \u00b7 ' + tracked + ' tracked' : ''}${mts ? ' \u00b7 ' + mts + ' MTS' : ''}</span>
       <button class="tb-btn" style="margin-left:auto;padding:3px 10px;font-size:11px" onclick="exportClinicHistoryCsv()">Export CSV</button>
