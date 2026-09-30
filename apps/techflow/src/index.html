@@ -4603,7 +4603,13 @@ canvas { max-width: 100%; }
                    onkeydown="if(event.key==='Enter'){event.preventDefault();submitScanShip();}">
           </div>
           <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text2);cursor:pointer;margin-top:10px">
-            <input type="checkbox" id="scanShipOtherCarrier" style="accent-color:var(--navy);width:14px;height:14px">
+            <!-- autocomplete="off" is load-bearing, not boilerplate: browsers
+                 restore checkbox state across a reload, and this box being
+                 silently re-ticked stops scanShipFilterInput reading the
+                 barcode at all (it returns early when checked). Found ticked
+                 on a fresh staging load, 2026-09-30, with nothing in the code
+                 setting it. -->
+            <input type="checkbox" id="scanShipOtherCarrier" autocomplete="off" style="accent-color:var(--navy);width:14px;height:14px">
             Other — not a UPS label (skips the 1Z format check)
           </label>
           <button class="primary-action" style="width:100%;margin-top:12px" onclick="submitScanShip()">Verify Shipment →</button>
@@ -17762,8 +17768,15 @@ function historyTimelineHtml(rows, q) {
   // More than one clinic name in one result usually means the same clinic typed
   // two ways (Isaac: "tech types Glenn Frieder Chiropractic, but it could go out
   // as Frieder Chiropractic"). Say so rather than quietly merging them.
+  // Naming them is the whole point -- "3 clinic names in these results" makes
+  // you go hunting for which three. Capped so a broad search (a bare "&" hits
+  // 42 rows) cannot turn this into a wall of text.
+  const shown = clinics.slice(0, 4).join('  /  ');
+  const more = clinics.length > 4 ? '  /  +' + (clinics.length - 4) + ' more' : '';
   const note = clinics.length > 1
-    ? '<div class="rr-meta" style="padding:6px 16px;color:var(--warning)">' + clinics.length + ' clinic names in these results \u2014 check whether some are the same clinic spelled differently</div>'
+    ? '<div class="rr-meta" style="padding:6px 16px;color:var(--warning)">' + clinics.length
+      + ' clinic names in these results \u2014 check whether some are the same clinic spelled differently:<br><b>'
+      + shown + more + '</b></div>'
     : '';
   // Kept so Export CSV writes exactly the rows on screen, not a re-query.
   APP.ui.lastClinicHistory = rows;
