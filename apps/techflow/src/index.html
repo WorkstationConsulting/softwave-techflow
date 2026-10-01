@@ -1267,9 +1267,16 @@ body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
 .hs-grip::before { content: ''; width: 46px; height: 4px; border-radius: 2px; background: var(--border2); }
 .hs-grip:hover::before, .hs-grip:focus-visible::before { background: var(--navy); }
 .hs-grip:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
-.hs-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 12px; }
+/* table-layout: fixed -- the width is set inline from the same list as the <col> widths. */
+.hs-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 100%; font-size: 12px; }
+.hs-table .hs-wrap, .hs-table td:first-child { overflow-wrap: anywhere; }
+/* Free-text cells wrap instead of being cut off with "...": a work type like
+   "REPLACEMENT FOR APP NOT HERE" is the data, and hiding half of it is not an option. */
+.hs-table .hs-text { white-space: normal; overflow-wrap: anywhere; }
+.hs-more td { position: static !important; background: var(--panel) !important; text-align: left; font-size: 12px; color: var(--text2); font-weight: 500; }
+.hs-more .tb-btn { margin-left: 8px; padding: 3px 10px; font-size: 11px; }
 .hs-table th, .hs-table td {
-  padding: 6px 10px; white-space: nowrap; vertical-align: top;
+  padding: 6px 10px; white-space: nowrap; vertical-align: top; overflow: hidden; text-overflow: ellipsis;
   border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
 }
 .hs-table th:first-child, .hs-table td:first-child { border-left: 1px solid var(--border); }
@@ -6642,13 +6649,15 @@ async function demoApi(action, p) {
           .slice(0,25);
         const recentUnknown = unknownAll.slice().sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,15);
         // The sheet is the screen now, so opening it with nothing typed shows
-        // the latest arrivals instead of an empty space. 150 is a screenful of
-        // scrolling, not a dump of every record.
-        const recentArrivals = D.service
+        // EVERY arrival, newest first. It used to stop at 150, and Isaac's first
+        // look at it was "it only shows a few records, not all of them". The cap
+        // below is a safety ceiling, not a page size, and the header says so
+        // if it is ever hit.
+        const everyArrival = D.service
           .filter(historyIsLive)
-          .sort((a, b) => (b.checked_in_at||'').localeCompare(a.checked_in_at||''))
-          .slice(0, 150);
-        return {applicators: recent, customers: [], unknownCheckins: recentUnknown, clinicHistory: recentArrivals, isRecent: true};
+          .sort((a, b) => (b.checked_in_at||'').localeCompare(a.checked_in_at||''));
+        return {applicators: recent, customers: [], unknownCheckins: recentUnknown,
+          clinicHistory: everyArrival.slice(0, HISTORY_ROW_CAP), clinicHistoryTotal: everyArrival.length, isRecent: true};
       }
       // Client-requested (2026-09-08, later call): search by Service ID
       // (SRV-...) too -- that's a service_requests field, not an
@@ -6663,7 +6672,7 @@ async function demoApi(action, p) {
       // wrongly treated as a duplicate; hiding them is why Isaac could not see
       // OP155S003216 in the meeting. Voided rows stay out -- those really were
       // cancelled.
-      const clinicHistory = D.service
+      const matchedArrivals = D.service
         .filter(r => historyIsLive(r) && ((r.clinic||'').toLowerCase().includes(q)
           || (r.app_sn||'').toLowerCase().includes(q)
           || (r.replacement_sn||'').toLowerCase().includes(q)
@@ -6671,10 +6680,11 @@ async function demoApi(action, p) {
           // doctor's name as often as the clinic's.
           || (r.doctor||'').toLowerCase().includes(q)
           || (r.service_display_id||'').toLowerCase().includes(q)))
-        .sort((a, b) => (b.checked_in_at||'').localeCompare(a.checked_in_at||''))
-        .slice(0, 500);
+        .sort((a, b) => (b.checked_in_at||'').localeCompare(a.checked_in_at||''));
+      const clinicHistory = matchedArrivals.slice(0, HISTORY_ROW_CAP);
       return {
         clinicHistory,
+        clinicHistoryTotal: matchedArrivals.length,
         applicators: D.applicators.filter(a =>
           (a.app_sn||'').toLowerCase().includes(q) ||
           (a.current_owner_clinic||'').toLowerCase().includes(q) ||
@@ -17494,7 +17504,10 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
 // ══ HISTORY ════════════════════════════════════════════════════════════════
 function renderHistorySearch() {
   document.getElementById('historyRecordCount').textContent =
-    `${APP.data.applicators.length} applicators · ${APP.data.customers.length} customers`;
+    // Isaac, 2026-10-01: the customers count came off ("don't want Amanda questioning
+    // that" -- it reads 5 against 1,000+ clinics, because most clinics have no
+    // customer record).
+    `${APP.data.applicators.length} applicators`;
   document.getElementById('historyDetail').innerHTML =
     '<div class="no-selection"><div class="no-sel-icon">⊙</div><div>Select an applicator or clinic to view full history</div></div>';
 }
@@ -17611,7 +17624,10 @@ async function searchHistory() {
   // say), and the table used to be skipped in exactly that case.
   const sheetRows = (result.clinicHistory || []).filter(r => historyRowMatchesFilter(r, APP.ui.historyFilter, todayStr));
   const sheetEl = document.getElementById('historySheet');
-  if (sheetEl) sheetEl.innerHTML = historyTimelineHtml(sheetRows, q) + historyNoServiceHtml(apps, q);
+  // If the safety ceiling cut the list, say so in the header (only when no chip is
+  // narrowing it further, since the total then no longer describes what is shown).
+  const cutFrom = (result.clinicHistoryTotal > (result.clinicHistory || []).length && APP.ui.historyFilter === 'all') ? result.clinicHistoryTotal : 0;
+  if (sheetEl) sheetEl.innerHTML = historyTimelineHtml(sheetRows, q, cutFrom) + historyNoServiceHtml(apps, q);
 
   if (filtered.length === 0 && customers.length === 0 && unknownCheckins.length === 0) {
     document.getElementById('historyList').innerHTML = q
@@ -17877,6 +17893,21 @@ function historyShipDate(r) {
 // "went out to" notes and the "also on" flags. Test the status as well.
 function historyIsLive(r) { return !!r && !r.voided && r.status !== 'Voided'; }
 
+// A safety ceiling on how many rows the sheet will draw, NOT a page size. There are 947
+// live records today, so every one is shown. At ~300 new a month this is reached in
+// roughly seven months; past it the header says "showing the newest N of M" rather than
+// silently dropping the rest, which is the failure Isaac's "it only shows a few" was.
+const HISTORY_ROW_CAP = 3000;
+
+// How the sheet draws a long list. All 947 rows at once costs ~100 ms to build but
+// 500-1,500 ms for the browser to lay out its ~15,000 cells (measured in Edge), on every
+// open, search and filter click. So it draws the newest HISTORY_FIRST_CHUNK rows at once
+// and appends HISTORY_NEXT_CHUNK more whenever the reader scrolls near the bottom. Every
+// record is still reachable by scrolling, "Show all" draws the rest at once, and the CSV
+// export always carries all of them.
+const HISTORY_FIRST_CHUNK = 250;
+const HISTORY_NEXT_CHUNK = 250;
+
 // Everything in the sheet must be a real recorded value, not a placeholder typed in
 // its place. None of this changes or deletes anything in the database; it only
 // decides what this screen is willing to present as data.
@@ -17900,7 +17931,68 @@ function historyDoctor(r) {
 // catalogue has year 0024 and two dates in 2027.
 function historySaneMfg(d) {
   const s = String(d || '').slice(0, 10);
-  return (/^\d{4}-\d{2}-\d{2}$/.test(s) && Number(s.slice(0, 4)) >= 2015 && s <= nyDateFromTs(new Date().toISOString())) ? s : '';
+  return (/^\d{4}-\d{2}-\d{2}$/.test(s) && Number(s.slice(0, 4)) >= 2015 && s <= historyTodayNY()) ? s : '';
+}
+
+// Fixed column widths (px), in column order. Fixed rather than automatic so the columns
+// stay put while more rows are appended on scroll; automatic sizing would re-measure the
+// whole table on every append and the columns would shift under the reader.
+const HISTORY_COL_WIDTHS = [220, 100, 130, 90, 100, 200, 150, 170, 300, 100, 100, 170, 260, 120, 90, 170];
+
+// The row at the bottom of a partly-drawn list, and the three functions that extend it.
+function historyMoreRowHtml() {
+  const shown = APP.ui.hsShown || 0, total = (APP.ui.hsRows || []).length;
+  if (shown >= total) return '';
+  return `<tr id="hsMoreRow" class="hs-more"><td colspan="${HISTORY_COL_WIDTHS.length}"><span id="hsMoreLabel">Showing ${shown} of ${total}</span> · scroll for the rest <button class="tb-btn" onclick="historySheetMore(true)">Show all ${total}</button></td></tr>`;
+}
+function historySheetMore(all) {
+  const rows = APP.ui.hsRows || [], from = APP.ui.hsShown || 0;
+  if (from >= rows.length) return;
+  const to = all ? rows.length : Math.min(rows.length, from + HISTORY_NEXT_CHUNK);
+  const svc = APP.data.service || [];
+  const html = rows.slice(from, to).map(r => historyVisitHtml(r, svc, APP.ui.hsIx)).join('');
+  const more = document.getElementById('hsMoreRow');
+  const body = document.querySelector('#historySheetPanel .hs-table tbody');
+  if (!more && !body) return;
+  if (more) more.insertAdjacentHTML('beforebegin', html); else body.insertAdjacentHTML('beforeend', html);
+  APP.ui.hsShown = to;
+  if (more) {
+    if (to >= rows.length) more.remove();
+    else { const l = document.getElementById('hsMoreLabel'); if (l) l.textContent = 'Showing ' + to + ' of ' + rows.length; }
+  }
+}
+function historySheetScroll(el) {
+  if ((APP.ui.hsShown || 0) >= (APP.ui.hsRows || []).length || APP.ui.hsBusy) return;
+  if (el.scrollHeight - el.scrollTop - el.clientHeight < 600) {
+    APP.ui.hsBusy = true;
+    try { historySheetMore(false); } finally { APP.ui.hsBusy = false; }
+  }
+}
+
+// Today's date in the shop's time zone, worked out at most once a minute. The
+// date helper builds a time-zone formatter on every call (~0.13 ms), and calling it
+// once per row to ask "what is today?" cost ~270 ms across 947 rows.
+function historyTodayNY() {
+  const now = Date.now(), c = APP.ui.histToday;
+  if (c && now - c.at < 60000) return c.v;
+  APP.ui.histToday = { at: now, v: nyDateFromTs(new Date(now).toISOString()) };
+  return APP.ui.histToday.v;
+}
+
+// Lookups built ONCE per drawing instead of scanning every record for every row. With
+// ~1,200 records and 947 rows, the per-row scans ("went out to", "also on", the
+// applicator) cost ~400 ms; this makes them constant time. Same live-record rule,
+// same order as the scans, so the output is identical (test_data_verified proves it).
+function historyIndex(all) {
+  const outgoing = new Map(), byTracking = new Map(), appBySn = new Map();
+  const push = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+  (all || []).forEach(x => {
+    if (!historyIsLive(x)) return;
+    if (x.outgoing_service_job_id) push(outgoing, x.outgoing_service_job_id, x);
+    if (x.tracking) push(byTracking, x.tracking, x);
+  });
+  (APP.data.applicators || []).forEach(a => { if (a.app_sn && !appBySn.has(a.app_sn)) appBySn.set(a.app_sn, a); });
+  return { outgoing, byTracking, appBySn };
 }
 
 // provider_form_link is free text. Of 634 filled in: 513 web links, 79 Windows
@@ -17920,9 +18012,11 @@ function historyForm(r) {
 // jobs in the data are claimed by more than one outgoing record (SW-2886 by both
 // Glenn Frieder and Ethos Chiropractic), so returning the first match showed one
 // clinic as if it were the answer. Return them all, and say when they disagree.
-function historyWentOut(r, all) {
+function historyWentOut(r, all, ix) {
   const n = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
-  const hits = (all || []).filter(x => historyIsLive(x) && x.request_id !== r.request_id && x.outgoing_service_job_id === r.request_id);
+  const hits = ix
+    ? (ix.outgoing.get(r.request_id) || []).filter(x => x.request_id !== r.request_id)
+    : (all || []).filter(x => historyIsLive(x) && x.request_id !== r.request_id && x.outgoing_service_job_id === r.request_id);
   const seen = {}, names = [];
   hits.forEach(x => { const k = n(x.clinic); if (!seen[k]) { seen[k] = 1; names.push(x.clinic || 'another clinic'); } });
   return { names, conflict: names.length > 1 };
@@ -17932,12 +18026,12 @@ function historyWentOut(r, all) {
 // Chiropractic" and "Ormonds Family Chiro Center" on one number). Some are right (a
 // stock unit shipped on the clinic's label); some are mistakes. Not hidden, not
 // guessed at: flagged, so a person can judge.
-function historyTrackingAlso(r, all) {
+function historyTrackingAlso(r, all, ix) {
   if (!r.tracking) return [];
   const n = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
   const mine = n(r.clinic);
   const out = [];
-  (all || []).forEach(x => {
+  (ix ? (ix.byTracking.get(r.tracking) || []) : (all || [])).forEach(x => {
     if (historyIsLive(x) && x.request_id !== r.request_id && x.tracking === r.tracking && n(x.clinic) !== mine
         && out.indexOf(x.clinic || 'unknown clinic') < 0) out.push(x.clinic || 'unknown clinic');
   });
@@ -17961,9 +18055,9 @@ function historyMtsCell(r) {
 // exactly how a wrong-clinic email survived in two places at once. Strings that came
 // through mapServiceRow are already HTML-escaped; the screen uses them as they are
 // and the CSV undoes the escaping.
-function historyFields(r, all) {
+function historyFields(r, all, ix) {
   // Manufacturing date is keyed by serial, so a unit with no serial has none.
-  const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn === r.app_sn);
+  const app = ix ? ix.appBySn.get(r.app_sn) : (APP.data.applicators || []).find(a => a.app_sn && a.app_sn === r.app_sn);
   // The sheet has one Notes column; TechFlow splits what the front desk wrote at
   // check-in from what the tech wrote afterwards. Both, in that order.
   // The same sentence is very often typed into both notes fields (133 of the 179
@@ -17984,14 +18078,14 @@ function historyFields(r, all) {
     mfg: historySaneMfg(app && app.manufacturing_date),
     work: r.work_done || '', doctor: historyDoctor(r), email: historyClinicEmail(r),
     notes, technician: r.technician || '',
-    shipDate: historyShipDate(r), tracking: r.tracking || '', trackingAlso: historyTrackingAlso(r, all),
-    replacedBy: (r.replacement_sn || '').trim(), wentOut: historyWentOut(r, all), merged: r.status === 'Merged',
+    shipDate: historyShipDate(r), tracking: r.tracking || '', trackingAlso: historyTrackingAlso(r, all, ix),
+    replacedBy: (r.replacement_sn || '').trim(), wentOut: historyWentOut(r, all, ix), merged: r.status === 'Merged',
     mts: historyMtsCell(r), form: historyForm(r), status: r.status || '', where: historyWhereNow(app),
   };
 }
 
-function historyVisitHtml(r, all) {
-  const f = historyFields(r, all);
+function historyVisitHtml(r, all, ix) {
+  const f = historyFields(r, all, ix);
   // What the sheet cannot do: a replacement is the thing Alexa most often has to
   // reconstruct by eye across several rows, so TechFlow states it.
   const swap = [];
@@ -18005,8 +18099,8 @@ function historyVisitHtml(r, all) {
     <td class="mono">${escapeHtml(f.appSn)}${f.appSn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
     <td class="mono" style="text-align:right">${f.shocks}${f.shocksDoubt ? ' <span style="color:var(--warning);font-family:var(--sans);font-size:10px" title="A percentage cannot be over 100. Check the original record.">(check)</span>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mfg)}</td>
-    <td>${escapeHtml(f.work)}</td>
-    <td>${f.doctor}</td>
+    <td class="hs-text">${escapeHtml(f.work)}</td>
+    <td class="hs-text">${f.doctor}</td>
     <td class="hs-email" title="${f.email}">${f.email}</td>
     <td class="hs-wrap">${f.notes.join(' \u00b7 ')}</td>
     <td style="white-space:nowrap">${f.technician}</td>
@@ -18028,9 +18122,10 @@ function historyVisitHtml(r, all) {
 //   - A Replacement column is added. It is the thing the sheet cannot say
 //     without reading several rows side by side, and the thing Isaac asked
 //     for by name.
-function historyTimelineHtml(rows, q) {
-  // No query is allowed now: with nothing typed this is the "recent arrivals"
-  // view, which is what the screen opens on.
+function historyTimelineHtml(rows, q, cutFrom) {
+  // No query is allowed now: with nothing typed this shows every arrival, which is
+  // what the screen opens on. cutFrom is the true total when the safety ceiling cut
+  // the list short (0 / undefined when nothing was cut).
   if (!rows.length) return '';
   const clinics = [...new Set(rows.map(r => r.clinic).filter(Boolean))];
   // More than one clinic name in one result usually means the same clinic typed
@@ -18048,14 +18143,19 @@ function historyTimelineHtml(rows, q) {
     : '';
   // Kept so Export CSV writes exactly the rows on screen, not a re-query.
   APP.ui.lastClinicHistory = rows;
-  const shipped = rows.filter(r => historyShipDate(r)).length;
+  // Shipped = records whose status IS Shipped. It used to count rows that had a ship
+  // DATE recorded, among only the 150 then shown, and read "42 shipped" when 601
+  // records have shipped (Isaac: "there's been more than 42 shipped"). The pills
+  // describe the rows on screen, so they now always add up to what is listed.
+  const shipped = rows.filter(r => r.status === 'Shipped').length;
   const tracked = rows.filter(r => r.tracking).length;
   const mts = rows.filter(r => historyMtsCell(r)).length;
   return `<div class="panel hs-panel${APP.ui.historySheetFull ? ' hs-full' : ''}" id="historySheetPanel">
     <div class="hs-head">
       <div class="hs-titles">
-        <div class="hs-title">${q ? 'Service History' : 'Recent arrivals'}</div>
-        <div class="hs-sub">${q ? 'Every arrival matching \u201c' + escapeHtml(q) + '\u201d, newest first' : 'The latest check-ins across all clinics, newest first'}</div>
+        <div class="hs-title">${q ? 'Service History' : 'All arrivals'}</div>
+        <div class="hs-sub">${(q ? 'Every arrival matching \u201c' + escapeHtml(q) + '\u201d, newest first' : 'Every check-in across all clinics, newest first')
+          + (cutFrom ? ' \u00b7 showing the newest ' + rows.length + ' of ' + cutFrom : '')}</div>
       </div>
       <div class="hs-stats">
         ${[[rows.length, rows.length === 1 ? 'Arrival' : 'Arrivals'], [shipped, 'Shipped'], [tracked, 'Tracked'], [mts, 'Sent to MTS']]
@@ -18067,14 +18167,20 @@ function historyTimelineHtml(rows, q) {
       </div>
     </div>
     ${note}
-    <div class="hs-scroll"${historySheetHeight() ? ' style="height:' + historySheetHeight() + 'px"' : ''}><table class="hs-table"><thead><tr>
+    <div class="hs-scroll"${historySheetHeight() ? ' style="height:' + historySheetHeight() + 'px"' : ''} onscroll="historySheetScroll(this)"><table class="hs-table" style="width:${HISTORY_COL_WIDTHS.reduce((a, b) => a + b, 0)}px">
+      <colgroup>${HISTORY_COL_WIDTHS.map(w => '<col style="width:' + w + 'px">').join('')}</colgroup><thead><tr>
       <th>Clinic</th><th>Date In</th><th>App SN</th><th style="text-align:right">Shocks In</th>
       <th>Mfg Date</th><th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Notes</th>
       <th>Done By</th><th title="The date the tracking number was recorded in TechFlow. Blank when none was recorded.">Ship Date</th>
       <th title="What we shipped out \u2014 the number you would look up in Worldwide Express">Tracking #</th>
       <th>Replacement</th><th>Sent to MTS</th><th>Form</th><th>Status</th>
     </tr></thead><tbody>
-      ${rows.map(r => historyVisitHtml(r, APP.data.service || [])).join('')}
+      ${(() => {
+        const all = APP.data.service || [], ix = historyIndex(all);
+        // Remembered so scrolling can append the rest without redoing any of this.
+        APP.ui.hsRows = rows; APP.ui.hsIx = ix; APP.ui.hsShown = Math.min(rows.length, HISTORY_FIRST_CHUNK);
+        return rows.slice(0, APP.ui.hsShown).map(r => historyVisitHtml(r, all, ix)).join('') + historyMoreRowHtml();
+      })()}
     </tbody></table></div>
     <div class="hs-grip" role="separator" aria-orientation="horizontal" tabindex="0"
          title="Drag up or down to resize the table (arrow keys work too)"
@@ -18095,8 +18201,9 @@ function exportClinicHistoryCsv() {
     return /[\",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   };
   const lines = [head.join(',')];
+  const ix = historyIndex(all);
   for (const r of rows) {
-    const f = historyFields(r, all);
+    const f = historyFields(r, all, ix);
     const swap = [];
     if (f.replacedBy) swap.push('Replaced by ' + f.replacedBy);
     if (f.wentOut.names.length) swap.push('Went out to ' + f.wentOut.names.join(' / ') + (f.wentOut.conflict ? ' (records disagree)' : ''));
