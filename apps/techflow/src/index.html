@@ -6935,8 +6935,19 @@ async function demoApi(action, p) {
     // grabbing any other job.
     case 'grab_from_stock': {
       const techId = techNameToId(p.technician) || APP.session.user_id;
+      // A unit in the pile can still carry the CLINIC's name it was parked under: 21 of
+      // the 58 units in the pile on 2026-10-01 did. The green button decides "complete
+      // as TRT Stock" versus "send to Final QC" from that name, so a clinic-named unit
+      // went to Final QC (and would bill as a customer job) -- Isaac fixed each one by
+      // hand: "since it's being grabbed from TRT Stock the name should already be TRT
+      // Stock". Grabbing from the pile IS the moment it becomes stock work, so the name
+      // is set here, the same way a unit passing into the pile via Final QC is renamed
+      // (clinic_name 'TRT Stock', swid 0). The old name is kept in the audit log.
+      const wasClinic = ((D.service.find(r => r.request_id === p.request_id) || {}).clinic || '')
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+      const renamed = !!wasClinic && !clinicIsTrtStock(wasClinic);
       const { data: claimed, error } = await withRetry(() => sb.from('service_requests')
-        .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'stocked'})
+        .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'stocked', clinic_name:'TRT Stock', swid:0})
         .eq('request_id', p.request_id).eq('status', 'stocked')
         .select(), {label:'Claim from stock'});
       if (error) { toast(friendlyError(error, 'Claim failed')); return null; }
@@ -6946,7 +6957,8 @@ async function demoApi(action, p) {
         return D.service.find(r=>r.request_id===p.request_id);
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action:'Claimed from TRT Stock', request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
+        action:'Claimed from TRT Stock', detail: renamed ? ('Name was "' + wasClinic + '", set to TRT Stock') : null,
+        request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
       // Phase 2 (2026-09-08, Workflow Refactor): close out the open
       // stock_records stint this unit opened when it was sorted to TRT
       // Stock (sortTriageRow) -- otherwise current_stock_state keeps
