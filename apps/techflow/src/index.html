@@ -9524,10 +9524,18 @@ function replacementAlreadyShipped(r, rows) {
   const sn = (r && r.replacement_sn || '').trim().toUpperCase();
   if (!sn) return null;
   const list = rows || APP.data.service || [];
+  // "Shipped" alone is NOT evidence that the unit left. The app sets that status by
+  // itself when a TRT Stock unit's internal service completes ("Internal TRT Stock
+  // service complete (auto-billed, no Final QC required)": 83 times since 2026-09-08),
+  // with nothing physically sent. Trusting it hid clinic jobs that had not had Final QC:
+  // 9 of them on 2026-10-01, including Ethos SW-2890, Thrive SW-2921 and Beacon of Life
+  // SW-2741 -- Isaac: "two apps not showing the final QC". So it also needs proof the
+  // unit went out: a tracking number, or a Scan to Ship confirmation.
   return list.find(x => x && !x.voided
     && x.request_id !== r.request_id
     && (x.app_sn || '').trim().toUpperCase() === sn
-    && x.status === 'Shipped') || null;
+    && x.status === 'Shipped'
+    && (x.tracking || x.confirmed_shipped_at)) || null;
 }
 
 function fulfilledUnderReplacementIds(rows) {
