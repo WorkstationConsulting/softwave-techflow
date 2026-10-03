@@ -2749,7 +2749,7 @@ canvas { max-width: 100%; }
                via "Don't Have It Yet" (Replacement/Sent to MTS with no
                unit on hand yet) -- see renderWaitingReplacement(). -->
           <div id="waitingReplacementSection" style="display:none;margin-top:22px">
-            <div class="sh" style="border-top:1px solid var(--border);padding-top:18px">Waiting for Replacement</div>
+            <div class="sh" style="border-top:1px solid var(--border);padding-top:18px">Waiting for Replacement <span id="waitingReplacementCounts" style="font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0"></span></div>
             <div id="waitingReplacementStockAlert" style="display:none;margin-bottom:10px"></div>
             <div id="waitingReplacementJobs"></div>
           </div>
@@ -3122,7 +3122,7 @@ canvas { max-width: 100%; }
             <div class="p-hd">
               <div style="display:flex;align-items:center;gap:8px">
                 <span class="p-title">Waiting for Replacement</span>
-                <span class="p-meta">grabbed, then deferred · not assigned to anyone</span>
+                <span class="p-meta" id="backlogPanelCounts">grabbed, then deferred · not assigned to anyone</span>
               </div>
               <input type="text" id="backlogSearch" placeholder="Search backlog — serial or clinic…" oninput="renderBacklogTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
               <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap"><input type="checkbox" id="backlogNeedsReplOnly" onchange="renderBacklogTab()"> Needs Replacement only</label>
@@ -6672,8 +6672,12 @@ async function demoApi(action, p) {
       // wrongly treated as a duplicate; hiding them is why Isaac could not see
       // OP155S003216 in the meeting. Voided rows stay out -- those really were
       // cancelled.
+      // The stock unit used for a clinic's replacement is shown as TRT Stock, so the clinic
+      // is found through the job it went out on as well as through its own name.
+      const searchIx = historyIndex(D.service);
       const matchedArrivals = D.service
         .filter(r => historyIsLive(r) && ((r.clinic||'').toLowerCase().includes(q)
+          || (!(r.replacement_sn||'').trim() && (searchIx.outgoing.get(r.request_id) || []).some(x => x.request_id !== r.request_id && (x.clinic||'').toLowerCase().includes(q)))
           || (r.app_sn||'').toLowerCase().includes(q)
           || (r.replacement_sn||'').toLowerCase().includes(q)
           // Alexa searches by whatever she has in front of her -- the
@@ -10786,6 +10790,16 @@ async function pickUpPriorityAlert(alertId) {
 // CONFIRMED, newest first, using the same day-section layout as Final QC.
 // Capped at the most recent 200 so a long history cannot slow the screen a
 // scanner is being used on.
+// The serial of the unit that PHYSICALLY goes in the box. A replacement job carries it in
+// replacement_sn (its own app_sn is blank when the clinic's unit never came in), so that wins;
+// the clinic's original is shown beside it. Other jobs ship the unit that came in. Already-escaped
+// text from mapServiceRow in, so no escaping here except for the serial text itself.
+function shipSerialHtml(r) {
+  const out = (r.replacement_sn || '').trim(), orig = (r.app_sn || '').trim();
+  if (out) return escapeHtml(out) + (orig && orig.toUpperCase() !== out.toUpperCase() ? ' <span style="color:var(--muted);font-size:10px;font-family:var(--sans)">(replaces ' + escapeHtml(orig) + ')</span>' : '');
+  return orig ? escapeHtml(orig) : '<span style="color:var(--danger)">No serial</span>';
+}
+
 function renderScanShipConfirmed() {
   const listEl = document.getElementById('scanShipConfirmedList');
   const countEl = document.getElementById('scanShipConfirmedCount');
@@ -10807,7 +10821,7 @@ function renderScanShipConfirmed() {
       : '';
     return `<div class="ready-row">
       <div class="rr-body">
-        <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
+        <div class="rr-name"><span class="mono">${shipSerialHtml(r)}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
         <div class="rr-meta"><span class="mono">${escapeHtml(r.tracking || 'no tracking #')}</span>${r.confirmed_shipped_by ? ' \u00b7 ' + escapeHtml(r.confirmed_shipped_by) : ''}${at ? ' \u00b7 ' + escapeHtml(at) : ''}</div>
       </div>
     </div>`;
@@ -10837,7 +10851,7 @@ function renderScanShipQueue() {
   const body = document.getElementById('scanShipQueueBody');
   if (body) {
     body.innerHTML = queue.length ? queue.map(r => `<tr>
-        <td class="mono">${r.app_sn||'—'}</td><td>${r.clinic||'Unknown'}</td>
+        <td class="mono">${shipSerialHtml(r)}</td><td>${r.clinic||'Unknown'}</td>
         <td>${workBadge(r.work_done)}</td>
         <td class="mono">${r.tracking||'<span style="color:var(--danger)">no tracking #</span>'}</td>
         <td style="font-size:11px;color:var(--muted)">${r.date||''}</td>
@@ -11036,8 +11050,13 @@ function renderSerialLookupResultFor(query) {
   const resultEl = document.getElementById('serialLookupResult');
   if (!resultEl) return;
   const sn = (query || '').toUpperCase();
-  const matches = APP.data.service.filter(r => (r.app_sn||'').toUpperCase() === sn);
-  if (!matches.length) {
+  // Live records only (a voided record is not part of a unit's history), and also the jobs this
+  // serial went out on as somebody's REPLACEMENT. The old lookup matched app_sn alone, so a unit
+  // that had been shipped to a clinic as a replacement was invisible there (audit, 2026-10-03:
+  // "Lookup shows one of three records").
+  const matches = APP.data.service.filter(r => historyIsLive(r) && (r.app_sn||'').toUpperCase() === sn);
+  const asRepl = APP.data.service.filter(r => historyIsLive(r) && (r.replacement_sn||'').trim().toUpperCase() === sn && (r.app_sn||'').toUpperCase() !== sn);
+  if (!matches.length && !asRepl.length) {
     // Not a serial we hold -- treat it as a clinic name.
     const byClinic = lookupClinicMatches(query);
     if (!byClinic.length) {
@@ -11068,6 +11087,14 @@ function renderSerialLookupResultFor(query) {
   const ACTIVE_STATUSES = ['Checked In','In Progress','Pending Final QC','Failed QC','Backlog','Needs Sorting','Credit Hold','Out of Order','Waiting for Replacement'];
   const active = matches.find(r => ACTIVE_STATUSES.includes(r.status));
   const r = active || matches.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
+  if (!r) {
+    // The serial has no service of its own on file; it only appears as a unit sent out.
+    resultEl.innerHTML = `<div class="panel pp">
+      <div style="font-family:var(--mono);font-size:20px;font-weight:700">${escapeHtml(sn)}</div>
+      <div style="font-size:13px;color:var(--text2);margin:2px 0 10px">No service of its own is recorded for this unit. It appears only as a replacement that was sent out.</div>
+      ${serialLifetimeHtml(sn, matches, asRepl)}</div>`;
+    return;
+  }
   resultEl.innerHTML = `
     <div class="panel pp">
       <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:12px">
@@ -11088,8 +11115,38 @@ function renderSerialLookupResultFor(query) {
         <div><div class="fl">Tracking #</div><div class="mono">${r.tracking||'—'}</div></div>
       </div>
       ${r.tech_notes?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-top:12px"><b>Notes:</b> ${r.tech_notes}</div>`:''}
-      ${matches.length>1?`<div style="font-size:11px;color:var(--faint);margin-top:10px">${matches.length} total records for this serial — showing the most relevant one.</div>`:''}
+      ${serialLifetimeHtml(sn, matches, asRepl)}
     </div>`;
+}
+
+// A serial's whole story, newest first: every visit it made AND every time it went out as
+// somebody's replacement, each saying what role the unit played. The header above shows the
+// record that matters now; this is everything else, so nothing is hidden behind "the most
+// relevant one". Read-only; text from mapServiceRow is already escaped.
+function serialLifetimeHtml(sn, own, asRepl) {
+  const all = APP.data.service || [];
+  const rows = [];
+  own.forEach(x => {
+    const served = (!(x.replacement_sn || '').trim()) ? replacementJobFor(x, all) : null;
+    rows.push({ x, role: served
+      ? 'TRT Stock work, used for replacement for ' + (served.clinic || 'a clinic')
+      : (clinicIsTrtStock(x.clinic) ? 'TRT Stock work' : 'In for service from ' + (x.clinic || 'an unknown clinic')) });
+  });
+  asRepl.forEach(x => rows.push({ x, role: 'Sent out as the replacement for ' + (x.clinic || 'a clinic')
+    + (x.app_sn ? ' (their unit ' + escapeHtml(x.app_sn) + ')' : ' (their unit never came in)') }));
+  if (!rows.length) return '';
+  rows.sort((a, b) => (b.x.checked_in_at || b.x.date || '').localeCompare(a.x.checked_in_at || a.x.date || ''));
+  const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn.toUpperCase() === sn);
+  const where = app ? historyWhereNow(app) : '';
+  return `<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
+    <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px">Everything recorded for this serial · ${rows.length} record${rows.length === 1 ? '' : 's'}${where ? ' · right now: ' + where : ''}</div>
+    ${rows.map(({ x, role }) => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(x.request_id)}')">
+      <div class="rr-body">
+        <div class="rr-name">${role}</div>
+        <div class="rr-meta">${escapeHtml(x.work_done || 'Work type not set')} · ${escapeHtml(x.date || '—')} · ${escapeHtml(x.request_id)}</div>
+      </div>
+      <div style="flex-shrink:0">${statusBadge(x.status)}</div>
+    </div>`).join('')}</div>`;
 }
 
 async function renderAnnouncements() {
@@ -12325,7 +12382,7 @@ function renderConfirmedShippedTab() {
   if (!body) return;
   body.innerHTML = rows.length ? rows.map(r => `<tr>
       <td>${r.clinic||'Unknown'}</td>
-      <td class="mono">${r.app_sn||'—'}</td>
+      <td class="mono">${shipSerialHtml(r)}</td>
       <td>${r.swid||''}</td>
       <td class="mono">${r.tracking||'—'}</td>
       <td class="mono" style="font-size:11px;color:var(--faint)">${r.confirmed_shipped_at ? new Date(r.confirmed_shipped_at).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
@@ -12401,6 +12458,11 @@ function renderBacklogTab() {
   // always the true total, never the filtered search count.
   const countEl = document.getElementById('backlogTabCount');
   if (countEl) countEl.textContent = allBacklog.length;
+  // Same sentence as Active Jobs. This panel lists the Backlog status; Active Jobs lists the
+  // Waiting for Replacement status of the tech's own jobs. Say so, instead of two lists with the
+  // same name and different numbers.
+  const panelCounts = document.getElementById('backlogPanelCounts');
+  if (panelCounts) panelCounts.textContent = allBacklog.length + ' in this list (Backlog) \u00b7 plus Waiting for Replacement: ' + waitingSummary(null);
   // Client-requested (2026-08-24): serial search on every list screen.
   const backlogQ = (document.getElementById('backlogSearch')?.value||'').trim().toLowerCase();
   let rows = backlogQ ? allBacklog.filter(r => matchesSnOrClinic(r, backlogQ)) : allBacklog;
@@ -12520,10 +12582,22 @@ const isMtsBacklogRow = r => (r.status === 'Backlog' || r.status === 'Waiting fo
 const HELD_STATUSES = ['TRT Stock','Credit Hold','Out of Order','To MTS','Returned from MTS'];
 
 // One row template for BOTH held-units panels.
+// The clinic cell for a unit sitting in the TRT Stock pile. 21 of the 58 units in the pile
+// still carried the name of the clinic they were parked under, so the pile read like a list
+// of customers' units. In the pile the unit IS stock; the clinic is where it came from, which
+// is separate information and is shown separately. Display only: the stored name is untouched
+// (it is renamed when the unit is grabbed, see grab_from_stock). Already-escaped text in, so
+// no escaping here.
+function stockPileClinicHtml(r) {
+  const name = r.clinic || '';
+  if (!name || clinicIsTrtStock(name)) return name || 'TRT Stock';
+  return 'TRT Stock<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ' + name + '</div>';
+}
+
 function heldRowsHtml(rows, isMtsBacklog) {
   return rows.length ? rows.map(r => `
     <tr>
-      <td>${r.clinic||'Unknown'}</td>
+      <td>${r.status === 'TRT Stock' ? stockPileClinicHtml(r) : (r.clinic||'Unknown')}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td>${isMtsBacklog(r) ? statusBadge('To MTS')+' <span style="font-size:11px;color:var(--faint)">(waiting on replacement too)</span>' : statusBadge(r.status)}</td>
@@ -12644,6 +12718,30 @@ async function checkInReturnedFromMts() {
 // sendJobToBacklogWaitingReplacement). Scoped to this tech's own jobs,
 // same as Active Jobs above it -- they're the one who'd come back and
 // finish it once a replacement's in hand.
+// WHY a job is parked in Waiting for Replacement / Backlog. The list title says "replacement"
+// but 16 of the 16 jobs in it were REPAIR-SENT TO MTS: the unit is at the repair vendor and
+// the job is waiting for it to come BACK. Only a job whose work needs a replacement serial that
+// has not been entered is actually waiting for a replacement unit. Display only.
+function waitingReason(r) {
+  const w = (r.work_done || '').toUpperCase();
+  if (w === 'REPAIR-SENT TO MTS') return { key: 'mts', label: 'Sent to MTS \u00b7 waiting for it back' };
+  // Only work that SENDS a unit to the clinic is waiting for a replacement unit. RETURN TO STOCK
+  // and BAD CHIP are in NEEDS_REPLACEMENT_SN for the serial field, but nothing is owed to a clinic.
+  if (['REPLACEMENT', 'REPLACEMENT FOR APP NOT HERE', 'REPAIR-REPLACEMENT', 'UPGRADE TO'].indexOf(w) >= 0 && !(r.replacement_sn || '').trim()) return { key: 'unit', label: 'Needs a replacement unit' };
+  return { key: 'other', label: '' };
+}
+// The same sentence in every place that counts these jobs, so the numbers can never read as
+// two different lists: how many are yours, how many in total, and what they are waiting for.
+function waitingSummary(mine) {
+  const all = (APP.data.service || []).filter(r => r.status === 'Waiting for Replacement');
+  const by = (k) => all.filter(r => waitingReason(r).key === k).length;
+  const parts = [];
+  if (by('mts')) parts.push(by('mts') + ' waiting for MTS to send it back');
+  if (by('unit')) parts.push(by('unit') + ' needing a replacement unit');
+  if (by('other')) parts.push(by('other') + ' other');
+  return (mine != null ? mine + ' yours \u00b7 ' : '') + all.length + ' in total' + (parts.length ? ' (' + parts.join(', ') + ')' : '');
+}
+
 function renderWaitingReplacement() {
   const me = APP.session.name;
   const waiting = APP.data.service.filter(r => r.technician === me && r.status === 'Waiting for Replacement');
@@ -12653,6 +12751,8 @@ function renderWaitingReplacement() {
   if (!section || !listEl) return;
   section.style.display = waiting.length ? '' : 'none';
   if (!waiting.length) return;
+  const countsEl = document.getElementById('waitingReplacementCounts');
+  if (countsEl) countsEl.textContent = '\u00b7 ' + waitingSummary(waiting.length);
   // Client-requested (2026-09-08, later call): "give us a small reminder
   // that says look over stock unit... alerting them that we have stock
   // units for them to use" -- a real count of what's currently sitting
@@ -12673,7 +12773,7 @@ function renderWaitingReplacement() {
         <div class="jb">
           <div class="j-id">${r.app_sn||'—'}</div>
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}</div>
-          <div class="j-meta">${priorityBadge(r.priority)} <span style="font-size:11px;color:var(--muted)">waiting since ${r.date}</span></div>
+          <div class="j-meta">${priorityBadge(r.priority)} <span style="font-size:11px;color:var(--muted)">waiting since ${r.date}</span>${waitingReason(r).label ? ' <span style="font-size:11px;font-weight:600;color:var(--navy)">\u00b7 ' + waitingReason(r).label + '</span>' : ''}</div>
         </div>
         <button type="button" class="tb-btn" onclick="resumeWaitingReplacement('${r.request_id}')">Add Replacement SN →</button>
       </div>
@@ -15545,6 +15645,7 @@ function toggleRtsSort() {
 }
 function renderRtsPanel() {
   let rows = APP.data.service.filter(r => r.status === 'TRT Stock');
+  // (the clinic cell below uses stockPileClinicHtml: in the pile a unit reads TRT Stock)
   const rtsQ = (document.getElementById('rtsSearch')?.value || '').trim().toLowerCase();
   if (rtsQ) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(rtsQ) || (r.clinic||'').toLowerCase().includes(rtsQ));
   const rtsDate = document.getElementById('rtsDateFilter')?.value;
@@ -15558,7 +15659,7 @@ function renderRtsPanel() {
   if (!body) return;
   body.innerHTML = rows.length ? rows.map(r => `
     <tr>
-      <td>${r.clinic||'Unknown'}</td>
+      <td>${stockPileClinicHtml(r)}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td style="font-size:11px;color:var(--muted);white-space:nowrap">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined, {timeZone:'America/New_York',month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
@@ -16346,8 +16447,15 @@ function renderMyHistory() {
           : justFailed
           ? `${statusBadge(r.status)} ${qcBadge('', 'fail')}`
           : statusBadge(r.status);
+        // Isaac, 2026-10-03: the stock unit used for a replacement reads as TRT Stock, "used
+        // for replacement for <clinic>" -- not as the clinic. Same guard as isStockServiceJob
+        // (a record with a replacement serial of its own is a clinic's job, not stock work).
+        const stockFor = (usedAsReplJob && !r.replacement_sn && usedAsReplJob.request_id !== r.request_id) ? usedAsReplJob : null;
+        const clinicCell = stockFor
+          ? `TRT Stock<div class="rr-meta" style="font-size:10px;font-weight:400">used for replacement for ${stockFor.clinic || 'a clinic'}</div>`
+          : r.clinic;
         return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
-        <td>${r.clinic}</td><td class="sn">${r.app_sn}</td>
+        <td>${clinicCell}</td><td class="sn">${r.app_sn}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.date||'—'}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.work_completed_at ? nyDateFromTs(r.work_completed_at) : r.sent_to_mts_at ? nyDateFromTs(r.sent_to_mts_at) : '—'}</td>
@@ -18039,7 +18147,7 @@ function historyWentOut(r, all, ix) {
     : (all || []).filter(x => historyIsLive(x) && x.request_id !== r.request_id && x.outgoing_service_job_id === r.request_id);
   const seen = {}, names = [];
   hits.forEach(x => { const k = n(x.clinic); if (!seen[k]) { seen[k] = 1; names.push(x.clinic || 'another clinic'); } });
-  return { names, conflict: names.length > 1 };
+  return { names, ids: hits.map(x => x.request_id), conflict: names.length > 1 };
 }
 
 // 5 tracking numbers are on records for different clinics (e.g. "In Motion
@@ -18089,8 +18197,18 @@ function historyFields(r, all, ix) {
     if (k && !seenNote[k]) { seenNote[k] = 1; notes.push(n); }
   });
   const shocks = historyRealValue(r.shock_actual);
+  const wentOut = historyWentOut(r, all, ix);
+  // A record with no replacement serial of its own, that a clinic's replacement went out
+  // on, is the stock unit's OWN service line (same rule as isStockServiceJob). It is
+  // TRT Stock work, "used for replacement for" that clinic -- not the clinic's record.
+  // The clinic's own job (no serial, "replacement for ...") is the one that carries the
+  // clinic. Presentation only: the stored name is untouched because shipping, Final QC
+  // routing and billing still read it.
+  const usedFor = (!(r.replacement_sn || '').trim() && wentOut.names.length) ? wentOut : null;
   return {
-    clinic: r.clinic || '', date: r.date || '', appSn: r.app_sn || '',
+    usedFor,
+    statusLabel: (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status || ''),
+    clinic: usedFor ? 'TRT Stock' : (r.clinic || ''), date: r.date || '', appSn: r.app_sn || '',
     shocks,
     // A percentage over 100 cannot be true (17 records have one, e.g. "100000%"). It is
     // not corrected and not hidden, because what was meant is unknown: it is flagged.
@@ -18099,7 +18217,7 @@ function historyFields(r, all, ix) {
     work: r.work_done || '', doctor: historyDoctor(r), email: historyClinicEmail(r),
     notes, technician: r.technician || '',
     shipDate: historyShipDate(r), tracking: r.tracking || '', trackingAlso: historyTrackingAlso(r, all, ix),
-    replacedBy: (r.replacement_sn || '').trim(), wentOut: historyWentOut(r, all, ix), merged: r.status === 'Merged',
+    replacedBy: (r.replacement_sn || '').trim(), wentOut, merged: r.status === 'Merged',
     mts: historyMtsCell(r), form: historyForm(r), status: r.status || '', where: historyWhereNow(app),
   };
 }
@@ -18110,7 +18228,8 @@ function historyVisitHtml(r, all, ix) {
   // reconstruct by eye across several rows, so TechFlow states it.
   const swap = [];
   if (f.replacedBy) swap.push('Replaced by <span class="mono">' + escapeHtml(f.replacedBy) + '</span>');
-  if (f.wentOut.names.length) swap.push('Went out to ' + f.wentOut.names.join(' / ')
+  if (f.wentOut.names.length) swap.push((f.usedFor ? 'Used for replacement for ' : 'Went out to ') + f.wentOut.names.join(' / ')
+    + (f.usedFor && f.wentOut.ids.length ? ' <span class="mono" style="color:var(--muted)">' + f.wentOut.ids.map(escapeHtml).join(', ') + '</span>' : '')
     + (f.wentOut.conflict ? ' <span style="color:var(--warning)" title="More than one record claims this unit">(records disagree)</span>' : ''));
   if (f.merged) swap.push('TRT Stock work');
   return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')">
@@ -18129,7 +18248,7 @@ function historyVisitHtml(r, all, ix) {
     <td class="hs-wrap">${swap.join('<br>')}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mts)}</td>
     <td style="white-space:nowrap">${f.form.kind === 'link' ? `<a href="${f.form.value}" target="_blank" rel="noopener" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : (f.form.kind === 'drive' ? `<span class="mono" style="font-size:10px;color:var(--muted)" title="${f.form.value}">Shared drive</span>` : '')}</td>
-    <td style="white-space:nowrap">${statusBadge(r.status)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
+    <td style="white-space:nowrap">${f.statusLabel !== r.status ? '<span class="badge b-shipped">' + escapeHtml(f.statusLabel).toUpperCase() + '</span>' : statusBadge(r.status)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
   </tr>`;
 }
 
@@ -18226,12 +18345,12 @@ function exportClinicHistoryCsv() {
     const f = historyFields(r, all, ix);
     const swap = [];
     if (f.replacedBy) swap.push('Replaced by ' + f.replacedBy);
-    if (f.wentOut.names.length) swap.push('Went out to ' + f.wentOut.names.join(' / ') + (f.wentOut.conflict ? ' (records disagree)' : ''));
+    if (f.wentOut.names.length) swap.push((f.usedFor ? 'Used for replacement for ' : 'Went out to ') + f.wentOut.names.join(' / ') + (f.usedFor && f.wentOut.ids.length ? ' ' + f.wentOut.ids.join(', ') : '') + (f.wentOut.conflict ? ' (records disagree)' : ''));
     if (f.merged) swap.push('TRT Stock work');
     lines.push([
       f.clinic, f.date, f.appSn, f.shocks, f.mfg, f.work, f.doctor, f.email,
       f.notes.join(' | '), f.technician, f.shipDate, f.tracking, swap.join(' | '), f.mts,
-      f.form.value, f.status,
+      f.form.value, f.statusLabel,
     ].map(cell).join(','));
   }
   // \ufeff so Excel opens it as UTF-8 rather than mangling a clinic name.

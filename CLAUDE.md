@@ -307,6 +307,31 @@ the Supabase management API. Several scripts there contain credentials: **never 
 9. Master spreadsheet sheets with no TechFlow equivalent (Loaners, Devices, Cartridges, Portal
    Payments, Refurb Discounts, Upgrades): new features, not adjustments.
 10. `docs/DEPLOY.md` and `docs/CLAUDE_CONTEXT.md` are out of date (see below).
+11. **Isaac's 2026-10-03 call** (raw transcript: `docs/calls/2026-10-03-isaac-call-transcript.md`).
+    Built on the staging branch, **staging only, not in production**:
+    - A stock unit used for a clinic's replacement now *displays* as `TRT Stock`, "used for
+      replacement for <clinic>", status "Used for replacement" (Client History, CSV, My History).
+      Display only: the stored name is untouched, because shipping, Final QC routing and billing
+      read it. 149 of 158 such units are stored under the clinic's name by design (see
+      `existing replacement` code near `Ship serviced stock as replacement`).
+    - Units in the TRT Stock pile read `TRT Stock`, with "Came from <clinic>" (`stockPileClinicHtml`).
+    - "Waiting for Replacement": 16 of 16 jobs are really `REPAIR-SENT TO MTS` (waiting for the
+      vendor to send the unit back). `waitingReason` / `waitingSummary` say why each is waiting and
+      give both lists the same numbers. The two lists are different statuses (`Waiting for
+      Replacement` vs `Backlog`); that is why they showed 4 and 6.
+    - Lookup shows every record for a serial, including when it went out as a replacement.
+    - Scan to Ship lists show the unit that physically ships (`shipSerialHtml`): 90 replacement
+      rows used to read "No serial".
+    **Migration 83 (`serial_ledger_and_replacement_obligations`) is written and tested on an
+    in-memory Postgres but NOT applied.** It adds an append-only serial ledger, derived
+    location/stock-episode views, replacement obligations/assignments with unique indexes that make
+    double-assignment impossible, and idempotent `rep_*` / `serial_*` commands. Purely additive: no
+    trigger on, and no foreign key into, any existing table. Nothing in the app calls it yet.
+    Tobiloba must run it (DDL is blocked for Claude), then run `serial_backfill_from_stock()` once
+    after reading `rep_backfill_report()`. Wiring the existing screens to the commands is the next
+    step and is not started. Test with PGlite (`@electric-sql/pglite`) before any DDL.
+    Not touched on purpose: how replacement units are renamed at assignment time (shipping, Final QC
+    routing and billing depend on it).
 
 ---
 
