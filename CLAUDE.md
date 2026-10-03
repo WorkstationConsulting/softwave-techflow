@@ -1,0 +1,322 @@
+# TechFlow — project guide for Claude Code
+
+Read this first. It is the operating manual for working on this repo safely. The product
+docs (what the screens do, how staff use them) live in `docs/`; this file is about how to
+change the code without breaking a live shop.
+
+Last reviewed: 2026-10-03.
+
+---
+
+## 1. What this is
+
+TechFlow is the internal operations system for **SoftWave TRT**, a company that refurbishes
+and repairs shockwave-therapy applicators. A clinic sends a unit in; it is checked in, worked
+on by a technician, checked again before it goes out (Final QC), billed, and shipped.
+
+- **Live, used all day by about 15 people.** There is no maintenance window. A broken deploy
+  stops the shop.
+- The whole front end is **one file**: `apps/techflow/src/index.html` (about 1.5 MB, vanilla
+  JavaScript, no framework, no build step in the repo). Everything else is the database.
+- **Supabase** is the backend (Postgres, auth, storage, realtime). **Vercel** hosts the file.
+- **Staging and production share ONE Supabase database.** A test write on staging is a real
+  write. Never test with a customer's unit; use an obviously fake serial and clinic.
+
+People: **Tobiloba** (the developer you talk to; non-technical in database terms, relays what
+the client says), **Isaac** (client lead, decides behaviour), **Amanda** (client, billing and
+accounting), **Alexa** (looks clinics up for a living), **Leithan** (does Final QC), **Taylor**
+(checks units in). Staff roster and roles are in the `users` table.
+
+---
+
+## 2. Hard rules (these have all been learned the hard way)
+
+1. **Never deploy to production unless Tobiloba says to, for that specific push.** Permission
+   to build or test is not permission to ship. Approval for one deploy does not carry to the next.
+2. **Production is not built from any git commit.** It is patched live bytes (section 6).
+   **Never push or deploy a fresh build of `main`.**
+3. **Do not push to `origin/main` without asking.** The live Vercel project is git-linked to
+   `main`. On the current plan git builds are blocked, so a push would not deploy, but if that
+   ever changes a push could replace the patched live site with a fresh build.
+4. **Never change data to make a number look better.** Do not void, merge, edit or delete other
+   people's records unless named. Show the problem, hand the list to Isaac, let him decide.
+5. **Nothing that changes the accounting/billing export without Isaac or Amanda signing off.**
+6. **Never invent Electrical Safety readings. Never file a deviation in a real person's name.**
+7. **Do not hard-code a person's name as a permission check.** Use capability flags (section 8).
+8. **No UI redesign rides along with a functional change headed to production.**
+9. **Check new logic against real production rows BEFORE shipping**, not after a bug report.
+   Tobiloba is done with same-day live hotfixes.
+10. **Tests must assert rules, not snapshots.** "Exactly 6 jobs close" broke a week later when a
+    seventh replacement shipped. Assert the invariant.
+
+---
+
+## 3. Repository and branches
+
+GitHub: `WorkstationConsulting/softwave-techflow`.
+
+| Branch | Role |
+|---|---|
+| `main` | Readable source. **Stale on GitHub** (`a121c1f`); real work currently sits on the branch below. Do not move it without asking. |
+| `staging/client-history-master-sheet` | Carries all work since 2026-09-30 (Client History, Final QC fix, TRT Stock grab fix). Backed up on GitHub. |
+| `prod-snapshot` | Read-only mirror of what is live. Refresh after verified deploys. Never branch from it. |
+| `ui-redesign-2026-09` | Staging-only visual work. Never goes to production directly. |
+| `supabase-integration` | Historical. |
+
+Layout: `apps/techflow/src/index.html` (the app), `apps/techflow/supabase/migrations/*.sql`
+(88 files, numbered `20260701000001` to `…0082+`, **applied manually**), `docs/` (guides),
+`scratchpad/` (**gitignored**, tests and tooling, see section 9).
+
+**Line endings: the source file uses CRLF.** Anything that reads it, edits it, or compares it
+must preserve `\r\n` or the production patch pipeline will not match.
+
+---
+
+## 4. Environments
+
+| Thing | Value |
+|---|---|
+| Production | `https://techflow.workstationconsulting.com` |
+| Vercel team | `team_LqzcFNo18i6Yx56ytg42feYA` |
+| **Live Vercel project** | `softwave-techflow`, `prj_xPYu3hlemwuumQ2TBn1aXO5Z5r9V` (serves the production domain) |
+| Dormant Vercel project | `techflow`, `prj_KfFwWjmAPBZWzYVb4x4Rd3N7kSsT` (do not use; its deploys are blocked) |
+| **Staging** | `https://softwave-techflow-staging.vercel.app` (a stable alias; re-point it at each new staging deployment) |
+| Vercel root directory | `apps/techflow/src`, so API uploads must use paths like `apps/techflow/src/index.html` |
+| Supabase project | `vqgdqjiobsxktkdalsgb` (shared by staging and production) |
+
+Staging is behind Vercel SSO. Use the project's protection-bypass key (named "Isaac staging
+preview access" in Vercel project settings) with
+`?x-vercel-protection-bypass=<key>&x-vercel-set-bypass-cookie=true`. **Secrets are never put in
+this file.** Keys and tokens are in the git-ignored scratch scripts and in Vercel/Supabase.
+
+**Vercel plan is Hobby: git-triggered builds come back `BLOCKED`. Only API deploys work**
+(the same call with `target: 'production'` or no target for a preview). That, not a missing
+integration, is why git pushes never deploy.
+
+**Headless Windows tooling that works here:** Edge at
+`C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe` (headless screenshots),
+Playwright with `chromium_headless_shell-1243` (real-browser tests).
+
+---
+
+## 5. Architecture in one page
+
+**Auth is two-stage.** (1) The workstation signs in to Supabase (email link, Microsoft, or
+password) which gives the JWT that row-level security checks. (2) The person then picks their
+name and enters a personal password, verified server-side by the `check_tech_pin` RPC
+(bcrypt). Everything is attributed to the person from stage 2, not the device.
+
+**RLS:** every table is protected. 25 tables carry one `ALL` policy on `is_softwavetrt_user()`
+(email ends `@softwavetrt.com`, plus one developer exception). `users` is read-only to the
+client; writes go through `SECURITY DEFINER` RPCs (`admin_upsert_user`, `admin_set_user_pin`).
+
+**Client state:** one global `APP` object. `APP.data.service` is a live cache of the working set
+of service requests, kept fresh by one realtime channel (`service_requests_live`). Renderers
+read the cache synchronously.
+
+**The legacy shape adapter.** Renderers expect a flat "legacy" row (status as a display string,
+technician as a name). `mapServiceRow` converts database rows into it. **`mapServiceRow` does
+NOT copy the database `voided` flag**, see section 7.
+
+**Key tables:** `service_requests` (the spine: one row per visit of one unit; 70+ columns),
+`applicators` (serial catalogue), `billing_entries` (denormalised ledger, `UNIQUE(request_id)`,
+created by DB triggers), `qc_events` (every QC pass/fail), `audit_log`, `users`, `customers`,
+`stock_records` and the `current_stock_state` view, `recharge_generations`, `void_records`.
+
+**Triggers that matter:** a `qc_events` insert with `is_final_pass` fires `auto_create_billing`;
+`auto_create_billing_on_stock_or_mts` covers units that never reach QC. Business ids
+(`SW-####`, `SRV-…`) are minted in the database, never by the client.
+
+**Statuses** (`service_requests.status`): `needs_sorting`, `checked_in`, `in_progress`,
+`pending_final_qc`, `shipped`, `stocked` (shown as **TRT Stock**), `to_mts`, `merged`,
+`backlog`, `credit_hold`, `waiting_replacement`. `STATUS_TO_DB` / `STATUS_FROM_DB` translate.
+
+**Shop day:** 5 pm US Eastern cut-off, weekends roll to Monday (`shopDayFromTs`,
+`currentShopDay`, `SHOP_DAY_ENDS_HOUR`). Never use `new Date().toISOString().slice(0,10)` for
+"today" (that is the UTC date). Use `nyDateFromTs` / `localDateStr`.
+
+**Sentry** is configured in the head of the page (error-only, origin-filtered, 25 events per
+session). Never touch it as a side effect. Test it with `Sentry.captureMessage`, not a thrown
+console error (that is filtered on purpose).
+
+---
+
+## 6. How production actually gets deployed
+
+Production is **patched, not rebuilt**, because a fresh build of the source has always differed
+from what is live (hand-fixed styling, staging-only features that must not ship). The method:
+
+1. Fetch the current live file; confirm it equals the file the previous deploy produced.
+2. Build the **last-shipped commit** and the **new commit** with the same pipeline
+   (`parse5` + `terser` with `mangle:false, compress:false` + `postcss`, checked with `acorn`).
+3. **Discover** what changed between those two builds: changed and added functions by brace
+   matching, plus markup/CSS edits by line diff of what is left.
+4. **Completeness proof:** the edit list applied to the OLD build must reproduce the NEW build
+   **byte for byte**, or the patcher refuses to write. Never skip this.
+5. Replay the same edits onto the live bytes. Every edit must match **exactly once**. Where
+   production carries its own drift, the script stops rather than guess.
+6. Verify the patched file: every script block parses; every `onclick="fn()"` names a real
+   function; Sentry, the Supabase key and every database write call are unchanged; real
+   Chromium loads it with no new console errors; the new behaviour works on real data.
+7. Deploy through the Vercel API with `target: 'production'`, with a guard that **aborts if live
+   production has moved** since step 1. Afterwards fetch the live site and require it to be
+   byte-identical to the verified file.
+8. Always prepare the rollback first: re-point the domain alias at the previous deployment id.
+   It deletes nothing.
+
+The scripts that do this (`build_generic.js`, `make_prod_patch*.js`, `verify_patch*.js`,
+`deploy_prod_*.js`, `rollback_prod_*.js`) live in the session scratch folder
+`…\scratchpad\minify-build\` and are **not committed**. Regenerate them from this method.
+**Claude's session may be blocked from running a production deploy.** If so, prepare
+everything, then hand Tobiloba the exact two-line command to run himself, and verify afterwards
+from the outside (fetch the live URL; run the checks against it).
+
+Staging deploys are the same API call without `target`, then re-point the staging alias.
+
+---
+
+## 7. Known traps in this codebase (each one has already caused a real bug)
+
+- **The 1,000-row silent cap.** The server returns at most 1,000 rows per request and reports
+  no error. `.limit(3000)` returns 1,000. Use `fetchAllRows(() => query)` for anything that can
+  grow. **Still uncapped and growing, in order of urgency:** `billing_entries` (759 now, passes
+  1,000 around **2026-10-20**; tracking numbers and ship dates would silently go blank),
+  `recharge_generations` (about Nov 4), `qc_events` (about Nov 9), and the Audit Log screen's
+  filtered view (month filter shows at most 1,000; September alone has 5,000+).
+- **The id-list limit.** `refreshServiceData` sends every request id in one URL. The server
+  accepts roughly 3,000 and fails at 4,000 (about 83 days away). Chunk it.
+- **`!r.voided` does nothing on mapped rows.** `mapServiceRow` only changes `status` to
+  `'Voided'`. Use `historyIsLive(r)` (`!r.voided && r.status !== 'Voided'`). Fixed in Client
+  History only. Still wrong in: `replacementSnNeedsElecBackfill`, `lookupClinicMatches`,
+  `techActivityRowsFor`, `applyFinalQcSerialTypo`, `trtStockUsedFor`, `replacementJobFor`,
+  `renderMyHistory`, `renderMyHeldTab`, `renderAdminTechViewJobs` (about 219 serials get a false
+  clash on the serial-typo fix; 64 clinics show voided rows in Lookup).
+- **"Shipped" does not mean it left.** The app sets `shipped` by itself when a TRT Stock unit's
+  internal service completes ("Internal TRT Stock service complete (auto-billed, no Final QC
+  required)", 80+ times). Proof a unit left is a **tracking number or a Scan to Ship
+  confirmation**. `replacementAlreadyShipped` requires it.
+- **`replacementJobFor` / `isStockServiceJob`** are load-bearing: a stock unit worked for a
+  clinic creates TWO records under the clinic's name. Trace relationships through
+  `outgoing_service_job_id`, never by guessing serials. Auto-merge was wrongly merging these
+  (43 records); it is disabled.
+- **Merged is not voided.** Merged TRT Stock work must stay visible in history.
+- **TRT Stock naming.** The green button decides TRT Stock vs Final QC from the clinic name
+  (`clinicIsTrtStock`). Grabbing from the stock pile now renames the unit to `TRT Stock`
+  (`grab_from_stock`); 21 units already in the pile still carry clinic names until grabbed.
+- **Escaping.** `mapServiceRow` already HTML-escapes clinic, doctor, notes, technician and shock
+  fields. Do not escape them again; do escape `app_sn`, `work_done`, dates and anything else.
+  A value inside an `onclick="f('…')"` needs `jsAttr()`, not just `escapeHtml`.
+- **Browsers restore checkbox state on reload.** `scanShipOtherCarrier` needs
+  `autocomplete="off"`, or barcode scanning silently stops.
+- **PostgreSQL overloads, not replaces.** Migration 82 created a second `admin_upsert_user`
+  instead of replacing the first. The old 10-parameter version still exists; drop it.
+- **Clinic names are free text.** `customers` has 7 rows against 1,000+ jobs. Email is only
+  reliable when the customer name matches the row's clinic (`historyClinicEmail`). The same
+  clinic appears under several spellings.
+- **Two clinic names are stored with a literal `&amp;`** ("Solutions Acupuncture &amp;
+  Naturopathic", "Symmetry Chiropractic &amp; Acupuncture"). Fixing it touches billing: ask first.
+- **A comment containing the text `<style>`** fools naive regexes over the HTML (it swallowed
+  the `:root` colour tokens in a test harness). Use the first `<style>` match only.
+- **Shell quoting.** Backslashes and backticks inside `node -e "…"` through Bash get mangled
+  (regexes, `\n`, `\u2014`). Write a script file with the Write tool instead.
+- **Tests that pass while the bug is live.** Asserting "an email is shown" cannot tell right
+  from wrong. Recompute expected values independently (see `test_data_verified.js`).
+
+---
+
+## 8. Business rules
+
+- **Final QC** (Isaac's definition): a check on the units we worked on before they go out. The
+  person doing it (Leithan) also does the **electrical safety test** whose readings go on the
+  recharge sheet, because the paper sheets are not kept on site. Do not remove or bypass that
+  step. The queue number is mostly real backlog: about 36 jobs enter and about 28 leave per
+  working day. Stock-only work (RETURN TO STOCK, CHECKED/CLEANED) does not go out to a client but
+  **passing it is how it gets billed**; do not remove it from the queue without the existing
+  auto-complete-as-TRT-Stock path.
+- **Backlog:** Current = Checked In + TRT Stock + Needs Sorting + Credit Hold. Customer Backlog =
+  Checked In only. Total = Checked In + TRT Stock not yet refurbed + Needs Sorting.
+- **Timings** are in business days: Wait = check-in to grabbed; Repair = grabbed to work
+  completed; Turnaround = check-in to work completed. The Live Room "Avg Turn Around" tile is a
+  different measure (dock-in to ship date, last 90 days, calendar days).
+- **First Pass Yield** = shipped without ever failing Final QC / all QC'd.
+- **Billing type** (`auto_create_billing`): clinic `TRT Stock` → `TRT_STOCK_SERVICE`;
+  REPLACEMENT / REPAIR-REPLACEMENT / REPLACEMENT FOR APP NOT HERE → `CUSTOMER_REPLACEMENT`;
+  UPGRADE TO… → `CUSTOMER_UPGRADE`; NEW APP → `CUSTOMER_NEW_APP`; otherwise `CUSTOMER_SERVICE`.
+  TRT Stock lines are billed at $0 (traceability, not revenue).
+- **Permissions are capabilities, not names.** `users.can_stage_ship`, `can_final_qc`,
+  `can_room_qc`, `can_triage_ready_queue`, `view_only`, plus `role` (admin, tech, billing, cs).
+  Shipping uses `isShippingOnly(user)`. **Still name-based and fragile** (about 10 checks on
+  `Taylor`, 1 on `Leithan`, 2 on `Amanda`): renaming those accounts breaks those features.
+
+---
+
+## 9. Testing
+
+The suite lives in `scratchpad/test_*.js` (**gitignored, not in the repo**). Each test extracts
+real functions from `index.html` by name and runs them on **live production rows** read through
+the Supabase management API. Several scripts there contain credentials: **never commit
+`scratchpad/`.**
+
+- `test_data_verified.js` recomputes every Client History cell independently and compares.
+- `test_final_qc_shipped.js`, `test_grab_from_stock.js`, `test_search_history_wiring.js`,
+  `test_master_history.js`, `test_history_warehouse.js` cover the recent work.
+- A run of everything should show **12 pre-existing failures** (stale tests from earlier
+  sessions: `test_client_history_bug`, `test_design_updates`, `test_ftq_done_count`, `test_isaac`,
+  `test_isaac6/7/8`, `test_item11`, `test_notes`, `test_ready_queue_in_history`,
+  `test_trt_usedfor_onpatched`, `test_trt_usedfor_safety`). A 13th failure is yours.
+- To verify visually: render the real panel with the real CSS in headless Edge and read the
+  screenshot, and check computed styles. Do not trust a test page whose colours did not resolve.
+- Before shipping, run the real-browser checks against the **patched production file**, not just
+  the source.
+
+---
+
+## 10. How to work with Tobiloba
+
+- He is not a database person and is relaying a client. Explain in plain words, say what is and
+  is not live, and give exact copy-paste commands for anything he must run.
+- When he asks for a message for Isaac: plain text, no checkboxes or tables, no "AI" phrasing,
+  specific and honest about what was wrong.
+- Say what you have **not** verified (for example you cannot log in as a user).
+- If a request is ambiguous or the client contradicted themselves, say so and confirm before
+  coding. If you find a problem with a request, say it briefly and still deliver.
+- Be efficient with tokens when asked.
+
+---
+
+## 11. Open items (as of 2026-10-03)
+
+1. **Billing load passes 1,000 rows about 2026-10-20.** Page `billing_entries`, `qc_events`,
+   `recharge_generations`; chunk the request-id list; page the Audit Log filter.
+2. **Voided-record filters** in the older functions listed in section 7.
+3. **TRT Stock grab rename** (`5881d56`): built, verified on the patched production file, **not
+   yet deployed** at the time of writing. Check whether it is live before assuming.
+4. **Final QC queue growth.** Proposed: show age (new vs waiting), route stock-only jobs through
+   the existing auto-complete path (needs Isaac and Amanda), and give Isaac the list of 35 jobs
+   waiting 8+ days with nothing later shipped, to confirm one by one.
+5. **Isaac's incoming/outgoing serial request** (N/A checkbox on incoming, "same as incoming"
+   on outgoing): not built; needs his answer on which form. 19 records currently have a
+   replacement serial equal to the incoming one.
+6. Drop the duplicate `admin_upsert_user` overload; run
+   `UPDATE users SET can_stage_ship=false WHERE name='Workstation Consulting'` (inactive account).
+7. Replace name-based permission checks with capability flags.
+8. Data to hand to Isaac, not to fix: the `&amp;` clinic names; 3 test records still live and
+   counted as shipped; 1 unvoided test billing row; 2 serials open in two jobs at once
+   (`OP155S005672`, `OP155S005961`); 36 jobs 14+ days in Final QC; 5 tracking numbers recorded
+   against different clinics.
+9. Master spreadsheet sheets with no TechFlow equivalent (Loaners, Devices, Cartridges, Portal
+   Payments, Refurb Discounts, Upgrades): new features, not adjustments.
+10. `docs/DEPLOY.md` and `docs/CLAUDE_CONTEXT.md` are out of date (see below).
+
+---
+
+## 12. Docs map
+
+`docs/DEPLOY.md` (deploy method; its claim that git-push deploys "aren't available" is
+misleading, see section 4), `docs/TECHFLOW_HANDBOOK.md` (newest full handbook),
+`docs/CLAUDE_CONTEXT.md` (**old, from June 2026, do not trust**), `GOLIVE_GUIDE.md`,
+`QUICK_OPERATIONS_MANUAL.md`, `STAFF_FAQ.md`, `TECHNICIAN_WORK_DONE_GUIDE.md` (+ quick
+reference), `WORK_DONE_FLOW_AUDIT.md`, `WORK_DONE_MIGRATION_PLAN.md`, `LIVE_ROOM_KPI_FORMULAS.md`,
+`BILLING_SHEET_SYNC_GUIDE.md`, `PDF_GENERATION_GUIDE.md`, `RECHARGE_BRIEF.md` (**describes a
+Recharge Sheet design that does not match the app; read the code**), and
+`apps/techflow/supabase/migrations/README.md`.
