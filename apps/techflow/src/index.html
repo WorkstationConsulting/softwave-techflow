@@ -4733,27 +4733,41 @@ canvas { max-width: 100%; }
         </div>
       </div>
 
-      <!-- Replacements workspace (2026-10-03, Isaac's architecture brief). READ-ONLY PREVIEW. Off unless the
-           ledger flag is on (?ledger=1 once, remembered in this browser) AND the 83 database change has been applied.
-           It reads three database views and writes nothing, so it cannot affect Final QC, shipping or billing. -->
+      <!-- Replacements workspace (2026-10-03, Isaac's architecture brief). Off unless the ledger flag is on
+           (?ledger=1 once, remembered in this browser), admin only, and the 83 database change must be applied.
+           Every button calls one database command that checks who you are, that nothing changed since you loaded
+           the case, and that a retry cannot do it twice. Nothing here edits a service record, Final QC or billing. -->
       <div class="view" id="view-replacements">
         <div class="pg-hd">
           <div>
-            <div class="pg-title">Replacements <span class="badge b-pending" style="vertical-align:middle">PREVIEW</span></div>
-            <div class="pg-sub">One row per replacement owed to a clinic, with what is blocking it. Read-only: nothing here changes any record.</div>
+            <div class="pg-title">Replacements</div>
+            <div class="pg-sub">One row per replacement owed to a clinic, with what is blocking it and what to do next.</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn-g" onclick="replOpen('create')">New case</button>
             <button class="btn-g" onclick="renderReplacements()">Refresh</button>
           </div>
         </div>
         <div id="replacementsNotice"></div>
         <div class="panel">
           <div class="p-hd"><span class="p-title">Replacements owed</span><span class="p-meta" id="replacementsMeta"></span></div>
-          <div id="replacementsList"></div>
+          <div id="replacementsList" style="overflow-x:auto"></div>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <div class="p-hd"><span class="p-title">Sent, delivery not confirmed</span><span class="p-meta" id="replacementsTransitMeta"></span></div>
+          <div id="replacementsTransitList" style="overflow-x:auto"></div>
         </div>
         <div class="panel" style="margin-top:16px">
           <div class="p-hd"><span class="p-title">TRT Stock</span><span class="p-meta" id="replacementsStockMeta"></span></div>
-          <div id="replacementsStockList"></div>
+          <div id="replacementsStockList" style="overflow-x:auto"></div>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <div class="p-hd"><span class="p-title">A clinic's ledger</span><span class="p-meta" id="replacementsClinicMeta"></span></div>
+          <div style="display:flex;gap:8px;padding:12px">
+            <input class="fi" id="replacementsClinic" placeholder="Clinic name (as recorded)" style="max-width:320px" autocomplete="off" onkeydown="if(event.key==='Enter')replClinicLedger()">
+            <button class="btn-g" onclick="replClinicLedger()">Show</button>
+          </div>
+          <div id="replacementsClinicList" style="overflow-x:auto"></div>
         </div>
         <div class="panel" style="margin-top:16px">
           <div class="p-hd"><span class="p-title">One serial's full story</span></div>
@@ -4761,7 +4775,19 @@ canvas { max-width: 100%; }
             <input class="fi" id="replacementsSerial" placeholder="Applicator serial" style="max-width:260px" autocomplete="off" onkeydown="if(event.key==='Enter')replacementsTimeline()">
             <button class="btn-g" onclick="replacementsTimeline()">Show</button>
           </div>
-          <div id="replacementsTimeline"></div>
+          <div id="replacementsTimeline" style="overflow-x:auto"></div>
+        </div>
+        <div id="replModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9000;align-items:center;justify-content:center;padding:16px">
+          <div class="panel pp" style="width:100%;max-width:460px;max-height:90vh;overflow:auto">
+            <div class="p-title" id="replModalTitle" style="margin-bottom:6px"></div>
+            <div id="replModalHelp" style="font-size:12px;color:var(--faint);margin-bottom:12px"></div>
+            <div id="replModalFields"></div>
+            <div id="replModalError" style="color:var(--red,#c0392b);font-size:12px;min-height:16px;margin:8px 0"></div>
+            <div style="display:flex;gap:8px;justify-content:flex-end">
+              <button class="btn-g" onclick="replClose()">Cancel</button>
+              <button class="btn-p" id="replModalGo" onclick="replSubmit()">Confirm</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -6586,9 +6612,165 @@ async function refreshRepairFormsData() {
   }));
 }
 
+// ══ LEDGER MIRROR (2026-10-03) ═══════════════════════════════════════════
+// While the existing screens are still the authority, every successful action is ALSO recorded in the serial
+// ledger (migration 83) so it stays in step. Rules this obeys, all of them on purpose:
+//   - Off unless the ledger flag is on (ledgerFlagOn). Flag off = nothing here runs.
+//   - Fire-and-forget and serialised in order. It is never awaited by the action, never shows an error, never
+//     throws, and a failure only lands in window.__ledgerLog. The live action has already succeeded.
+//   - It records what happened (serial_observe / rep_observe_assignment / ship_observe_out); it does not judge.
+//   - It writes only to the new ledger tables. It never touches service_requests, billing or QC.
+let LEDGER_CHAIN = Promise.resolve();
+window.__ledgerLog = [];
+const LEDGER_REPL_WORK = ['REPLACEMENT', 'REPLACEMENT FOR APP NOT HERE', 'REPAIR-REPLACEMENT', 'UPGRADE TO'];
+function ledgerPlain(s) {
+  return String(s || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+}
+function ledgerKey(tag) { return 'live-' + tag + '-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
+function ledgerNote(fn, err) {
+  const l = window.__ledgerLog;
+  l.push({ fn, at: new Date().toISOString(), code: (err && err.code) || '', msg: String((err && err.message) || err).slice(0, 200) });
+  if (l.length > 50) l.shift();
+}
+async function ledgerRpc(fn, args) {
+  try {
+    const { data, error } = await sb.rpc(fn, args);
+    if (error) { ledgerNote(fn, error); return null; }
+    return data;
+  } catch (e) { ledgerNote(fn, e); return null; }
+}
+// The shop-wide switch lives in the database (ledger_settings.mirror = 'on'). Read at most every 2 minutes; if the table
+// does not exist yet it is not asked again for 30 minutes. A browser can also opt in alone with ?ledger=1.
+let LEDGER_GLOBAL = { on: false, next: 0 };
+function ledgerGlobalOn() {
+  if (Date.now() >= LEDGER_GLOBAL.next) {
+    LEDGER_GLOBAL.next = Date.now() + 120000;
+    (async () => {
+      try {
+        const r = await sb.from('ledger_settings').select('value').eq('key', 'mirror').limit(1);
+        if (r.error) { LEDGER_GLOBAL.on = false; LEDGER_GLOBAL.next = Date.now() + 1800000; }
+        else LEDGER_GLOBAL.on = !!(r.data && r.data[0] && r.data[0].value === 'on');
+      } catch (e) { LEDGER_GLOBAL.on = false; LEDGER_GLOBAL.next = Date.now() + 1800000; }
+    })();
+  }
+  return LEDGER_GLOBAL.on;
+}
+function ledgerMirrorOn() { return (ledgerFlagOn() || ledgerGlobalOn()) && !!(APP.session && APP.session.user_id); }
+// The physical unit an action is about: for a replacement it is the unit that goes out.
+function ledgerPhysical(r) {
+  const w = String(r.work_done || '').toUpperCase().trim();
+  return ((w === 'REPLACEMENT' || w === 'REPLACEMENT FOR APP NOT HERE') && r.replacement_sn) ? r.replacement_sn : r.app_sn;
+}
+function ledgerObserve(sn, to, reason, o) {
+  o = o || {};
+  if (!sn) return Promise.resolve(null);
+  return ledgerRpc('serial_observe', { p_key: ledgerKey('obs'), p_sn: sn, p_to: to, p_reason: reason, p_actor: APP.session.user_id,
+    p_source_clinic: o.source || null, p_assigned_clinic: o.assigned || null, p_request_id: o.request_id || null, p_readiness: o.readiness || null });
+}
+function ledgerCategory(r) {
+  const w = String(r.work_done || '').toUpperCase().trim();
+  if (clinicIsTrtStock(ledgerPlain(r.clinic))) return 'INTERNAL_STOCK';
+  if (w === 'REPAIR-SENT TO MTS') return 'MTS';
+  if (LEDGER_REPL_WORK.indexOf(w) >= 0) return 'REPLACEMENT';
+  return 'CUSTOMER';
+}
+function ledgerRecordService(r) {
+  if (!r || !r.request_id) return Promise.resolve(null);
+  return ledgerRpc('acct_record_service', { p_key: ledgerKey('svc'), p_request_id: r.request_id, p_app_sn: ledgerPhysical(r) || null,
+    p_category: ledgerCategory(r), p_policy_version: null, p_actor: APP.session.user_id });
+}
+async function ledgerEnsureObligation(r) {
+  if (!r || !r.request_id) return null;
+  const w = String(r.work_done || '').toUpperCase().trim();
+  const notHere = w === 'REPLACEMENT FOR APP NOT HERE' || !r.app_sn || (r.replacement_sn && r.replacement_sn.trim().toUpperCase() === r.app_sn.trim().toUpperCase());
+  return ledgerRpc('rep_create_obligation', { p_key: ledgerKey('obl'), p_clinic_name: ledgerPlain(r.clinic) || 'Unknown', p_origin_request_id: r.request_id,
+    p_original_sn: notHere ? null : r.app_sn, p_original_presence: notHere ? 'NOT_EXPECTED' : 'RECEIVED',
+    p_reason: notHere ? 'the clinic\'s own unit never came in (from ' + r.request_id + ')' : null,
+    p_clinic_swid: null, p_priority: null, p_kind: 'UNKNOWN', p_actor: APP.session.user_id });
+}
+async function ledgerSyncReplacement(r) {
+  if (!r) return;
+  const w = String(r.work_done || '').toUpperCase().trim();
+  if (LEDGER_REPL_WORK.indexOf(w) < 0) return;
+  await ledgerEnsureObligation(r);
+  if ((r.replacement_sn || '').trim()) {
+    await ledgerRpc('rep_observe_assignment', { p_key: ledgerKey('asg'), p_origin_request_id: r.request_id, p_outgoing_sn: r.replacement_sn, p_actor: APP.session.user_id, p_stock_request_id: null });
+  }
+}
+function ledgerShipOut(r, tracking) {
+  const sn = ledgerPhysical(r);
+  if (!sn) return Promise.resolve(null);
+  const w = String(r.work_done || '').toUpperCase().trim();
+  return ledgerRpc('ship_observe_out', { p_key: ledgerKey('out'), p_sn: sn, p_clinic: ledgerPlain(r.clinic) || 'Unknown', p_tracking: tracking || null,
+    p_actor: APP.session.user_id, p_request_id: r.request_id, p_origin_request_id: LEDGER_REPL_WORK.indexOf(w) >= 0 ? r.request_id : null });
+}
+function ledgerMirror(action, p, before, result) {
+  if (!ledgerMirrorOn()) return;
+  const snap = before ? Object.assign({}, before) : null;
+  LEDGER_CHAIN = LEDGER_CHAIN.then(() => ledgerMirrorRun(action, p || {}, snap, result)).catch(e => ledgerNote('mirror:' + action, e));
+}
+async function ledgerMirrorRun(action, p, before, result) {
+  const rid = (result && result.request_id) || p.request_id;
+  const found = rid ? (APP.data.service || []).find(x => x.request_id === rid) : null;
+  const r = found || (result && result.request_id ? result : null);
+  const stock = (x) => clinicIsTrtStock(ledgerPlain(x && x.clinic));
+  switch (action) {
+    case 'check_in': {
+      if (!r || !r.app_sn) return;
+      if (r.status === 'TRT Stock') await ledgerObserve(r.app_sn, 'TRT_STOCK', 'CHECK_IN_TO_STOCK', { request_id: r.request_id, readiness: 'NEEDS_WORK' });
+      else await ledgerObserve(r.app_sn, 'RECEIVING', 'CHECK_IN', { source: ledgerPlain(r.clinic), assigned: ledgerPlain(r.clinic), request_id: r.request_id });
+      return;
+    }
+    case 'grab_order': case 'grab_from_stock': case 'reclaim': {
+      if (!r || !r.app_sn) return;
+      await ledgerObserve(r.app_sn, 'BENCH', action === 'grab_from_stock' ? 'GRABBED_FROM_STOCK' : 'GRABBED', { request_id: r.request_id, assigned: stock(r) ? null : ledgerPlain(r.clinic) });
+      return;
+    }
+    case 'sort_triage': {
+      if (!r || !r.app_sn) return;
+      if (p.dest === 'RTS') await ledgerObserve(r.app_sn, 'TRT_STOCK', 'SORTED_TO_STOCK', { source: (before && !stock(before)) ? ledgerPlain(before.clinic) : null, request_id: r.request_id, readiness: 'NEEDS_WORK' });
+      else if (r.status === 'In Progress') await ledgerObserve(r.app_sn, 'BENCH', 'GRABBED', { request_id: r.request_id });
+      return;
+    }
+    case 'update_status': {
+      if (!r || !r.app_sn) return;
+      const sn = ledgerPhysical(r);
+      if (r.status === 'Pending Final QC') { await ledgerObserve(sn, 'QC_BENCH', 'WORK_DONE', { request_id: r.request_id, readiness: 'QC_REQUIRED' }); await ledgerRecordService(r); }
+      else if (r.status === 'TRT Stock') await ledgerObserve(sn, 'TRT_STOCK', 'SENT_TO_STOCK', { source: (before && !stock(before)) ? ledgerPlain(before.clinic) : null, request_id: r.request_id, readiness: 'NEEDS_WORK' });
+      else if (r.status === 'To MTS') await ledgerObserve(sn, 'MTS', 'SENT_TO_MTS', { request_id: r.request_id });
+      else if (r.status === 'Returned from MTS') await ledgerObserve(sn, 'RECEIVING', 'RETURNED_FROM_MTS', { request_id: r.request_id });
+      if (r.status === 'Waiting for Replacement') await ledgerEnsureObligation(r);
+      await ledgerSyncReplacement(r);
+      return;
+    }
+    case 'final_qc': {
+      if (!r || !r.app_sn) return;
+      const sn = ledgerPhysical(r);
+      if (r.status === 'TRT Stock') await ledgerObserve(sn, 'TRT_STOCK', 'FINAL_QC_TO_STOCK', { source: (before && !stock(before)) ? ledgerPlain(before.clinic) : null, request_id: r.request_id, readiness: 'READY' });
+      else if (r.status === 'Shipped' && !stock(r)) { await ledgerObserve(sn, 'SHIPPING', 'FINAL_QC_PASS', { assigned: ledgerPlain(r.clinic), request_id: r.request_id, readiness: 'READY' }); await ledgerSyncReplacement(r); }
+      else if (r.status === 'Failed QC') await ledgerObserve(sn, 'BENCH', 'FINAL_QC_FAIL', { request_id: r.request_id, readiness: 'NEEDS_WORK' });
+      return;
+    }
+    case 'complete_internal_stock': { await ledgerRecordService(r); return; }
+    case 'add_tracking': { if (r) await ledgerShipOut(r, p.tracking); return; }
+    case 'scan_ship': {
+      if (!result || !result.ok) return;
+      const trk = String(p.tracking || '').trim().toUpperCase();
+      const rows = trk ? (APP.data.service || []).filter(x => String(x.tracking || '').toUpperCase() === trk && x.status === 'Shipped') : [];
+      for (const x of rows) await ledgerShipOut(x, trk);
+      return;
+    }
+  }
+}
+
 // ══ API LAYER ══════════════════════════════════════════════════════════════
 async function api(action, params={}) {
-  return demoApi(action, params);
+  // LEDGER MIRROR: remember the row as it was BEFORE the action (a unit's old clinic is only visible then).
+  let before = null;
+  try { if (params && params.request_id) before = (APP.data.service || []).find(r => r.request_id === params.request_id) || null; } catch (e) {}
+  const result = await demoApi(action, params);
+  try { if (result !== null && result !== undefined) ledgerMirror(action, params, before, result); } catch (e) {}
+  return result;
 }
 function setApiStatus(state, text) { const el=document.getElementById('apiStatus'); el.className='api-status '+state; el.textContent=text; }
 
@@ -9058,6 +9240,7 @@ const NAV_SECTIONS = {
 const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',techkpi:'Tech Activity',scanship:'Scan to Ship',seriallookup:'Lookup',replacements:'Replacements'};
 
 function buildNav() {
+  try { ledgerGlobalOn(); } catch (e) {} // reads the shop-wide ledger switch once; silent if the table is not there
   const nav = document.getElementById('sidebarNav');
   const role = APP.session.role;
   let sections = NAV_SECTIONS[role] || NAV_SECTIONS.tech;
@@ -9258,10 +9441,80 @@ function goTo(id, el) {
   });
 }
 
-// ══ REPLACEMENTS WORKSPACE (2026-10-03, preview) ═══════════════════════
-// Read-only. Reads the replacements_workspace and stock_read_model views and the serial_timeline function that
-// migration 83 adds. Until that migration is applied the database answers "does not exist", and this screen says
-// so plainly instead of showing an error. Nothing here writes.
+// ── Ledger read strips (2026-10-03). Flag-gated, read-only, silent on any failure: if the database change is not
+// applied, or nothing is recorded, they simply do not appear. They never alter the screen they sit on.
+async function ledgerRead(fnOrView, args, isRpc) {
+  try {
+    const r = isRpc ? await sb.rpc(fnOrView, args) : await args(sb.from(fnOrView));
+    return r.error ? null : r.data;
+  } catch (e) { return null; }
+}
+async function ledgerLookupStrip(query) {
+  if (!ledgerFlagOn()) return;
+  const sn = String(query || '').trim().toUpperCase();
+  const resultEl = document.getElementById('serialLookupResult');
+  if (!sn || !resultEl) return;
+  const [st, ev] = await Promise.all([ledgerRead('serial_current_state', (t) => t.select('*').eq('app_sn', sn).limit(1)), ledgerRead('serial_timeline', { p_sn: sn }, true)]);
+  const el0 = document.getElementById('serialLookupResult');
+  if (!el0 || !ev || !ev.length || /No serial or clinic found/.test(el0.innerText || '')) return;
+  if (el0 !== resultEl || (document.getElementById('serialLookupInput') && (document.getElementById('serialLookupInput').value || '').trim().toUpperCase() !== sn)) return;
+  const s0 = (st && st[0]) || {};
+  const places = { CLINIC: 'At a clinic', RECEIVING: 'Receiving', BENCH: 'On a bench', TRT_STOCK: 'TRT Stock shelf', MTS: 'At MTS', QC_BENCH: 'QC bench', SHIPPING: 'Shipping area', IN_TRANSIT: 'On its way', SCRAP: 'Scrapped', UNKNOWN: 'Not recorded' };
+  const ready = { READY: 'Ready to ship', NEEDS_WORK: 'Needs work', QC_REQUIRED: 'Needs a test', HOLD: 'On hold', RETIRED: 'Retired', UNKNOWN: 'Not assessed' };
+  const rows = ev.slice(0, 12).map(e => '<tr' + (e.is_corrected ? ' style="opacity:.55;text-decoration:line-through"' : '') + '><td>' + escapeHtml(replDate(e.occurred_at)) + '</td><td>'
+    + escapeHtml(String(e.event_type || '').replace(/_/g, ' ').toLowerCase()) + (e.legacy_source ? ' (imported)' : '') + '</td><td>' + escapeHtml(places[e.to_location] || e.to_location || '') + '</td><td>'
+    + escapeHtml(e.assigned_clinic || e.source_clinic || '') + '</td><td>' + escapeHtml(e.reason_code || '') + '</td></tr>').join('');
+  const box = document.createElement('div');
+  box.id = 'ledgerLookupStrip'; box.className = 'panel pp'; box.style.marginTop = '16px';
+  box.innerHTML = '<div class="p-title" style="margin-bottom:6px">Where this unit is now <span style="font-weight:400;color:var(--faint);font-size:11px">· from the movement ledger</span></div>'
+    + '<div style="display:flex;gap:18px;flex-wrap:wrap;font-size:13px;margin-bottom:10px"><span><b>' + escapeHtml(places[s0.location] || 'Not recorded') + '</b></span>'
+    + '<span>Assigned to: <b>' + escapeHtml(s0.assignment_type === 'TRT_STOCK' ? 'TRT Stock' : (s0.assigned_clinic || 'nobody')) + '</b></span>'
+    + '<span>Condition: <b>' + escapeHtml(ready[s0.readiness] || 'Not assessed') + '</b></span></div>'
+    + '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>When</th><th>What happened</th><th>Where</th><th>Clinic</th><th>Why</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+    + (ev.length > 12 ? '<div style="font-size:11px;color:var(--faint);margin-top:6px">Showing the latest 12 of ' + ev.length + '.</div>' : '');
+  const old = document.getElementById('ledgerLookupStrip'); if (old) old.remove();
+  resultEl.appendChild(box);
+}
+async function ledgerHistoryStrip(rows, q) {
+  if (!ledgerFlagOn()) return;
+  const names = [...new Set((rows || []).map(r => ledgerPlain(r.clinic)).filter(Boolean))];
+  const sheet = document.getElementById('historySheet');
+  if (!sheet || names.length !== 1) return;
+  const d = await ledgerRead('client_summary', { p_clinic: names[0] }, true);
+  const c = d && d[0];
+  const live = document.getElementById('historySheet');
+  if (!c || live !== sheet || (c.open_obligations + c.in_transit_to_clinic + c.delivered_units + c.at_clinic) === 0) return;
+  const chip = (n, label) => '<span class="hs-stat' + (n ? '' : ' zero') + '"><b>' + n + '</b> ' + label + '</span>';
+  const box = document.createElement('div');
+  box.id = 'ledgerHistoryStrip'; box.className = 'panel pp'; box.style.marginBottom = '12px';
+  box.innerHTML = '<div style="font-size:12px;color:var(--faint);margin-bottom:6px">' + escapeHtml(names[0]) + ' \u00b7 what the movement ledger shows right now</div><div class="hs-stats" style="display:flex;gap:8px;flex-wrap:wrap">'
+    + chip(c.at_clinic, 'confirmed at the clinic') + chip(c.in_transit_to_clinic, 'sent, delivery not confirmed') + chip(c.delivered_units, 'delivered')
+    + chip(c.open_obligations, 'replacements still owed') + chip(c.awaiting_assignment, 'waiting for a unit to be chosen') + '</div>';
+  const old = document.getElementById('ledgerHistoryStrip'); if (old) old.remove();
+  sheet.insertBefore(box, sheet.firstChild);
+}
+let LEDGER_OWED = { at: 0, n: null };
+async function ledgerOwedCount() {
+  if (!ledgerFlagOn()) return;
+  if (Date.now() - LEDGER_OWED.at > 20000) {
+    let n = null;
+    try { const r = await sb.from('replacements_workspace').select('id', { count: 'exact', head: true }); n = r.error ? null : r.count; } catch (e) {}
+    LEDGER_OWED = { at: Date.now(), n };
+  }
+  if (LEDGER_OWED.n == null) return;
+  ['backlogPanelCounts', 'waitingReplacementCounts'].forEach(id => {
+    const el = document.getElementById(id); if (!el) return;
+    let sp = el.querySelector('.ledger-owed');
+    if (!sp) { sp = document.createElement('span'); sp.className = 'ledger-owed'; sp.style.marginLeft = '8px'; el.appendChild(sp); }
+    sp.textContent = '\u00b7 ' + LEDGER_OWED.n + ' replacement' + (LEDGER_OWED.n === 1 ? '' : 's') + ' owed in total (movement ledger)';
+  });
+}
+
+// ══ REPLACEMENTS WORKSPACE (2026-10-03) ═══════════════════════════════
+// Reads replacements_workspace / stock_read_model / shipment_items / serial_timeline and calls the strict commands
+// (rep_*, qc_*, ship_*) added by migration 83. Until that migration is applied the database answers "does not
+// exist" and this screen says so plainly. The commands themselves check who you are, that the case has not changed
+// since you loaded it, and that a retry cannot act twice (idempotency key per opened form).
 function ledgerFlagOn() {
   try {
     const m = /[?&]ledger=([01])/.exec(location.search);
@@ -9270,48 +9523,72 @@ function ledgerFlagOn() {
   } catch (e) { return false; }
 }
 const REPL_NOT_APPLIED = /schema cache|does not exist|could not find|PGRST20|42P01|42883/i;
+let REPL_ROWS = [], REPL_STOCK = [], REPL_TRANSIT = [], REPL_FORM = null;
 function replDate(ts) {
   if (!ts) return '';
   const d = new Date(ts);
   return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 function replNotApplied(err) { return !!err && REPL_NOT_APPLIED.test((err.message || '') + ' ' + (err.code || '')); }
+function replCan() { return APP.session && ['admin', 'tech', 'billing'].indexOf(APP.session.role) >= 0; }
+function replBtn(label, js) { return '<button class="btn-g" style="padding:2px 8px;font-size:11px;margin:0 4px 4px 0" onclick="' + js + '">' + label + '</button>'; }
+function replActions(r) {
+  if (!replCan()) return '';
+  const id = jsAttr(r.id), b = [];
+  if (r.original_sn && r.original_presence === 'RECEIVED' && r.original_disposition === 'PENDING') b.push(replBtn('Original to stock', "replOpen('toStock','" + id + "')"));
+  if (r.status === 'AWAITING_REPLACEMENT') b.push(replBtn('Assign unit', "replOpen('assign','" + id + "')"));
+  if (r.status === 'RESERVED' || r.status === 'QC_PENDING' || r.status === 'READY_TO_SHIP') {
+    b.push(replBtn('Swap unit', "replOpen('swap','" + id + "')"), replBtn('Release', "replOpen('release','" + id + "')"));
+    if (r.status === 'QC_PENDING') b.push(replBtn('Record test', "replOpen('test','" + id + "')"));
+    if (r.status === 'READY_TO_SHIP') b.push(replBtn('Ship', "replOpen('ship','" + id + "')"));
+  }
+  b.push(replBtn('Cancel case', "replOpen('cancel','" + id + "')"));
+  return b.join('');
+}
 async function renderReplacements() {
   if (!ledgerFlagOn() || APP.session.role !== 'admin') return;
   const notice = document.getElementById('replacementsNotice');
   const list = document.getElementById('replacementsList');
   const stockList = document.getElementById('replacementsStockList');
+  const transitList = document.getElementById('replacementsTransitList');
   if (!list || !stockList) return;
-  const [w, st] = await Promise.all([
+  const [w, st, tr] = await Promise.all([
     fetchAllRows(() => sb.from('replacements_workspace').select('*').order('requested_at', { ascending: true })),
     fetchAllRows(() => sb.from('stock_read_model').select('*').order('app_sn', { ascending: true })),
+    fetchAllRows(() => sb.from('shipment_items').select('*').not('dispatched_at', 'is', null).is('delivered_at', null).order('dispatched_at', { ascending: false })),
   ]);
-  const err = w.error || st.error;
+  const err = w.error || st.error || tr.error;
   if (err) {
     const pending = replNotApplied(err);
     notice.innerHTML = '<div class="panel pp" style="margin-bottom:16px">' + (pending
       ? '<b>Not switched on in the database yet.</b> This screen reads tables that the database change (migration 83) creates. Once it has been applied this fills in by itself.'
       : '<b>Could not load.</b> ' + escapeHtml(err.message || 'Unknown error')) + '</div>';
-    list.innerHTML = ''; stockList.innerHTML = '';
-    document.getElementById('replacementsMeta').textContent = '';
-    document.getElementById('replacementsStockMeta').textContent = '';
+    list.innerHTML = ''; stockList.innerHTML = ''; transitList.innerHTML = '';
+    ['replacementsMeta', 'replacementsStockMeta', 'replacementsTransitMeta'].forEach(i => { document.getElementById(i).textContent = ''; });
     return;
   }
   notice.innerHTML = '';
-  const rows = w.data || [], stock = st.data || [];
-  document.getElementById('replacementsMeta').textContent = rows.length + ' open';
-  document.getElementById('replacementsStockMeta').textContent = stock.length + ' unit' + (stock.length === 1 ? '' : 's');
-  list.innerHTML = rows.length ? '<table class="tbl"><thead><tr><th>Clinic</th><th>Waiting</th><th>Original</th><th>Replacement unit</th><th>Status</th><th>What is blocking it</th><th>Next step</th></tr></thead><tbody>'
-    + rows.map(r => '<tr><td>' + escapeHtml(r.clinic_name) + '</td>'
+  REPL_ROWS = w.data || []; REPL_STOCK = st.data || []; REPL_TRANSIT = tr.data || [];
+  document.getElementById('replacementsMeta').textContent = REPL_ROWS.length + ' open';
+  document.getElementById('replacementsStockMeta').textContent = REPL_STOCK.length + ' unit' + (REPL_STOCK.length === 1 ? '' : 's');
+  document.getElementById('replacementsTransitMeta').textContent = REPL_TRANSIT.length ? REPL_TRANSIT.length + ' waiting' : '';
+  list.innerHTML = REPL_ROWS.length ? '<table class="tbl"><thead><tr><th>Clinic</th><th>Waiting</th><th>Original</th><th>Replacement unit</th><th>Status</th><th>What is blocking it</th><th>Next step</th><th></th></tr></thead><tbody>'
+    + REPL_ROWS.map(r => '<tr><td>' + escapeHtml(r.clinic_name) + '</td>'
       + '<td>' + (r.age_days == null ? '' : escapeHtml(String(r.age_days)) + ' d') + '</td>'
       + '<td class="sn">' + (r.original_sn ? escapeHtml(r.original_sn) + '<div style="font-size:10px;color:var(--faint)">' + escapeHtml(r.original_location || '') + '</div>' : '<span style="color:var(--faint)">never came in</span>') + '</td>'
       + '<td class="sn">' + (r.outgoing_sn ? escapeHtml(r.outgoing_sn) : '<span style="color:var(--faint)">none assigned</span>') + '</td>'
       + '<td><span class="badge b-pending">' + escapeHtml(String(r.status || '').replace(/_/g, ' ')) + '</span></td>'
-      + '<td>' + escapeHtml(r.blocker || '') + '</td><td>' + escapeHtml(r.next_action || '') + '</td></tr>').join('')
+      + '<td>' + escapeHtml(r.blocker || '') + '</td><td>' + escapeHtml(r.next_action || '') + '</td>'
+      + '<td style="white-space:nowrap">' + replActions(r) + '</td></tr>').join('')
     + '</tbody></table>'
     : '<div style="padding:16px;color:var(--faint)">No replacements are owed right now.</div>';
-  stockList.innerHTML = stock.length ? '<table class="tbl"><thead><tr><th>Serial</th><th>Came from</th><th>In stock since</th><th>Ready to ship?</th><th>Reserved for</th></tr></thead><tbody>'
-    + stock.map(r => '<tr><td class="sn">' + escapeHtml(r.app_sn) + '</td>'
+  transitList.innerHTML = REPL_TRANSIT.length ? '<table class="tbl"><thead><tr><th>Serial</th><th>Sent to</th><th>Sent on</th><th></th></tr></thead><tbody>'
+    + REPL_TRANSIT.map(i => '<tr><td class="sn">' + escapeHtml(i.app_sn) + '</td><td>' + escapeHtml(i.destination_clinic) + '</td><td>' + escapeHtml(replDate(i.dispatched_at)) + '</td>'
+      + '<td>' + (replCan() ? replBtn('Confirm delivered', "replOpen('deliver','" + jsAttr(i.id) + "')") : '') + '</td></tr>').join('')
+    + '</tbody></table>'
+    : '<div style="padding:16px;color:var(--faint)">Nothing is waiting for delivery confirmation.</div>';
+  stockList.innerHTML = REPL_STOCK.length ? '<table class="tbl"><thead><tr><th>Serial</th><th>Came from</th><th>In stock since</th><th>Ready to ship?</th><th>Reserved for</th></tr></thead><tbody>'
+    + REPL_STOCK.map(r => '<tr><td class="sn">' + escapeHtml(r.app_sn) + '</td>'
       + '<td>' + (r.came_from ? escapeHtml(r.came_from) : '<span style="color:var(--faint)">origin not recorded</span>') + '</td>'
       + '<td>' + escapeHtml(replDate(r.since)) + '</td>'
       + '<td>' + escapeHtml({ READY: 'Yes', NEEDS_WORK: 'Needs work', QC_REQUIRED: 'Needs a test', HOLD: 'On hold', UNKNOWN: 'Not assessed' }[r.readiness] || r.readiness || '') + '</td>'
@@ -9333,6 +9610,114 @@ async function replacementsTimeline() {
       + '<td>' + escapeHtml(e.reason_code || e.notes || '') + '</td></tr>').join('')
     + '</tbody></table>'
     : '<div style="padding:12px;color:var(--faint)">Nothing recorded for ' + escapeHtml(sn.toUpperCase()) + ' in the ledger.</div>';
+}
+
+async function replClinicLedger() {
+  const box = document.getElementById('replacementsClinicList'), meta = document.getElementById('replacementsClinicMeta');
+  const name = (document.getElementById('replacementsClinic').value || '').trim();
+  if (!name) { box.innerHTML = ''; meta.textContent = ''; return; }
+  const { data, error } = await sb.rpc('client_ledger', { p_clinic: name });
+  if (error) { box.innerHTML = '<div style="padding:12px">' + (replNotApplied(error) ? 'Not switched on in the database yet.' : escapeHtml(error.message || 'Could not load.')) + '</div>'; meta.textContent = ''; return; }
+  meta.textContent = (data || []).length + ' event' + ((data || []).length === 1 ? '' : 's') + ', by the date each happened';
+  box.innerHTML = (data && data.length) ? '<table class="tbl"><thead><tr><th>Event date</th><th>Direction</th><th>Activity</th><th>Serial</th><th>Case</th><th>Job</th><th>Status</th></tr></thead><tbody>'
+    + data.map(e => '<tr' + (e.event_status === 'corrected' ? ' style="opacity:.55;text-decoration:line-through"' : '') + '><td>' + escapeHtml(replDate(e.occurred_at)) + '</td>'
+      + '<td>' + (e.direction === 'OUT' ? 'Out to clinic' : 'In from clinic') + '</td><td>' + escapeHtml(e.activity || '') + '</td><td class="sn">' + escapeHtml(e.app_sn || '') + '</td>'
+      + '<td>' + escapeHtml(e.obligation_id ? String(e.obligation_id).slice(0, 8) : '') + '</td><td>' + escapeHtml(e.request_id || '') + '</td><td>' + escapeHtml(e.event_status || '') + '</td></tr>').join('')
+    + '</tbody></table>'
+    : '<div style="padding:12px;color:var(--faint)">Nothing is recorded for ' + escapeHtml(name) + ' in the ledger.</div>';
+}
+
+// ── the action forms ────────────────────────────────────────────────────
+// One spec per action: the title, the help line, the fields, and how the answers become the database command.
+// The idempotency key is made when the form opens and kept until it succeeds, so a double click or a retry after a
+// dropped connection returns the first answer instead of acting twice.
+function replInput(id, label, type, extra) {
+  extra = extra || {};
+  const lab = '<label style="display:block;font-size:12px;margin:8px 0 3px">' + escapeHtml(label) + '</label>';
+  if (type === 'select') return lab + '<select class="fi" id="' + id + '" style="width:100%">' + extra.options.map(o => '<option value="' + escapeHtml(o[0]) + '">' + escapeHtml(o[1]) + '</option>').join('') + '</select>';
+  if (type === 'check') return '<label style="display:flex;gap:8px;align-items:flex-start;font-size:12px;margin:10px 0"><input type="checkbox" id="' + id + '" autocomplete="off" style="margin-top:2px"><span>' + escapeHtml(label) + '</span></label>';
+  return lab + '<input class="fi" id="' + id + '" type="text" autocomplete="off" style="width:100%" placeholder="' + escapeHtml(extra.ph || '') + '">';
+}
+function replFreeStock(includeSn) {
+  return REPL_STOCK.filter(u => (!u.reserved_for || u.app_sn === includeSn) && u.readiness !== 'HOLD')
+    .map(u => [u.app_sn, u.app_sn + ' · ' + ({ READY: 'ready', NEEDS_WORK: 'needs work', QC_REQUIRED: 'needs a test', UNKNOWN: 'not assessed' }[u.readiness] || u.readiness || '') + (u.came_from ? ' · from ' + u.came_from : '')]);
+}
+const REPL_ES = [['UNRESOLVED', 'Not decided yet'], ['REQUIRED', 'Electrical safety is required'], ['NOT_REQUIRED', 'Electrical safety is not required']];
+function replSpec(kind, r, item) {
+  const clinic = r ? r.clinic_name : '';
+  switch (kind) {
+    case 'create': return { title: 'New replacement case', help: 'Use this when a clinic is owed a replacement and the app has not recorded it. If the clinic\'s own unit never came in, leave the serial empty and say why.',
+      fields: [['clinic', 'Clinic', 'text'], ['origin', 'Case or job number (SW-...), if there is one', 'text'], ['sn', 'Serial of the clinic\'s unit (blank if it never came in)', 'text'],
+        ['pres', 'Has the clinic\'s unit arrived?', 'select', { options: [['RECEIVED', 'Yes, it is here'], ['EXPECTED_LATER', 'Not yet, the clinic will send it'], ['NOT_EXPECTED', 'It will not be sent'], ['UNKNOWN', 'Not known']] }], ['reason', 'Reason (needed if there is no serial)', 'text']],
+      run: (v, k) => ({ fn: 'rep_create_obligation', args: { p_key: k, p_clinic_name: v.clinic, p_origin_request_id: v.origin || null, p_original_sn: v.sn || null, p_original_presence: v.pres, p_reason: v.reason || null, p_clinic_swid: null, p_priority: null, p_kind: 'UNKNOWN', p_actor: APP.session.user_id } }) };
+    case 'toStock': return { title: 'Put ' + (r && r.original_sn) + ' into TRT Stock', help: 'Moves this unit into stock. The clinic\'s replacement stays open.',
+      fields: [['here', 'I confirm this unit is physically here', 'check'], ['ready', 'Condition', 'select', { options: [['NEEDS_WORK', 'Needs work'], ['QC_REQUIRED', 'Needs a test'], ['READY', 'Ready to ship'], ['HOLD', 'On hold'], ['UNKNOWN', 'Not assessed']] }]],
+      run: (v, k) => ({ fn: 'rep_return_original_to_stock', args: { p_key: k, p_obligation_id: r.id, p_expected_version: r.version, p_confirm_present: !!v.here, p_readiness: v.ready, p_source_request_id: r.origin_request_id || null, p_actor: APP.session.user_id } }) };
+    case 'assign': case 'swap': {
+      const cur = r && r.outgoing_sn;
+      const opts = replFreeStock(cur);
+      return { title: (kind === 'swap' ? 'Swap the unit for ' : 'Assign a unit for ') + clinic, help: opts.length ? 'Only stock units that are not held or reserved are listed. A unit is reserved, not moved.' : 'No stock unit is free right now.',
+        fields: [['unit', 'Replacement unit', 'select', { options: opts.length ? opts : [['', 'None available']] }], ['es', 'Electrical safety for this unit', 'select', { options: REPL_ES }]],
+        run: (v, k) => ({ fn: 'rep_assign', args: { p_key: k, p_obligation_id: r.id, p_outgoing_sn: v.unit, p_expected_version: r.version, p_swap: kind === 'swap', p_stock_request_id: null, p_actor: APP.session.user_id, p_es_applicability: v.es } }) };
+    }
+    case 'release': return { title: 'Release ' + (r && r.outgoing_sn), help: 'The case goes back to waiting for a unit. The unit becomes available again.',
+      fields: [['reason', 'Why?', 'text']], run: (v, k) => ({ fn: 'rep_release', args: { p_key: k, p_obligation_id: r.id, p_reason: v.reason, p_expected_version: r.version, p_actor: APP.session.user_id } }) };
+    case 'cancel': return { title: 'Cancel the case for ' + clinic, help: 'Use only if the clinic no longer needs a replacement. Work already done and its accounting are kept.',
+      fields: [['reason', 'Why?', 'text']], run: (v, k) => ({ fn: 'rep_cancel', args: { p_key: k, p_obligation_id: r.id, p_reason: v.reason, p_expected_version: r.version, p_actor: APP.session.user_id } }) };
+    case 'test': return { title: 'Record the test for ' + (r && r.outgoing_sn), help: 'Scan or type the serial of the unit being tested. A test only counts for that exact unit.',
+      fields: [['sn', 'Serial being tested', 'text'], ['res', 'Result', 'select', { options: [['PASS', 'Pass'], ['FAIL', 'Fail']] }], ['es', 'Electrical safety test passed', 'check'], ['ex', 'If electrical safety was not done: who authorised skipping it, and why', 'text']],
+      load: async () => { const { data } = await sb.from('qc_cycles').select('id,service_version').eq('app_sn', r.outgoing_sn).in('status', ['PENDING', 'IN_PROGRESS']).limit(1); return data && data[0] ? { cycle: data[0].id, ver: data[0].service_version } : null; },
+      run: (v, k, ctx) => ({ fn: 'qc_record_result', args: { p_key: k, p_cycle_id: ctx.cycle, p_serial: v.sn, p_result: v.res, p_service_version: ctx.ver, p_electrical_ok: !!v.es, p_exemption_reason: v.ex || null, p_evidence: null, p_actor: APP.session.user_id } }) };
+    case 'ship': return { title: 'Ship ' + (r && r.outgoing_sn) + ' to ' + clinic, help: 'Scan the unit being sent. It must be the one reserved for this case.',
+      fields: [['sn', 'Serial being shipped', 'text'], ['method', 'How', 'select', { options: [['CARRIER', 'Carrier with tracking'], ['PICKUP', 'Pickup'], ['NO_TRACKING', 'No tracking']] }], ['carrier', 'Carrier', 'text'], ['trk', 'Tracking number', 'text']],
+      run: (v, k) => ({ fn: 'rep_dispatch', args: { p_key: k, p_obligation_id: r.id, p_scanned_sn: v.sn, p_expected_version: r.version, p_tracking: v.trk || null, p_actor: APP.session.user_id, p_method: v.method, p_carrier: v.carrier || null } }) };
+    case 'deliver': return { title: 'Confirm ' + (item && item.app_sn) + ' arrived at ' + (item && item.destination_clinic), help: 'Only confirm once the clinic has received it. Until then it shows as sent, not at the clinic.',
+      fields: [], run: (v, k) => ({ fn: 'ship_confirm_delivery', args: { p_key: k, p_item_id: item.id, p_actor: APP.session.user_id } }) };
+  }
+  return null;
+}
+function replFriendly(err) {
+  const code = (err && err.code) || '', msg = (err && err.message) || 'Something went wrong.';
+  if (code === 'RP403') return 'You are not allowed to do this. ' + msg;
+  if (code === 'RP409') return 'This changed while you were looking at it. ' + msg + ' The list has been refreshed.';
+  if (code === 'RP404') return 'That record no longer exists. ' + msg;
+  if (replNotApplied(err)) return 'The database change has not been applied yet.';
+  return msg;
+}
+async function replOpen(kind, id) {
+  const r = REPL_ROWS.find(x => x.id === id) || null, item = REPL_TRANSIT.find(x => x.id === id) || null;
+  const spec = replSpec(kind, r, item);
+  if (!spec) return;
+  REPL_FORM = { kind, id, spec, key: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'k-' + Date.now() + '-' + Math.random().toString(36).slice(2), ctx: null };
+  document.getElementById('replModalTitle').textContent = spec.title;
+  document.getElementById('replModalHelp').textContent = spec.help || '';
+  document.getElementById('replModalError').textContent = '';
+  document.getElementById('replModalFields').innerHTML = spec.fields.map(f => replInput('rf_' + f[0], f[1], f[2], f[3])).join('');
+  const go = document.getElementById('replModalGo'); go.disabled = false; go.textContent = 'Confirm';
+  document.getElementById('replModal').style.display = 'flex';
+  if (spec.load) {
+    REPL_FORM.ctx = await spec.load();
+    if (!REPL_FORM.ctx) { document.getElementById('replModalError').textContent = 'No test is waiting for this unit. Assign it first, or it may already be tested.'; go.disabled = true; }
+  }
+}
+function replClose() { document.getElementById('replModal').style.display = 'none'; REPL_FORM = null; }
+async function replSubmit() {
+  const f = REPL_FORM; if (!f) return;
+  const go = document.getElementById('replModalGo');
+  const v = {};
+  f.spec.fields.forEach(fl => { const el = document.getElementById('rf_' + fl[0]); v[fl[0]] = fl[2] === 'check' ? el.checked : (el.value || '').trim(); });
+  const call = f.spec.run(v, f.key, f.ctx);
+  go.disabled = true; go.textContent = 'Working...';
+  const { data, error } = await sb.rpc(call.fn, call.args);
+  if (error) {
+    document.getElementById('replModalError').textContent = replFriendly(error);
+    go.disabled = false; go.textContent = 'Confirm';
+    if (error.code === 'RP409') renderReplacements();
+    return;
+  }
+  replClose();
+  toast(data && data.replayed ? 'Already done.' : 'Done.');
+  renderReplacements();
 }
 
 async function refreshAll() { goTo(currentView); }
@@ -11163,6 +11548,7 @@ function lookupClinicMatches(q) {
 function renderSerialLookupResultFor(query) {
   const resultEl = document.getElementById('serialLookupResult');
   if (!resultEl) return;
+  setTimeout(() => ledgerLookupStrip(query), 0); // LEDGER READ STRIP, flag-gated
   const sn = (query || '').toUpperCase();
   // Live records only (a voided record is not part of a unit's history), and also the jobs this
   // serial went out on as somebody's REPLACEMENT. The old lookup matched app_sn alone, so a unit
@@ -12576,7 +12962,7 @@ function renderBacklogTab() {
   // Waiting for Replacement status of the tech's own jobs. Say so, instead of two lists with the
   // same name and different numbers.
   const panelCounts = document.getElementById('backlogPanelCounts');
-  if (panelCounts) panelCounts.textContent = allBacklog.length + ' in this list (Backlog) \u00b7 plus Waiting for Replacement: ' + waitingSummary(null);
+  if (panelCounts) { panelCounts.textContent = allBacklog.length + ' in this list (Backlog) \u00b7 plus Waiting for Replacement: ' + waitingSummary(null); ledgerOwedCount(); }
   // Client-requested (2026-08-24): serial search on every list screen.
   const backlogQ = (document.getElementById('backlogSearch')?.value||'').trim().toLowerCase();
   let rows = backlogQ ? allBacklog.filter(r => matchesSnOrClinic(r, backlogQ)) : allBacklog;
@@ -12866,7 +13252,7 @@ function renderWaitingReplacement() {
   section.style.display = waiting.length ? '' : 'none';
   if (!waiting.length) return;
   const countsEl = document.getElementById('waitingReplacementCounts');
-  if (countsEl) countsEl.textContent = '\u00b7 ' + waitingSummary(waiting.length);
+  if (countsEl) { countsEl.textContent = '\u00b7 ' + waitingSummary(waiting.length); ledgerOwedCount(); }
   // Client-requested (2026-09-08, later call): "give us a small reminder
   // that says look over stock unit... alerting them that we have stock
   // units for them to use" -- a real count of what's currently sitting
@@ -15933,6 +16319,7 @@ async function sortTriageRow(requestId, dest) {
     : dest==='UPGRADE TO' ? 'Upgrade Work Queue' : dest==='REPAIR-REFURB' ? 'Refurb + Repair' : dest;
   await logAudit('system', `Sorted → ${destLabel}`, '', requestId, row.app_sn||'', APP.session.name);
   await refreshServiceData();
+  ledgerMirror('sort_triage', {request_id: requestId, dest}, row, true); // LEDGER MIRROR, best-effort, flag-gated
   renderCheckedInTriage();
   renderOutOfOrder();
   renderRtsPanel();
@@ -15977,6 +16364,7 @@ async function reclaimToActiveJobs(requestId) {
   }
   await logAudit('system', 'Moved back to Active Jobs', `from ${fromStatus}`, requestId, row.app_sn||'', APP.session.name);
   await refreshServiceData();
+  ledgerMirror('reclaim', {request_id: requestId}, row, true); // LEDGER MIRROR, best-effort, flag-gated
   renderHeldTab(); renderOutOfOrder(); renderRtsPanel(); renderCreditHoldTab(); renderBacklogTab(); renderActiveJobs(); renderReadyQueue();
   toast(`${requestId} → your Active Jobs`);
 }
@@ -17870,6 +18258,7 @@ async function searchHistory() {
   // narrowing it further, since the total then no longer describes what is shown).
   const cutFrom = (result.clinicHistoryTotal > (result.clinicHistory || []).length && APP.ui.historyFilter === 'all') ? result.clinicHistoryTotal : 0;
   if (sheetEl) sheetEl.innerHTML = historyTimelineHtml(sheetRows, q, cutFrom) + historyNoServiceHtml(apps, q);
+  if (sheetEl) ledgerHistoryStrip(sheetRows, q); // LEDGER READ STRIP, flag-gated
 
   if (filtered.length === 0 && customers.length === 0 && unknownCheckins.length === 0) {
     document.getElementById('historyList').innerHTML = q

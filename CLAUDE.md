@@ -322,29 +322,31 @@ the Supabase management API. Several scripts there contain credentials: **never 
     - Lookup shows every record for a serial, including when it went out as a replacement.
     - Scan to Ship lists show the unit that physically ships (`shipSerialHtml`): 90 replacement
       rows used to read "No serial".
-    **Migration 83 (`serial_ledger_and_replacement_obligations`, + `_ROLLBACK.sql`) is written and
-    tested but NOT applied** (DDL is blocked for Claude; Tobiloba runs it). Purely additive: no trigger on,
-    and no foreign key into, any existing table; nothing in the live app calls it. It adds: an append-only
-    serial ledger (`serial_events`, with CORRECTION events), `stock_episodes`, `replacement_obligations` /
-    `replacement_assignments` (unique indexes make double reservation impossible), `qc_cycles` scoped to one
-    serial and one service version, `shipments`/`shipment_items`, `accounting_activity` (no invented amounts),
-    `command_receipts` (idempotency) and `outbox`, `legacy_map` + `migration_quarantine`, derived views
-    (`serial_current_state`, `stock_read_model`, `replacements_workspace`, `service_records_v`), and commands
-    (`serial_move`, `rep_*`, `qc_*`, `ship_*`, `acct_*`). SQLSTATEs: RP404 not found, RP409 conflict, RP422 not
-    allowed. Backfills (`rep_backfill_obligations`, `serial_backfill_from_stock`, `legacy_scan`,
-    `legacy_map_build`) are dry-run unless told `true`. Tests: `scratchpad/pg/test_ledger.js` (T01-T32, 110
-    checks, 2 scenarios skipped with reasons) on PGlite. Hand-run scripts and the full step-by-step guide,
-    with an honest done / not-done list, are in `docs/ledger/`.
-    A read-only **Replacements** preview screen exists in `index.html`, hidden unless `?ledger=1` and admin.
-    NOT done: wiring Held Units / Active Jobs / Final QC / Scan to Ship / Client History to the ledger, any
-    write buttons, separating Final QC from billing (needs Isaac + Amanda), the electrical-safety policy
-    (undecided; defaults to UNRESOLVED), per-role command permissions. Because nothing writes to the ledger
-    yet, a backfill goes stale immediately: do the real backfill only after the screens write to it.
-    Real-data traps found while dry-running (do not re-learn): `replacement_sn = app_sn` is the normal
-    REPLACEMENT FOR APP NOT HERE shape, not a fault; `OE050` is a real serial prefix; "Not here clinic" and
-    "Tradeshow - ALEX" are not clinics a unit "came from".
-    Not touched on purpose: how replacement units are renamed at assignment time (shipping, Final QC
-    routing and billing depend on it).
+    **Migration 83 (`serial_ledger_and_replacement_obligations`, + `_ROLLBACK.sql`) is written and tested but NOT applied**
+    (DDL is blocked for Claude; Tobiloba runs it). Purely additive: no trigger on, and no foreign key into, any existing
+    table. It adds an append-only serial ledger, stock episodes, replacement obligations/assignments, serial-scoped QC
+    cycles, shipments, accounting activity (never an invented amount), idempotency + outbox, mapping/quarantine, derived
+    views, strict commands (`serial_move`, `rep_*`, `qc_*`, `ship_*`, `acct_*`), and "observe" commands for the live
+    screens (`serial_observe`, `rep_observe_assignment`, `ship_observe_out`: record the fact, never refuse for business
+    reasons). SQLSTATEs: RP403 not permitted, RP404 not found, RP409 conflict, RP422 not allowed. Every command names a
+    person (`p_actor`) and `_require()` checks capability flags from `users` (never names). Per-key advisory locks make
+    simultaneous retries return the saved answer. Backfills are dry-run unless told `true`.
+    In the app (all behind `ledgerFlagOn()` = `?ledger=1`, or the shop-wide `ledger_settings.mirror = 'on'`): a best-effort
+    **mirror** wrapped around `api()` (never awaited, never throws, failures only in `window.__ledgerLog`); an admin-only
+    **Replacements** screen with buttons for every strict command; read-only strips on Lookup, Client History and both
+    waiting lists. Flag off = none of it runs.
+    Tests: `apps/techflow/supabase/tests/ledger/` (T01-T32 on PGlite, plus real-Postgres simultaneous transactions;
+    `npm install && npm test`). Browser tests (mirror, Replacements, strips, call-vs-signature contract) are in
+    `scratchpad/`. Hand-run scripts and the full step-by-step guide with an honest done / not-done list: `docs/ledger/`.
+    NOT done: rebuilding Held Units / Active Jobs / Final QC / Client History on the ledger (cutover), changing Final QC
+    so it no longer creates the billing line (needs Isaac + Amanda), the electrical-safety policy (defaults UNRESOLVED),
+    a server-side REPAIR/REFURB gate (T26), clinic IDs, a separate applicator table, a shadow run on real traffic (needs a
+    production deploy). Do the backfill BEFORE turning the mirror on for everyone.
+    Real-data traps found while dry-running (do not re-learn): `replacement_sn = app_sn` is the normal REPLACEMENT FOR APP
+    NOT HERE shape, not a fault; `OE050` is a real serial prefix; "Not here clinic" and "Tradeshow - ALEX" are not clinics
+    a unit "came from". The embedded Postgres test can leave a `postgres.exe` on port 54329: stop it before rerunning.
+    Not touched on purpose: how replacement units are renamed at assignment time (shipping, Final QC routing and billing
+    depend on it).
 
 ---
 

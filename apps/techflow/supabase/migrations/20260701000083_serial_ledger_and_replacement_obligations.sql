@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS public.serial_events (
   CONSTRAINT ev_stock_in_has_reason  CHECK (event_type <> 'STOCK_ENTERED' OR reason_code IS NOT NULL),
   CONSTRAINT ev_stock_out_has_reason CHECK (event_type <> 'STOCK_EXITED' OR reason_code IS NOT NULL),
   CONSTRAINT ev_dispatch_shape       CHECK (event_type <> 'DISPATCHED'
-                                            OR (to_location = 'IN_TRANSIT' AND assignment_type = 'CLINIC' AND obligation_id IS NOT NULL)),
+                                            OR (to_location = 'IN_TRANSIT' AND assignment_type = 'CLINIC')),
   CONSTRAINT ev_delivered_shape      CHECK (event_type <> 'DELIVERED' OR to_location = 'CLINIC'),
   CONSTRAINT ev_reservation_no_move  CHECK (event_type NOT IN ('RESERVED','RESERVATION_RELEASED')
                                             OR (obligation_id IS NOT NULL AND to_location IS NULL)),
@@ -310,13 +310,24 @@ CREATE TABLE IF NOT EXISTS public.migration_quarantine (
   UNIQUE (legacy_table, legacy_id, reason)
 );
 
+-- One switch for the whole shop. 'off' = the live screens do not record into the ledger (the default).
+-- Flip it with one line, and flip it back with one line:
+--   update public.ledger_settings set value = 'on'  where key = 'mirror';
+--   update public.ledger_settings set value = 'off' where key = 'mirror';
+CREATE TABLE IF NOT EXISTS public.ledger_settings (
+  key        text PRIMARY KEY,
+  value      text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO public.ledger_settings(key, value) VALUES ('mirror', 'off') ON CONFLICT (key) DO NOTHING;
+
 -- ═══ 10. Row-level security, same convention as every other table ═══════════════════════════
 DO $$
 DECLARE t text;
 BEGIN
   FOREACH t IN ARRAY ARRAY['location_kinds','serial_events','serial_service_versions','stock_episodes',
       'replacement_obligations','replacement_assignments','qc_cycles','qc_attempts','shipments','shipment_items',
-      'accounting_activity','command_receipts','outbox','legacy_map','migration_quarantine']
+      'accounting_activity','command_receipts','outbox','legacy_map','migration_quarantine','ledger_settings']
   LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
     IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename=t AND policyname='authenticated_softwavetrt') THEN
@@ -422,11 +433,42 @@ CREATE OR REPLACE FUNCTION public._sn(p text) RETURNS text LANGUAGE sql IMMUTABL
 CREATE OR REPLACE FUNCTION public._rp_fail(p_code text, p_msg text) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN RAISE EXCEPTION '%', p_msg USING ERRCODE = p_code; END $$;
 
+-- WHO may do what. Capability-based (never a person's name), read from the existing users table:
+--   work        admin, tech, billing           record movements, cases, assignments, tests requested
+--   qc          admin, or can_final_qc / can_room_qc   record a test result
+--   ship        admin, or can_stage_ship       create and dispatch shipments, confirm delivery
+--   manage      admin, billing                 cancel a case, decide whether something is billable
+--   admin       admin                          correct the ledger
+-- Every command names the person doing it. An inactive or view-only user can do none of it.
+-- (Same trust model as the rest of the app: the person is the one who entered their own password on this
+-- workstation; the database checks what that person is allowed to do, not who is physically at the keyboard.)
+-- RP403 = not permitted.
+CREATE OR REPLACE FUNCTION public._require(p_actor uuid, p_cap text) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE u record; ok boolean;
+BEGIN
+  IF p_actor IS NULL THEN PERFORM public._rp_fail('RP403', 'who is doing this must be recorded'); END IF;
+  SELECT role, active, view_only, can_final_qc, can_room_qc, can_stage_ship INTO u FROM public.users WHERE user_id = p_actor;
+  IF NOT FOUND OR NOT COALESCE(u.active, false) THEN PERFORM public._rp_fail('RP403', 'that user is not active'); END IF;
+  IF COALESCE(u.view_only, false) THEN PERFORM public._rp_fail('RP403', 'a view-only user cannot change records'); END IF;
+  ok := CASE p_cap
+          WHEN 'work'   THEN u.role IN ('admin','tech','billing')
+          WHEN 'qc'     THEN u.role = 'admin' OR COALESCE(u.can_final_qc, false) OR COALESCE(u.can_room_qc, false)
+          WHEN 'ship'   THEN u.role = 'admin' OR COALESCE(u.can_stage_ship, false)
+          WHEN 'manage' THEN u.role IN ('admin','billing')
+          WHEN 'admin'  THEN u.role = 'admin'
+          ELSE false END;
+  IF NOT ok THEN PERFORM public._rp_fail('RP403', 'your account is not allowed to do this (' || p_cap || ')'); END IF;
+END $$;
+
+
 CREATE OR REPLACE FUNCTION public._receipt_replay(p_key text, p_command text, p_hash text) RETURNS jsonb
 LANGUAGE plpgsql AS $$
 DECLARE r public.command_receipts;
 BEGIN
   IF p_key IS NULL OR btrim(p_key) = '' THEN PERFORM public._rp_fail('RP422', 'an idempotency key is required'); END IF;
+  -- A retry that arrives while the first attempt is still running waits here, then finds the saved answer and
+  -- returns it, instead of colliding on the receipt table.
+  PERFORM pg_advisory_xact_lock(hashtextextended('rk:' || p_key, 0));
   SELECT * INTO r FROM public.command_receipts WHERE key = p_key;
   IF NOT FOUND THEN RETURN NULL; END IF;
   IF r.command <> p_command OR r.request_hash <> p_hash THEN
@@ -505,6 +547,7 @@ CREATE OR REPLACE FUNCTION public.serial_move(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; st public.serial_current_state; v_ev uuid; v_x uuid; v_sn text := public._sn(p_sn);
 BEGIN
+  PERFORM public._require(p_actor, 'work');
   v_hash := md5(concat_ws('|', v_sn, p_to, p_reason, p_expected_version, p_occurred, p_source_clinic));
   v_replay := public._receipt_replay(p_key, 'serial_move', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -552,6 +595,7 @@ CREATE OR REPLACE FUNCTION public.serial_correct(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; e public.serial_events; v_new uuid; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'admin');
   v_hash := md5(concat_ws('|', p_event_id, p_reason, p_to_location));
   v_replay := public._receipt_replay(p_key, 'serial_correct', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -575,6 +619,7 @@ CREATE OR REPLACE FUNCTION public.rep_create_obligation(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; o public.replacement_obligations; v_sn text := public._sn(p_original_sn); v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'work');
   v_hash := md5(concat_ws('|', p_clinic_name, p_origin_request_id, v_sn, p_original_presence, p_reason, p_clinic_swid, p_kind));
   v_replay := public._receipt_replay(p_key, 'rep_create_obligation', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -590,11 +635,17 @@ BEGIN
       RETURN public._receipt_save(p_key, 'rep_create_obligation', v_hash, v_res, p_actor);
     END IF;
   END IF;
-  INSERT INTO public.replacement_obligations(clinic_name, clinic_swid, origin_request_id, original_sn, original_presence,
-         replacement_kind, priority, reason_code, created_by)
-  VALUES (btrim(p_clinic_name), p_clinic_swid, p_origin_request_id, v_sn, p_original_presence,
-          COALESCE(p_kind, 'UNKNOWN'), p_priority, p_reason, p_actor)
-  RETURNING * INTO o;
+  BEGIN
+    INSERT INTO public.replacement_obligations(clinic_name, clinic_swid, origin_request_id, original_sn, original_presence,
+           replacement_kind, priority, reason_code, created_by)
+    VALUES (btrim(p_clinic_name), p_clinic_swid, p_origin_request_id, v_sn, p_original_presence,
+            COALESCE(p_kind, 'UNKNOWN'), p_priority, p_reason, p_actor)
+    RETURNING * INTO o;
+  EXCEPTION WHEN unique_violation THEN
+    SELECT * INTO o FROM public.replacement_obligations WHERE origin_request_id = p_origin_request_id AND status <> 'CANCELLED';
+    v_res := jsonb_build_object('ok', true, 'existing', true, 'obligation_id', o.id, 'status', o.status, 'version', o.version);
+    RETURN public._receipt_save(p_key, 'rep_create_obligation', v_hash, v_res, p_actor);
+  END;
   PERFORM public._outbox('obligation.created', 'obligation.created:' || o.id, jsonb_build_object('obligation_id', o.id, 'clinic', o.clinic_name));
   v_res := jsonb_build_object('ok', true, 'existing', false, 'obligation_id', o.id, 'status', o.status, 'version', o.version);
   RETURN public._receipt_save(p_key, 'rep_create_obligation', v_hash, v_res, p_actor);
@@ -605,6 +656,7 @@ CREATE OR REPLACE FUNCTION public.rep_receive_original(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; o public.replacement_obligations; v_sn text := public._sn(p_sn); v_ev uuid; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'work');
   v_hash := md5(concat_ws('|', p_obligation_id, v_sn, p_occurred));
   v_replay := public._receipt_replay(p_key, 'rep_receive_original', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -627,6 +679,7 @@ CREATE OR REPLACE FUNCTION public.rep_return_original_to_stock(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; o public.replacement_obligations; st public.serial_current_state; v_m uuid; v_s uuid; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'work');
   v_hash := md5(concat_ws('|', p_obligation_id, p_expected_version, p_confirm_present, p_readiness, p_source_request_id));
   v_replay := public._receipt_replay(p_key, 'rep_return_original_to_stock', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -674,6 +727,7 @@ CREATE OR REPLACE FUNCTION public.qc_request_cycle(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; v_sn text := public._sn(p_sn); c public.qc_cycles; st public.serial_current_state; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'work');
   v_hash := md5(concat_ws('|', v_sn, p_purpose, p_obligation_id, p_request_id, p_es_applicability));
   v_replay := public._receipt_replay(p_key, 'qc_request_cycle', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -702,6 +756,7 @@ CREATE OR REPLACE FUNCTION public.qc_record_result(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; c public.qc_cycles; v_sn text := public._sn(p_serial); v_es text; v_res jsonb; o public.replacement_obligations;
 BEGIN
+  PERFORM public._require(p_actor, 'qc');
   v_hash := md5(concat_ws('|', p_cycle_id, v_sn, p_result, p_service_version, p_electrical_ok, p_exemption_reason, p_evidence::text));
   v_replay := public._receipt_replay(p_key, 'qc_record_result', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -752,6 +807,7 @@ CREATE OR REPLACE FUNCTION public.qc_service_changed(p_key text, p_sn text, p_re
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; v_sn text := public._sn(p_sn); v_ver integer; n integer; o public.replacement_obligations; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'work');
   v_hash := md5(concat_ws('|', v_sn, p_reason));
   v_replay := public._receipt_replay(p_key, 'qc_service_changed', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -783,6 +839,7 @@ RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; o public.replacement_obligations; st public.serial_current_state; v_out text := public._sn(p_outgoing_sn);
         a public.replacement_assignments; v_status text; v_ev uuid; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'work');
   v_hash := md5(concat_ws('|', p_obligation_id, v_out, p_expected_version, p_swap, p_stock_request_id, p_es_applicability));
   v_replay := public._receipt_replay(p_key, 'rep_assign', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -833,6 +890,7 @@ CREATE OR REPLACE FUNCTION public.rep_release(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; o public.replacement_obligations; a public.replacement_assignments; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'work');
   v_hash := md5(concat_ws('|', p_obligation_id, p_reason, p_expected_version));
   v_replay := public._receipt_replay(p_key, 'rep_release', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -854,6 +912,7 @@ CREATE OR REPLACE FUNCTION public.rep_cancel(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; o public.replacement_obligations; a public.replacement_assignments; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'manage');
   v_hash := md5(concat_ws('|', p_obligation_id, p_reason, p_expected_version));
   v_replay := public._receipt_replay(p_key, 'rep_cancel', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -882,6 +941,7 @@ CREATE OR REPLACE FUNCTION public.ship_create(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; s public.shipments; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'ship');
   v_hash := md5(concat_ws('|', p_method, p_carrier, p_tracking));
   v_replay := public._receipt_replay(p_key, 'ship_create', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -943,6 +1003,7 @@ CREATE OR REPLACE FUNCTION public.ship_dispatch(p_key text, p_shipment_id uuid, 
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; s public.shipments; it jsonb; v_out jsonb := '[]'::jsonb; v_res jsonb; v_n integer := 0;
 BEGIN
+  PERFORM public._require(p_actor, 'ship');
   v_hash := md5(concat_ws('|', p_shipment_id, p_items::text));
   v_replay := public._receipt_replay(p_key, 'ship_dispatch', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -969,6 +1030,7 @@ CREATE OR REPLACE FUNCTION public.rep_dispatch(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; s jsonb; v_res jsonb; r jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'ship');
   v_hash := md5(concat_ws('|', p_obligation_id, public._sn(p_scanned_sn), p_expected_version, p_tracking, p_method, p_carrier));
   v_replay := public._receipt_replay(p_key, 'rep_dispatch', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -984,6 +1046,7 @@ CREATE OR REPLACE FUNCTION public.ship_confirm_delivery(p_key text, p_item_id uu
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; i public.shipment_items; st public.serial_current_state; v_ev uuid; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'ship');
   v_hash := md5(concat_ws('|', p_item_id));
   v_replay := public._receipt_replay(p_key, 'ship_confirm_delivery', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -1007,6 +1070,7 @@ CREATE OR REPLACE FUNCTION public.acct_record_service(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; v_ev uuid; v_id uuid; v_sn text := public._sn(p_app_sn); v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'work');
   v_hash := md5(concat_ws('|', p_request_id, v_sn, p_category, p_policy_version));
   v_replay := public._receipt_replay(p_key, 'acct_record_service', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -1033,6 +1097,7 @@ CREATE OR REPLACE FUNCTION public.acct_decide(
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_hash text; v_replay jsonb; a public.accounting_activity; v_res jsonb;
 BEGIN
+  PERFORM public._require(p_actor, 'manage');
   v_hash := md5(concat_ws('|', p_activity_id, p_decision, p_policy_version));
   v_replay := public._receipt_replay(p_key, 'acct_decide', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
@@ -1076,12 +1141,13 @@ LANGUAGE sql STABLE AS $$
 $$;
 
 CREATE OR REPLACE FUNCTION public.client_summary(p_clinic text)
-RETURNS TABLE(open_obligations integer, awaiting_assignment integer, in_transit_to_clinic integer, delivered_units integer)
+RETURNS TABLE(open_obligations integer, awaiting_assignment integer, in_transit_to_clinic integer, delivered_units integer, at_clinic integer)
 LANGUAGE sql STABLE AS $$
   SELECT (SELECT count(*)::int FROM public.replacement_obligations o WHERE lower(btrim(o.clinic_name)) = lower(btrim(p_clinic)) AND o.status NOT IN ('FULFILLED','CANCELLED')),
          (SELECT count(*)::int FROM public.replacement_obligations o WHERE lower(btrim(o.clinic_name)) = lower(btrim(p_clinic)) AND o.status = 'AWAITING_REPLACEMENT'),
          (SELECT count(*)::int FROM public.shipment_items i WHERE lower(btrim(i.destination_clinic)) = lower(btrim(p_clinic)) AND i.dispatched_at IS NOT NULL AND i.delivered_at IS NULL),
-         (SELECT count(*)::int FROM public.shipment_items i WHERE lower(btrim(i.destination_clinic)) = lower(btrim(p_clinic)) AND i.delivered_at IS NOT NULL)
+         (SELECT count(*)::int FROM public.shipment_items i WHERE lower(btrim(i.destination_clinic)) = lower(btrim(p_clinic)) AND i.delivered_at IS NOT NULL),
+         (SELECT count(*)::int FROM public.serial_current_state s WHERE s.location = 'CLINIC' AND lower(btrim(s.assigned_clinic)) = lower(btrim(p_clinic)))
 $$;
 
 -- ═══ 20. Ingestion, quarantine and backfill: every one is a DRY RUN unless told otherwise ═══
@@ -1231,4 +1297,150 @@ BEGIN
     ELSE action := 'WOULD_IMPORT'; END IF;
     RETURN NEXT;
   END LOOP;
+END $$;
+
+
+-- ═══ 21. OBSERVE: record what the live screens did, without arguing ═════════════════════════
+-- While the existing screens are still the authority, they cannot be stopped by the ledger's stricter rules (it
+-- would refuse a unit that ships without a recorded test, for instance). These record the FACT, tolerate
+-- repeats, and never refuse for business reasons. They still require a named, permitted person and an
+-- idempotency key. Once the screens use the strict commands above, nothing calls these.
+
+-- A unit changed place. Repeating the same place is a harmless no-op. IN_TRANSIT is allowed here (a plain shipment).
+CREATE OR REPLACE FUNCTION public.serial_observe(
+  p_key text, p_sn text, p_to text, p_reason text, p_actor uuid,
+  p_source_clinic text DEFAULT NULL, p_assigned_clinic text DEFAULT NULL, p_request_id text DEFAULT NULL,
+  p_readiness text DEFAULT NULL, p_occurred timestamptz DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE v_sn text := public._sn(p_sn); v_hash text; v_replay jsonb; st public.serial_current_state; v_ev uuid; v_x uuid; v_res jsonb;
+BEGIN
+  PERFORM public._require(p_actor, 'work');
+  v_hash := md5(concat_ws('|', v_sn, p_to, p_reason, p_source_clinic, p_assigned_clinic, p_request_id, p_readiness));
+  v_replay := public._receipt_replay(p_key, 'serial_observe', v_hash);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  IF v_sn IS NULL THEN PERFORM public._rp_fail('RP422', 'a serial is required'); END IF;
+  IF p_to NOT IN ('CLINIC','RECEIVING','BENCH','TRT_STOCK','MTS','QC_BENCH','SHIPPING','IN_TRANSIT','SCRAP','UNKNOWN') THEN
+    PERFORM public._rp_fail('RP422', 'unknown place ' || COALESCE(p_to, 'nothing')); END IF;
+  PERFORM public._serial_lock(v_sn);
+  SELECT * INTO st FROM public.serial_current_state WHERE app_sn = v_sn;
+  IF COALESCE(st.location, 'UNKNOWN') = p_to AND st.app_sn IS NOT NULL THEN
+    IF p_readiness IS NOT NULL AND p_readiness IS DISTINCT FROM st.readiness THEN
+      PERFORM public._append_event(v_sn, 'READINESS_SET', p_actor, p_readiness => p_readiness, p_request_id => p_request_id, p_reason => COALESCE(p_reason, 'OBSERVED'), p_command => p_key);
+    END IF;
+    v_res := jsonb_build_object('ok', true, 'noop', true, 'serial', v_sn, 'at', p_to);
+    RETURN public._receipt_save(p_key, 'serial_observe', v_hash, v_res, p_actor);
+  END IF;
+  IF COALESCE(st.location, '') = 'TRT_STOCK' THEN
+    v_x := public._append_event(v_sn, 'STOCK_EXITED', p_actor, p_request_id => p_request_id, p_reason => COALESCE(p_reason, 'OBSERVED'), p_command => p_key);
+    PERFORM public._stock_close(v_sn, v_x);
+  END IF;
+  v_ev := public._append_event(v_sn, 'MOVED', p_actor, p_to => p_to,
+            p_assignment => CASE WHEN p_to = 'TRT_STOCK' THEN 'TRT_STOCK' WHEN p_assigned_clinic IS NOT NULL THEN 'CLINIC' END,
+            p_clinic => CASE WHEN p_to = 'TRT_STOCK' THEN NULL ELSE p_assigned_clinic END,
+            p_readiness => p_readiness, p_source_clinic => p_source_clinic, p_request_id => p_request_id,
+            p_reason => COALESCE(p_reason, 'OBSERVED'), p_command => p_key, p_legacy => 'live_screen', p_occurred => p_occurred);
+  IF p_to = 'TRT_STOCK' THEN
+    v_x := public._append_event(v_sn, 'STOCK_ENTERED', p_actor, p_source_clinic => p_source_clinic, p_request_id => p_request_id,
+                                p_reason => COALESCE(p_reason, 'OBSERVED'), p_command => p_key, p_legacy => 'live_screen');
+    PERFORM public._stock_open(v_sn, v_x, p_source_clinic, p_request_id, NULL);
+  END IF;
+  v_res := jsonb_build_object('ok', true, 'noop', false, 'event_id', v_ev, 'serial', v_sn, 'from', COALESCE(st.location, 'UNKNOWN'), 'to', p_to);
+  RETURN public._receipt_save(p_key, 'serial_observe', v_hash, v_res, p_actor);
+END $$;
+
+-- The live screens gave a waiting case a replacement unit. Records the reservation; does not judge eligibility.
+CREATE OR REPLACE FUNCTION public.rep_observe_assignment(
+  p_key text, p_origin_request_id text, p_outgoing_sn text, p_actor uuid, p_stock_request_id text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE v_out text := public._sn(p_outgoing_sn); v_hash text; v_replay jsonb; o public.replacement_obligations; a public.replacement_assignments;
+        st public.serial_current_state; v_status text; v_res jsonb;
+BEGIN
+  PERFORM public._require(p_actor, 'work');
+  v_hash := md5(concat_ws('|', p_origin_request_id, v_out, p_stock_request_id));
+  v_replay := public._receipt_replay(p_key, 'rep_observe_assignment', v_hash);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  SELECT * INTO o FROM public.replacement_obligations WHERE origin_request_id = p_origin_request_id AND status <> 'CANCELLED' FOR UPDATE;
+  IF NOT FOUND THEN PERFORM public._rp_fail('RP404', 'no replacement case is recorded for ' || COALESCE(p_origin_request_id, 'that job')); END IF;
+  IF v_out IS NULL THEN PERFORM public._rp_fail('RP422', 'a serial is required'); END IF;
+  IF o.status = 'FULFILLED' THEN
+    v_res := jsonb_build_object('ok', true, 'noop', true, 'obligation_id', o.id, 'status', o.status);
+    RETURN public._receipt_save(p_key, 'rep_observe_assignment', v_hash, v_res, p_actor);
+  END IF;
+  PERFORM public._serial_lock(v_out);
+  SELECT * INTO a FROM public.replacement_assignments WHERE obligation_id = o.id AND released_at IS NULL AND completed_at IS NULL FOR UPDATE;
+  IF FOUND AND a.outgoing_sn = v_out THEN
+    v_res := jsonb_build_object('ok', true, 'noop', true, 'obligation_id', o.id, 'status', o.status);
+    RETURN public._receipt_save(p_key, 'rep_observe_assignment', v_hash, v_res, p_actor);
+  END IF;
+  IF FOUND THEN
+    UPDATE public.replacement_assignments SET released_at = now(), released_by = p_actor, release_reason = 'live screen chose another unit' WHERE id = a.id;
+    PERFORM public._append_event(a.outgoing_sn, 'RESERVATION_RELEASED', p_actor, p_obligation => o.id, p_reason => 'live screen chose another unit', p_command => p_key);
+  END IF;
+  -- the live screen is the authority: if this unit was reserved for another case, that reservation ends
+  FOR a IN SELECT * FROM public.replacement_assignments WHERE outgoing_sn = v_out AND released_at IS NULL AND completed_at IS NULL FOR UPDATE LOOP
+    UPDATE public.replacement_assignments SET released_at = now(), released_by = p_actor, release_reason = 'live screen reused this unit' WHERE id = a.id;
+    PERFORM public._append_event(v_out, 'RESERVATION_RELEASED', p_actor, p_obligation => a.obligation_id, p_reason => 'live screen reused this unit', p_command => p_key);
+    UPDATE public.replacement_obligations SET status = 'AWAITING_REPLACEMENT', version = version + 1 WHERE id = a.obligation_id AND status NOT IN ('FULFILLED','CANCELLED');
+  END LOOP;
+  INSERT INTO public.replacement_assignments(obligation_id, outgoing_sn, assigned_by, stock_request_id) VALUES (o.id, v_out, p_actor, p_stock_request_id);
+  PERFORM public._append_event(v_out, 'RESERVED', p_actor, p_obligation => o.id, p_request_id => p_stock_request_id, p_reason => 'REPLACEMENT_RESERVED', p_command => p_key, p_legacy => 'live_screen');
+  SELECT * INTO st FROM public.serial_current_state WHERE app_sn = v_out;
+  v_status := CASE WHEN COALESCE(st.readiness, 'UNKNOWN') = 'READY' THEN 'READY_TO_SHIP' ELSE 'RESERVED' END;
+  UPDATE public.replacement_obligations SET status = v_status, version = version + 1 WHERE id = o.id RETURNING * INTO o;
+  v_res := jsonb_build_object('ok', true, 'noop', false, 'obligation_id', o.id, 'status', o.status, 'outgoing', v_out);
+  RETURN public._receipt_save(p_key, 'rep_observe_assignment', v_hash, v_res, p_actor);
+END $$;
+
+-- A unit physically left (tracking entered, or the shipment scanned). One shipment, one item, one DISPATCHED event.
+-- If it was a replacement for a recorded case, that case is fulfilled (once). Never creates a charge or an amount.
+CREATE OR REPLACE FUNCTION public.ship_observe_out(
+  p_key text, p_sn text, p_clinic text, p_tracking text, p_actor uuid, p_request_id text DEFAULT NULL, p_origin_request_id text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE v_sn text := public._sn(p_sn); v_hash text; v_replay jsonb; s public.shipments; o public.replacement_obligations; a public.replacement_assignments;
+        st public.serial_current_state; v_ev uuid; v_x uuid; v_item uuid; v_trk text := NULLIF(btrim(p_tracking), ''); v_res jsonb;
+BEGIN
+  PERFORM public._require(p_actor, 'work');
+  v_hash := md5(concat_ws('|', v_sn, p_clinic, v_trk, p_request_id, p_origin_request_id));
+  v_replay := public._receipt_replay(p_key, 'ship_observe_out', v_hash);
+  IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
+  IF v_sn IS NULL THEN PERFORM public._rp_fail('RP422', 'a serial is required'); END IF;
+  IF p_clinic IS NULL OR btrim(p_clinic) = '' THEN PERFORM public._rp_fail('RP422', 'a destination clinic is required'); END IF;
+  PERFORM public._serial_lock(v_sn);
+  SELECT * INTO st FROM public.serial_current_state WHERE app_sn = v_sn;
+  IF COALESCE(st.location, '') = 'IN_TRANSIT' THEN
+    v_res := jsonb_build_object('ok', true, 'noop', true, 'serial', v_sn);
+    RETURN public._receipt_save(p_key, 'ship_observe_out', v_hash, v_res, p_actor);
+  END IF;
+  IF p_origin_request_id IS NOT NULL THEN
+    SELECT * INTO o FROM public.replacement_obligations WHERE origin_request_id = p_origin_request_id AND status <> 'CANCELLED' FOR UPDATE;
+  END IF;
+  IF COALESCE(st.location, '') = 'TRT_STOCK' THEN
+    v_x := public._append_event(v_sn, 'STOCK_EXITED', p_actor, p_obligation => o.id, p_request_id => p_request_id, p_reason => 'DISPATCHED', p_command => p_key);
+    PERFORM public._stock_close(v_sn, v_x);
+  END IF;
+  INSERT INTO public.shipments(method, tracking_number, status, created_by, dispatched_at)
+  VALUES (CASE WHEN v_trk IS NULL THEN 'NO_TRACKING' ELSE 'CARRIER' END, v_trk, 'DISPATCHED', p_actor, now()) RETURNING * INTO s;
+  v_ev := public._append_event(v_sn, 'DISPATCHED', p_actor, p_to => 'IN_TRANSIT', p_assignment => 'CLINIC', p_clinic => p_clinic,
+            p_obligation => o.id, p_request_id => p_request_id, p_reason => 'DISPATCHED', p_command => p_key, p_legacy => 'live_screen');
+  IF o.id IS NOT NULL THEN
+    SELECT * INTO a FROM public.replacement_assignments WHERE obligation_id = o.id AND released_at IS NULL AND completed_at IS NULL FOR UPDATE;
+    IF FOUND AND a.outgoing_sn <> v_sn THEN
+      UPDATE public.replacement_assignments SET released_at = now(), released_by = p_actor, release_reason = 'live screen shipped another unit' WHERE id = a.id;
+      a := NULL;
+    END IF;
+    IF a.id IS NULL THEN
+      INSERT INTO public.replacement_assignments(obligation_id, outgoing_sn, assigned_by, completed_at) VALUES (o.id, v_sn, p_actor, now()) RETURNING * INTO a;
+    ELSE
+      UPDATE public.replacement_assignments SET completed_at = now() WHERE id = a.id;
+    END IF;
+  END IF;
+  INSERT INTO public.shipment_items(shipment_id, app_sn, obligation_id, assignment_id, destination_clinic, dispatch_event_id, dispatched_at)
+  VALUES (s.id, v_sn, o.id, a.id, p_clinic, v_ev, now()) RETURNING id INTO v_item;
+  IF o.id IS NOT NULL AND o.status <> 'FULFILLED' THEN
+    UPDATE public.replacement_obligations SET status = 'FULFILLED', fulfilled_at = now(), version = version + 1 WHERE id = o.id;
+    INSERT INTO public.accounting_activity(source_event_id, obligation_id, app_sn, category, activity_kind, created_by)
+    VALUES (v_ev, o.id, v_sn, 'REPLACEMENT', 'FULFILLMENT', p_actor) ON CONFLICT DO NOTHING;
+  END IF;
+  v_res := jsonb_build_object('ok', true, 'noop', false, 'serial', v_sn, 'item_id', v_item, 'obligation_id', o.id);
+  RETURN public._receipt_save(p_key, 'ship_observe_out', v_hash, v_res, p_actor);
 END $$;

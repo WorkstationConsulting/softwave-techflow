@@ -1,0 +1,15 @@
+{
+  "name": "techflow-ledger-tests",
+  "private": true,
+  "description": "Database tests for migration 83 (serial ledger). They run against throwaway local Postgres servers, never the real database.",
+  "scripts": {
+    "test": "node test_ledger.js && node test_concurrency.js",
+    "test:scenarios": "node test_ledger.js",
+    "test:concurrency": "node test_concurrency.js"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.5.8",
+    "embedded-postgres": "^18.4.0-beta.17",
+    "pg": "^8.23.1"
+  }
+}
