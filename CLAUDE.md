@@ -322,14 +322,27 @@ the Supabase management API. Several scripts there contain credentials: **never 
     - Lookup shows every record for a serial, including when it went out as a replacement.
     - Scan to Ship lists show the unit that physically ships (`shipSerialHtml`): 90 replacement
       rows used to read "No serial".
-    **Migration 83 (`serial_ledger_and_replacement_obligations`) is written and tested on an
-    in-memory Postgres but NOT applied.** It adds an append-only serial ledger, derived
-    location/stock-episode views, replacement obligations/assignments with unique indexes that make
-    double-assignment impossible, and idempotent `rep_*` / `serial_*` commands. Purely additive: no
-    trigger on, and no foreign key into, any existing table. Nothing in the app calls it yet.
-    Tobiloba must run it (DDL is blocked for Claude), then run `serial_backfill_from_stock()` once
-    after reading `rep_backfill_report()`. Wiring the existing screens to the commands is the next
-    step and is not started. Test with PGlite (`@electric-sql/pglite`) before any DDL.
+    **Migration 83 (`serial_ledger_and_replacement_obligations`, + `_ROLLBACK.sql`) is written and
+    tested but NOT applied** (DDL is blocked for Claude; Tobiloba runs it). Purely additive: no trigger on,
+    and no foreign key into, any existing table; nothing in the live app calls it. It adds: an append-only
+    serial ledger (`serial_events`, with CORRECTION events), `stock_episodes`, `replacement_obligations` /
+    `replacement_assignments` (unique indexes make double reservation impossible), `qc_cycles` scoped to one
+    serial and one service version, `shipments`/`shipment_items`, `accounting_activity` (no invented amounts),
+    `command_receipts` (idempotency) and `outbox`, `legacy_map` + `migration_quarantine`, derived views
+    (`serial_current_state`, `stock_read_model`, `replacements_workspace`, `service_records_v`), and commands
+    (`serial_move`, `rep_*`, `qc_*`, `ship_*`, `acct_*`). SQLSTATEs: RP404 not found, RP409 conflict, RP422 not
+    allowed. Backfills (`rep_backfill_obligations`, `serial_backfill_from_stock`, `legacy_scan`,
+    `legacy_map_build`) are dry-run unless told `true`. Tests: `scratchpad/pg/test_ledger.js` (T01-T32, 110
+    checks, 2 scenarios skipped with reasons) on PGlite. Hand-run scripts and the full step-by-step guide,
+    with an honest done / not-done list, are in `docs/ledger/`.
+    A read-only **Replacements** preview screen exists in `index.html`, hidden unless `?ledger=1` and admin.
+    NOT done: wiring Held Units / Active Jobs / Final QC / Scan to Ship / Client History to the ledger, any
+    write buttons, separating Final QC from billing (needs Isaac + Amanda), the electrical-safety policy
+    (undecided; defaults to UNRESOLVED), per-role command permissions. Because nothing writes to the ledger
+    yet, a backfill goes stale immediately: do the real backfill only after the screens write to it.
+    Real-data traps found while dry-running (do not re-learn): `replacement_sn = app_sn` is the normal
+    REPLACEMENT FOR APP NOT HERE shape, not a fault; `OE050` is a real serial prefix; "Not here clinic" and
+    "Tradeshow - ALEX" are not clinics a unit "came from".
     Not touched on purpose: how replacement units are renamed at assignment time (shipping, Final QC
     routing and billing depend on it).
 

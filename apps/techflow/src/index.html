@@ -4733,6 +4733,38 @@ canvas { max-width: 100%; }
         </div>
       </div>
 
+      <!-- Replacements workspace (2026-10-03, Isaac's architecture brief). READ-ONLY PREVIEW. Off unless the
+           ledger flag is on (?ledger=1 once, remembered in this browser) AND the 83 database change has been applied.
+           It reads three database views and writes nothing, so it cannot affect Final QC, shipping or billing. -->
+      <div class="view" id="view-replacements">
+        <div class="pg-hd">
+          <div>
+            <div class="pg-title">Replacements <span class="badge b-pending" style="vertical-align:middle">PREVIEW</span></div>
+            <div class="pg-sub">One row per replacement owed to a clinic, with what is blocking it. Read-only: nothing here changes any record.</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button class="btn-g" onclick="renderReplacements()">Refresh</button>
+          </div>
+        </div>
+        <div id="replacementsNotice"></div>
+        <div class="panel">
+          <div class="p-hd"><span class="p-title">Replacements owed</span><span class="p-meta" id="replacementsMeta"></span></div>
+          <div id="replacementsList"></div>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <div class="p-hd"><span class="p-title">TRT Stock</span><span class="p-meta" id="replacementsStockMeta"></span></div>
+          <div id="replacementsStockList"></div>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <div class="p-hd"><span class="p-title">One serial's full story</span></div>
+          <div style="display:flex;gap:8px;padding:12px">
+            <input class="fi" id="replacementsSerial" placeholder="Applicator serial" style="max-width:260px" autocomplete="off" onkeydown="if(event.key==='Enter')replacementsTimeline()">
+            <button class="btn-g" onclick="replacementsTimeline()">Show</button>
+          </div>
+          <div id="replacementsTimeline"></div>
+        </div>
+      </div>
+
       <div class="view" id="view-seriallookup">
         <div class="pg-hd">
           <div><div class="pg-title">Lookup</div><div class="pg-sub">Scan or type an applicator serial, or search by clinic name</div></div>
@@ -9023,7 +9055,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',techkpi:'Tech Activity',scanship:'Scan to Ship',seriallookup:'Lookup'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',techkpi:'Tech Activity',scanship:'Scan to Ship',seriallookup:'Lookup',replacements:'Replacements'};
 
 function buildNav() {
   const nav = document.getElementById('sidebarNav');
@@ -9054,6 +9086,10 @@ function buildNav() {
   // login, not just this session's.
   if (role === 'tech' && canFinalQC()) {
     sections = [...sections, { section: 'DELEGATED', items: [{id:'admin', icon:'admin', label:'Final QC Queue'}] }];
+  }
+  // Replacements workspace (2026-10-03): admin only, and only where the ledger flag has been switched on.
+  if (role === 'admin' && ledgerFlagOn()) {
+    sections = [...sections, { section: 'PREVIEW', items: [{id:'replacements', icon:'truck', label:'Replacements'}] }];
   }
   nav.innerHTML = '';
   sections.forEach(sec => {
@@ -9202,6 +9238,7 @@ function goTo(id, el) {
     if (id==='techkpi') renderTechActivity();
     if (id==='scanship') renderScanToShip();
     if (id==='seriallookup') renderSerialLookup();
+    if (id==='replacements') renderReplacements();
   };
   renderDestination();
   // Refresh the live Supabase-backed cache, then repaint for real --
@@ -9219,6 +9256,83 @@ function goTo(id, el) {
   }).finally(() => {
     document.getElementById('loadingBar')?.classList.remove('active');
   });
+}
+
+// ══ REPLACEMENTS WORKSPACE (2026-10-03, preview) ═══════════════════════
+// Read-only. Reads the replacements_workspace and stock_read_model views and the serial_timeline function that
+// migration 83 adds. Until that migration is applied the database answers "does not exist", and this screen says
+// so plainly instead of showing an error. Nothing here writes.
+function ledgerFlagOn() {
+  try {
+    const m = /[?&]ledger=([01])/.exec(location.search);
+    if (m) localStorage.setItem('tf_feature_ledger', m[1]);
+    return localStorage.getItem('tf_feature_ledger') === '1';
+  } catch (e) { return false; }
+}
+const REPL_NOT_APPLIED = /schema cache|does not exist|could not find|PGRST20|42P01|42883/i;
+function replDate(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  return isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function replNotApplied(err) { return !!err && REPL_NOT_APPLIED.test((err.message || '') + ' ' + (err.code || '')); }
+async function renderReplacements() {
+  if (!ledgerFlagOn() || APP.session.role !== 'admin') return;
+  const notice = document.getElementById('replacementsNotice');
+  const list = document.getElementById('replacementsList');
+  const stockList = document.getElementById('replacementsStockList');
+  if (!list || !stockList) return;
+  const [w, st] = await Promise.all([
+    fetchAllRows(() => sb.from('replacements_workspace').select('*').order('requested_at', { ascending: true })),
+    fetchAllRows(() => sb.from('stock_read_model').select('*').order('app_sn', { ascending: true })),
+  ]);
+  const err = w.error || st.error;
+  if (err) {
+    const pending = replNotApplied(err);
+    notice.innerHTML = '<div class="panel pp" style="margin-bottom:16px">' + (pending
+      ? '<b>Not switched on in the database yet.</b> This screen reads tables that the database change (migration 83) creates. Once it has been applied this fills in by itself.'
+      : '<b>Could not load.</b> ' + escapeHtml(err.message || 'Unknown error')) + '</div>';
+    list.innerHTML = ''; stockList.innerHTML = '';
+    document.getElementById('replacementsMeta').textContent = '';
+    document.getElementById('replacementsStockMeta').textContent = '';
+    return;
+  }
+  notice.innerHTML = '';
+  const rows = w.data || [], stock = st.data || [];
+  document.getElementById('replacementsMeta').textContent = rows.length + ' open';
+  document.getElementById('replacementsStockMeta').textContent = stock.length + ' unit' + (stock.length === 1 ? '' : 's');
+  list.innerHTML = rows.length ? '<table class="tbl"><thead><tr><th>Clinic</th><th>Waiting</th><th>Original</th><th>Replacement unit</th><th>Status</th><th>What is blocking it</th><th>Next step</th></tr></thead><tbody>'
+    + rows.map(r => '<tr><td>' + escapeHtml(r.clinic_name) + '</td>'
+      + '<td>' + (r.age_days == null ? '' : escapeHtml(String(r.age_days)) + ' d') + '</td>'
+      + '<td class="sn">' + (r.original_sn ? escapeHtml(r.original_sn) + '<div style="font-size:10px;color:var(--faint)">' + escapeHtml(r.original_location || '') + '</div>' : '<span style="color:var(--faint)">never came in</span>') + '</td>'
+      + '<td class="sn">' + (r.outgoing_sn ? escapeHtml(r.outgoing_sn) : '<span style="color:var(--faint)">none assigned</span>') + '</td>'
+      + '<td><span class="badge b-pending">' + escapeHtml(String(r.status || '').replace(/_/g, ' ')) + '</span></td>'
+      + '<td>' + escapeHtml(r.blocker || '') + '</td><td>' + escapeHtml(r.next_action || '') + '</td></tr>').join('')
+    + '</tbody></table>'
+    : '<div style="padding:16px;color:var(--faint)">No replacements are owed right now.</div>';
+  stockList.innerHTML = stock.length ? '<table class="tbl"><thead><tr><th>Serial</th><th>Came from</th><th>In stock since</th><th>Ready to ship?</th><th>Reserved for</th></tr></thead><tbody>'
+    + stock.map(r => '<tr><td class="sn">' + escapeHtml(r.app_sn) + '</td>'
+      + '<td>' + (r.came_from ? escapeHtml(r.came_from) : '<span style="color:var(--faint)">origin not recorded</span>') + '</td>'
+      + '<td>' + escapeHtml(replDate(r.since)) + '</td>'
+      + '<td>' + escapeHtml({ READY: 'Yes', NEEDS_WORK: 'Needs work', QC_REQUIRED: 'Needs a test', HOLD: 'On hold', UNKNOWN: 'Not assessed' }[r.readiness] || r.readiness || '') + '</td>'
+      + '<td>' + (r.reserved_for ? escapeHtml(r.reserved_for) : '') + '</td></tr>').join('')
+    + '</tbody></table>'
+    : '<div style="padding:16px;color:var(--faint)">No units are recorded in TRT Stock in the new ledger yet.</div>';
+}
+async function replacementsTimeline() {
+  const box = document.getElementById('replacementsTimeline');
+  const sn = (document.getElementById('replacementsSerial').value || '').trim();
+  if (!sn) { box.innerHTML = ''; return; }
+  const { data, error } = await sb.rpc('serial_timeline', { p_sn: sn });
+  if (error) { box.innerHTML = '<div style="padding:12px">' + (replNotApplied(error) ? 'Not switched on in the database yet.' : escapeHtml(error.message || 'Could not load.')) + '</div>'; return; }
+  box.innerHTML = (data && data.length) ? '<table class="tbl"><thead><tr><th>When</th><th>What happened</th><th>Where</th><th>Clinic</th><th>Why</th></tr></thead><tbody>'
+    + data.map(e => '<tr' + (e.is_corrected ? ' style="opacity:.55;text-decoration:line-through"' : '') + '><td>' + escapeHtml(replDate(e.occurred_at)) + '</td>'
+      + '<td>' + escapeHtml(String(e.event_type || '').replace(/_/g, ' ').toLowerCase()) + (e.is_corrected ? ' (corrected)' : '') + (e.legacy_source ? ' (imported)' : '') + '</td>'
+      + '<td>' + escapeHtml(e.to_location || '') + '</td>'
+      + '<td>' + escapeHtml(e.assigned_clinic || e.source_clinic || '') + '</td>'
+      + '<td>' + escapeHtml(e.reason_code || e.notes || '') + '</td></tr>').join('')
+    + '</tbody></table>'
+    : '<div style="padding:12px;color:var(--faint)">Nothing recorded for ' + escapeHtml(sn.toUpperCase()) + ' in the ledger.</div>';
 }
 
 async function refreshAll() { goTo(currentView); }
