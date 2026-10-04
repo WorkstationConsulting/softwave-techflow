@@ -8147,7 +8147,12 @@ async function demoApi(action, p) {
         sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship', // fire-and-forget, see check_in
           action:'Shipment Verified (scan)', request_id:m.request_id, app_sn:m.app_sn, entity_type:'service_request'}).then(()=>{});
       });
-      await refreshServiceData();
+      // SCAN SPEED (Isaac 2026-10-04: "sometimes it takes a bit longer"): the answer used to wait for a full reload of every
+      // job (refreshServiceData pages the whole table) before the scan could say "verified". The confirmation is already
+      // saved, so show it now from what we know, and let the reload catch up in the background (the live channel also does).
+      const confirmedStamp = confirmed[0]?.confirmed_shipped_at || new Date().toISOString();
+      confirmedMatches.forEach(m => { const live = D.service.find(r => r.request_id === m.request_id); if (live) { live.confirmed_shipped_at = confirmedStamp; live.confirmed_shipped_by = APP.session.name; } });
+      refreshServiceData().then(() => { if (currentView === 'scanship') renderScanShipQueue(); }).catch(() => {});
       return {ok:true, units: confirmedMatches.map(m => ({app_sn:m.app_sn, clinic:m.clinic}))};
     }
     case 'add_priority_alert': {
@@ -9284,6 +9289,16 @@ function buildNav() {
     sections = sections.map(sec => sec.section === 'WORKFLOW'
       ? { ...sec, items: [...sec.items.filter(item => !(item.id==='recharge' || (item.href && item.href.includes('swrecharge')))), { id:'scanship', icon:'scan', label:'Scan to Ship' }] }
       : sec);
+  }
+  // Client-requested (2026-10-04, Isaac): "Add the same scan to ship view for Leithan's view as well, or for billing and
+  // final qc let them also be able to confirm shipments similar to Ghamal's view... basically same capabilities."
+  // Anyone who can pass Final QC (billing role, admins, or a person granted Final QC) gets the same Scan to Ship screen.
+  // Shipping people already got it above. Nothing else about their sidebar changes (Recharge Sheet stays for them).
+  else if (canFinalQC() || role === 'billing') {
+    const ssItem = { id:'scanship', icon:'scan', label:'Scan to Ship' };
+    sections = sections.some(sec => sec.section === 'WORKFLOW')
+      ? sections.map(sec => sec.section === 'WORKFLOW' ? { ...sec, items: [...sec.items, ssItem] } : sec)
+      : [...sections, { section: 'WORKFLOW', items: [ssItem] }];
   }
   // A technician can be individually granted Final QC capability via Team
   // management's per-user toggle, without being promoted to the admin/
