@@ -338,10 +338,25 @@ the Supabase management API. Several scripts there contain credentials: **never 
     Tests: `apps/techflow/supabase/tests/ledger/` (T01-T32 on PGlite, plus real-Postgres simultaneous transactions;
     `npm install && npm test`). Browser tests (mirror, Replacements, strips, call-vs-signature contract) are in
     `scratchpad/`. Hand-run scripts and the full step-by-step guide with an honest done / not-done list: `docs/ledger/`.
-    NOT done: rebuilding Held Units / Active Jobs / Final QC / Client History on the ledger (cutover), changing Final QC
-    so it no longer creates the billing line (needs Isaac + Amanda), the electrical-safety policy (defaults UNRESOLVED),
-    a server-side REPAIR/REFURB gate (T26), clinic IDs, a separate applicator table, a shadow run on real traffic (needs a
-    production deploy). Do the backfill BEFORE turning the mirror on for everyone.
+    **Migration 84 (`ledger_flow_switches`, + `_ROLLBACK.sql`; needs 83; roll back 84 first) holds every change to how the shop
+    runs, each behind a `ledger_settings` switch whose default is TODAY's behaviour:** `billing_source` qc|service (service = billing line
+    created when work is done, as WAITING_FINAL_QC/PENDING, made READY/PASSED by the Final QC pass; the app's export now treats only
+    READY/EXPORTED lines as billable via `billingLineReady`, so DO NOT flip it until that app change is on production),
+    `service_gate` off|log|enforce (server-side REPAIR/REFURB required fields, mirrors the form), `verify_identity` off|on
+    (`ledger_session_start` proves the person typed their own password; checked in `_require`), `mirror` off|on (shop-wide recording).
+    It also adds the electrical-safety policy table `qc_requirements` (seeded * = REQUIRED = what Final QC does today; the policy wins over
+    any request), clinic number resolution (`resolve_clinic`, exact or reviewed alias only), `serial_aliases` + `quarantine_resolve`
+    (reviewed, never auto-merged), and `shadow_differences()` (old screens vs ledger). The migration REPLACES the live
+    `auto_create_billing()`; its rollback restores the live text exactly (verified character for character).
+    Tests: `apps/techflow/supabase/tests/ledger/` (`npm install && npm test`): T01-T32 on PGlite, real simultaneous transactions on a
+    real PostgreSQL 18, and `test_flow_switches.js` which builds a replica of the REAL schema from the repo migrations (exclude
+    *_ROLLBACK.sql!) and requires 84-with-defaults to behave identically to the original. Browser tests (mirror, Replacements,
+    strips, chips, call-vs-signature contract) are in `scratchpad/`. Hand-run SQL, the step-by-step guide and the plain message
+    to Isaac listing every flow change: `docs/ledger/`. The embedded Postgres tests can leave a `postgres.exe`; `replica.js`
+    `stopOrphans()` clears it.
+    NOT done: a production deploy of any of it (Tobiloba only), flipping any switch on the shared DB, retiring the old lists (wait for
+    `shadow_differences()` to reach zero with the mirror on), the electrical-safety exemption list (Isaac to say which models).
+    Do the baseline backfill BEFORE turning the mirror on for everyone.
     Real-data traps found while dry-running (do not re-learn): `replacement_sn = app_sn` is the normal REPLACEMENT FOR APP
     NOT HERE shape, not a fault; `OE050` is a real serial prefix; "Not here clinic" and "Tradeshow - ALEX" are not clinics
     a unit "came from". The embedded Postgres test can leave a `postgres.exe` on port 54329: stop it before rerunning.

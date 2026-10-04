@@ -17,6 +17,12 @@ npm test
   retries, six different-key dispatches, duplicate case creation, duplicate service records, and parallel movements.
   PGlite cannot do this because it has a single connection.
 
+- `test_flow_switches.js` (migration 84) builds a replica of the REAL schema by applying every repo migration to a throwaway PostgreSQL server, runs the same
+  real-world events on an "original" copy and a "new" copy and requires identical billing, then exercises each switch (billing at service completion, the
+  server-side REPAIR/REFURB gate, the electrical safety rule, clinic identity, quarantine review, sign-in proof, old-versus-new comparison), the two hand-run
+  SQL scripts, and rolls 84 back, requiring the live billing function to come back character for character.
+  `replica.js` is the shared replica builder; `live_auto_create_billing.sql` is the live definition used for that comparison.
+
 If `test_concurrency.js` is interrupted it can leave a `postgres.exe` running on port 54329 and a `tfpg-*` folder in
 your temp directory. Stop that process and delete the folder before running it again.
 

@@ -313,7 +313,7 @@ const STUBS = `
     && (await q(`SELECT status FROM replacement_obligations WHERE id=$1`, [OU.obligation_id]))[0].status === 'AWAITING_REPLACEMENT');
   r = await as('00000000-0000-0000-0000-0000000000e1', 'rep_assign', K('ua'), OU.obligation_id, 'UNIT-UNAUTH');
   ok('...nor can a view-only user', !r.ok && r.code === 'RP403');
-  skip('T26 service gate (REPAIR/REFURB fields before transfer to QC)', 'those rules are form checks in index.html and are untouched; a server-side version needs a trigger on service_requests, which this additive migration deliberately does not add. A decision for Isaac and Tobiloba');
+  skip('T26 service gate (REPAIR/REFURB fields before transfer to QC)', 'implemented by migration 84 as a switchable server-side check and tested in test_flow_switches.js (section 3), because it needs the real service_requests table; migration 83 alone adds no trigger to a live table');
   const OR = await obl('Clinic R2', 'SW-R2', 'ORIG-R2');
   await cmd('rep_return_original_to_stock', K('s'), OR.obligation_id, null, true, 'NEEDS_WORK', null, null);
   ok('T27: stock membership is not readiness: a unit needing work is in stock, NEEDS_WORK, and cannot ship',

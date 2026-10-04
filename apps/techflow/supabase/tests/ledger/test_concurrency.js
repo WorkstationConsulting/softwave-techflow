@@ -16,7 +16,9 @@ const STUBS = `
   INSERT INTO users(user_id,name,role) VALUES ('00000000-0000-0000-0000-0000000000a1','Admin','admin');`;
 const A = '00000000-0000-0000-0000-0000000000a1';
 
+const { stopOrphans } = require('./replica.js');
 (async () => {
+  stopOrphans();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tfpg-'));
   const pg = new EmbeddedPostgres({ databaseDir: dir, user: 'postgres', password: 'pw', port: 54329, persistent: false, initdbFlags: ['--encoding=UTF8', '--locale=C'] });
   await pg.initialise(); await pg.start(); await pg.createDatabase('t');

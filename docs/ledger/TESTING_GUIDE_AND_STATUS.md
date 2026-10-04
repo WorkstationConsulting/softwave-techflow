@@ -1,130 +1,142 @@
-# Replacement ledger: how to test it, and what is and is not done
+# Replacement ledger: everything built, how to test each part, and what is still open
 
-Written for Tobiloba. Last updated 2026-10-04. Everything here is on **staging**. Nothing is on the live site.
+For Tobiloba. Updated 2026-10-04. Everything is on **staging**. Nothing is on the live site. Both database changes have a rollback.
 
-## What was built
+**Read this first: staging and the live site share one database.** So:
+- Use made-up units only: serial like `ZZTEST001`, clinic `ZZ Test Clinic`.
+- A switch flipped in the database changes behaviour for the live site as well. Part C says which switches are safe to flip now and which must wait until the new app is on the live site (a production deploy only you can approve).
 
-The brief asks for three things that the app squashes into one "clinic name" column to be kept apart: **where a unit is**,
-**who it is assigned to**, and **where it came from**, plus a proper replacement case, tests tied to the exact unit,
-real shipment records, and accounting kept separate from QC. That is now built in four layers:
+## What exists now
 
-1. **The database change** (`migrations/20260701000083_...sql`, with `_ROLLBACK.sql`). New tables and commands only. It adds no
-   trigger to, and changes nothing in, any existing table, so the live app cannot be affected by it.
-2. **A "mirror" in the app.** After each real action (check-in, grab, send to stock, send to MTS, work done, Final QC, tracking,
-   scan to ship), the app also writes what happened into the ledger. It never delays, blocks or changes the real action, and it
-   never shows an error. It is **off** until you switch it on.
-3. **A Replacements screen** (admin only, behind `?ledger=1`) with buttons for every step of a replacement, each calling a
-   database command that checks who you are, that nothing changed since you loaded it, and that a retry cannot act twice.
-4. **Read-only ledger strips** on Lookup (where this unit is and its story), Client History (the clinic's position), and both
-   Waiting for Replacement lists (one shared count).
+| Piece | What it is | Where |
+|---|---|---|
+| Migration 83 | The ledger: where each unit is, who it is assigned to, where it came from, replacement cases, tests tied to the exact unit, shipments, accounting records, retry safety, permissions | `migrations/20260701000083_...sql` and `_ROLLBACK.sql` |
+| Migration 84 | The switches for everything that changes how the shop runs, plus the remaining items of the brief: billing at service completion, the server-side REPAIR/REFURB check, the electrical safety rule table, clinic numbers, reviewing doubtful serials, sign-in proof, the old-versus-new comparison | `migrations/20260701000084_...sql` and `_ROLLBACK.sql` |
+| The mirror | After each real action in the app (check-in, grab, stock, MTS, work done, Final QC, tracking, scan to ship) the app also records it in the ledger. Never blocks or changes the real action | in `index.html` |
+| Replacements screen | Admin only. Buttons for every step of a replacement, the old-versus-new differences, serials waiting for review, a clinic's ledger, one serial's story | in `index.html` |
+| Lines on the old screens | A small grey line under rows in Held Units, Active Jobs, TRT Stock and Final QC saying what the ledger knows | in `index.html` |
+| Strips | Lookup (where the unit is now and its story), Client History (the clinic's position), both Waiting for Replacement lists (one shared total) | in `index.html` |
 
-## Step-by-step test
+The new screens and lines appear only with `?ledger=1` in your own browser, or when the database switch `mirror` is `on`.
 
-You need: Supabase dashboard for project `vqgdqjiobsxktkdalsgb` (SQL Editor), an admin login on
-`softwave-techflow-staging.vercel.app`. **Use made-up units only** (serial like `ZZTEST001`, clinic `ZZ Test Clinic`): staging and
-the live site share one database.
+## Part A: put the database in place (you run these)
 
-**Step 1. Before the database change (no risk).**
-1. Open staging as admin. Add `?ledger=1` to the address and reload. **Replacements** appears under PREVIEW.
-2. Open it. Expected: *"Not switched on in the database yet."* No red error. Lookup, Client History and the lists look exactly as before.
+Supabase dashboard > SQL Editor > New query for each. Paste the whole file, Run.
 
-**Step 2. Apply the database change.**
-1. SQL Editor > New query > paste the whole migration file > Run. Expected: Success.
-2. New query > paste `verify_after_apply.sql` > Run. Expected: every row says **OK**.
-3. New query > paste `smoke_test_rolls_back.sql` > Run. Expected: a red box **"SMOKE TEST PASSED - everything was rolled back"**. That is the
-   good result; the script cancels itself and keeps nothing.
-
-**Step 3. Dry runs (report only, change nothing).** Paste each:
+1. **Migration 83.** Expect Success.
+2. `docs/ledger/verify_after_apply.sql`. Expect every row **OK**.
+3. `docs/ledger/smoke_test_rolls_back.sql`. Expect a red box **"SMOKE TEST PASSED - everything was rolled back"**. That is the good result. It cancels itself.
+4. **Migration 84.** Expect Success. (It refuses to run if 83 is missing.)
+5. `docs/ledger/verify_after_84.sql`. Expect every row **OK**. The first row proves every switch is at today's behaviour.
+6. `docs/ledger/smoke_test_84_rolls_back.sql`. Expect **"SMOKE 84 PASSED - everything was rolled back"**. This one actually turns on the new billing timing and the server check inside itself, with made-up records, checks they work, and cancels. It is the safe way to test those two switches on the real database.
+7. Dry runs (report only, change nothing):
 ```sql
 select * from rep_backfill_obligations('check1', false);
 select * from legacy_scan('check1', false);
 select * from serial_backfill_from_stock(false);
+select * from shadow_summary();
 ```
-What I measured on the real data (read-only) so you can compare: **1** open replacement case; the 16 "Waiting for Replacement" jobs plus
-2 backlog ones are all waiting on MTS, so they are correctly **not** counted as owed replacements. About **5 malformed** and **16
-near-duplicate** serials and **2** units that are in the pile and also an open job (all for a person to review, nothing is merged).
-**89** stock units, of which only **17** can name the clinic they came from; **72 say "origin not recorded"**.
-
-**Step 4. Baseline the stock, then turn the mirror on for yourself.**
+What I measured on the real data, read-only: **1** owed replacement (the 16 "Waiting for Replacement" jobs and 2 backlog ones are all waiting on MTS, so they are not owed replacements); about **5 malformed** and **16 near-duplicate** serials; **2** units in the stock pile that are also an open job; **89** stock units of which only **17** can name where they came from.
+8. **Baseline, once, before the mirror is on for everyone:**
 ```sql
 select * from serial_backfill_from_stock(true);
 select * from rep_backfill_obligations('check1', true);
+select * from legacy_scan('check1', true);      -- puts the doubtful serials in the review list; changes no record
+select * from legacy_map_build('check1', true); -- maps only the clean serials
 ```
-(Do the baseline **before** switching the mirror on for everyone, so each unit starts from where it is today and the mirror keeps it current.)
-Then in your browser open staging with `?ledger=1` (this turns the mirror on in your browser only).
 
-**Step 5. Walk a fake unit through the real app and watch the ledger follow.**
-1. Check in `ZZTEST001` for `ZZ Test Clinic`. Go to **Lookup**, search `ZZTEST001`. Under the record you now see *"Where this unit is now"*: Receiving.
-2. Sort it to **TRT Stock**. Refresh Lookup: TRT Stock shelf. Replacements > TRT Stock: it is listed, **Came from: ZZ Test Clinic**.
-3. Grab it from stock: Lookup says *On a bench*.
-4. In Replacements click **New case**: clinic `ZZ Test Clinic`, no serial, reason `test`. It appears under "Replacements owed".
-5. **Assign unit** > pick a stock unit > the case moves to *RESERVED* or *QC PENDING* (never silently ready).
-6. **Record test** with the serial, a result and either the electrical safety tick or an authorised reason. A test for a different serial is refused.
-7. When ready, **Ship** with the scanned serial and tracking. Then **Confirm delivered** under "Sent, delivery not confirmed".
-8. Client History for `ZZ Test Clinic` shows the five counts (at the clinic, sent, delivered, still owed, waiting for a unit).
-9. **Retry safety:** open **Cancel case** on a case, click Confirm twice fast. It acts once.
-10. **Two people at once:** in two browsers open Assign for the same unit on two different cases and press Confirm together. Exactly one wins; the other
-    sees *"This changed while you were looking at it"* and the list refreshes.
-11. **Permissions:** log in as a technician and a front-desk user. They do not see Replacements. (The database also refuses them, proven in the smoke/automated tests.)
+## Part B: test each thing in the app (staging, `?ledger=1`)
 
-**Step 6. Switch it on for everyone, when you want to.** One line, reversible instantly:
-```sql
-update ledger_settings set value = 'on'  where key = 'mirror';
-update ledger_settings set value = 'off' where key = 'mirror';
-```
-This only works for people running the new app. Production does **not** have the new app yet, so on the live site this does nothing until a production
-deploy that you approve.
+Open `softwave-techflow-staging.vercel.app` as an admin and add `?ledger=1` to the address once. Under **PREVIEW**, open **Replacements**.
 
-**Step 7. Undo everything.** Paste `..._ROLLBACK.sql` > Run. This removes the new tables and functions and the ledger data in them. The old tables
-are untouched. (Test data you entered stays in the old tables; void it in the app as usual.)
+**B1. The ledger follows the real app.**
+Check in `ZZTEST001` for `ZZ Test Clinic`. Go to **Lookup**, search `ZZTEST001`: under the record, *Where this unit is now* says Receiving. Sort it to TRT Stock: refresh Lookup, it says TRT Stock shelf. Replacements > TRT Stock lists it with *Came from ZZ Test Clinic*. Grab it from stock: Lookup says On a bench. Send it to Final QC and pass it: it says At shipping, ready to ship.
+
+**B2. New case.** Replacements > **New case**: clinic `ZZ Test Clinic`, no serial, reason `test`, "Not yet / will not be sent". It appears under Replacements owed. Making the same case again does not make a second one.
+
+**B3. Assign a unit.** On the case click **Assign unit**, pick a stock unit. The case becomes *RESERVED* or *QC PENDING* depending on the unit's condition, and **never** goes straight to ready. The unit does not move.
+
+**B4. Swap and release.** **Swap unit** chooses a different one; the first is freed. **Release** needs a reason and puts the case back to waiting.
+
+**B5. Original to stock.** On a case whose original is here, **Original to stock**. It refuses until you tick "physically here" if the ledger does not know where the unit is. Afterwards the case is still open and still waiting for a replacement.
+
+**B6. Record the test.** **Record test** with the unit's serial. Rules to try: a different serial is refused; a pass with no electrical safety result and no reason is refused; a pass with a named person and reason is accepted and kept. The form has no "electrical safety not required" choice, because the rule decides (Part C4).
+
+**B7. Ship.** **Ship** with the scanned serial. The wrong serial is refused. A carrier shipment with no tracking is refused. On success the case is *sent*, the unit shows *on its way*, and it appears under **Sent, delivery not confirmed**.
+
+**B8. Confirm delivery.** **Confirm delivered**. Only then does the unit count as at the clinic. Client History for that clinic now counts it.
+
+**B9. Cancel.** **Cancel case** with a reason. A case that was already sent cannot be cancelled.
+
+**B10. Retry safety.** Open Cancel on a case, press Confirm twice quickly. It acts once.
+
+**B11. Two people at once.** In two browsers open **Assign unit** for the same free unit on two different cases and press Confirm together. One wins; the other sees *"This changed while you were looking at it"* and refreshes.
+
+**B12. Lookup.** Any unit with history shows the strip. A unit with none shows nothing extra.
+
+**B13. Client History.** Search a clinic. If exactly one clinic is in the results, five counts appear above the sheet: confirmed at the clinic, sent not confirmed, delivered, still owed, waiting for a unit.
+
+**B14. Waiting lists.** Held Units and Active Jobs > Waiting for Replacement each end with *"N replacements owed in total (movement ledger)"*, the same number in both, and each waiting job shows a grey line with its ledger case and next step.
+
+**B15. TRT Stock rows.** Each shows condition, who it is reserved for, and where it came from, or *origin not recorded*.
+
+**B16. Final QC rows.** Each shows the outgoing unit's place and condition, who it is for, and whether electrical safety is required.
+
+**B17. Old screens versus the ledger.** Replacements > *Old screens versus the ledger*. It lists every disagreement with both answers. After the baseline and some days of the mirror running, this list should shrink to nothing. That is the evidence for retiring the old lists.
+
+**B18. Serials waiting for a person.** The list of doubtful serials. **Same unit as...** needs the correct serial and how you know; afterwards looking up either spelling shows both stories together. **Different units** and **Dismiss** just record the decision. No service record is changed by any of these.
+
+**B19. A clinic's ledger** and **One serial's full story**: type a clinic or serial, see every event by the date it happened.
+
+**B20. Switches.** The *Switches* box shows each setting in plain words. It is read-only.
+
+## Part C: the switches (each changes how the shop runs)
+
+Change one with `update public.ledger_settings set value = '<new>' where key = '<name>';` and put it back the same way.
+
+| Switch | Today | Other values | Safe to flip now? |
+|---|---|---|---|
+| `mirror` | off | on | Yes. It only records. |
+| `service_gate` | off | `log`, `enforce` | `log` is safe. `enforce` is safe in practice (the form already enforces the same rules) but test `log` first. |
+| `verify_identity` | off | on | Flip it only after the new app is on the live site, or nothing but the new screens is affected. People may need to sign in again once. |
+| `billing_source` | qc | service | **No. Wait until the new app is on the live site.** The live site's export treats any billing line as ready. Early lines would count as billable before QC. The new app fixes that. Test it now with `smoke_test_84_rolls_back.sql`, which flips it only inside a self-cancelling test. |
+
+**C1. service_gate = log.** Send an incomplete REFURB to Final QC (leave out El_Pos). It goes through. Then `select * from service_gate_log;` shows what would have been refused, by name. Set to `enforce` and the same save is refused with a plain reason. Set back to `off`.
+**C2. billing_source.** Use the smoke test. When the new app is live and you and Amanda agree, switch it, send a test job to Final QC and see a line marked WAITING_FINAL_QC in the Billing table, then pass it and see it become READY.
+**C3. verify_identity.** With it on, a command from a person who has not signed in through the new app is refused with *"please sign in again"*. Signing in fixes it for 12 hours.
+**C4. Electrical safety rule.** `select * from qc_requirements;` shows one row, `*` = REQUIRED. To exempt a model: `insert into qc_requirements(model_prefix, electrical_safety, note) values ('OW100','NOT_REQUIRED','Isaac, 2026-10-04');`. The next test requested for a unit of that model follows it.
+
+## Part D: undo
+
+Run `..._0084_..._ROLLBACK.sql` first, then `..._0083_..._ROLLBACK.sql`. Rolling back 84 puts the original billing function back **exactly** as it was live, which the tests verify character for character. Rolling back 83 removes the ledger and its data. The old tables are not touched by either.
 
 ## Automated tests (all on throwaway copies, never your database)
 
+Run all three database suites with `npm install && npm test` in `apps/techflow/supabase/tests/ledger`.
+
 | What | Result |
 |---|---|
-| Scenarios T01-T32, permissions, observe commands, apply / re-apply / rollback (in-memory Postgres) | **149 checks pass**, 1 skipped (T26, reason below) |
-| Real simultaneous transactions on a real PostgreSQL 18 server, 8 connections | **12 checks pass**: one winner per race (40 rounds), identical retries give one result, duplicate cases and services collapse to one, movement history has no gaps |
-| Mirror in a real browser (database faked): every action, order of calls, can never affect the live action | **all pass** |
-| Replacements screen: each button sends the right command, version, user and idempotency key; conflicts and refusals shown plainly | **all pass** |
-| Read strips on Lookup / Client History / lists, including "database change not applied" | **all pass** |
-| Contract: every call the app can make matches a real function and its argument names | **pass**, 12 functions |
-| Whole existing suite | no new failures (the same 5 old ones fail as before today) |
+| Scenarios T01 to T32, permissions, observe commands, apply / re-apply / rollback | all pass. T26 (the server-side service check) lives in migration 84 and is tested in the next row, so this suite lists it as a skip with that reason |
+| Real simultaneous transactions on PostgreSQL 18, 8 connections | all pass, three runs in a row. Found and fixed two real races |
+| Migration 84 on a replica of the real schema built from the repo's own migrations: default switches give identical billing to the original; billing at service completion; the server check; electrical safety; clinic numbers; review; sign-in proof; old-versus-new; both hand-run scripts; rollback restores the billing function exactly | **65 checks pass** |
+| Browser: mirror, Replacements buttons, strips, the grey lines, call-vs-signature contract | all pass |
+| Whole older suite | the same 6 old failures as before, nothing new |
 
-Real simultaneous clicks found one genuine flaw that the single-connection tests could not: simultaneous identical retries all succeeded in
-doing the work once, but the losers received a raw database error instead of the first result. That is fixed (retries now wait and receive the
-saved answer) and has a test.
+## What is still open, honestly
 
-## Decisions I need from you, Isaac or Amanda
-
-1. **Final QC still creates the billing line, exactly as today.** The brief wants QC to record QC only, and billing to come from service
-   completion. That changes the accounting export, so I have not touched the live flow. The ledger records the service and the fulfilment in
-   parallel (no amounts invented, one per service, one per fulfilment) so the two can be compared before anything is switched. Amanda or Isaac
-   must say when to switch billing to service completion.
-2. **Electrical safety.** Which units need it is still a SoftWave policy decision. Until it is decided, a new test is "unresolved", and a pass needs
-   an authorised reason. The database will not guess.
-3. **T26 service gate on the server.** The REPAIR/REFURB required-field rules are form checks in the app, untouched. A server-side version needs a
-   trigger on `service_requests`, which I have deliberately not added (it would touch the live table). Say if you want it.
-4. **Production.** None of the app changes are on the live site. Putting them there is a production deploy, which only you can approve (and run).
-
-## What is still not done, honestly
-
-- **The old screens still decide.** Held Units, Active Jobs, Final QC and Client History still read the old way; they gain the ledger strips and the
-  shared count but are not rebuilt on the ledger. Final QC rows are not yet re-labelled around the outgoing serial. Switching them over (the "cutover")
-  needs the mirror to run on real traffic for a while so the two can be compared; I cannot do that until the app is on production.
-- **No shadow run on real traffic** for the same reason.
-- **Clinics are still names, not IDs**, and there is no separate applicator table (serials stay text). The brief asks for both; they need a decision
-  on which clinic list is authoritative (the audit itself asks whether SWID is).
-- **Trust model.** The database checks what the named person is allowed to do (active, not view-only, admin / tech / billing, Final QC and shipping
-  flags), but, like the rest of the app, it accepts the person's identity from the signed-in workstation. A fully server-verified identity would need the
-  personal password to be sent with each command.
-- **Quarantined serials** (about 5 malformed, 16 near-duplicates) are reported, not resolved. A person decides.
-- **Partial coverage until the switch is on:** the mirror only records actions made in browsers that have it on. Turn on the shop-wide switch (Step 6)
-  once the app is deployed so nothing is missed.
+- **Nothing here is on the live site.** The new app, the screens and the grey lines need a production deploy, which only you can approve and run.
+- **The old lists still draw from the old data.** The ledger information sits beside it (grey lines, one shared count, the Replacements screen). I did not delete or rewrite the old lists, because the comparison in B17 is what shows when it is safe to. The cutover is: run the mirror for a while, watch B17 reach zero, then retire the old lists.
+- **Billing timing and the server check are built but off.** They need your and Amanda's decision to switch.
+- **Electrical safety** follows the one row that matches today's behaviour. Isaac still has to say which models, if any, are exempt.
+- **Clinics** now resolve to their customer number by exact match or a reviewed alias. Names that are only similar are left unresolved on purpose.
+- **Applicators:** the existing applicators table is the applicator record; I did not add a duplicate. Serial spellings are linked by reviewed aliases only.
+- **Identity** is verified by the database only when `verify_identity` is on.
+- **Doubtful serials** (about 5 malformed, 16 near-duplicates, 2 in the pile and in an open job) wait for a person.
+- **Fulfilled means sent.** If Isaac wants it to mean delivered, that is a small change.
 
 ## Real-data findings worth remembering
 
-- 19 records have a replacement serial equal to the unit serial. That is the normal **REPLACEMENT FOR APP NOT HERE** shape (the clinic's own unit never
-  came in), not an error. The scan deliberately does not flag it.
-- `OE050` is a real serial prefix alongside `OP155`, `OW100`, `OE035`.
-- `OP155000000` and `OP155S000000` look like placeholder serials.
+- 19 records have a replacement serial equal to the unit serial. That is the normal REPLACEMENT FOR APP NOT HERE shape, not an error.
+- `OE050` is a real serial prefix next to `OP155`, `OW100`, `OE035`. `OP155000000` and `OP155S000000` look like placeholders.
 - "Not here clinic" and "Tradeshow - ALEX" are not clinics a unit "came from".
+- The repo's migrations rebuild the live schema faithfully (every non-rollback migration applies), which is what makes the replica tests meaningful.

@@ -3,9 +3,10 @@
   "private": true,
   "description": "Database tests for migration 83 (serial ledger). They run against throwaway local Postgres servers, never the real database.",
   "scripts": {
-    "test": "node test_ledger.js && node test_concurrency.js",
+    "test": "node test_ledger.js && node test_concurrency.js && node test_flow_switches.js",
     "test:scenarios": "node test_ledger.js",
-    "test:concurrency": "node test_concurrency.js"
+    "test:concurrency": "node test_concurrency.js",
+    "test:flow": "node test_flow_switches.js"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",

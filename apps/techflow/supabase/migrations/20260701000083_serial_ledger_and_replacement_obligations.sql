@@ -1075,6 +1075,9 @@ BEGIN
   v_replay := public._receipt_replay(p_key, 'acct_record_service', v_hash);
   IF v_replay IS NOT NULL THEN RETURN v_replay; END IF;
   IF p_request_id IS NULL OR btrim(p_request_id) = '' THEN PERFORM public._rp_fail('RP422', 'a service record is required'); END IF;
+  -- Two people completing the same service at once, each with their own key, must not collide on the one-charge-per-service rule:
+  -- the second waits, then finds the first one's record and returns it.
+  PERFORM pg_advisory_xact_lock(hashtextextended('acct:' || p_request_id, 0));
   IF p_category NOT IN ('CUSTOMER','REPLACEMENT','INTERNAL_STOCK','MTS') THEN PERFORM public._rp_fail('RP422', 'category must be CUSTOMER, REPLACEMENT, INTERNAL_STOCK or MTS'); END IF;
   SELECT id INTO v_id FROM public.accounting_activity WHERE request_id = p_request_id AND activity_kind = 'SERVICE' AND correction_of IS NULL;
   IF FOUND THEN

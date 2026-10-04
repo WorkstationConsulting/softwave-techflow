@@ -4762,6 +4762,18 @@ canvas { max-width: 100%; }
           <div id="replacementsStockList" style="overflow-x:auto"></div>
         </div>
         <div class="panel" style="margin-top:16px">
+          <div class="p-hd"><span class="p-title">Old screens versus the ledger</span><span class="p-meta" id="replacementsShadowMeta"></span></div>
+          <div id="replacementsShadow" style="overflow-x:auto"></div>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <div class="p-hd"><span class="p-title">Serials waiting for a person to look</span><span class="p-meta" id="replacementsQuarMeta"></span></div>
+          <div id="replacementsQuar" style="overflow-x:auto"></div>
+        </div>
+        <div class="panel" style="margin-top:16px">
+          <div class="p-hd"><span class="p-title">Switches</span><span class="p-meta">read-only here; each is changed with one line in the database</span></div>
+          <div id="replacementsSwitches" style="padding:12px;font-size:13px"></div>
+        </div>
+        <div class="panel" style="margin-top:16px">
           <div class="p-hd"><span class="p-title">A clinic's ledger</span><span class="p-meta" id="replacementsClinicMeta"></span></div>
           <div style="display:flex;gap:8px;padding:12px">
             <input class="fi" id="replacementsClinic" placeholder="Clinic name (as recorded)" style="max-width:320px" autocomplete="off" onkeydown="if(event.key==='Enter')replClinicLedger()">
@@ -5852,6 +5864,10 @@ function wireTopbarScrollFade() {
   }, { passive: true });
 }
 
+// A billing line only counts as billable once it is READY or EXPORTED. Today every line is READY, so this changes nothing; when the
+// billing_source switch is 'service' (migration 84) a line exists from the moment the work is done, as WAITING_FINAL_QC, and must
+// not appear in the accounting export as billable until Final QC passes.
+function billingLineReady(r) { return r.db_billing_status === 'READY' || r.db_billing_status === 'EXPORTED'; }
 function mapServiceRow(r, qc) {
   return {
     request_id: r.request_id, date: nyDateFromTs(r.checked_in_at), checked_in_at: r.checked_in_at||'',
@@ -6838,7 +6854,7 @@ async function demoApi(action, p) {
       // Records/Billing Table/Pending Tracking count alike.
       // r.db_billing_status is non-empty on every row with a real
       // billing_entries record regardless of how it was created.
-      const billing = D.service.filter(r=>r.qc_final==='pass'||r.status==='Shipped'||r.db_billing_status);
+      const billing = D.service.filter(r=>r.qc_final==='pass'||r.status==='Shipped'||billingLineReady(r));
       return {total:billing.length, rows:billing};
     }
     case 'search_history': {
@@ -8806,6 +8822,7 @@ async function lsCheckPin() {
   // widening from a 4-digit PIN to a full password needed no RPC changes.
   const { data: ok, error } = await sb.rpc('check_tech_pin', { p_user_id: lsPinTarget.user_id, p_pin: password });
   if (!error && ok) {
+    ledgerStartSession(lsPinTarget.user_id, password); // LEDGER: proves who is signed in to the database, silent if not set up
     lsStopChars();
     document.getElementById('loginScreen').style.display='none';
     startSession(lsPinTarget, lsPinUserIdx);
@@ -9441,6 +9458,81 @@ function goTo(id, el) {
   });
 }
 
+// ── Ledger chips on the existing screens (2026-10-03) ─────────────────────────────────────────────
+// With the ledger on, the old rows carry one small line from the SAME source the Replacements screen uses, so a case,
+// a stock unit and a Final QC row all say the same thing. The line is filled in after the row is drawn from one cached
+// read (30 s). Flag off, or database change not applied: nothing is drawn and the rows are exactly as they were.
+let LEDGER_VIEW = { at: 0, busy: null, cases: {}, bySn: {}, stock: {}, state: {}, es: [] };
+let LEDGER_OBSERVER = null;
+function ledgerChipSpan(kind, r) {
+  if (!ledgerFlagOn()) return '';
+  ledgerObserveStart();
+  const sn = String(kind === 'qc' ? (r.replacement_sn || r.app_sn || '') : (r.app_sn || '')).trim().toUpperCase();
+  return '<span class="ledger-chip" data-kind="' + kind + '" data-sn="' + escapeHtml(sn) + '" data-req="' + escapeHtml(r.request_id || '') + '" style="display:block;font-size:10px;font-weight:400;color:var(--muted);margin-top:2px"></span>';
+}
+function ledgerObserveStart() {
+  if (LEDGER_OBSERVER || typeof MutationObserver === 'undefined') return;
+  let t = null;
+  LEDGER_OBSERVER = new MutationObserver(() => { clearTimeout(t); t = setTimeout(ledgerFillChips, 80); });
+  LEDGER_OBSERVER.observe(document.body, { childList: true, subtree: true });
+}
+async function ledgerLoadView() {
+  if (Date.now() - LEDGER_VIEW.at < 30000) return true;
+  if (LEDGER_VIEW.busy) return LEDGER_VIEW.busy;
+  LEDGER_VIEW.busy = (async () => {
+    const pull = async (name, sel) => { try { const r = await fetchAllRows(() => sb.from(name).select(sel)); return r.error ? null : r.data; } catch (e) { return null; } };
+    const [cases, stock, state, es] = await Promise.all([
+      pull('replacements_workspace', 'id,clinic_name,origin_request_id,original_sn,outgoing_sn,status,blocker,next_action'),
+      pull('stock_read_model', 'app_sn,came_from,readiness,reserved_for'),
+      pull('serial_current_state', 'app_sn,location,assignment_type,assigned_clinic,readiness'),
+      pull('qc_requirements', 'model_prefix,electrical_safety'),
+    ]);
+    LEDGER_VIEW.busy = null;
+    if (!cases && !stock && !state) { LEDGER_VIEW.at = Date.now() + 600000; return false; } // not applied: do not ask again for ~10 minutes
+    const v = { at: Date.now(), busy: null, cases: {}, bySn: {}, stock: {}, state: {}, es: es || [] };
+    (cases || []).forEach(c => { if (c.origin_request_id) v.cases[c.origin_request_id] = c; if (c.outgoing_sn) v.bySn[c.outgoing_sn] = c; if (c.original_sn) v.bySn[c.original_sn] = v.bySn[c.original_sn] || c; });
+    (stock || []).forEach(x => { v.stock[x.app_sn] = x; });
+    (state || []).forEach(x => { v.state[x.app_sn] = x; });
+    LEDGER_VIEW = v;
+    return true;
+  })();
+  return LEDGER_VIEW.busy;
+}
+const LEDGER_WORDS = {
+  status: { AWAITING_REPLACEMENT: 'waiting for a unit', RESERVED: 'unit reserved, needs work', QC_PENDING: 'unit reserved, waiting for its test', READY_TO_SHIP: 'ready to ship', FULFILLED: 'sent', CANCELLED: 'cancelled' },
+  ready: { READY: 'ready to ship', NEEDS_WORK: 'needs work', QC_REQUIRED: 'needs a test', HOLD: 'on hold', RETIRED: 'retired', UNKNOWN: 'not assessed' },
+  place: { CLINIC: 'at a clinic', RECEIVING: 'in receiving', BENCH: 'on a bench', TRT_STOCK: 'on the TRT Stock shelf', MTS: 'at MTS', QC_BENCH: 'at the QC bench', SHIPPING: 'at shipping', IN_TRANSIT: 'on its way', SCRAP: 'scrapped', UNKNOWN: 'not recorded' },
+};
+function ledgerEsFor(sn) {
+  const rows = (LEDGER_VIEW.es || []).filter(q => q.model_prefix === '*' || sn.indexOf(String(q.model_prefix).toUpperCase()) === 0).sort((a, b) => b.model_prefix.length - a.model_prefix.length);
+  return rows.length ? rows[0].electrical_safety : null;
+}
+async function ledgerFillChips() {
+  const chips = [...document.querySelectorAll('.ledger-chip:not([data-done])')];
+  if (!chips.length || !ledgerFlagOn()) return;
+  if (!(await ledgerLoadView())) { chips.forEach(c => c.setAttribute('data-done', '1')); return; }
+  chips.forEach(c => {
+    const kind = c.getAttribute('data-kind'), sn = c.getAttribute('data-sn'), req = c.getAttribute('data-req'), W = LEDGER_WORDS;
+    let txt = '';
+    if (kind === 'waiting') {
+      const k = LEDGER_VIEW.cases[req];
+      txt = k ? 'Ledger case: ' + (W.status[k.status] || k.status) + (k.outgoing_sn ? ' \u00b7 unit ' + k.outgoing_sn : '') + (k.next_action ? ' \u00b7 next: ' + k.next_action : '') : 'Ledger: no case recorded for this job yet';
+    } else if (kind === 'stock') {
+      const x = LEDGER_VIEW.stock[sn];
+      txt = x ? 'Ledger: ' + (W.ready[x.readiness] || x.readiness || '') + (x.reserved_for ? ' \u00b7 reserved for ' + x.reserved_for : '') + (x.came_from ? ' \u00b7 came from ' + x.came_from : ' \u00b7 origin not recorded') : 'Ledger: this unit is not on the shelf yet';
+    } else if (kind === 'qc') {
+      const st = LEDGER_VIEW.state[sn], k = LEDGER_VIEW.bySn[sn], es = ledgerEsFor(sn);
+      const parts = [];
+      if (st) parts.push((W.place[st.location] || st.location) + ', ' + (W.ready[st.readiness] || st.readiness));
+      if (k && k.clinic_name) parts.push('for ' + k.clinic_name + ' (' + (W.status[k.status] || k.status) + ')');
+      if (es) parts.push('electrical safety ' + (es === 'REQUIRED' ? 'required' : 'not required'));
+      txt = parts.length ? 'Ledger: ' + parts.join(' \u00b7 ') : '';
+    }
+    c.textContent = txt;
+    c.setAttribute('data-done', '1');
+  });
+}
+
 // ── Ledger read strips (2026-10-03). Flag-gated, read-only, silent on any failure: if the database change is not
 // applied, or nothing is recorded, they simply do not appear. They never alter the screen they sit on.
 async function ledgerRead(fnOrView, args, isRpc) {
@@ -9568,6 +9660,7 @@ async function renderReplacements() {
     return;
   }
   notice.innerHTML = '';
+  replLoadExtras();
   REPL_ROWS = w.data || []; REPL_STOCK = st.data || []; REPL_TRANSIT = tr.data || [];
   document.getElementById('replacementsMeta').textContent = REPL_ROWS.length + ' open';
   document.getElementById('replacementsStockMeta').textContent = REPL_STOCK.length + ' unit' + (REPL_STOCK.length === 1 ? '' : 's');
@@ -9627,6 +9720,46 @@ async function replClinicLedger() {
     : '<div style="padding:12px;color:var(--faint)">Nothing is recorded for ' + escapeHtml(name) + ' in the ledger.</div>';
 }
 
+// Proof of who is signed in, for the database (migration 84). Silent: if the setting is off or not applied, nothing happens.
+async function ledgerStartSession(userId, password) {
+  try { await sb.rpc('ledger_session_start', { p_user_id: userId, p_pin: password }); } catch (e) {}
+}
+const REPL_SWITCH_TEXT = {
+  mirror: ['Live screens also record into the ledger', { on: 'recording', off: 'not recording' }],
+  billing_source: ['When the billing line is created', { qc: 'when Final QC passes (as before)', service: 'when the work is completed; Final QC only makes it billable' }],
+  service_gate: ['Server check on REPAIR / REFURB before Final QC', { off: 'off', log: 'only recording what it would refuse', enforce: 'refusing incomplete jobs' }],
+  verify_identity: ['Commands need a database-verified sign-in', { off: 'off (a named person is enough)', on: 'on' }],
+};
+async function replLoadExtras() {
+  const sw = document.getElementById('replacementsSwitches'), sh = document.getElementById('replacementsShadow'), qu = document.getElementById('replacementsQuar');
+  if (!sw) return;
+  const arr = (x) => Array.isArray(x) ? x : null;
+  const [set, sum, diff, qr] = (await Promise.all([
+    ledgerRead('ledger_settings', (t) => t.select('key,value').order('key', { ascending: true }).limit(50)),
+    ledgerRead('shadow_summary', {}, true),
+    ledgerRead('shadow_differences', {}, true),
+    ledgerRead('migration_quarantine', (t) => t.select('*').eq('status', 'OPEN').order('created_at', { ascending: true }).limit(200)),
+  ])).map(arr);
+  sw.innerHTML = set ? set.map(r => { const d = REPL_SWITCH_TEXT[r.key]; return '<div style="margin:3px 0"><b>' + escapeHtml(d ? d[0] : r.key) + ':</b> ' + escapeHtml(d ? (d[1][r.value] || r.value) : r.value) + '</div>'; }).join('') : '<span style="color:var(--faint)">Not available until the database change is applied.</span>';
+  const kinds = { STOCK_IN_OLD_ONLY: 'In the old TRT Stock pile, not on the ledger shelf', STOCK_IN_LEDGER_ONLY: 'On the ledger shelf, not in the old pile', CASE_IN_OLD_ONLY: 'Waiting for a replacement in the old lists, no ledger case', CASE_IN_LEDGER_ONLY: 'Ledger case with no matching waiting job', DEPARTED_IN_OLD_ONLY: 'Confirmed shipped in the old screens, not on its way in the ledger' };
+  if (!diff) { sh.innerHTML = '<div style="padding:12px;color:var(--faint)">Not available until the database change is applied.</div>'; document.getElementById('replacementsShadowMeta').textContent = ''; }
+  else {
+    document.getElementById('replacementsShadowMeta').textContent = diff.length ? diff.length + ' difference' + (diff.length === 1 ? '' : 's') : 'in agreement';
+    sh.innerHTML = diff.length ? '<div style="padding:8px 12px;font-size:12px;color:var(--faint)">' + (sum || []).map(x => escapeHtml(kinds[x.kind] || x.kind) + ': <b>' + x.differences + '</b>').join(' \u00b7 ') + '</div>'
+      + '<table class="tbl"><thead><tr><th>What</th><th>Reference</th><th>Old screens say</th><th>Ledger says</th></tr></thead><tbody>'
+      + diff.slice(0, 200).map(d => '<tr><td>' + escapeHtml(kinds[d.kind] || d.kind) + '</td><td class="sn">' + escapeHtml(d.reference || '') + '</td><td>' + escapeHtml(d.legacy_says || '') + '</td><td>' + escapeHtml(d.ledger_says || '') + '</td></tr>').join('')
+      + '</tbody></table>' + (diff.length > 200 ? '<div style="padding:8px 12px;font-size:11px;color:var(--faint)">Showing 200 of ' + diff.length + '.</div>' : '')
+      : '<div style="padding:12px;color:var(--faint)">The old screens and the ledger agree on stock, waiting cases and shipments.</div>';
+  }
+  REPL_QUAR = qr || [];
+  document.getElementById('replacementsQuarMeta').textContent = REPL_QUAR.length ? REPL_QUAR.length + ' to review' : '';
+  const why = { NEAR_DUPLICATE_SERIAL: 'Looks like another serial with a zero missing or added', MALFORMED_SERIAL: 'Does not look like a normal serial', CONFLICTING_STATE: 'In the stock pile and also an open job', SELF_LINK: 'Points at itself', AMBIGUOUS_LINK: 'Claimed by more than one clinic' };
+  qu.innerHTML = qr ? (REPL_QUAR.length ? '<table class="tbl"><thead><tr><th>Serial</th><th>Why it is here</th><th>Detail</th><th></th></tr></thead><tbody>'
+      + REPL_QUAR.map(x => '<tr><td class="sn">' + escapeHtml(x.app_sn || x.legacy_id) + '</td><td>' + escapeHtml(why[x.reason] || x.reason) + '</td><td>' + escapeHtml(x.detail || '') + '</td><td style="white-space:nowrap">'
+        + (replCan() ? replBtn('Same unit as...', "replOpen('qSame','" + jsAttr(x.id) + "')") + replBtn('Different units', "replOpen('qSep','" + jsAttr(x.id) + "')") + replBtn('Dismiss', "replOpen('qIgnore','" + jsAttr(x.id) + "')") : '') + '</td></tr>').join('')
+      + '</tbody></table>' : '<div style="padding:12px;color:var(--faint)">Nothing is waiting for review.</div>') : '<div style="padding:12px;color:var(--faint)">Not available until the database change is applied.</div>';
+}
+let REPL_QUAR = [];
 // ── the action forms ────────────────────────────────────────────────────
 // One spec per action: the title, the help line, the fields, and how the answers become the database command.
 // The idempotency key is made when the form opens and kept until it succeeds, so a double click or a retry after a
@@ -9656,9 +9789,9 @@ function replSpec(kind, r, item) {
     case 'assign': case 'swap': {
       const cur = r && r.outgoing_sn;
       const opts = replFreeStock(cur);
-      return { title: (kind === 'swap' ? 'Swap the unit for ' : 'Assign a unit for ') + clinic, help: opts.length ? 'Only stock units that are not held or reserved are listed. A unit is reserved, not moved.' : 'No stock unit is free right now.',
-        fields: [['unit', 'Replacement unit', 'select', { options: opts.length ? opts : [['', 'None available']] }], ['es', 'Electrical safety for this unit', 'select', { options: REPL_ES }]],
-        run: (v, k) => ({ fn: 'rep_assign', args: { p_key: k, p_obligation_id: r.id, p_outgoing_sn: v.unit, p_expected_version: r.version, p_swap: kind === 'swap', p_stock_request_id: null, p_actor: APP.session.user_id, p_es_applicability: v.es } }) };
+      return { title: (kind === 'swap' ? 'Swap the unit for ' : 'Assign a unit for ') + clinic, help: opts.length ? 'Only stock units that are not held or reserved are listed. A unit is reserved, not moved. Whether it needs an electrical safety test follows SoftWave\'s rule, not this form.' : 'No stock unit is free right now.',
+        fields: [['unit', 'Replacement unit', 'select', { options: opts.length ? opts : [['', 'None available']] }]],
+        run: (v, k) => ({ fn: 'rep_assign', args: { p_key: k, p_obligation_id: r.id, p_outgoing_sn: v.unit, p_expected_version: r.version, p_swap: kind === 'swap', p_stock_request_id: null, p_actor: APP.session.user_id, p_es_applicability: 'UNRESOLVED' } }) };
     }
     case 'release': return { title: 'Release ' + (r && r.outgoing_sn), help: 'The case goes back to waiting for a unit. The unit becomes available again.',
       fields: [['reason', 'Why?', 'text']], run: (v, k) => ({ fn: 'rep_release', args: { p_key: k, p_obligation_id: r.id, p_reason: v.reason, p_expected_version: r.version, p_actor: APP.session.user_id } }) };
@@ -9671,6 +9804,14 @@ function replSpec(kind, r, item) {
     case 'ship': return { title: 'Ship ' + (r && r.outgoing_sn) + ' to ' + clinic, help: 'Scan the unit being sent. It must be the one reserved for this case.',
       fields: [['sn', 'Serial being shipped', 'text'], ['method', 'How', 'select', { options: [['CARRIER', 'Carrier with tracking'], ['PICKUP', 'Pickup'], ['NO_TRACKING', 'No tracking']] }], ['carrier', 'Carrier', 'text'], ['trk', 'Tracking number', 'text']],
       run: (v, k) => ({ fn: 'rep_dispatch', args: { p_key: k, p_obligation_id: r.id, p_scanned_sn: v.sn, p_expected_version: r.version, p_tracking: v.trk || null, p_actor: APP.session.user_id, p_method: v.method, p_carrier: v.carrier || null } }) };
+    case 'qSame': case 'qSep': case 'qIgnore': {
+      const q = item;
+      const res = kind === 'qSame' ? 'ALIAS_OF' : kind === 'qSep' ? 'SEPARATE' : 'IGNORE';
+      return { title: (kind === 'qSame' ? 'Same unit as another serial' : kind === 'qSep' ? 'These are different units' : 'Dismiss this item') + (q ? ' (' + (q.app_sn || q.legacy_id) + ')' : ''),
+        help: kind === 'qSame' ? 'Only if you have checked the labels. The service records are not changed; the two serials will show one combined story.' : 'Nothing in the service records is changed.',
+        fields: (kind === 'qSame' ? [['can', 'The correct serial', 'text']] : []).concat([['note', 'How do you know?', 'text']]),
+        run: (v, k2) => ({ fn: 'quarantine_resolve', args: { p_key: k2, p_id: REPL_FORM.id, p_resolution: res, p_canonical_sn: v.can || null, p_note: v.note || null, p_actor: APP.session.user_id } }) };
+    }
     case 'deliver': return { title: 'Confirm ' + (item && item.app_sn) + ' arrived at ' + (item && item.destination_clinic), help: 'Only confirm once the clinic has received it. Until then it shows as sent, not at the clinic.',
       fields: [], run: (v, k) => ({ fn: 'ship_confirm_delivery', args: { p_key: k, p_item_id: item.id, p_actor: APP.session.user_id } }) };
   }
@@ -9685,7 +9826,7 @@ function replFriendly(err) {
   return msg;
 }
 async function replOpen(kind, id) {
-  const r = REPL_ROWS.find(x => x.id === id) || null, item = REPL_TRANSIT.find(x => x.id === id) || null;
+  const r = REPL_ROWS.find(x => x.id === id) || null, item = REPL_TRANSIT.find(x => x.id === id) || REPL_QUAR.find(x => x.id === id) || null;
   const spec = replSpec(kind, r, item);
   if (!spec) return;
   REPL_FORM = { kind, id, spec, key: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'k-' + Date.now() + '-' + Math.random().toString(36).slice(2), ctx: null };
@@ -10680,7 +10821,7 @@ function renderFinalQcList() {
         return `<div class="qc-row" style="flex-direction:column;align-items:stretch">
         <div style="display:flex;align-items:center;gap:8px;width:100%">
           <div class="qi" style="${needsElecSafety?'cursor:pointer':''}" ${needsElecSafety?`onclick="toggleLeithanElecRow('${r.request_id}')"`:''}>
-            <div class="qi-id">${displaySn}${r.replacement_sn?` <span style="color:var(--muted);font-size:11px;font-weight:400">(outgoing · original ${r.app_sn||'—'})</span>`:''} ${needsElecSafety?`<span style="color:var(--muted);font-size:11px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
+            <div class="qi-id">${displaySn}${ledgerChipSpan('qc', r)}${r.replacement_sn?` <span style="color:var(--muted);font-size:11px;font-weight:400">(outgoing · original ${r.app_sn||'—'})</span>`:''} ${needsElecSafety?`<span style="color:var(--muted);font-size:11px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
             <div class="qi-nm">${r.clinic}${(r.doctor && r.doctor !== r.clinic && !/^(rts|n\/a)$/i.test(r.doctor)) ? ` (Dr. ${r.doctor})` : ''} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
           </div>
           <!-- Client-requested (2026-09-01 call): when a job was sent to
@@ -12996,7 +13137,7 @@ function renderBacklogTab() {
     const daysIn = r.date ? Math.max(0, Math.round((new Date(todayStr) - new Date(r.date)) / 86400000)) : null;
     const daysInColor = daysIn == null ? 'var(--faint)' : daysIn >= 14 ? 'var(--danger)' : daysIn >= 7 ? 'var(--warn)' : 'var(--muted)';
     return `<tr>
-      <td>${r.clinic||'Unknown'}</td>
+      <td>${r.clinic||'Unknown'}${needsRepl ? ledgerChipSpan('waiting', r) : ''}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td>${r.work_done||''}${needsRepl?' <span class="badge b-pending" style="margin-left:4px">Waiting on replacement</span>':''}</td>
@@ -13090,8 +13231,8 @@ const HELD_STATUSES = ['TRT Stock','Credit Hold','Out of Order','To MTS','Return
 // no escaping here.
 function stockPileClinicHtml(r) {
   const name = r.clinic || '';
-  if (!name || clinicIsTrtStock(name)) return name || 'TRT Stock';
-  return 'TRT Stock<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ' + name + '</div>';
+  if (!name || clinicIsTrtStock(name)) return (name || 'TRT Stock') + ledgerChipSpan('stock', r);
+  return 'TRT Stock<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ' + name + '</div>' + ledgerChipSpan('stock', r);
 }
 
 function heldRowsHtml(rows, isMtsBacklog) {
@@ -13272,7 +13413,7 @@ function renderWaitingReplacement() {
         <span class="dot dy"></span>
         <div class="jb">
           <div class="j-id">${r.app_sn||'—'}</div>
-          <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}</div>
+          <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}${ledgerChipSpan('waiting', r)}</div>
           <div class="j-meta">${priorityBadge(r.priority)} <span style="font-size:11px;color:var(--muted)">waiting since ${r.date}</span>${waitingReason(r).label ? ' <span style="font-size:11px;font-weight:600;color:var(--navy)">\u00b7 ' + waitingReason(r).label + '</span>' : ''}</div>
         </div>
         <button type="button" class="tb-btn" onclick="resumeWaitingReplacement('${r.request_id}')">Add Replacement SN →</button>
@@ -19162,7 +19303,7 @@ function renderBillingTable() {
   // billing_entries record, regardless of how it got created, so it
   // catches exactly the cases the two legacy conditions miss without
   // changing what already showed up.
-  const rows = APP.data.service.filter(r => r.qc_final==='pass'||r.status==='Shipped'||r.db_billing_status);
+  const rows = APP.data.service.filter(r => r.qc_final==='pass'||r.status==='Shipped'||billingLineReady(r));
   const filtered = q ? rows.filter(r => [r.swid,r.clinic,r.app_sn,r.technician,r.request_id,r.service_display_id].some(v => (v||'').toLowerCase().includes(q))) : rows;
   document.getElementById('billingCount').textContent = filtered.length+' records';
   document.getElementById('billingTableBody').innerHTML = filtered.slice(0,100).map(r => {
@@ -22781,7 +22922,7 @@ function accountingRowFields(r) {
   // r.db_billing_status is non-empty on every row with a real billing_
   // entries record regardless of how it was created (see
   // refreshServiceData's billing_entries join).
-  const isBillable = r.qc_final === 'pass' || r.status === 'Shipped' || r.status === 'Pending Tracking' || !!r.db_billing_status;
+  const isBillable = r.qc_final === 'pass' || r.status === 'Shipped' || r.status === 'Pending Tracking' || billingLineReady(r);
   // Client-requested (2026-09-10, Isaac): the "Needs Review" column and
   // status are removed from the export -- every row just carries its real
   // values now. Billing Status is only READY vs IN PROGRESS (has the work
