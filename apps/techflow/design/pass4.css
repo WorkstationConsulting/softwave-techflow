@@ -17,33 +17,13 @@
 
   --spring: cubic-bezier(.32, .72, 0, 1);          /* the iOS sheet curve: fast start, long soft landing */
   --spring-pop: cubic-bezier(.34, 1.32, .64, 1);   /* a hair of overshoot for small things */
-
-  /* sidebar: the dark navy it always had */
-  --sb-bg: #0f1729; --sb-bg2: rgba(255, 255, 255, .06); --sb-border: rgba(255, 255, 255, .08);
-  --sb-text: #cbd5e1; --sb-text-dim: #7f8ca8; --sb-active-bg: rgba(110, 150, 255, .20); --sb-active-text: #ffffff;
 }
 [data-theme="gray"] {
   --surface: #eff1f7; --bg: #d8dde8; --panel: #cdd3e0; --navy: #1f5bc7; --navy-h: #1a4ea8; --tint-text: #1a4ea8; --seg-on: #f8f9fd;
-  --sb-bg: #101a30; --sb-bg2: rgba(255, 255, 255, .07); --sb-border: rgba(255, 255, 255, .10); --sb-text: #d3dbe8; --sb-text-dim: #8c98b2; --sb-active-bg: rgba(110, 150, 255, .24); --sb-active-text: #ffffff;
 }
 [data-theme="dark"] {
-  --sb-bg: #090c14; --sb-bg2: rgba(255, 255, 255, .06); --sb-border: rgba(255, 255, 255, .08); --sb-text: #cdd1e2; --sb-text-dim: #8b92aa; --sb-active-bg: rgba(110, 150, 255, .20); --sb-active-text: #ffffff;
 }
 
-/* sidebar text lives on the dark navy now */
-.sidebar { border-right: 0; }
-.sb-name { color: #ffffff; }
-.sb-sub { color: var(--sb-text-dim); }
-.sidebar-section-label { color: var(--sb-text-dim); }
-.nav-item { color: var(--sb-text); }
-.nav-item:hover { background: var(--sb-bg2); color: #ffffff; }
-.nav-item:active { background: var(--sb-active-bg); }
-.nav-item.on { background: var(--sb-active-bg); color: #ffffff; }
-.nav-item.on .ni { color: #a9c4ff; }
-.u-nm { color: #ffffff; }
-.u-rl, .u-out { color: var(--sb-text-dim); }
-.user-chip:hover { background: var(--sb-bg2); }
-.sb-user { border-top-color: var(--sb-border); }
 
 /* nothing short ever wraps onto a second line */
 .stab, .ptab, .tb-btn, .btn-g, .btn-p, .grab-btn, .qc-btn, .badge, .hf-btn, .audit-filter-btn, .hs-stat, .p-meta, .live-chip, .crumb, .stab-badge, .primary-action, .secondary-action, .danger-action, .done-action, th, .fl { white-space: nowrap; }
@@ -97,3 +77,4 @@ td { overflow-wrap: normal; }
 .ptabs, .subtabs { overflow-x: auto; scrollbar-width: none; }
 .ptabs::-webkit-scrollbar, .subtabs::-webkit-scrollbar { display: none; }
 .status-badge { white-space: nowrap; }
+#view-live.on > .panel:not(.mini-chart-panel) { grid-column: 1 / -1; min-width: 0; }
