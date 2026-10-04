@@ -6665,7 +6665,12 @@ function ledgerGlobalOn() {
       try {
         const r = await sb.from('ledger_settings').select('value').eq('key', 'mirror').limit(1);
         if (r.error) { LEDGER_GLOBAL.on = false; LEDGER_GLOBAL.next = Date.now() + 1800000; }
-        else LEDGER_GLOBAL.on = !!(r.data && r.data[0] && r.data[0].value === 'on');
+        else {
+          const was = LEDGER_GLOBAL.on;
+          LEDGER_GLOBAL.on = !!(r.data && r.data[0] && r.data[0].value === 'on');
+          // the sidebar was drawn before this answer arrived: draw it again so the Replacements entry appears
+          if (LEDGER_GLOBAL.on !== was && APP.session && APP.session.user_id) { try { buildNav(); } catch (e2) {} }
+        }
       } catch (e) { LEDGER_GLOBAL.on = false; LEDGER_GLOBAL.next = Date.now() + 1800000; }
     })();
   }
@@ -9611,7 +9616,10 @@ function ledgerFlagOn() {
   try {
     const m = /[?&]ledger=([01])/.exec(location.search);
     if (m) localStorage.setItem('tf_feature_ledger', m[1]);
-    return localStorage.getItem('tf_feature_ledger') === '1';
+    const v = localStorage.getItem('tf_feature_ledger');
+    if (v === '0') return false; // this browser opted out (?ledger=0)
+    if (v === '1') return true;
+    try { return !!LEDGER_GLOBAL.on; } catch (e2) { return false; } // not defined yet while the page is still loading // on for this browser, or the shop-wide switch is on
   } catch (e) { return false; }
 }
 const REPL_NOT_APPLIED = /schema cache|does not exist|could not find|PGRST20|42P01|42883/i;
