@@ -9553,7 +9553,8 @@ async function ledgerLookupStrip(query) {
   if (!sn || !resultEl) return;
   const [st, ev] = await Promise.all([ledgerRead('serial_current_state', (t) => t.select('*').eq('app_sn', sn).limit(1)), ledgerRead('serial_timeline', { p_sn: sn }, true)]);
   const el0 = document.getElementById('serialLookupResult');
-  if (!el0 || !ev || !ev.length || /No serial or clinic found/.test(el0.innerText || '')) return;
+  if (!el0 || !ev || !ev.length) return;
+  const onlyLedger = /No serial or clinic found/.test(el0.innerText || ''); // no old-style record for this serial, but the ledger knows the unit
   if (el0 !== resultEl || (document.getElementById('serialLookupInput') && (document.getElementById('serialLookupInput').value || '').trim().toUpperCase() !== sn)) return;
   const s0 = (st && st[0]) || {};
   const places = { CLINIC: 'At a clinic', RECEIVING: 'Receiving', BENCH: 'On a bench', TRT_STOCK: 'TRT Stock shelf', MTS: 'At MTS', QC_BENCH: 'QC bench', SHIPPING: 'Shipping area', IN_TRANSIT: 'On its way', SCRAP: 'Scrapped', UNKNOWN: 'Not recorded' };
@@ -9570,6 +9571,7 @@ async function ledgerLookupStrip(query) {
     + '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>When</th><th>What happened</th><th>Where</th><th>Clinic</th><th>Why</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
     + (ev.length > 12 ? '<div style="font-size:11px;color:var(--faint);margin-top:6px">Showing the latest 12 of ' + ev.length + '.</div>' : '');
   const old = document.getElementById('ledgerLookupStrip'); if (old) old.remove();
+  if (onlyLedger) { resultEl.innerHTML = ''; box.style.marginTop = '0'; }
   resultEl.appendChild(box);
 }
 async function ledgerHistoryStrip(rows, q) {

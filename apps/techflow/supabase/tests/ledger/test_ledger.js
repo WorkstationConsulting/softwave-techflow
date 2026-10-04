@@ -378,6 +378,24 @@ const STUBS = `
   const svc = await q(`SELECT service_context FROM service_records_v WHERE request_id='S-B'`);
   ok('a stock unit\'s service record reads as INTERNAL_STOCK, never as the clinic\'s', svc[0].service_context === 'INTERNAL_STOCK');
 
+  console.log('\n[N] typed-in cases (no job number) and the clinic ledger');
+  const n1 = await cmd('rep_create_obligation', K('n'), 'Clinic Typed', null, 'TYPED-SN-1', 'RECEIVED', null, null, null, 'UNKNOWN', null);
+  const n2 = await cmd('rep_create_obligation', K('n'), 'clinic typed ', null, 'typed-sn-1', 'RECEIVED', null, null, null, 'UNKNOWN', null);
+  ok('the same clinic and unit typed in twice with no job number is ONE case', n1.ok && n2.ok && n2.r.existing === true && n2.r.obligation_id === n1.r.obligation_id);
+  const n3 = await cmd('rep_create_obligation', K('n'), 'Clinic Typed', null, 'TYPED-SN-2', 'RECEIVED', null, null, null, 'UNKNOWN', null);
+  ok('...but a different unit for that clinic is a different case', n3.ok && n3.r.existing === false && n3.r.obligation_id !== n1.r.obligation_id);
+  const n4 = await cmd('rep_create_obligation', K('n'), 'Clinic Typed', null, null, 'NOT_EXPECTED', 'never came in', null, null, 'UNKNOWN', null);
+  const n5 = await cmd('rep_create_obligation', K('n'), 'Clinic Typed', null, null, 'NOT_EXPECTED', 'never came in', null, null, 'UNKNOWN', null);
+  const n6 = await cmd('rep_create_obligation', K('n'), 'Clinic Typed', null, null, 'NOT_EXPECTED', 'a different reason', null, null, 'UNKNOWN', null);
+  ok('a unit that never came in: same clinic + same reason is one case; a different reason is another', n5.r.existing === true && n5.r.obligation_id === n4.r.obligation_id && n6.r.existing === false);
+  await ready('TYPED-OUT-1');
+  await cmd('rep_assign', K('n'), n1.r.obligation_id, 'TYPED-OUT-1', null, false, null, null, 'NOT_REQUIRED');
+  await cmd('rep_dispatch', K('n'), n1.r.obligation_id, 'TYPED-OUT-1', null, 'TRK', null, 'CARRIER', 'UPS');
+  const di = (await q(`SELECT id FROM shipment_items WHERE app_sn='TYPED-OUT-1'`))[0].id;
+  await cmd('ship_confirm_delivery', K('n'), di, null);
+  const led = (await q(`SELECT activity FROM client_ledger('Clinic Typed')`)).map(x => x.activity).join(' | ');
+  ok('the clinic ledger lists every step: reserved, sent, delivered (found through the case, not only the clinic field)', /reserved/.test(led) && /sent/.test(led) && /delivered/.test(led), led);
+
   console.log('\n[O] the live screens record what they did, and the ledger does not argue');
   const U2 = { tech: '00000000-0000-0000-0000-0000000000b1', viewer: '00000000-0000-0000-0000-0000000000e1' };
   r = await cmd('serial_observe', K('ob'), 'OBS-1', 'RECEIVING', 'CHECK_IN', null, 'Clinic Obs');

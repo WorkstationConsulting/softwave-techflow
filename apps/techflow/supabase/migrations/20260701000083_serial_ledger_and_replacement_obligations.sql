@@ -635,6 +635,19 @@ BEGIN
       RETURN public._receipt_save(p_key, 'rep_create_obligation', v_hash, v_res, p_actor);
     END IF;
   END IF;
+  -- No job number to go by (typed in by hand): the same open case again means the same clinic AND the same unit,
+  -- or, when the clinic's unit never came in, the same clinic AND the same stated reason. Return that case, do not make a twin.
+  IF p_origin_request_id IS NULL THEN
+    SELECT * INTO o FROM public.replacement_obligations
+     WHERE status NOT IN ('FULFILLED', 'CANCELLED') AND lower(btrim(clinic_name)) = lower(btrim(p_clinic_name))
+       AND ((v_sn IS NOT NULL AND original_sn = v_sn)
+         OR (v_sn IS NULL AND original_sn IS NULL AND origin_request_id IS NULL AND COALESCE(reason_code, '') = COALESCE(p_reason, '')))
+     ORDER BY requested_at LIMIT 1;
+    IF FOUND THEN
+      v_res := jsonb_build_object('ok', true, 'existing', true, 'obligation_id', o.id, 'status', o.status, 'version', o.version);
+      RETURN public._receipt_save(p_key, 'rep_create_obligation', v_hash, v_res, p_actor);
+    END IF;
+  END IF;
   BEGIN
     INSERT INTO public.replacement_obligations(clinic_name, clinic_swid, origin_request_id, original_sn, original_presence,
            replacement_kind, priority, reason_code, created_by)
@@ -1131,16 +1144,21 @@ $$;
 CREATE OR REPLACE FUNCTION public.client_ledger(p_clinic text)
 RETURNS TABLE(occurred_at timestamptz, direction text, activity text, app_sn text, obligation_id uuid, request_id text, event_status text)
 LANGUAGE sql STABLE AS $$
+  -- Everything that happened for this clinic: what came in from it, and every step of what we owe or sent it
+  -- (reserved, released, tested, sent, delivered). An event belongs to the clinic by its own clinic fields OR through its case.
   SELECT e.occurred_at,
-         CASE WHEN e.event_type IN ('DISPATCHED','DELIVERED') THEN 'OUT' ELSE 'IN' END,
+         CASE WHEN e.event_type IN ('RECEIVED','STOCK_ENTERED') THEN 'IN' ELSE 'OUT' END,
          CASE e.event_type WHEN 'RECEIVED' THEN 'Received from the clinic' WHEN 'STOCK_ENTERED' THEN 'Went into TRT Stock'
+              WHEN 'RESERVED' THEN 'Replacement unit reserved' WHEN 'RESERVATION_RELEASED' THEN 'Reservation released'
+              WHEN 'QC_RESULT' THEN 'Replacement unit tested: ' || lower(COALESCE(e.reason_code, 'result'))
               WHEN 'DISPATCHED' THEN 'Replacement sent' WHEN 'DELIVERED' THEN 'Replacement delivered' ELSE e.event_type END,
          e.app_sn, e.obligation_id, e.request_id,
          CASE WHEN EXISTS (SELECT 1 FROM public.serial_events c WHERE c.correction_of = e.id) THEN 'corrected' ELSE 'effective' END
     FROM public.serial_events e
-   WHERE e.event_type IN ('RECEIVED','STOCK_ENTERED','DISPATCHED','DELIVERED')
-     AND (lower(btrim(e.source_clinic)) = lower(btrim(p_clinic)) OR lower(btrim(e.assigned_clinic)) = lower(btrim(p_clinic)))
-   ORDER BY e.occurred_at DESC
+   WHERE e.event_type IN ('RECEIVED','STOCK_ENTERED','RESERVED','RESERVATION_RELEASED','QC_RESULT','DISPATCHED','DELIVERED')
+     AND (lower(btrim(e.source_clinic)) = lower(btrim(p_clinic)) OR lower(btrim(e.assigned_clinic)) = lower(btrim(p_clinic))
+          OR e.obligation_id IN (SELECT o.id FROM public.replacement_obligations o WHERE lower(btrim(o.clinic_name)) = lower(btrim(p_clinic))))
+   ORDER BY e.occurred_at DESC, e.serial_seq DESC
 $$;
 
 CREATE OR REPLACE FUNCTION public.client_summary(p_clinic text)
