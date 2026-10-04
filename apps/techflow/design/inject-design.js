@@ -3,7 +3,9 @@
 // Usage: node apps/techflow/design/inject-design.js
 const fs = require('fs'), path = require('path');
 const html = path.resolve(__dirname, '../src/index.html');
-const css = fs.readFileSync(path.resolve(__dirname, 'design-v2.css'), 'utf8').replace(/\r?\n/g, '\r\n');
+const guardFile = path.resolve(__dirname, 'design-v2-login-guard.css'); // keeps the login screen exactly as it was
+const overridesFile = path.resolve(__dirname, 'design-v2-overrides.css'); // the old look's all-caps and side-stripe habits, generated
+const css = (fs.readFileSync(path.resolve(__dirname, 'design-v2.css'), 'utf8') + '\n' + (fs.existsSync(overridesFile) ? fs.readFileSync(overridesFile, 'utf8') : '') + '\n' + (fs.existsSync(guardFile) ? fs.readFileSync(guardFile, 'utf8') : '')).replace(/\r?\n/g, '\r\n');
 let s = fs.readFileSync(html, 'utf8');
 const block = '<style id="design-v2">\r\n' + css + '</style>';
 const existing = /<style id="design-v2">[\s\S]*?<\/style>/;

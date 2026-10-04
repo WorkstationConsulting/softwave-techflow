@@ -288,3 +288,24 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 /* a row of equal primary buttons: the first is the main action, the others are quiet */
 .btn-p + .btn-p { background: var(--fill); color: var(--text); }
 .btn-p + .btn-p:hover { background: var(--fill-2); }
+
+/* ═══ third pass ════════════════════════════════════════════════════════════════════════════════════════ */
+
+/* header rows with controls beside the title wrap instead of squeezing the title */
+.pg-hd { flex-wrap: wrap; gap: 12px 24px; }
+
+/* every other row of stat tiles (Billing, Tickets, Audit, CS, whatever container holds them) uses the same quiet strip as the Live Room */
+:has(> .kpi):not(#liveKpis) { gap: 0 !important; background: var(--surface); border-radius: var(--r-lg); padding: 6px 0; overflow: hidden; margin-bottom: 20px; }
+:has(> .kpi):not(#liveKpis) > .kpi { background: transparent; border-radius: 0; padding: 10px 18px 12px; border-left: 1px solid var(--divider) !important; }
+:has(> .kpi):not(#liveKpis) > .kpi:first-child { border-left: 0 !important; }
+:has(> .kpi):not(#liveKpis) > .kpi .kpi-val { color: var(--text) !important; }
+:has(> .kpi):not(#liveKpis) > .kpi .kpi-icon { display: none; }
+
+/* labels typed with inline caps and tracking in the markup */
+[style*="text-transform:uppercase"], [style*="text-transform: uppercase"] { text-transform: none !important; letter-spacing: 0 !important; }
+
+/* boxes inside boxes (role summary, notes): flat fills instead of outlined cards */
+#view-users .panel [style*="border:1px solid"], #view-users .panel [style*="border: 1px solid"] { border-color: transparent !important; background: var(--fill) !important; }
+
+/* notices and banners that had a hard coloured edge become a soft tinted block */
+.immutable-banner, .confirm-strip, .alert-strip, .config-banner, .compliance-note { border-radius: var(--r-sm); }
