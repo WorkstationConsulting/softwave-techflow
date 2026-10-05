@@ -286,8 +286,11 @@ the Supabase management API. Several scripts there contain credentials: **never 
 
 ## 11. Open items (as of 2026-10-03)
 
-1. **Billing load passes 1,000 rows about 2026-10-20.** Page `billing_entries`, `qc_events`,
-   `recharge_generations`; chunk the request-id list; page the Audit Log filter.
+1. **Billing and QC-event load past 1,000 rows: FIXED on staging 2026-10-05, not in production yet.**
+   `fetchByIdChunks` loads them in chunks of 300 ids, each paged. `scratchpad/test_row_cap.js` imitates the
+   server's silent cap and id-list limit and fails on the old code (1,000 of 2,600 keep their tracking
+   number). Still open: the Audit Log screen's filtered view (month filter shows at most 1,000).
+   `recharge_generations` history is deliberately the newest 100.
 2. **Voided-record filters** in the older functions listed in section 7.
 3. **TRT Stock grab rename** (`5881d56`): built, verified on the patched production file, **not
    yet deployed** at the time of writing. Check whether it is live before assuming.
