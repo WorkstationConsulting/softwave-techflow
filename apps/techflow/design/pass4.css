@@ -89,3 +89,35 @@ td { overflow-wrap: normal; }
 /* the last card in the right column reaches the bottom of the KPI list beside it */
 #view-live [style*="grid-area:failedqc"] { align-self: stretch; display: flex; flex-direction: column; }
 #view-live [style*="grid-area:failedqc"] > :last-child { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+
+/* sidebar: dark navy in every theme (Isaac 2026-10-04) */
+:root { --sb-bg: #0f1729; --sb-bg2: rgba(255, 255, 255, .06); --sb-border: rgba(255, 255, 255, .08); --sb-text: #cbd5e1; --sb-text-dim: #8d99b3; --sb-active-bg: rgba(110, 150, 255, .20); --sb-active-text: #ffffff; }
+[data-theme="gray"] { --sb-bg: #101a30; --sb-bg2: rgba(255, 255, 255, .07); --sb-border: rgba(255, 255, 255, .10); --sb-text: #d3dbe8; --sb-text-dim: #9aa5be; --sb-active-bg: rgba(110, 150, 255, .24); }
+[data-theme="dark"] { --sb-bg: #090c14; --sb-text: #cdd1e2; --sb-text-dim: #98a0b8; }
+/* sidebar text lives on the dark navy now */
+.sidebar { border-right: 0; }
+.sb-name { color: #ffffff; }
+.sb-sub { color: var(--sb-text-dim); }
+.sidebar-section-label { color: var(--sb-text-dim); }
+.nav-item { color: var(--sb-text); }
+.nav-item:hover { background: var(--sb-bg2); color: #ffffff; }
+.nav-item:active { background: var(--sb-active-bg); }
+.nav-item.on { background: var(--sb-active-bg); color: #ffffff; }
+.nav-item.on .ni { color: #a9c4ff; }
+.u-nm { color: #ffffff; }
+.u-rl, .u-out { color: var(--sb-text-dim); }
+.user-chip:hover { background: var(--sb-bg2); }
+.sb-user { border-top-color: var(--sb-border); }
+.nav-item.on .ni { color: #a9c4ff; }
+
+/* a touch larger and clearer type (Isaac 2026-10-04: "slightly bigger and more visible") */
+/* My Work gets the room: the Work Done card is where the time is spent */
+#view-mywork { max-width: 1440px; }
+/* type steps up a notch where people read the most */
+.view td, .view th { font-size: 13px; }
+.hs-table td, .hs-table th { font-size: 12.5px; }
+.rr-meta, .p-meta, .sc-s { font-size: 12.5px; }
+.wip-label { font-size: 12px; }
+.stab, .ptab { font-size: 13.5px; }
+.nav-item { font-size: 14px; }
+.wip-val, .fi, select.wip-val { font-size: 13.5px; }
