@@ -1874,6 +1874,13 @@ canvas { max-width: 100%; }
 .mws-break-r span { flex: 1; color: var(--text2); }
 .mws-break-r b { font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 1180px) { .mws-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mws-grid { grid-template-columns: minmax(0, 1fr); } }
+.lk-suggest { position: fixed; z-index: 3000; background: var(--surface); border: 1px solid var(--border2, var(--border)); border-radius: var(--r-sm); box-shadow: 0 10px 28px rgba(15, 23, 42, .18); max-height: 320px; overflow-y: auto; text-align: left; }
+.lk-sg { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 9px 12px; cursor: pointer; font-size: 13.5px; color: var(--text); }
+.lk-sg + .lk-sg { border-top: 1px solid var(--divider, var(--border)); }
+.lk-sg.on, .lk-sg:hover { background: var(--navy-s); }
+.lk-sg-v { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-sg-s { font-size: 12px; color: var(--muted); white-space: nowrap; flex: none; }
+.lk-sg mark { background: transparent; color: var(--navy); font-weight: 700; }
 </style>
 <style id="design-v2">
 /* ═════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -4576,7 +4583,7 @@ th,
               <option value="doctor">Doctor</option>
             </select>
           </div>
-          <div class="fg" style="margin:0;flex:1;min-width:180px"><label class="fl">Exact value</label>
+          <div class="fg" style="margin:0;flex:1;min-width:180px"><label class="fl">Look for</label>
             <input class="fi" id="vlookupValue" placeholder="Exact match, not partial…" onkeydown="if(event.key==='Enter'){event.preventDefault();runVlookup();}">
           </div>
           <button class="btn-p" style="margin:0" onclick="runVlookup()">Look Up →</button>
@@ -19520,6 +19527,84 @@ async function runVlookup() {
 // 'Tech Marked As Unknown' tech_notes marker (see 'check_in') -- pulled
 // back out here for display. tech_notes is already escapeHtml()'d by
 // mapServiceRow, so the extracted reason is safe to render as-is.
+// ── Suggestions while typing (clinic names, doctors, serials, SWIDs) for the two lookups ─────────────────────────────────────────
+function lookupSuggestions(kind, text) {
+  const q = String(text || '').trim().toLowerCase();
+  if (q.length < 2) return [];
+  const rows = (APP.data.service || []).filter(r => historyIsLive(r));
+  const out = [];
+  const counted = (pick, hit, sub, limit) => {
+    const m = new Map();
+    rows.forEach(r => { const v = pick(r); if (!v || !hit(v.toLowerCase())) return; const k = v.toLowerCase(); const e = m.get(k) || { value: v, n: 0, sub: sub ? sub(r) : '' }; e.n++; m.set(k, e); });
+    return [...m.values()].sort((a, b) => (b.value.toLowerCase().startsWith(q) - a.value.toLowerCase().startsWith(q)) || b.n - a.n).slice(0, limit);
+  };
+  if (kind === 'clinic' || kind === 'both') {
+    counted(r => historyPlain(r.clinic || ''), v => v.includes(q), null, kind === 'both' ? 4 : 8).forEach(e => out.push({ value: e.value, sub: e.n + (e.n === 1 ? ' record' : ' records'), kind: 'clinic' }));
+  }
+  if (kind === 'doctor') {
+    counted(r => historyPlain(r.doctor || ''), v => v.includes(q), null, 8).forEach(e => out.push({ value: e.value, sub: e.n + (e.n === 1 ? ' record' : ' records'), kind: 'doctor' }));
+  }
+  if ((kind === 'serial' || kind === 'both') && q.length >= 3) {
+    const seen = new Set();
+    rows.forEach(r => { const sn = String(r.app_sn || ''); if (sn && sn.toLowerCase().includes(q) && !seen.has(sn) && seen.size < (kind === 'both' ? 4 : 8)) { seen.add(sn); out.push({ value: sn, sub: historyPlain(r.clinic || ''), kind: 'serial' }); } });
+  }
+  if (kind === 'swid') {
+    const seen = new Set();
+    rows.forEach(r => { const sw = String(r.swid || ''); if (sw && sw !== '0' && sw.startsWith(q) && !seen.has(sw) && seen.size < 8) { seen.add(sw); out.push({ value: sw, sub: historyPlain(r.clinic || ''), kind: 'swid' }); } });
+  }
+  return out;
+}
+let lkSuggestState = { input: null, items: [], idx: -1 };
+// one floating list, placed under whichever box is being typed in (so no panel can clip it)
+function lkSuggestBox(input, create) {
+  let box = document.getElementById('lkSuggestBox');
+  if (!box && create) { box = document.createElement('div'); box.id = 'lkSuggestBox'; box.className = 'lk-suggest'; box.style.display = 'none'; document.body.appendChild(box); }
+  if (box && create && input) {
+    const r = input.getBoundingClientRect();
+    box.style.left = r.left + 'px'; box.style.top = (r.bottom + 4) + 'px'; box.style.width = r.width + 'px';
+    box.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 16) + 'px';
+  }
+  return box;
+}
+function lkSuggestClose() {
+  if (lkSuggestState.input) { const b = lkSuggestBox(lkSuggestState.input, false); if (b) b.style.display = 'none'; }
+  lkSuggestState = { input: null, items: [], idx: -1 };
+}
+function lkSuggestRender() {
+  const { input, items, idx } = lkSuggestState; if (!input) return;
+  const box = lkSuggestBox(input, true), q = input.value.trim();
+  if (!items.length) { box.style.display = 'none'; return; }
+  const hl = (v) => { const i = v.toLowerCase().indexOf(q.toLowerCase()); return i < 0 ? escapeHtml(v) : escapeHtml(v.slice(0, i)) + '<mark>' + escapeHtml(v.slice(i, i + q.length)) + '</mark>' + escapeHtml(v.slice(i + q.length)); };
+  box.innerHTML = items.map((it, i) => '<div class="lk-sg' + (i === idx ? ' on' : '') + '" data-i="' + i + '"><span class="lk-sg-v">' + hl(it.value) + '</span><span class="lk-sg-s">' + escapeHtml(it.sub || '') + '</span></div>').join('');
+  box.style.display = 'block';
+}
+function lkSuggestPick(i) {
+  const { input, items } = lkSuggestState; const it = items[i]; if (!input || !it) return;
+  input.value = it.value; lkSuggestClose();
+  if (input.id === 'vlookupValue') runVlookup(); else if (input.id === 'serialLookupInput') submitSerialLookup();
+}
+function lkSuggestUpdate(input) {
+  let kind = 'both';
+  if (input.id === 'vlookupValue') { const f = document.getElementById('vlookupField')?.value; kind = f === 'app_sn' ? 'serial' : f; }
+  lkSuggestState = { input, items: lookupSuggestions(kind, input.value), idx: -1 };
+  lkSuggestRender();
+}
+document.addEventListener('input', (e) => { const t = e.target; if (t && (t.id === 'vlookupValue' || t.id === 'serialLookupInput')) lkSuggestUpdate(t); });
+document.addEventListener('keydown', (e) => {
+  const st = lkSuggestState; if (!st.input || e.target !== st.input) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!st.items.length) return; e.preventDefault(); st.idx = (st.idx + (e.key === 'ArrowDown' ? 1 : -1) + st.items.length) % st.items.length; lkSuggestRender(); }
+  else if (e.key === 'Enter' && st.idx >= 0) { e.preventDefault(); e.stopPropagation(); lkSuggestPick(st.idx); }
+  else if (e.key === 'Escape') { lkSuggestClose(); }
+}, true);
+document.addEventListener('mousedown', (e) => {
+  const row = e.target.closest && e.target.closest('.lk-sg');
+  if (row) { e.preventDefault(); lkSuggestPick(Number(row.dataset.i)); return; }
+  if (lkSuggestState.input && e.target !== lkSuggestState.input) lkSuggestClose();
+});
+document.addEventListener('change', (e) => { if (e.target && e.target.id === 'vlookupField') lkSuggestClose(); });
+window.addEventListener('resize', lkSuggestClose);
+document.addEventListener('scroll', (e) => { if (lkSuggestState.input && !(e.target && e.target.id === 'lkSuggestBox')) lkSuggestClose(); }, true);
+
 function unknownSnReasonFrom(techNotes) {
   const m = /Tech Marked As Unknown(?::\s*(.*?))?(?:\s\|\s|$)/.exec(techNotes||'');
   return m && m[1] ? m[1] : '';
