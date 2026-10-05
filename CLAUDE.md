@@ -173,6 +173,8 @@ from the outside (fetch the live URL; run the checks against it).
 
 Staging deploys are the same API call without `target`, then re-point the staging alias.
 
+**What the live file actually is (found 2026-10-05):** the readable source with CSS comments stripped (postcss) and only the main inline `<script>` minified by terser (`mangle:false, compress:false`); everything else, including HTML comments, is untouched. No commit matches it exactly. The proven way to build the production file is: new build minus anything deliberately held back, after checking that no statement or line on live is unique (see `scratchpad/prodpatch/provenance*.js`), then compare a real export from live vs the patched file. Production ships ONE file, `index.html`.
+
 ---
 
 ## 7. Known traps in this codebase (each one has already caused a real bug)
