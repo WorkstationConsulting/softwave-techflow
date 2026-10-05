@@ -197,6 +197,7 @@ Staging deploys are the same API call without `target`, then re-point the stagin
   internal service completes ("Internal TRT Stock service complete (auto-billed, no Final QC
   required)", 80+ times). Proof a unit left is a **tracking number or a Scan to Ship
   confirmation**. `replacementAlreadyShipped` requires it.
+- **A ticket hidden from Final QC (found 2026-10-05, OP155S008136 New Orleans Saints).** `replacementAlreadyShipped` hid a replacement ticket because the same serial had shipped on another ticket three days EARLIER. A shipment from before the ticket existed is not proof its replacement left; the rule now ignores it. `scratchpad/test_hidden_final_qc.js` asserts the rules on real rows (nothing Pending Final QC is hidden without being listed in the on-screen notice; no ticket is hidden by an older shipment) and fails on the old code. Run it after ANY change to the Final QC list filters (`list_final_qc`, `isStockServiceJob`, `fulfilledUnderReplacementIds`, `replacementAlreadyShipped`).
 - **`replacementJobFor` / `isStockServiceJob`** are load-bearing: a stock unit worked for a
   clinic creates TWO records under the clinic's name. Trace relationships through
   `outgoing_service_job_id`, never by guessing serials. Auto-merge was wrongly merging these
