@@ -24185,8 +24185,9 @@ function isOutgoingShockSuspicious(r) {
 // "preserve both" without needing to alter what shipping_type itself
 // pulls from.
 // A unit returned to TRT Stock is TRT Stock in the system, but its billing line stays under the clinic it came from (Isaac 2026-10-05).
+// Only units returned with Complete service (they carry the "Returned to TRT Stock from" note): older units keep exporting exactly as they always did.
 function returnedUnitBillClinic(r) {
-  return (r && clinicIsTrtStock(r.clinic) && r.bill_clinic && !clinicIsTrtStock(r.bill_clinic)) ? r.bill_clinic : '';
+  return (r && clinicIsTrtStock(r.clinic) && r.bill_clinic && !clinicIsTrtStock(r.bill_clinic) && /Returned to TRT Stock from /.test(r.tech_notes || '')) ? r.bill_clinic : '';
 }
 function accountingRowFields(r) {
   const shockActual = normalizeShockCount(r.shock_actual, r.app_type);
