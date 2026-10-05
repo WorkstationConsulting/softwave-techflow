@@ -8853,7 +8853,11 @@ async function demoApi(action, p) {
       // REPAIR and CHECKED/CLEANED (no elec safety requirement even for
       // customer jobs) are unchanged -- straight to stocked, billed
       // immediately, exactly as before.
-      const needsElecSafetyInternal = ['REFURB','REPAIR-REFURB'].includes(wuInternal);
+      // CHANGED (2026-10-05, Isaac: "No plain TRT stock name goes into final qc... a TRT stock refurb should be billed as soon as a tech
+      // finished"): internal TRT Stock work never goes to Final QC. The electrical safety test is asked later, only when the unit is used
+      // as a replacement and goes out to a clinic, the work was a refurb, and the serial's recharge sheet never had it (see
+      // replacementSnNeedsElecBackfill and the replacement auto-pass check in case 'final_qc'). The 2026-09-11 routing above is retired.
+      const needsElecSafetyInternal = false;
       const patch = needsElecSafetyInternal ? {
         status: 'pending_final_qc', qc_status: 'pending',
         app_type: p.app_type, work_done: p.work_done,
@@ -8908,7 +8912,8 @@ async function demoApi(action, p) {
       // Non-blocking, same posture as every other billing write in this
       // app (see case 'final_qc') -- the status update above already
       // succeeded and must not be rolled back over a billing hiccup.
-      if (billErr) toast(friendlyError(billErr, 'Completed, but saving the billing entry failed'));
+      // the stock trigger (migration 79) normally creates this line the moment the status becomes 'stocked'; a duplicate here is expected, not an error
+      if (billErr && billErr.code !== '23505' && !/duplicate|already exists|unique/i.test(billErr.message || '')) toast(friendlyError(billErr, 'Completed, but saving the billing entry failed'));
       advanceStockCondition(locked[0].app_sn, 'ready');
       sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', locked[0].app_sn).then(()=>{});
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',

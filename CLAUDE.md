@@ -383,6 +383,14 @@ the Supabase management API. Several scripts there contain credentials: **never 
     pop-up "Being sent to TRT Stock. It will be replaced upon call or availability.", then the unit goes to TRT Stock with the note
     "Returned to TRT Stock from <clinic> · replacement pending"; NO new Waiting list (Alexa and Kevin track it in the Important Spreadsheet
     when the clinic calls). Sent to MTS keeps the old Waiting for Replacement behaviour. `stockPileClinicHtml` reads the note for "Came from".
+    **Billing line of a returned unit** stays under the CLINIC (billing_entries.clinic_name/swid, replacement serial or "No replacement yet");
+    the service record is TRT Stock. Export and Billing Log read `bill_clinic` (`returnedUnitBillClinic`). Line type kept TRT_STOCK_SERVICE ($0):
+    whether the clinic is charged is an open question for Isaac/Amanda.
+    **Electrical safety rule (Isaac 2026-10-05):** plain TRT Stock work (REFURB/REPAIR-REFURB too) is billed when the tech finishes and NEVER goes
+    to Final QC (`complete_internal_stock`, `needsElecSafetyInternal = false`; the 2026-09-11 routing is retired; `scratchpad/test_internal_refurb.js`).
+    ES is asked only when the unit goes out to a clinic as a replacement AND the work was a refurb AND the serial's recharge sheet has no ES
+    readings (`replacementSnNeedsElecBackfill` + the replacement auto-pass check). The 7 TRT-stock-named refurbs already sitting in Final QC were
+    not touched. Flow diagram for Isaac: Desktop\TechFlow flow diagram (`scratchpad/make_flow_diagram.js`).
 
 ---
 
