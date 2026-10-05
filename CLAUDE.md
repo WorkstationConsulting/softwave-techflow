@@ -391,6 +391,12 @@ the Supabase management API. Several scripts there contain credentials: **never 
     ES is asked only when the unit goes out to a clinic as a replacement AND the work was a refurb AND the serial's recharge sheet has no ES
     readings (`replacementSnNeedsElecBackfill` + the replacement auto-pass check). The 7 TRT-stock-named refurbs already sitting in Final QC were
     not touched. Flow diagram for Isaac: Desktop\TechFlow flow diagram (`scratchpad/make_flow_diagram.js`).
+    **Ledger UI hidden (2026-10-05 call):** `ledgerUiOn()` returns false, so the Replacements preview, the Lookup "Where this unit is now" box, the chips
+    and the Client History strip never render, even in a browser with `?ledger=1` (the quiet recording is untouched). "Where it is now" comes from the
+    unit's newest record: "Assigned to <clinic>". Client History VLOOKUP by clinic/doctor/SWID now searches the JOB records (the customers table has
+    only a handful of clinics) and clinic/doctor match part of a name; App SN stays exact. Test: `scratchpad/test_call_fixes.js`.
+    **Pending, needs Tobiloba:** moving 5 TRT-stock refurbs out of Final QC (SW-2504, 2654, 2806, 2944, 3112) was blocked for Claude; SQL was handed over.
+    Not to move: SW-2545, 2977, 3005 (already shipped out as replacements) and SW-2553 (unit already in stock as SW-2941).
 
 ---
 

@@ -4569,7 +4569,7 @@ th,
              search below it. -->
         <div class="panel pp" style="margin-bottom:12px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
           <div class="fg" style="margin:0"><label class="fl">VLOOKUP — look up by</label>
-            <select class="fi" id="vlookupField" style="width:130px">
+            <select class="fi" id="vlookupField" style="width:130px" onchange="document.getElementById('vlookupValue').placeholder = (this.value === 'clinic' || this.value === 'doctor') ? 'Name, or part of the name\u2026' : 'Exact match, not partial\u2026'">
               <option value="app_sn">App SN</option>
               <option value="swid">SWID</option>
               <option value="clinic">Clinic</option>
@@ -7803,9 +7803,24 @@ async function demoApi(action, p) {
         const a = D.applicators.find(x => (x.app_sn||'').toLowerCase() === val);
         return a ? {type:'applicator', row:a} : null;
       }
-      const custField = p.field === 'swid' ? 'swid' : p.field === 'doctor' ? 'primary_doctor' : 'clinic';
-      const c = D.customers.find(x => String(x[custField]||'').toLowerCase() === val);
-      return c ? {type:'customer', row:c} : null;
+      // The customers list only has a handful of clinics; the real names live on the job records, so search those (Isaac 2026-10-05:
+      // "Amazing Grace" found nothing). Clinic and Doctor match part of a name; SWID stays exact.
+      const groups = new Map();
+      (D.service || []).forEach(r => {
+        if (!historyIsLive(r)) return;
+        const clinicPlain = historyPlain(r.clinic || ''), doctorPlain = historyPlain(r.doctor || '');
+        const hit = p.field === 'swid' ? String(r.swid || '').toLowerCase() === val
+          : p.field === 'doctor' ? doctorPlain.toLowerCase().includes(val)
+          : clinicPlain.toLowerCase().includes(val);
+        if (!hit || !clinicPlain) return;
+        const key = clinicPlain.toLowerCase() + '|' + String(r.swid || '');
+        let g = groups.get(key);
+        if (!g) { g = { swid: r.swid || '', clinic: r.clinic, primary_doctor: r.doctor || '', service_count: 0, last_arrival: '', last_technician: '' }; groups.set(key, g); }
+        g.service_count++;
+        if (!g.last_arrival || (r.date || '') > g.last_arrival) { g.last_arrival = r.date || ''; g.last_technician = r.technician || ''; if (r.doctor) g.primary_doctor = r.doctor; }
+      });
+      const rows = [...groups.values()].sort((a, b) => b.service_count - a.service_count).slice(0, 15);
+      return rows.length ? {type:'customers', rows} : null;
     }
     case 'get_applicator': {
       const app = D.applicators.find(a=>a.app_sn===p.app_sn);
@@ -10220,7 +10235,7 @@ function buildNav() {
     sections = [...sections, { section: 'DELEGATED', items: [{id:'admin', icon:'admin', label:'Final QC Queue'}] }];
   }
   // Replacements workspace (2026-10-03): admin only, and only where the ledger flag has been switched on.
-  if (role === 'admin' && ledgerFlagOn()) {
+  if (role === 'admin' && ledgerFlagOn() && ledgerUiOn()) {
     sections = [...sections, { section: 'PREVIEW', items: [{id:'replacements', icon:'truck', label:'Replacements'}] }];
   }
   nav.innerHTML = '';
@@ -10397,7 +10412,7 @@ function goTo(id, el) {
 let LEDGER_VIEW = { at: 0, busy: null, cases: {}, bySn: {}, stock: {}, state: {}, es: [] };
 let LEDGER_OBSERVER = null;
 function ledgerChipSpan(kind, r) {
-  if (!ledgerFlagOn()) return '';
+  if (!ledgerFlagOn() || !ledgerUiOn()) return '';
   ledgerObserveStart();
   const sn = String(kind === 'qc' ? (r.replacement_sn || r.app_sn || '') : (r.app_sn || '')).trim().toUpperCase();
   return '<span class="ledger-chip" data-kind="' + kind + '" data-sn="' + escapeHtml(sn) + '" data-req="' + escapeHtml(r.request_id || '') + '" style="display:block;font-size:10px;font-weight:400;color:var(--muted);margin-top:2px"></span>';
@@ -10441,7 +10456,7 @@ function ledgerEsFor(sn) {
 }
 async function ledgerFillChips() {
   const chips = [...document.querySelectorAll('.ledger-chip:not([data-done])')];
-  if (!chips.length || !ledgerFlagOn()) return;
+  if (!chips.length || !ledgerFlagOn() || !ledgerUiOn()) return;
   if (!(await ledgerLoadView())) { chips.forEach(c => c.setAttribute('data-done', '1')); return; }
   chips.forEach(c => {
     const kind = c.getAttribute('data-kind'), sn = c.getAttribute('data-sn'), req = c.getAttribute('data-req'), W = LEDGER_WORDS;
@@ -10474,7 +10489,7 @@ async function ledgerRead(fnOrView, args, isRpc) {
   } catch (e) { return null; }
 }
 async function ledgerLookupStrip(query) {
-  if (!ledgerFlagOn()) return;
+  if (!ledgerFlagOn() || !ledgerUiOn()) return;
   const sn = String(query || '').trim().toUpperCase();
   const resultEl = document.getElementById('serialLookupResult');
   if (!sn || !resultEl) return;
@@ -10502,7 +10517,7 @@ async function ledgerLookupStrip(query) {
   resultEl.appendChild(box);
 }
 async function ledgerHistoryStrip(rows, q) {
-  if (!ledgerFlagOn()) return;
+  if (!ledgerFlagOn() || !ledgerUiOn()) return;
   const names = [...new Set((rows || []).map(r => ledgerPlain(r.clinic)).filter(Boolean))];
   const sheet = document.getElementById('historySheet');
   if (!sheet || names.length !== 1) return;
@@ -10541,6 +10556,9 @@ async function ledgerOwedCount() {
 // (rep_*, qc_*, ship_*) added by migration 83. Until that migration is applied the database answers "does not
 // exist" and this screen says so plainly. The commands themselves check who you are, that the case has not changed
 // since you loaded it, and that a retry cannot act twice (idempotency key per opened form).
+// The ledger's visible parts (the Replacements preview in the menu, the Where-this-unit-is-now box, the small chips, the Client History strip)
+// are hidden for now: Isaac does not understand them yet and they contradicted the real status (2026-10-05 call). Flip to true to bring them back.
+function ledgerUiOn() { return false; }
 function ledgerFlagOn() {
   try {
     const m = /[?&]ledger=([01])/.exec(location.search);
@@ -10575,7 +10593,7 @@ function replActions(r) {
   return b.join('');
 }
 async function renderReplacements() {
-  if (!ledgerFlagOn() || APP.session.role !== 'admin') return;
+  if (!ledgerFlagOn() || !ledgerUiOn() || APP.session.role !== 'admin') return;
   const notice = document.getElementById('replacementsNotice');
   const list = document.getElementById('replacementsList');
   const stockList = document.getElementById('replacementsStockList');
@@ -19466,7 +19484,7 @@ async function runVlookup() {
   if (!value) { resultEl.innerHTML = '<div class="empty-state compact">Enter a value to look up</div>'; return; }
   const result = await api('vlookup_history', {field, value});
   if (!result) {
-    resultEl.innerHTML = `<div class="empty-state compact">No exact match for "${escapeHtml(value)}"</div>`;
+    resultEl.innerHTML = `<div class="empty-state compact">${(field === 'clinic' || field === 'doctor') ? 'Nothing matching' : 'No exact match for'} "${escapeHtml(value)}"</div>`;
     return;
   }
   const fieldLabel = {app_sn:'App SN', swid:'SWID', clinic:'Clinic', doctor:'Doctor'}[field];
@@ -19481,6 +19499,10 @@ async function runVlookup() {
         <td style="font-size:11px;color:var(--muted)">${a.last_serviced||'—'}</td><td style="font-size:11px;color:var(--muted)">${a.last_technician||'—'}</td>
         <td><button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="showAppHistory('${a.app_sn}')">View History →</button></td>
       </tr></tbody></table></div>`;
+  } else if (result.type === 'customers') {
+    resultEl.innerHTML = '<div class="tbl-wrap"><table><thead><tr><th>SWID</th><th>Clinic</th><th>Doctor</th><th>Service Records</th><th>Last Arrival</th><th>Last Tech</th><th></th></tr></thead><tbody>' +
+      result.rows.map(c => '<tr><td class="mono">' + (c.swid || '\u2014') + '</td><td>' + (c.clinic || '\u2014') + '</td><td>' + (c.primary_doctor || 'No doctor on file') + '</td><td>' + (c.service_count || 0) + '</td><td style="font-size:11px;color:var(--muted)">' + (c.last_arrival || '\u2014') + '</td><td style="font-size:11px;color:var(--muted)">' + (c.last_technician || '\u2014') + '</td><td><button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pivotToClinic(\'' + jsAttr(historyPlain(c.clinic)) + '\')">View Applicators \u2192</button></td></tr>').join('') +
+      '</tbody></table></div>';
   } else {
     const c = result.row;
     resultEl.innerHTML = `<div class="tbl-wrap"><table><thead><tr>
@@ -19677,7 +19699,7 @@ function historyWhereNow(a) {
     });
     if (last && last.r.status === 'Shipped' && !clinicIsTrtStock(last.r.clinic)) {
       const via = last.asRepl && !last.own ? ' as a replacement' : '';
-      return (last.r.tracking || last.r.confirmed_shipped_at ? 'Sent to ' : 'Assigned to ') + last.r.clinic + via + (last.r.date ? ' · ' + last.r.date : '');
+      return 'Assigned to ' + last.r.clinic + (via ? ' \u00b7 sent out as a replacement' : '') + (last.r.date ? ' \u00b7 ' + last.r.date : '');
     }
   }
   const st = APP.data.stockState[(a.app_sn || '').trim().toUpperCase()];
