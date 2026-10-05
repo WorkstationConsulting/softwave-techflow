@@ -6704,6 +6704,26 @@ function mapServiceRow(r, qc) {
   };
 }
 
+// Compares what was loaded with how many rows the database really has (a cheap count, at most once every 5 minutes). A shortfall means the
+// server returned less than it holds -- the silent 1,000-row cap, or any other limit we did not know about.
+let billingLoadCheckedAt = 0;
+async function verifyBillingLoad(billLen, qcLen) {
+  if (Date.now() - billingLoadCheckedAt < 300000) return;
+  billingLoadCheckedAt = Date.now();
+  try {
+    const [b, q] = await Promise.all([
+      sb.from('billing_entries').select('billing_id', { count: 'exact', head: true }),
+      sb.from('qc_events').select('qc_event_id', { count: 'exact', head: true }),
+    ]);
+    const shortB = (b.count || 0) - billLen, shortQ = (q.count || 0) - qcLen;
+    // a few rows can be created between the two requests; a real cap loses hundreds
+    if (shortB > 5 || shortQ > 5) {
+      toast('Only part of the billing / QC records loaded (' + billLen + ' of ' + b.count + ' billing, ' + qcLen + ' of ' + q.count + ' QC). Tracking numbers may look blank. Press Sync, and tell Tobiloba if this stays.');
+      try { if (window.Sentry && Sentry.captureMessage) Sentry.captureMessage('Billing load incomplete: ' + billLen + '/' + b.count + ' billing, ' + qcLen + '/' + q.count + ' qc'); } catch (e) {}
+    }
+  } catch (e) { /* a failed count must never get in the way of the shop */ }
+}
+
 async function refreshServiceData() {
   // A flat "500 most recent regardless of status" query silently starts
   // hiding active jobs once >500 requests accumulate (~7 weeks at ~300
@@ -6739,7 +6759,7 @@ async function refreshServiceData() {
   // requestIds either -- one open (not-yet-exited) stint per app_sn -- so
   // it rides in the same Promise.all rather than adding a fourth
   // sequential round trip on every refresh.
-  const [{ data: qcRows }, { data: billRows }, { data: stockRows }] = await Promise.all([
+  const [{ data: qcRows, error: qcLoadErr }, { data: billRows, error: billLoadErr }, { data: stockRows }] = await Promise.all([
     // performed_at added (2026-09-13 call, Isaac): needed to tell "failed
     // final QC today" apart from "ever failed final QC" -- see
     // qc_final_failed_today below, feeding "First-Pass Yield · Today"'s
@@ -6757,6 +6777,10 @@ async function refreshServiceData() {
     fetchByIdChunks((ids) => sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type,billing_created_at').in('request_id', ids).order('billing_id'), requestIds),
     fetchAllRows(() => sb.from('current_stock_state').select('app_sn,condition,source,entered_at').order('app_sn')),
   ]);
+  // Never fail quietly: a half-loaded billing list shows blank tracking numbers and ship dates with no error, which is how an accounting
+  // export goes out wrong. Say so (see verifyBillingLoad).
+  if (qcLoadErr || billLoadErr) toast('Some billing / QC details did not load, so tracking numbers or ship dates may look blank. Press Sync to try again.');
+  else verifyBillingLoad((billRows || []).length, (qcRows || []).length);
   const stockState = {};
   (stockRows||[]).forEach(s => { stockState[s.app_sn] = s; });
   APP.data.stockState = stockState;
