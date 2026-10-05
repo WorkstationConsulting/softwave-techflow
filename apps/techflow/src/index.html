@@ -3518,6 +3518,7 @@ th,
                setSub target, DB status string) is untouched, same
                display-only rename pattern as RTS -> TRT Stock earlier. -->
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Held Units <span class="stab-badge" id="backlogTabCount">0</span></div>
+          <div class="stab" id="stabCarts" style="display:none" onclick="setSub(this,'sub-carts')">Waiting on Carts <span class="stab-badge" id="cartsTabCount">0</span></div>
           <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
           <!-- Client-requested (2026-08-17): "add the confirmed shipped
                tab to the bottom for everyone to see" -- no visibility
@@ -3960,6 +3961,25 @@ th,
               <table>
                 <thead><tr><th>Clinic</th><th>App SN</th><th>SWID</th><th>Work</th><th>Days In</th><th></th></tr></thead>
                 <tbody id="backlogTabBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="subview" id="sub-carts">
+          <div class="panel">
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="p-title">Waiting on Carts</span>
+                <span class="p-meta" id="cartsSummary">service finished, unit still at the station until cartridges arrive</span>
+              </div>
+              <button class="tb-btn" id="cartsSendBtn" style="padding:6px 12px;background:var(--navy);color:#fff;border-color:transparent" onclick="releaseSelectedCarts()" disabled>Send to Final QC</button>
+            </div>
+            <div id="cartsKpis" style="display:flex;gap:10px;flex-wrap:wrap;padding:0 16px 10px"></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th style="width:28px"><input type="checkbox" id="cartsAll" onchange="toggleCartsAll(this.checked)" autocomplete="off"></th><th>Clinic</th><th>App SN</th><th>Work</th><th>Technician</th><th>Service completed</th><th>Waiting</th></tr></thead>
+                <tbody id="cartsTabBody"></tbody>
               </table>
             </div>
           </div>
@@ -6333,6 +6353,8 @@ const STATUS_TO_DB = {
   // status CHECK; both KPI functions that read status use allow-lists, so a
   // merged ticket leaves the backlog and throughput numbers by itself.
   'Merged':'merged',
+  // Isaac 2026-10-05: service finished by the tech, but the unit is still at their station until cartridges arrive. Migration 85.
+  'Waiting for Carts':'waiting_carts',
 };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
 // Next Day Air Early/Next Day Air/2nd Day Air/Pickup already have canonical
@@ -6754,6 +6776,8 @@ function mapServiceRow(r, qc) {
     // read back into the row before now -- a real, if minor, pre-existing
     // gap this surfaces for the first time.
     cartridges_received: r.cartridges_received||'',
+    waiting_carts_at: r.waiting_carts_at||'', waiting_carts_by: techIdToName(r.waiting_carts_by),
+    carts_released_at: r.carts_released_at||'', carts_released_by: techIdToName(r.carts_released_by),
     priority: PRIORITY_FROM_DB[r.priority] || 'Regular',
     requested_priority: PRIORITY_FROM_DB[r.requested_priority] || '',
     technician: techIdToName(r.technician), parts_replaced: escapeHtml(r.parts_replaced),
@@ -6814,13 +6838,15 @@ async function refreshServiceData() {
   //
   // 'merged' is deliberately absent: a merged ticket is finished work, so it
   // loads with the historical rows, not the active ones.
-  const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order','backlog','credit_hold'];
+  const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order','backlog','credit_hold','waiting_carts'];
   const [{ data: activeRows, error: activeErr }, { data: recentRows, error: recentErr }] = await Promise.all([
     fetchAllRows(() => sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false})),
     fetchAllRows(() => sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false})),
   ]);
   if (activeErr || recentErr) { toast('Load service data failed: '+(activeErr||recentErr).message); return; }
   const rows = [...(activeRows||[]), ...(recentRows||[])];
+  // Waiting on carts only works once migration 85 is in the database (the new columns come back with select('*')).
+  if (rows.length) APP.cartsReady = ('waiting_carts_at' in rows[0]);
   const requestIds = rows.map(r => r.request_id);
   if (!requestIds.length) { APP.data.service = []; return; }
 
@@ -8231,6 +8257,7 @@ async function demoApi(action, p) {
     case 'update_status': {
       const patch = {};
       if (p.status === 'Done') { patch.status = 'pending_final_qc'; patch.work_completed_at = new Date().toISOString(); } // Room QC stage removed -- straight to Final QC
+      else if (p.status === 'Waiting for Carts') { const nowIso = new Date().toISOString(); patch.status = 'waiting_carts'; patch.work_completed_at = nowIso; patch.waiting_carts_at = nowIso; patch.waiting_carts_by = APP.session.user_id; }
       else if (p.status) patch.status = STATUS_TO_DB[p.status] || p.status;
       if (p.work_done) {
         patch.work_done = p.work_done;
@@ -8546,11 +8573,30 @@ async function demoApi(action, p) {
       // watch for; a plain work-in-progress save is logged too, just less
       // prominently worded.
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action: p.status === 'Done' ? 'Sent to Final QC' : 'Work saved',
+        action: p.status === 'Done' ? 'Sent to Final QC' : p.status === 'Waiting for Carts' ? 'Service completed: waiting on carts' : 'Work saved',
         detail: p.work_done || '', request_id:p.request_id, app_sn:updated[0].app_sn,
         entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
+    }
+    case 'release_carts': {
+      // The cartridges arrived: the unit goes to Final QC and is dated from NOW (when it was brought out), while
+      // work_completed_at keeps the day the technician finished the service.
+      const ids = (p.request_ids || []).filter(Boolean);
+      if (!ids.length) return null;
+      const relAt = new Date().toISOString();
+      const { data: rel, error: relErr } = await withRetry(() => sb.from('service_requests')
+        .update({status:'pending_final_qc', carts_released_at: relAt, carts_released_by: APP.session.user_id})
+        .in('request_id', ids).eq('status', 'waiting_carts').eq('voided', false)
+        .select('request_id,app_sn,waiting_carts_at'), {label:'Send to Final QC'});
+      if (relErr) { toast(friendlyError(relErr, 'Send to Final QC failed')); return null; }
+      (rel || []).forEach(x => {
+        sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+          action:'Sent to Final QC (carts arrived)', detail:'Waited on carts: ' + fmtWaitDur(new Date(relAt) - new Date(x.waiting_carts_at || relAt)),
+          request_id:x.request_id, app_sn:x.app_sn, entity_type:'service_request'}).then(()=>{});
+      });
+      await refreshServiceData();
+      return rel || [];
     }
     case 'final_qc': {
       // Ships immediately on pass -- "Shipped" (this status) and "Confirmed
@@ -11200,8 +11246,10 @@ function fulfilledUnderReplacementIds(rows) {
   }
   return done;
 }
+// The moment a unit entered Final QC: when it was brought out after waiting on carts, otherwise when the tech sent it.
+function finalQcSentAt(r) { return (r && (r.carts_released_at || r.work_completed_at)) || ''; }
 function sortFinalQcByDateSentToQc(rows) {
-  return rows.sort((a, b) => (a.work_completed_at||'').localeCompare(b.work_completed_at||''));
+  return rows.sort((a, b) => finalQcSentAt(a).localeCompare(finalQcSentAt(b)));
 }
 
 // ── Leithan's inline Electrical Safety (§10) + sign-off ─────────────────
@@ -11703,15 +11751,15 @@ function isEndOfShopDay() {
 // Returns the two notices for the top of the board, as HTML.
 function finalQcNoticesHtml(rows) {
   const today = currentShopDay();
-  const overdue = rows.filter(r => r.work_completed_at &&
-    workDaysBetween(shopDayFromTs(r.work_completed_at), today) > FINAL_QC_OVERDUE_DAYS);
-  const todayCount = rows.filter(r => r.work_completed_at &&
-    shopDayFromTs(r.work_completed_at) === today).length;
+  const overdue = rows.filter(r => finalQcSentAt(r) &&
+    workDaysBetween(shopDayFromTs(finalQcSentAt(r)), today) > FINAL_QC_OVERDUE_DAYS);
+  const todayCount = rows.filter(r => finalQcSentAt(r) &&
+    shopDayFromTs(finalQcSentAt(r)) === today).length;
   let out = '';
   if (overdue.length) {
     const oldest = overdue.reduce((a, b) =>
-      a.work_completed_at < b.work_completed_at ? a : b);
-    const oldestDays = workDaysBetween(shopDayFromTs(oldest.work_completed_at), today);
+      finalQcSentAt(a) < finalQcSentAt(b) ? a : b);
+    const oldestDays = workDaysBetween(shopDayFromTs(finalQcSentAt(oldest)), today);
     out += `<div class="alert-strip">${ICONS.alertTriangle} ${overdue.length} unit${overdue.length === 1 ? '' : 's'} ` +
       `waiting more than ${FINAL_QC_OVERDUE_DAYS} working days \u2014 oldest is ${oldestDays} days (${escapeHtml(oldest.replacement_sn || oldest.app_sn || 'no serial')})</div>`;
   }
@@ -11735,7 +11783,7 @@ function finalQcNoticesHtml(rows) {
 function finalQcGroupedHtml(rows, rowHtml, dayOf) {
   const groups = new Map();
   for (const r of rows) {
-    const stamp = dayOf ? dayOf(r) : r.work_completed_at;
+    const stamp = dayOf ? dayOf(r) : finalQcSentAt(r);
     const day = stamp ? shopDayFromTs(stamp) : '';
     if (!groups.has(day)) groups.set(day, []);
     groups.get(day).push(r);
@@ -11758,9 +11806,14 @@ function finalQcGroupedHtml(rows, rowHtml, dayOf) {
 // Midday UTC so the label cannot slip a day against the stored date.
 // "Sent to Final QC Wed, Sep 30, 1:53 PM ET by Michael · 5 days ago" -- the day and time the technician sent it, in shop (Eastern) time.
 function finalQcSentLineHtml(r) {
-  if (!r || !r.work_completed_at) return '';
-  const t = new Date(r.work_completed_at); if (isNaN(t)) return '';
+  if (!r || !finalQcSentAt(r)) return '';
+  const t = new Date(finalQcSentAt(r)); if (isNaN(t)) return '';
   const when = t.toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  // Waited on cartridges: show service completed, how long it sat, and who brought it out.
+  if (r.carts_released_at && r.waiting_carts_at) {
+    const done = new Date(r.waiting_carts_at).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return '<div class="qi-sent">Service completed <b>' + done + ' ET</b>' + (r.technician ? ' by ' + r.technician : '') + ' \u00b7 waited ' + fmtWaitDur(new Date(r.carts_released_at) - new Date(r.waiting_carts_at)) + ' for carts \u00b7 sent to Final QC <b>' + when + ' ET</b>' + (r.carts_released_by ? ' by ' + r.carts_released_by : '') + '</div>';
+  }
   const days = Math.floor((Date.now() - t.getTime()) / 86400000);
   const age = days <= 0 ? 'today' : days === 1 ? '1 day ago' : days + ' days ago';
   const cls = days >= 5 ? 'bad' : days >= 2 ? 'warn' : '';
@@ -12358,6 +12411,7 @@ async function renderLiveRoom() {
   document.getElementById('liveKpisCompact').innerHTML =
     miniKpi('mini-warning', oldestWaitingLabel, 'Oldest Waiting Applicator', 'longest any Ready Queue unit has been waiting since check-in') +
     miniKpi('', avgWaitTime, 'Avg Wait Before Pickup', 'check-in \u2192 a tech grabbing it, working days') +
+    (cartsReady() ? miniKpi('mini-warning', (() => { const a = cartsAvgWaitMs(); return a == null ? '\u2014' : fmtWaitDur(a); })(), 'Avg Wait On Carts', 'service completed \u2192 sent to Final QC, last 90 days') : '') +
     miniKpi('mini-purple', avgRepairTime, 'Avg Repair Time', 'grabbed \u2192 work finished, working days') +
     miniKpi('mini-success', receivedToday, 'Received Today', 'units Taylor checked in today') +
     miniKpi('mini-success', completedToday.length, 'Completed Today', 'work finished today') +
@@ -13405,7 +13459,8 @@ function buildWorkDoneHtml(r) {
   ].join('');
   const statusRows = [
     jiField('Status', statusBadge(r.status, r)),
-    jiField('Sent to Final QC', r.work_completed_at ? new Date(r.work_completed_at).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
+    jiField('Service completed', r.waiting_carts_at ? new Date(r.waiting_carts_at).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
+    jiField('Sent to Final QC', finalQcSentAt(r) ? new Date(finalQcSentAt(r)).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
     jiField('Compliance Items Checked', compliance.length ? compliance.join(', ') : ''),
     jiField('Work Order ID', `<span class="mono">${escapeHtml(r.request_id)}</span>`),
   ].join('');
@@ -14227,7 +14282,69 @@ function matchesSnOrClinic(r, q) {
     || (r.clinic || '').toLowerCase().includes(q)
     || (r.replacement_sn || '').toLowerCase().includes(q);
 }
+// ── Waiting on carts (Isaac 2026-10-05) ──────────────────────────────────
+// A tech finishes the service and sends it, but the unit stays at the station until cartridges arrive, so it was
+// showing in Final QC under the day of completion, not the day it was brought out. Now: "Service completed: waiting on
+// carts" parks it here; "Send to Final QC" dates it from the moment it is brought out.
+function cartsReady() { return !!APP.cartsReady; }
+function fmtWaitDur(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '\u2014';
+  const m = Math.round(ms / 60000);
+  if (m < 60) return m + ' min';
+  const h = m / 60;
+  if (h < 48) return (h < 10 ? h.toFixed(1) : Math.round(h)) + ' h';
+  return (h / 24).toFixed(1).replace(/\.0$/, '') + ' days';
+}
+const cartsSel = new Set();
+function cartsWaitingRows() { return (APP.data.service || []).filter(r => r.status === 'Waiting for Carts' && !r.voided); }
+// Average over units already brought out in the last 90 days: service completed -> sent to Final QC.
+function cartsAvgWaitMs() {
+  const cutoff = Date.now() - 90 * 86400000;
+  const done = (APP.data.service || []).filter(r => r.carts_released_at && r.waiting_carts_at && new Date(r.carts_released_at).getTime() >= cutoff);
+  if (!done.length) return null;
+  return done.reduce((a, r) => a + (new Date(r.carts_released_at) - new Date(r.waiting_carts_at)), 0) / done.length;
+}
+function toggleCartRow(id, on) { if (on) cartsSel.add(id); else cartsSel.delete(id); renderCartsTab(); }
+function toggleCartsAll(on) { cartsWaitingRows().forEach(r => { if (on) cartsSel.add(r.request_id); else cartsSel.delete(r.request_id); }); renderCartsTab(); }
+function renderCartsTab() {
+  const tab = document.getElementById('stabCarts'); if (!tab) return;
+  const ready = cartsReady(), rows = cartsWaitingRows();
+  tab.style.display = (ready || rows.length) ? '' : 'none';
+  const badge = document.getElementById('cartsTabCount'); if (badge) badge.textContent = rows.length;
+  const body = document.getElementById('cartsTabBody'); if (!body) return;
+  [...cartsSel].forEach(id => { if (!rows.some(r => r.request_id === id)) cartsSel.delete(id); });
+  rows.sort((a, b) => String(a.waiting_carts_at || a.work_completed_at).localeCompare(String(b.waiting_carts_at || b.work_completed_at)));
+  const now = Date.now();
+  const since = (r) => new Date(r.waiting_carts_at || r.work_completed_at).getTime();
+  body.innerHTML = rows.length ? rows.map(r => {
+    const when = new Date(since(r)).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return `<tr>
+      <td><input type="checkbox" autocomplete="off" ${cartsSel.has(r.request_id) ? 'checked' : ''} onchange="toggleCartRow('${jsAttr(r.request_id)}', this.checked)"></td>
+      <td>${r.clinic}</td><td class="mono">${escapeHtml(r.app_sn || '')}</td><td>${workBadge(r.work_done)}</td><td>${r.technician || '\u2014'}</td>
+      <td>${when} ET</td><td><b>${fmtWaitDur(now - since(r))}</b></td></tr>`;
+  }).join('') : '<tr><td colspan="7"><div class="empty-state">Nothing is waiting on cartridges</div></td></tr>';
+  const sendBtn = document.getElementById('cartsSendBtn');
+  if (sendBtn) { sendBtn.disabled = cartsSel.size === 0; sendBtn.textContent = cartsSel.size ? 'Send ' + cartsSel.size + ' to Final QC' : 'Send to Final QC'; }
+  const all = document.getElementById('cartsAll'); if (all) all.checked = rows.length > 0 && cartsSel.size === rows.length;
+  const avg = cartsAvgWaitMs(), longest = rows.length ? Math.max(...rows.map(r => now - since(r))) : null;
+  const kpi = (v, l) => `<div class="kpi-mini"><div class="kpi-mini-v">${v}</div><div class="kpi-mini-l">${l}</div></div>`;
+  const kp = document.getElementById('cartsKpis');
+  if (kp) kp.innerHTML = kpi(rows.length, 'Waiting now') + kpi(longest == null ? '\u2014' : fmtWaitDur(longest), 'Longest waiting') + kpi(avg == null ? '\u2014' : fmtWaitDur(avg), 'Avg wait on carts');
+}
+async function confirmWaitingOnCarts(id) {
+  if (!confirm('This will be waiting on carts.\n\nConfirm it in the Waiting on Carts tab when the cartridges arrive.')) return;
+  await saveInlineUpdate(id, true, false, true);
+}
+async function releaseSelectedCarts() {
+  const ids = [...cartsSel]; if (!ids.length) return;
+  const btn = document.getElementById('cartsSendBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Sending\u2026'; }
+  const res = await api('release_carts', { request_ids: ids });
+  if (res) { ids.forEach(i => cartsSel.delete(i)); toast(res.length + ' unit' + (res.length === 1 ? '' : 's') + ' sent to Final QC'); }
+  renderCartsTab(); renderActiveJobs(); renderMyHistory();
+}
+
 function renderBacklogTab() {
+  try { renderCartsTab(); } catch (e) { /* the tab must never break the Held Units screen */ }
   const allBacklog = APP.data.service.filter(r => r.status === 'Backlog');
   // backlogTabCount doubles as this tab's nav badge (see stabBacklog) --
   // always the true total, never the filtered search count.
@@ -15285,8 +15402,10 @@ async function renderActiveJobs() {
               const btnText = isRtsComplete ? 'Complete service →' : toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow && isMtsBound ? 'Send to MTS →' : isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
               const labelText = isRtsComplete ? (isMtsBound ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow && isMtsBound ? 'Sends to MTS' : isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
               const btnClick = isInternalComplete ? `checkRechargeSheetThenComplete('${r.request_id}')` : `saveInlineUpdate('${r.request_id}',true)`;
+              const showCarts = cartsReady() && btnText === 'Transfer to Final QC →';
               return `<button class="inline-done" id="jdone-${r.request_id}" onclick="${btnClick}">${btnText}</button>
-            <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>`;
+            <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>
+            <button type="button" class="inline-done inline-carts" id="jcarts-${r.request_id}" style="${showCarts ? '' : 'display:none;'}margin-top:8px;background:var(--panel);color:var(--navy);border:1px solid var(--navy)" onclick="confirmWaitingOnCarts('${r.request_id}')">Service completed: waiting on carts</button>`;
             })()}
           </div>
           <!-- Client-requested (2026-09-13 call, in-person): "Add a put
@@ -15532,6 +15651,7 @@ function onInlineWorkChange(id) {
     doneBtn.textContent = rtsC ? 'Complete service →' : toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
     if (doneLabelEl) doneLabelEl.textContent = rtsC ? (NEEDS_MTS.has(w) ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
     doneBtn.setAttribute('onclick', isInternalComplete ? `checkRechargeSheetThenComplete('${id}')` : `saveInlineUpdate('${id}',true)`);
+    { const cartsBtn = document.getElementById('jcarts-'+id); if (cartsBtn) cartsBtn.style.display = (cartsReady() && !rtsC && !toBacklog && !isInternalComplete && !isTrtStockRow) ? '' : 'none'; }
     // Client-requested (2026-09-17, Isaac): "when they have replacement
     // selected or sent to MTS gray out the transfer to final qc button
     // till they have a replacement sn." Same exact pair of work types
@@ -15795,7 +15915,7 @@ async function completeInternalStock(id) {
   }
 }
 
-async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
+async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts=false) {
   const appType = document.getElementById('jt-'+id)?.value||'';
   if (!appType) { toast('App Type required'); return; }
   const w = document.getElementById('jw-'+id)?.value||'';
@@ -15925,7 +16045,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // A stock return has no provider form and does not go to Final QC, so the 'no provider link' warning does not apply to it.
   if (markDone && !providerLink && !skipProviderCheck && !(wu === 'RETURN TO STOCK' && !clinicIsTrtStock(APP.data.service.find(r=>r.request_id===id)?.clinic))) {
     const sr = APP.data.service.find(r=>r.request_id===id);
-    openNoProviderFormConfirm(id, sr?.app_sn||'', () => saveInlineUpdate(id, markDone, true));
+    openNoProviderFormConfirm(id, sr?.app_sn||'', () => saveInlineUpdate(id, markDone, true, waitCarts));
     return;
   }
   // Client-requested (2026-09-08, Phase 3): the tech's real Work
@@ -16001,7 +16121,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // then completed straight to TRT Stock by 'complete_return_to_stock' below (billed by the stock trigger).
   const rtsComplete = markDone && wu === 'RETURN TO STOCK' && !clinicIsTrtStock(srForTrtReplCheck?.clinic);
   if (rtsComplete && replSn && !replType) { toast('Pick the App Type for the replacement unit ' + replSn.toUpperCase()); return; }
-  if (markDone && !rtsComplete) params.status = 'Done';
+  if (markDone && !rtsComplete) params.status = (waitCarts && cartsReady()) ? 'Waiting for Carts' : 'Done';
   let statusOverridden = false;
   if (NEEDS_SCRAP.has(wu)) { params.status = 'Out of Order'; statusOverridden = true; }
   // REMOVED (2026-09-08, real live bug caught investigating a genuine
@@ -16162,7 +16282,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
       });
     }
   }
-  toast(NEEDS_MTS.has(wu) ? id+' → To MTS' : rtsComplete ? id+' → TRT Stock ✓ (billed)' : markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
+  toast(NEEDS_MTS.has(wu) ? id+' → To MTS' : rtsComplete ? id+' → TRT Stock ✓ (billed)' : (markDone && params.status === 'Waiting for Carts') ? id+' → Waiting on carts ✓' : markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
   // renderActiveJobs() below rebuilds this card's markup from scratch
   // (fresh <button>, no disabled attribute), so no manual re-enable is
   // needed on this success path -- the stale reference above simply stops
