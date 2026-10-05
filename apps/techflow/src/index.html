@@ -14987,7 +14987,7 @@ async function renderActiveJobs() {
               <div class="wip-label" style="margin-top:8px">${replacementSnLabel}</div>
               <input class="wip-val" id="jrsn-${r.request_id}" list="trtStockSerials" autocomplete="off" placeholder="${isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… unit going to customer')}" value="${r.replacement_sn||''}" maxlength="120" oninput="onInlineWorkChange('${r.request_id}')">
               <div style="font-size:11px;color:var(--muted);margin-top:4px">${replacementHint}</div>
-              ${(!clinicIsTrtStock(r.clinic) && !isUpgrade && !needsMts) ? `<div class="wip-label" style="margin-top:8px">Outgoing unit goes to</div>
+              ${(!clinicIsTrtStock(r.clinic) && !isUpgrade) ? `<div class="wip-label" style="margin-top:8px">Outgoing unit goes to</div>
               <select class="wip-val" id="joutsel-${r.request_id}" onchange="document.getElementById('joutwrap-${r.request_id}').style.display=this.value==='different'?'block':'none'"><option value="same">Same clinic (${r.clinic||'—'})</option><option value="different">Different clinic</option></select>
               <div id="joutwrap-${r.request_id}" style="display:none;margin-top:6px"><input class="wip-val" id="joutclinic-${r.request_id}" placeholder="Clinic this unit is going to" autocomplete="off" oninput="suggestClinicNames('joutclinic-${r.request_id}','joutclinicResults-${r.request_id}')"><div id="joutclinicResults-${r.request_id}"></div><div id="joutclinicConfirm-${r.request_id}" style="font-size:11px;color:var(--success);margin-top:3px"></div></div>` : ''}
               <!-- Client-requested (2026-09-17, Isaac): "unknown" bypass
@@ -15136,9 +15136,9 @@ async function renderActiveJobs() {
               const isOtherOverride = NEEDS_SCRAP.has(wu) || NEEDS_MTS.has(wu) || wu === 'RETURN TO STOCK';
               const isInternalComplete = isTrtStockRow && !toBacklog && !isReplacementOut && !isOtherOverride;
               const isMtsBound = NEEDS_MTS.has(wu);
-              const isRtsComplete = wu === 'RETURN TO STOCK' && !isTrtStockRow;
+              const isRtsComplete = (wu === 'RETURN TO STOCK' || isMtsBound) && !isTrtStockRow;
               const btnText = isRtsComplete ? 'Complete service →' : toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow && isMtsBound ? 'Send to MTS →' : isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
-              const labelText = isRtsComplete ? 'Returns the unit to TRT Stock · billed now, no Final QC' : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow && isMtsBound ? 'Sends to MTS' : isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
+              const labelText = isRtsComplete ? (isMtsBound ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow && isMtsBound ? 'Sends to MTS' : isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
               const btnClick = isInternalComplete ? `checkRechargeSheetThenComplete('${r.request_id}')` : `saveInlineUpdate('${r.request_id}',true)`;
               return `<button class="inline-done" id="jdone-${r.request_id}" onclick="${btnClick}">${btnText}</button>
             <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>`;
@@ -15383,9 +15383,9 @@ function onInlineWorkChange(id) {
     // logic -- same exclusion as the initial render, see that comment.
     const isOtherOverride = NEEDS_SCRAP.has(w) || NEEDS_MTS.has(w) || w === 'RETURN TO STOCK';
     const isInternalComplete = isTrtStockRow && !toBacklog && !isReplacementOut && !isOtherOverride;
-    const rtsC = w === 'RETURN TO STOCK' && !isTrtStockRow;
+    const rtsC = (w === 'RETURN TO STOCK' || NEEDS_MTS.has(w)) && !isTrtStockRow;
     doneBtn.textContent = rtsC ? 'Complete service →' : toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
-    if (doneLabelEl) doneLabelEl.textContent = rtsC ? 'Returns the unit to TRT Stock · billed now, no Final QC' : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
+    if (doneLabelEl) doneLabelEl.textContent = rtsC ? (NEEDS_MTS.has(w) ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
     doneBtn.setAttribute('onclick', isInternalComplete ? `checkRechargeSheetThenComplete('${id}')` : `saveInlineUpdate('${id}',true)`);
     // Client-requested (2026-09-17, Isaac): "when they have replacement
     // selected or sent to MTS gray out the transfer to final qc button
@@ -15691,11 +15691,11 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   if (wu !== 'UPGRADE TO' && replSn && !appSnLooksValid(replSn, replType, existingReplSn)) {
     toast('That doesn\'t look like a real Replacement SN — check it starts with a real type prefix and isn\'t just a fragment.'); return;
   }
-  if (replSn && wu !== 'UPGRADE TO' && !NEEDS_MTS.has(wu) && !clinicIsTrtStock(APP.data.service.find(r=>r.request_id===id)?.clinic)) {
+  if (replSn && wu !== 'UPGRADE TO' && !clinicIsTrtStock(APP.data.service.find(r=>r.request_id===id)?.clinic)) {
     // Isaac 2026-10-04: a replacement can only be a unit that is in TRT Stock (log it into stock first, or use Don't Have It Yet).
     const stockSet = trtStockSerialSet();
     if (replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() && !stockSet.has(replSn.toUpperCase())) {
-      toast(replSn.toUpperCase() + ' is not in TRT Stock. A replacement has to come from TRT Stock: log that unit into TRT Stock first, or press Don\'t Have It Yet.'); return;
+      toast(replSn.toUpperCase() + ' is not in TRT Stock. Add it as a service and log it into TRT Stock first, then use it as the replacement. If you don\'t have one yet, press Don\'t Have It Yet.'); return;
     }
   }
   if (replApplies && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replType) {
@@ -15821,7 +15821,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     params.destination_swid = picked && picked.swid && picked.swid !== '0' ? parseInt(picked.swid) : null;
     params.destination_doctor = picked ? (picked.doctor || null) : null;
   }
-  if (replSn && wu !== 'UPGRADE TO' && !NEEDS_MTS.has(wu) && !clinicIsTrtStock(srForTrtReplCheck?.clinic) && document.getElementById('joutsel-'+id)?.value === 'different') {
+  if (replSn && wu !== 'UPGRADE TO' && !clinicIsTrtStock(srForTrtReplCheck?.clinic) && document.getElementById('joutsel-'+id)?.value === 'different') {
     const outClinic = document.getElementById('joutclinic-'+id)?.value.trim() || '';
     if (!outClinic) { toast('Type the clinic the outgoing unit is going to'); document.getElementById('joutclinic-'+id)?.focus(); return; }
     const outPicked = trtReplPicked['joutclinic-'+id];

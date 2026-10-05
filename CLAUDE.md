@@ -374,7 +374,11 @@ the Supabase management API. Several scripts there contain credentials: **never 
     page (`setMwMode`, remembered per sign-in). Tests: `scratchpad/test_complete_service.js` (writes stubbed), `scratchpad/db_test_rts.js`
     (fake unit, cleans up). **Never run `sed -i` on index.html: the Windows sed strips the CRLF line endings.** Friday 2026-10-02: 32 jobs
     completed, 22 still in Final QC with no billing line (billing is created at the QC pass; migration 84 `billing_source=service` is the fix,
-    unapplied), all 177 TRT_STOCK_SERVICE lines READY.
+    unapplied), all 177 TRT_STOCK_SERVICE lines READY. Isaac's answers 2026-10-05: a replacement not in TRT Stock is BLOCKED (add it as a
+    service / log it first); the returned unit just goes to TRT Stock ($0); the same Complete service treatment applies to **Sent to MTS**
+    (button text, in-stock rule, outgoing clinic). NOT done, needs Amanda: renaming the 19 pile units that still carry a clinic name
+    (2 of them, Acru Health La Mesa, were billed CUSTOMER_SERVICE under the clinic; 3 have no billing line) and the triage "sort to TRT
+    Stock" path (`sortTriageRow` dest `RTS`), which still bills under the clinic name; renaming there would change billing.
 
 ---
 
