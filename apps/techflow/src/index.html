@@ -3971,7 +3971,7 @@ th,
             <div class="p-hd">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                 <span class="p-title">Waiting on Carts</span>
-                <span class="p-meta" id="cartsSummary">service finished, unit still at the station until cartridges arrive</span>
+                <span class="p-meta" id="cartsSummary">service finished, unit stays at the station until a cart is available</span>
               </div>
               <button class="tb-btn" id="cartsSendBtn" style="padding:6px 12px;background:var(--navy);color:#fff;border-color:transparent" onclick="releaseSelectedCarts()" disabled>Send to Final QC</button>
             </div>
@@ -6353,7 +6353,7 @@ const STATUS_TO_DB = {
   // status CHECK; both KPI functions that read status use allow-lists, so a
   // merged ticket leaves the backlog and throughput numbers by itself.
   'Merged':'merged',
-  // Isaac 2026-10-05: service finished by the tech, but the unit is still at their station until cartridges arrive. Migration 85.
+  // Isaac 2026-10-05: service finished by the tech, but the unit stays at their station until a cart is available to bring it out. Migration 85.
   'Waiting for Carts':'waiting_carts',
 };
 const STATUS_FROM_DB = Object.fromEntries(Object.entries(STATUS_TO_DB).map(([k,v])=>[v,k]));
@@ -8580,7 +8580,7 @@ async function demoApi(action, p) {
       return D.service.find(r=>r.request_id===p.request_id);
     }
     case 'release_carts': {
-      // The cartridges arrived: the unit goes to Final QC and is dated from NOW (when it was brought out), while
+      // A cart was available: the unit goes to Final QC and is dated from NOW (when it was brought out), while
       // work_completed_at keeps the day the technician finished the service.
       const ids = (p.request_ids || []).filter(Boolean);
       if (!ids.length) return null;
@@ -8592,7 +8592,7 @@ async function demoApi(action, p) {
       if (relErr) { toast(friendlyError(relErr, 'Send to Final QC failed')); return null; }
       (rel || []).forEach(x => {
         sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
-          action:'Sent to Final QC (carts arrived)', detail:'Waited on carts: ' + fmtWaitDur(new Date(relAt) - new Date(x.waiting_carts_at || relAt)),
+          action:'Sent to Final QC (from waiting on carts)', detail:'Waited on carts: ' + fmtWaitDur(new Date(relAt) - new Date(x.waiting_carts_at || relAt)),
           request_id:x.request_id, app_sn:x.app_sn, entity_type:'service_request'}).then(()=>{});
       });
       await refreshServiceData();
@@ -11809,7 +11809,7 @@ function finalQcSentLineHtml(r) {
   if (!r || !finalQcSentAt(r)) return '';
   const t = new Date(finalQcSentAt(r)); if (isNaN(t)) return '';
   const when = t.toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  // Waited on cartridges: show service completed, how long it sat, and who brought it out.
+  // Waited on a cart: show service completed, how long it sat, and who brought it out.
   if (r.carts_released_at && r.waiting_carts_at) {
     const done = new Date(r.waiting_carts_at).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     return '<div class="qi-sent">Service completed <b>' + done + ' ET</b>' + (r.technician ? ' by ' + r.technician : '') + ' \u00b7 waited ' + fmtWaitDur(new Date(r.carts_released_at) - new Date(r.waiting_carts_at)) + ' for carts \u00b7 sent to Final QC <b>' + when + ' ET</b>' + (r.carts_released_by ? ' by ' + r.carts_released_by : '') + '</div>';
@@ -14283,7 +14283,7 @@ function matchesSnOrClinic(r, q) {
     || (r.replacement_sn || '').toLowerCase().includes(q);
 }
 // ── Waiting on carts (Isaac 2026-10-05) ──────────────────────────────────
-// A tech finishes the service and sends it, but the unit stays at the station until cartridges arrive, so it was
+// A tech finishes the service and sends it, but the unit stays at the station until a cart is available, so it was
 // showing in Final QC under the day of completion, not the day it was brought out. Now: "Service completed: waiting on
 // carts" parks it here; "Send to Final QC" dates it from the moment it is brought out.
 function cartsReady() { return !!APP.cartsReady; }
@@ -14332,7 +14332,7 @@ function renderCartsTab() {
   if (kp) kp.innerHTML = kpi(rows.length, 'Waiting now') + kpi(longest == null ? '\u2014' : fmtWaitDur(longest), 'Longest waiting') + kpi(avg == null ? '\u2014' : fmtWaitDur(avg), 'Avg wait on carts');
 }
 async function confirmWaitingOnCarts(id) {
-  if (!confirm('This will be waiting on carts.\n\nConfirm it in the Waiting on Carts tab when the cartridges arrive.')) return;
+  if (!confirm('This will be waiting on carts.\n\nConfirm it in the Waiting on Carts tab when fulfilled.')) return;
   await saveInlineUpdate(id, true, false, true);
 }
 async function releaseSelectedCarts() {

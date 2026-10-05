@@ -1,5 +1,5 @@
 -- 85: "Waiting on carts" (Isaac 2026-10-05).
--- A technician finishes a service but the unit stays at their station until cartridges arrive, so it used to show
+-- A technician finishes a service but the unit stays at their station until a cart is available, so it used to show
 -- in Final QC under the day the service was finished instead of the day it was brought out.
 -- Purely additive: four new columns and one new allowed status value. No existing row changes, no trigger touched.
 --   waiting_carts_at / waiting_carts_by : when and who marked "Service completed: waiting on carts"
