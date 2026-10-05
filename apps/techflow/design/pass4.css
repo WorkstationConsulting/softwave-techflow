@@ -133,9 +133,15 @@ td { overflow-wrap: normal; }
 .view table:not(.hs-table) td { vertical-align: middle; }
 .view table:not(.hs-table) td > div[style*="display:flex"][style*="gap:5px"] { align-items: center; }
 
-/* My Work: every tab stays visible (wraps to a second row instead of being cut off) */
-#view-mywork .subtabs { flex-wrap: wrap; overflow: visible; width: auto; max-width: 100%; row-gap: 2px; }
+/* My Work tabs: one row; when the window is narrower than the row it scrolls sideways (drag, wheel, or the arrows) */
+#view-mywork .subtabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; width: auto; max-width: 100%; cursor: grab; scrollbar-width: none; }
+#view-mywork .subtabs.dragging { cursor: grabbing; user-select: none; }
 #view-mywork .subtabs .stab { flex: 0 0 auto; }
+.tabs-arrow { position: sticky; z-index: 5; flex: none; align-self: center; display: none; align-items: center; justify-content: center; width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--surface); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.22); cursor: pointer; font-size: 17px; line-height: 1; padding: 0 0 2px; }
+.tabs-arrow.show { display: flex; }
+.tabs-arrow:hover { background: var(--navy); color: #fff; }
+.tabs-arrow.l { left: 6px; margin-right: -26px; }
+.tabs-arrow.r { right: 6px; margin-left: -26px; }
 .score-strip { min-width: 220px; width: auto !important; }
 .score-strip .sc-n { white-space: nowrap; flex: none; }
 

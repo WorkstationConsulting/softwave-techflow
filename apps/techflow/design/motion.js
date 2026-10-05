@@ -49,3 +49,48 @@
   new MutationObserver(soon).observe(document.body, { subtree: true, childList: true });
   soon();
 })();
+
+/* Tab strips that are wider than the window: drag them, use the mouse wheel, or press the arrows that appear at the edges. */
+(function () {
+  function mk(cls, glyph, label) { var b = document.createElement('button'); b.type = 'button'; b.className = 'tabs-arrow ' + cls; b.setAttribute('aria-label', label); b.textContent = glyph; return b; }
+  /* a short ease-out glide, so the arrows behave the same in every browser */
+  function glide(c, to) {
+    var max = c.scrollWidth - c.clientWidth; to = Math.max(0, Math.min(max, to));
+    var from = c.scrollLeft, t0 = null, dur = 260; if (c.__glide) cancelAnimationFrame(c.__glide);
+    function step(ts) { if (t0 === null) t0 = ts; var p = Math.min(1, (ts - t0) / dur), e = 1 - Math.pow(1 - p, 3); c.scrollLeft = from + (to - from) * e; if (p < 1) c.__glide = requestAnimationFrame(step); else c.__glide = 0; }
+    c.__glide = requestAnimationFrame(step);
+  }
+  function setup(c) {
+    if (c.__tabScroll) return; c.__tabScroll = true;
+    var l = mk('l', '\u2039', 'Scroll tabs left'), r = mk('r', '\u203a', 'Scroll tabs right');
+    c.insertBefore(l, c.firstChild); c.appendChild(r);
+    function upd() { var max = c.scrollWidth - c.clientWidth; l.classList.toggle('show', c.scrollLeft > 2); r.classList.toggle('show', max > 2 && c.scrollLeft < max - 2); }
+    c.addEventListener('scroll', upd, { passive: true });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(upd).observe(c);
+    window.addEventListener('resize', upd);
+    l.addEventListener('click', function (e) { e.stopPropagation(); glide(c, c.scrollLeft - Math.max(180, c.clientWidth * 0.6)); });
+    r.addEventListener('click', function (e) { e.stopPropagation(); glide(c, c.scrollLeft + Math.max(180, c.clientWidth * 0.6)); });
+    c.addEventListener('wheel', function (e) {
+      var max = c.scrollWidth - c.clientWidth; if (max <= 2 || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+      var next = c.scrollLeft + e.deltaY; if (next < 0 || next > max) return; c.scrollLeft = next; e.preventDefault();
+    }, { passive: false });
+    var down = false, moved = false, sx = 0, sl = 0;
+    c.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('.tabs-arrow')) return;
+      down = true; moved = false; sx = e.clientX; sl = c.scrollLeft;
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (!down) return; var dx = e.clientX - sx;
+      if (!moved && Math.abs(dx) > 5) { moved = true; c.classList.add('dragging'); }
+      if (moved) c.scrollLeft = sl - dx;
+    });
+    window.addEventListener('pointerup', function () { if (!down) return; down = false; c.classList.remove('dragging'); setTimeout(function () { moved = false; }, 0); });
+    c.addEventListener('click', function (e) { if (moved) { e.stopPropagation(); e.preventDefault(); } }, true);
+    /* keep the selected tab in view when it changes */
+    new MutationObserver(function (muts) { if (!muts.some(function (mu) { return mu.target.classList && mu.target.classList.contains('stab'); })) return; var on = c.querySelector(':scope > .on'); if (on && on.offsetWidth) { var a = on.offsetLeft, b = a + on.offsetWidth; if (a < c.scrollLeft + 34) glide(c, a - 40); else if (b > c.scrollLeft + c.clientWidth - 34) glide(c, b - c.clientWidth + 40); } }).observe(c, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    upd();
+  }
+  function all() { document.querySelectorAll('#view-mywork .subtabs').forEach(setup); }
+  document.addEventListener('DOMContentLoaded', all); setTimeout(all, 700);
+  new MutationObserver(function () { all(); }).observe(document.body, { childList: true, subtree: true });
+})();
