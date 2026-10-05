@@ -11781,6 +11781,30 @@ function finalQcNoticesHtml(rows) {
   return out;
 }
 
+// Tickets marked Pending Final QC that the queue leaves out, with the reason, so nothing is ever hidden silently
+// (OP155S008136, New Orleans Saints, 2026-10-05: hidden for hours while its replacement was due out). A stock-service
+// job is left out on purpose (its clinic ticket is the one to test), so it is not reported here.
+function finalQcHiddenList(rows) {
+  const all = rows || APP.data.service || [];
+  const fu = fulfilledUnderReplacementIds(all);
+  const out = [];
+  for (const r of all) {
+    if (!r || r.voided || r.status !== 'Pending Final QC') continue;
+    if (fu.has(r.request_id)) { out.push({ r, why: 'already fulfilled under ' + fu.get(r.request_id) }); continue; }
+    if (isStockServiceJob(r, all)) continue;
+    const sh = replacementAlreadyShipped(r, all);
+    if (sh) out.push({ r, why: 'its replacement unit already left on ' + sh.request_id });
+  }
+  return out;
+}
+function finalQcHiddenNoticeHtml() {
+  const list = finalQcHiddenList();
+  if (!list.length) return '';
+  const shown = list.slice(0, 6).map(h => '<b>' + escapeHtml(h.r.replacement_sn || h.r.app_sn || h.r.request_id) + '</b> (' + escapeHtml(h.r.request_id) + ', ' + h.r.clinic + ') \u2014 ' + escapeHtml(h.why)).join('<br>');
+  return '<div class="alert-strip" style="border-left-color:var(--warning);color:var(--text);background:var(--warning-s)">' + ICONS.alertTriangle + ' ' + list.length + ' unit' + (list.length === 1 ? ' is' : 's are') +
+    ' marked Final QC but not in this list. If one of these is still in the building, tell Tobiloba:<br>' + shown + (list.length > 6 ? '<br>and ' + (list.length - 6) + ' more' : '') + '</div>';
+}
+
 // Item 1 (2026-09-27 call). Splits the board into one section per shop
 // day, newest first, and tints the current day. rowHtml is the existing
 // per-row renderer, passed straight through, so the rows themselves are
@@ -11860,7 +11884,7 @@ function renderFinalQcList() {
   // fields completed + signed off before it can ship -- Final + Bill is
   // disabled until leithanElecComplete has this request_id. Everyone
   // else's Final QC list (Taylor, Terence, billing role) is unaffected.
-  finalQcListEl.innerHTML = finalQcNoticesHtml(finalQcCache) + (filtered.length === 0
+  finalQcListEl.innerHTML = finalQcNoticesHtml(finalQcCache) + finalQcHiddenNoticeHtml() + (filtered.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'No pending Final QC'}</div>`
     : finalQcGroupedHtml(filtered, r => {
         // Client-requested (2026-09-11, Isaac): "make sure everyone who has
