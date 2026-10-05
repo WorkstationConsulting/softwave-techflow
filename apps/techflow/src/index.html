@@ -1815,18 +1815,29 @@ canvas { max-width: 100%; }
   .tb-right { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
 }
 
-.mw-summary { padding: 22px 22px 18px; }
-.mw-hello-t { font-size: 22px; font-weight: 700; letter-spacing: -.015em; }
-.mw-hello-s { font-size: 13px; color: var(--muted); margin-top: 3px; }
-.mw-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 18px 0 8px; border: 1px solid var(--divider); border-radius: var(--r-md); overflow: hidden; }
-.mw-stat { padding: 14px 16px; border-right: 1px solid var(--divider); border-bottom: 1px solid var(--divider); margin: 0 -1px -1px 0; }
-.mw-stat-v { font-size: 26px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.mw-stat-l { font-size: 12.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; }
-.mw-next-h { font-size: 13px; font-weight: 650; margin: 16px 0 6px; }
-.mw-job { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--divider); cursor: pointer; }
-.mw-job:first-child { border-top: 0; }
-.mw-job-n { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mw-job-m { color: var(--muted); font-size: 12px; white-space: nowrap; }
+#view-mywork #mwSummaryPage { display: none; }
+#view-mywork.mw-summary-mode #mwSummaryPage { display: block; }
+#view-mywork.mw-summary-mode > .pg-hd, #view-mywork.mw-summary-mode > .subtabs, #view-mywork.mw-summary-mode > .subview { display: none !important; }
+.mws-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: 4px 0 18px; }
+.mws-title { font-size: 30px; font-weight: 700; letter-spacing: -.022em; line-height: 1.15; }
+.mws-status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+.mws-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: none; }
+.mws-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--surface); border-radius: var(--r-lg); margin-bottom: 16px; overflow: hidden; }
+.mws-kpi { padding: 16px 18px; border-left: 1px solid var(--divider); min-width: 0; }
+.mws-kpi:first-child { border-left: 0; }
+.mws-kpi-l { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.mws-kpi-v { font-size: 32px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 4px 0 6px; line-height: 1.1; }
+.mws-chip { display: inline-block; font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--fill); color: var(--muted); white-space: nowrap; }
+.mws-chip.warn { background: var(--warning-s); color: var(--warning); }
+.mws-chip.good { background: var(--success-s); color: var(--success); }
+.mws-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.mws-row { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-top: 1px solid var(--divider); min-width: 0; }
+.mws-row:first-child { border-top: 0; }
+.mws-row-n { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mws-row-m { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.mws-row .tb-btn { flex: none; }
+.mws-empty { padding: 26px 18px; text-align: center; color: var(--muted); font-size: 13px; }
+@media (max-width: 1100px) { .mws-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .mws-kpi { border-left: 0; border-top: 1px solid var(--divider); } .mws-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
 <style id="design-v2">
 /* ═════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -3293,14 +3304,35 @@ th,
 
       <!-- MY WORK -->
       <div class="view" id="view-mywork">
+        <div id="mwSummaryPage">
+          <div class="mws-head">
+            <div>
+              <div class="mws-title" id="mwHelloTitle">Welcome back</div>
+              <div class="mws-status" id="mwHelloSub"></div>
+            </div>
+            <div class="mws-actions">
+              <button class="btn-p" onclick="setMwMode('work')">Open workstation →</button>
+            </div>
+          </div>
+          <div class="mws-kpis" id="mwSummaryStats"></div>
+          <div class="mws-grid">
+            <div class="panel"><div class="p-hd"><span class="p-title">Your active jobs</span><span class="p-meta" id="mwActiveMeta"></span></div><div id="mwSummaryJobs"></div></div>
+            <div class="panel"><div class="p-hd"><span class="p-title">Next in the Ready Queue</span><span class="p-meta">by priority</span></div><div id="mwSummaryReady"></div></div>
+            <div class="panel"><div class="p-hd"><span class="p-title">Waiting at Final QC</span><span class="p-meta" id="mwQcMeta"></span></div><div id="mwSummaryQc"></div></div>
+            <div class="panel"><div class="p-hd"><span class="p-title">Sent on today</span><span class="p-meta" id="mwDoneMeta"></span></div><div id="mwSummaryDone"></div></div>
+          </div>
+        </div>
         <div class="pg-hd">
           <div>
             <div class="pg-title">Technician Workstation</div>
             <div class="pg-sub" id="myWorkSub">Claim a unit · Document work · Transfer to Final QC</div>
           </div>
-          <div class="score-strip" style="width:220px;margin:0">
-            <div><div class="sc-l">FIRST-PASS YIELD · TODAY</div><div class="sc-s" id="myFtqDetail">—</div></div>
-            <div class="sc-n" id="myFtqValue">—</div>
+          <div style="display:flex;gap:12px;align-items:center">
+            <button class="tb-btn" onclick="setMwMode('summary')">← Summary</button>
+            <div class="score-strip" style="min-width:220px;width:auto;margin:0;gap:18px">
+              <div><div class="sc-l">FIRST-PASS YIELD · TODAY</div><div class="sc-s" id="myFtqDetail">—</div></div>
+              <div class="sc-n" id="myFtqValue">—</div>
+            </div>
           </div>
         </div>
         <!-- Client-requested (2026-08-27): the group-label dividers
@@ -3315,8 +3347,7 @@ th,
              very end of the tab strip (after Important Spreadsheet), since
              it's the least-frequently-needed of these for daily use. -->
         <div class="subtabs">
-          <div class="stab on" id="stabSummary" onclick="setSub(this,'sub-summary')">Summary</div>
-          <div class="stab" id="stabReady" onclick="setSub(this,'sub-ready')">Ready Queue <span class="stab-badge" id="readyCount">0</span></div>
+          <div class="stab on" id="stabReady" onclick="setSub(this,'sub-ready')">Ready Queue <span class="stab-badge" id="readyCount">0</span></div>
           <div class="stab" id="stabActive" onclick="setSub(this,'sub-active')">My Active Jobs <span class="stab-badge" id="activeCount">0</span></div>
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
@@ -3343,21 +3374,7 @@ th,
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
         </div>
 
-        <div class="subview on" id="sub-summary">
-          <div class="panel mw-summary">
-            <div class="mw-hello">
-              <div class="mw-hello-t" id="mwHelloTitle">Welcome back</div>
-              <div class="mw-hello-s" id="mwHelloSub">Here is where your work stands today.</div>
-            </div>
-            <div class="mw-stats" id="mwSummaryStats"></div>
-            <div class="mw-next">
-              <div class="mw-next-h">Your active jobs</div>
-              <div id="mwSummaryJobs"></div>
-            </div>
-          </div>
-        </div>
-
-        <div class="subview" id="sub-ready">
+        <div class="subview on" id="sub-ready">
           <div class="panel">
             <div class="p-hd"><span class="p-title">Ready to Work · Sorted by Priority</span>
               <span class="p-meta">checked in · unclaimed</span>
@@ -12717,32 +12734,58 @@ async function dismissAnnouncement(id) {
 }
 
 // ══ MY WORK ════════════════════════════════════════════════════════════════
+// My Work opens on a full Summary page; "Open workstation" switches to the usual tabs. The choice is remembered for this sign-in.
+function mwMode() { try { return sessionStorage.getItem('tf_mw_mode') === 'work' ? 'work' : 'summary'; } catch (e) { return 'summary'; } }
+function setMwMode(mode, quiet) {
+  try { sessionStorage.setItem('tf_mw_mode', mode); } catch (e) {}
+  const v = document.getElementById('view-mywork'); if (!v) return;
+  v.classList.toggle('mw-summary-mode', mode === 'summary');
+  if (!quiet) { renderMyWorkSummary(); window.scrollTo && window.scrollTo(0, 0); const pg = v.closest('.page'); if (pg) pg.scrollTop = 0; }
+}
 function renderMyWorkSummary() {
   const titleEl = document.getElementById('mwHelloTitle');
   if (!titleEl || !APP.session) return;
+  const v = document.getElementById('view-mywork'); if (v) v.classList.toggle('mw-summary-mode', mwMode() === 'summary');
   const me = APP.session.name || '';
   const hour = Number(new Date().toLocaleString('en-US', {timeZone: 'America/New_York', hour: 'numeric', hour12: false})) % 24;
   const part = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  titleEl.textContent = part + ', welcome back ' + me.split(' ')[0];
+  titleEl.textContent = part + ', ' + me.split(' ')[0];
   const today = nyDateFromTs(new Date().toISOString());
   const mine = (APP.data.service || []).filter(r => r.technician === me && historyIsLive(r));
   const active = mine.filter(r => r.status === 'In Progress');
   const atQc = mine.filter(r => r.status === 'Pending Final QC');
-  const grabbedToday = mine.filter(r => r.grabbed_at && nyDateFromTs(r.grabbed_at) === today).length;
-  const doneToday = mine.filter(r => r.work_completed_at && nyDateFromTs(r.work_completed_at) === today).length;
-  const ready = (typeof readyQueueCache !== 'undefined' && readyQueueCache) ? readyQueueCache.length : 0;
+  const doneToday = mine.filter(r => r.work_completed_at && nyDateFromTs(r.work_completed_at) === today);
+  const ready = (typeof readyQueueCache !== 'undefined' && Array.isArray(readyQueueCache)) ? readyQueueCache : [];
   const oldest = active.map(r => r.grabbed_at || r.checked_in_at).filter(Boolean).sort()[0];
   const oldestDays = oldest ? Math.max(0, Math.round((Date.now() - new Date(oldest).getTime()) / 86400000)) : null;
-  const tile = (v, l) => '<div class="mw-stat"><div class="mw-stat-v">' + v + '</div><div class="mw-stat-l">' + l + '</div></div>';
+  const ftq = (document.getElementById('myFtqValue') || {}).textContent || '\u2014';
+  const ftqDetail = (document.getElementById('myFtqDetail') || {}).textContent || '';
+  const now = new Date().toLocaleTimeString('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit'});
+  document.getElementById('mwHelloSub').innerHTML = '<span class="mws-dot"></span><span>Welcome back \u00b7 Technician Workstation \u00b7 ' + (active.length ? active.length + ' active job' + (active.length === 1 ? '' : 's') : 'nothing open on your list') + ' \u00b7 last updated ' + now + '</span>';
+  const kpi = (l, val, chip, cls) => '<div class="mws-kpi"><div class="mws-kpi-l">' + l + '</div><div class="mws-kpi-v">' + val + '</div><span class="mws-chip ' + (cls || '') + '">' + chip + '</span></div>';
   document.getElementById('mwSummaryStats').innerHTML =
-    tile(active.length, 'Active jobs') + tile(atQc.length, 'Waiting at Final QC') + tile(grabbedToday, 'Grabbed today') +
-    tile(doneToday, 'Sent on today') + tile(ready, 'In the Ready Queue') + tile(oldestDays == null ? '\u2014' : oldestDays + 'd', 'Oldest active job');
-  const sub = document.getElementById('mwHelloSub');
-  if (sub) sub.textContent = active.length ? 'You have ' + active.length + ' active job' + (active.length === 1 ? '' : 's') + ' right now.' : 'Nothing is open on your list. Grab one from the Ready Queue.';
+    kpi('Active jobs', active.length, oldestDays == null ? 'none open' : 'oldest ' + oldestDays + 'd', oldestDays >= 3 ? 'warn' : '') +
+    kpi('Waiting at Final QC', atQc.length, atQc.length ? 'with Leithan' : 'all clear', atQc.length ? '' : 'good') +
+    kpi('Sent on today', doneToday.length, 'finished today', doneToday.length ? 'good' : '') +
+    kpi('First-pass yield', ftq, escapeHtml(ftqDetail) || 'today', '') +
+    kpi('In the Ready Queue', ready.length, 'unclaimed', '');
+  const row = (name, sn, work, extra) => '<div class="mws-row"><span class="mws-row-n">' + (name || 'Unknown') + '</span><span class="mws-row-m mono">' + escapeHtml(sn || 'no SN') + '</span>' + (work ? workBadge(work) : '') + (extra || '') + '</div>';
+  const empty = (t) => '<div class="mws-empty">' + t + '</div>';
+  document.getElementById('mwActiveMeta').textContent = active.length + ' open';
   document.getElementById('mwSummaryJobs').innerHTML = active.length
-    ? active.slice(0, 6).map(r => '<div class="mw-job" onclick="setSub(document.getElementById(\'stabActive\'),\'sub-active\')"><span class="mw-job-n">' + (r.clinic || 'Unknown') + '</span><span class="mw-job-m mono">' + escapeHtml(r.app_sn || 'no SN') + '</span>' + workBadge(r.work_done) + '</div>').join('')
-    : '<div class="empty-state compact">No active jobs</div>';
+    ? active.slice(0, 6).map(r => row(r.clinic, r.app_sn, r.work_done, '<button class="tb-btn" onclick="openMwTab(\'stabActive\',\'sub-active\')">Open</button>')).join('') : empty('No active jobs. Grab one from the Ready Queue.');
+  const order = {'Overnight':0,'Early AM Overnight':0,'Next Day Air Saver':0,'2-Day':1,'3 Day Select':1,'Saturday Delivery':1,'Pickup':2};
+  const nextUp = ready.slice().sort((a, b) => (order[a.priority] ?? 3) - (order[b.priority] ?? 3)).slice(0, 5);
+  document.getElementById('mwSummaryReady').innerHTML = nextUp.length
+    ? nextUp.map(r => row(r.clinic, r.app_sn, r.work_done, '<button class="grab-btn" onclick="grabOrder(\'' + jsAttr(r.request_id) + '\')">Grab \u2192</button>')).join('') : empty('Nothing in the queue');
+  document.getElementById('mwQcMeta').textContent = atQc.length + ' waiting';
+  document.getElementById('mwSummaryQc').innerHTML = atQc.length
+    ? atQc.slice(0, 6).map(r => row(r.clinic, r.app_sn, r.work_done, '')).join('') : empty('Nothing of yours is waiting');
+  document.getElementById('mwDoneMeta').textContent = doneToday.length + ' today';
+  document.getElementById('mwSummaryDone').innerHTML = doneToday.length
+    ? doneToday.slice(0, 6).map(r => row(r.clinic, r.app_sn, r.work_done, '')).join('') : empty('Nothing sent on yet today');
 }
+function openMwTab(stabId, subId) { setMwMode('work', true); const el = document.getElementById(stabId); if (el) setSub(el, subId); }
 
 function renderMyWork() {
   renderMyWorkSummary();
@@ -15268,7 +15311,14 @@ async function sendJobToBacklogWaitingReplacement(id) {
   // genuinely "To MTS" (see isMtsBacklog in renderHeldTab) once a real
   // replacement actually exists, not just because the work type does.
   const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
-  const replType = document.getElementById('jrat-'+id)?.value||'';
+  let replType = document.getElementById('jrat-'+id)?.value||'';
+  // The replacement unit's App Type is not asked for on a stock return, but the server only claims/links the replacement
+  // job when it has one. Take it from the unit itself (it is in TRT Stock, so we already know it).
+  if (!replType && replSn) {
+    const knownRepl = (APP.data.service || []).find(x => (x.app_sn || '').toUpperCase() === replSn.toUpperCase() && x.app_type)
+      || (APP.data.applicators || []).find(a => (a.app_sn || '').toUpperCase() === replSn.toUpperCase() && a.app_type);
+    if (knownRepl) replType = knownRepl.app_type;
+  }
   const result = await api('update_status', {
     request_id: id, status: 'Waiting for Replacement', app_type: appType, work_done: w,
     shock_actual: shockVal('js-'+id),
@@ -15396,7 +15446,14 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   const w = document.getElementById('jw-'+id)?.value||'';
   const wu = w.toUpperCase();
   const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
-  const replType = document.getElementById('jrat-'+id)?.value||'';
+  let replType = document.getElementById('jrat-'+id)?.value||'';
+  // The replacement unit's App Type is not asked for on a stock return, but the server only claims/links the replacement
+  // job when it has one. Take it from the unit itself (it is in TRT Stock, so we already know it).
+  if (!replType && replSn) {
+    const knownRepl = (APP.data.service || []).find(x => (x.app_sn || '').toUpperCase() === replSn.toUpperCase() && x.app_type)
+      || (APP.data.applicators || []).find(a => (a.app_sn || '').toUpperCase() === replSn.toUpperCase() && a.app_type);
+    if (knownRepl) replType = knownRepl.app_type;
+  }
   // Client-requested (2026-09-13 call): TRT Stock -> MTS doesn't need
   // Replacement SN at all -- see replacementSnApplies.
   const replApplies = replacementSnApplies(wu, APP.data.service.find(r=>r.request_id===id)?.clinic);
@@ -15510,7 +15567,8 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
     }
   }
   const providerLink = document.getElementById('jpl-'+id)?.value.trim()||'';
-  if (markDone && !providerLink && !skipProviderCheck) {
+  // A stock return has no provider form and does not go to Final QC, so the 'no provider link' warning does not apply to it.
+  if (markDone && !providerLink && !skipProviderCheck && !(wu === 'RETURN TO STOCK' && !clinicIsTrtStock(APP.data.service.find(r=>r.request_id===id)?.clinic))) {
     const sr = APP.data.service.find(r=>r.request_id===id);
     openNoProviderFormConfirm(id, sr?.app_sn||'', () => saveInlineUpdate(id, markDone, true));
     return;
@@ -15587,6 +15645,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false) {
   // Complete service (Isaac 2026-10-04): a clinic's RETURN TO STOCK unit no longer goes to Final QC. It is saved here,
   // then completed straight to TRT Stock by 'complete_return_to_stock' below (billed by the stock trigger).
   const rtsComplete = markDone && wu === 'RETURN TO STOCK' && !clinicIsTrtStock(srForTrtReplCheck?.clinic);
+  if (rtsComplete && replSn && !replType) { toast('Pick the App Type for the replacement unit ' + replSn.toUpperCase()); return; }
   if (markDone && !rtsComplete) params.status = 'Done';
   let statusOverridden = false;
   if (NEEDS_SCRAP.has(wu)) { params.status = 'Out of Order'; statusOverridden = true; }
@@ -20899,6 +20958,7 @@ function shockVal(inputId) {
   return v;
 }
 function setSub(el, subId) {
+  { const mv = document.getElementById('view-mywork'); if (mv && mv.classList.contains('mw-summary-mode') && mv.contains(el)) setMwMode('work', true); }
   el.closest('.subtabs').querySelectorAll('.stab').forEach(s => s.classList.remove('on'));
   el.classList.add('on');
   document.querySelectorAll('.subview').forEach(s => s.classList.remove('on'));

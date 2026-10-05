@@ -362,6 +362,16 @@ the Supabase management API. Several scripts there contain credentials: **never 
     a unit "came from". The embedded Postgres test can leave a `postgres.exe` on port 54329: stop it before rerunning.
     Not touched on purpose: how replacement units are renamed at assignment time (shipping, Final QC routing and billing
     depend on it).
+12. **Isaac's 2026-10-04 call** (staging branch `ui-redesign-2026-10`, NOT in production). Clinic job + Work Done RETURN TO STOCK now has a
+    **Complete service** button: `saveInlineUpdate` saves, then api `complete_return_to_stock` moves the unit to TRT Stock (renamed, status
+    stocked; the migration-79 trigger bills it READY / TRT_STOCK_SERVICE), no Final QC. A replacement serial must be in TRT Stock
+    (`trtStockSerialSet`, datalist autofill) and its App Type is derived from the unit (the server only claims the replacement job when it has
+    one). "Outgoing unit goes to" Same/Different clinic (`destName` in update_status). `historyWhereNow` reads the unit's newest record, so a
+    unit shipped as a replacement shows the clinic, not "In TRT Stock". Client History notes are two columns; My Work opens on a full Summary
+    page (`setMwMode`, remembered per sign-in). Tests: `scratchpad/test_complete_service.js` (writes stubbed), `scratchpad/db_test_rts.js`
+    (fake unit, cleans up). **Never run `sed -i` on index.html: the Windows sed strips the CRLF line endings.** Friday 2026-10-02: 32 jobs
+    completed, 22 still in Final QC with no billing line (billing is created at the QC pass; migration 84 `billing_source=service` is the fix,
+    unapplied), all 177 TRT_STOCK_SERVICE lines READY.
 
 ---
 
