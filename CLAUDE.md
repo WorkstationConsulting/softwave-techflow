@@ -379,6 +379,10 @@ the Supabase management API. Several scripts there contain credentials: **never 
     (button text, in-stock rule, outgoing clinic). NOT done, needs Amanda: renaming the 19 pile units that still carry a clinic name
     (2 of them, Acru Health La Mesa, were billed CUSTOMER_SERVICE under the clinic; 3 have no billing line) and the triage "sort to TRT
     Stock" path (`sortTriageRow` dest `RTS`), which still bills under the clinic name; renaming there would change billing.
+    "Don't Have It Yet" on a clinic's RETURN TO STOCK / REPLACEMENT / REPAIR-REPLACEMENT unit with no replacement serial (Isaac 2026-10-05):
+    pop-up "Being sent to TRT Stock. It will be replaced upon call or availability.", then the unit goes to TRT Stock with the note
+    "Returned to TRT Stock from <clinic> · replacement pending"; NO new Waiting list (Alexa and Kevin track it in the Important Spreadsheet
+    when the clinic calls). Sent to MTS keeps the old Waiting for Replacement behaviour. `stockPileClinicHtml` reads the note for "Came from".
 
 ---
 
