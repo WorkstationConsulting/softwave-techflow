@@ -2951,6 +2951,11 @@ th,
           <label class="btn-g" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer">
             <input type="radio" name="fqFailCategory" value="typo" style="margin:0"> Typo
           </label>
+          <!-- Isaac 2026-10-05: send a unit back to its technician for something that is not a quality failure (a duplicate,
+               a TRT Stock unit entered wrongly). It does not count as a failed QC and does not touch billing. -->
+          <label class="btn-g" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer" title="Return to the technician without counting as a QC failure">
+            <input type="radio" name="fqFailCategory" value="sendback" style="margin:0"> Send back
+          </label>
         </div>
       </div>
       <div class="fg" id="fqTypoFields" style="display:none">
@@ -5543,9 +5548,10 @@ th,
           <div id="scanShipConfirmedList" style="max-height:420px;overflow:auto"></div>
         </div>
         <div class="panel">
-          <div class="p-hd"><span class="p-title">Awaiting Confirmation</span><span class="p-meta">shipped · not yet physically confirmed</span></div>
+          <div class="p-hd"><span class="p-title">Awaiting Confirmation</span><span class="p-meta">shipped · not yet physically confirmed</span>
+            <button class="tb-btn" id="scanShipBulkBtn" style="margin-left:auto;padding:5px 12px;background:var(--navy);color:#fff;border-color:transparent" onclick="confirmSelectedShipments()" disabled>Confirm selected</button></div>
           <div class="tbl-wrap" style="max-height:420px">
-            <table><thead><tr><th>App SN</th><th>Clinic</th><th>Work</th><th>Tracking #</th><th>Shipped</th></tr></thead>
+            <table><thead><tr><th style="width:28px"><input type="checkbox" id="scanShipAll" autocomplete="off" onchange="toggleShipAll(this.checked)" title="Select all with a tracking number"></th><th>App SN</th><th>Clinic</th><th>Work</th><th>Tracking #</th><th>Shipped</th></tr></thead>
             <tbody id="scanShipQueueBody"></tbody></table>
           </div>
         </div>
@@ -8598,6 +8604,23 @@ async function demoApi(action, p) {
       await refreshServiceData();
       return rel || [];
     }
+    case 'final_qc_send_back': {
+      // Not a QC failure: no qc_events row (so First Pass Yield is untouched), no billing change. The unit goes back to the
+      // technician's Active Jobs with the reason in front of their notes. Only a unit that is still waiting in Final QC.
+      const { data: cur, error: curErr } = await sb.from('service_requests').select('status,tech_notes,app_sn').eq('request_id', p.request_id).single();
+      if (curErr || !cur) { toast(friendlyError(curErr, 'Send back failed')); return null; }
+      if (cur.status !== 'pending_final_qc') { toast('That unit is no longer waiting in Final QC'); await refreshServiceData(); return null; }
+      const note = 'Sent back from Final QC by ' + (APP.session.name || '') + ': ' + (p.reason || '');
+      const { data: upd, error: updErr } = await withRetry(() => sb.from('service_requests')
+        .update({ status: 'in_progress', tech_notes: note + (cur.tech_notes ? ' | ' + cur.tech_notes : '') })
+        .eq('request_id', p.request_id).eq('status', 'pending_final_qc').eq('voided', false).select('request_id'), {label:'Send back'});
+      if (updErr) { toast(friendlyError(updErr, 'Send back failed')); return null; }
+      if (!upd || !upd.length) { toast('That unit was changed by someone else. Refresh and look again.'); await refreshServiceData(); return null; }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'qc',
+        action:'Sent back to technician (not a QC fail)', detail: p.reason || '', request_id:p.request_id, app_sn:cur.app_sn, entity_type:'service_request'}).then(()=>{});
+      await refreshServiceData();
+      return { ok: true };
+    }
     case 'final_qc': {
       // Ships immediately on pass -- "Shipped" (this status) and "Confirmed
       // Shipped" (Perry's separate scan_ship confirmation, see below) are
@@ -9160,6 +9183,27 @@ async function demoApi(action, p) {
       confirmedMatches.forEach(m => { const live = D.service.find(r => r.request_id === m.request_id); if (live) { live.confirmed_shipped_at = confirmedStamp; live.confirmed_shipped_by = APP.session.name; } });
       refreshServiceData().then(() => { if (currentView === 'scanship') renderScanShipQueue(); }).catch(() => {});
       return {ok:true, units: confirmedMatches.map(m => ({app_sn:m.app_sn, clinic:m.clinic}))};
+    }
+    case 'confirm_shipped_bulk': {
+      // Isaac 2026-10-05: old shipments that already have a tracking number (or are pickups) were never scanned, so they sat
+      // in "Awaiting Confirmation" and dragged the KPI. Ticked rows are confirmed in one go. Only rows that are Shipped, not yet
+      // confirmed, and have a tracking number or are a pickup are touched; the audit log says it was manual, not a scan.
+      const D2 = APP.data.service;
+      const ok = (p.request_ids || []).map(id => D2.find(r => r.request_id === id)).filter(r => r && r.status === 'Shipped' && !r.confirmed_shipped_at && (r.tracking || r.priority === 'Pickup'));
+      if (!ok.length) return { ok:false, units:0 };
+      const stamp = new Date().toISOString();
+      const { data: done, error: bulkErr } = await withRetry(() => sb.from('billing_entries')
+        .update({confirmed_shipped_at: stamp, confirmed_shipped_by: APP.session.user_id})
+        .in('request_id', ok.map(r => r.request_id)).is('confirmed_shipped_at', null).select('request_id'), {label:'Confirm shipments'});
+      if (bulkErr) { toast(friendlyError(bulkErr, 'Confirm failed')); return null; }
+      const doneIds = new Set((done || []).map(x => x.request_id));
+      ok.filter(r => doneIds.has(r.request_id)).forEach(r => {
+        r.confirmed_shipped_at = stamp; r.confirmed_shipped_by = APP.session.name;
+        sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'ship',
+          action:'Shipment confirmed (manual, not scanned)', detail: r.tracking ? 'Tracking: ' + r.tracking : 'Pickup', request_id:r.request_id, app_sn:r.app_sn, entity_type:'service_request'}).then(()=>{});
+      });
+      refreshServiceData().then(() => { if (currentView === 'scanship') renderScanShipQueue(); }).catch(() => {});
+      return { ok:true, units: doneIds.size };
     }
     case 'add_priority_alert': {
       if (p.app_sn && p.app_type) {
@@ -10317,6 +10361,12 @@ function buildNav() {
   if (role === 'admin' && ledgerFlagOn() && ledgerUiOn()) {
     sections = [...sections, { section: 'PREVIEW', items: [{id:'replacements', icon:'truck', label:'Replacements'}] }];
   }
+  // Isaac 2026-10-05: Waiting on Carts is also in the side menu for everyone, not only in the My Work tab row.
+  // It opens My Work on that tab.
+  const cartsNavItem = { id: 'cartsnav', icon: 'truck', label: 'Waiting on Carts', action: () => { goTo('mywork'); setTimeout(() => { const el = document.getElementById('stabCarts'); if (el) { el.style.display = ''; openMwTab('stabCarts', 'sub-carts'); renderCartsTab(); } }, 60); } };
+  sections = sections.some(sec => sec.section === 'WORKFLOW')
+    ? sections.map(sec => sec.section === 'WORKFLOW' ? { ...sec, items: [...sec.items, cartsNavItem] } : sec)
+    : [...sections, { section: 'WORKFLOW', items: [cartsNavItem] }];
   nav.innerHTML = '';
   sections.forEach(sec => {
     const secEl = document.createElement('div');
@@ -10336,7 +10386,7 @@ function buildNav() {
         const btn = document.createElement('button');
         btn.className = 'nav-item'; btn.dataset.view = item.id;
         btn.innerHTML = `<span class="ni">${ICONS[item.icon]||item.icon}</span>${item.label}`;
-        btn.onclick = () => goTo(item.id, btn);
+        btn.onclick = item.action ? item.action : () => goTo(item.id, btn);
         secEl.appendChild(btn);
       }
     });
@@ -12577,20 +12627,38 @@ function renderScanToShip() {
 // tracking # (an older record from before this became mandatory) shows a
 // note instead of a blank -- Perry has nothing to scan for it and it'll
 // need a manual fix, not silently sit here unexplained.
+const shipSel = new Set();
+function shipRowTickable(r) { return !!(r.tracking || r.priority === 'Pickup'); }
+function toggleShipRow(id, on) { if (on) shipSel.add(id); else shipSel.delete(id); renderScanShipQueue(); }
+function toggleShipAll(on) { APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at && shipRowTickable(r)).forEach(r => { if (on) shipSel.add(r.request_id); else shipSel.delete(r.request_id); }); renderScanShipQueue(); }
+async function confirmSelectedShipments() {
+  const ids = [...shipSel]; if (!ids.length) return;
+  if (!confirm('Mark ' + ids.length + ' shipment' + (ids.length === 1 ? '' : 's') + ' as confirmed shipped?\n\nThey were not scanned. Only do this for shipments that really left, with a tracking number or a pickup.')) return;
+  const btn = document.getElementById('scanShipBulkBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Confirming\u2026'; }
+  const res = await api('confirm_shipped_bulk', { request_ids: ids });
+  if (res && res.ok) { ids.forEach(i => shipSel.delete(i)); toast(res.units + ' shipment' + (res.units === 1 ? '' : 's') + ' confirmed'); }
+  renderScanShipQueue();
+}
 function renderScanShipQueue() {
   renderScanShipConfirmed();
   const queue = APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at);
+  [...shipSel].forEach(id => { if (!queue.some(r => r.request_id === id)) shipSel.delete(id); });
   const countEl = document.getElementById('scanShipCount');
   if (countEl) countEl.textContent = queue.length + ' awaiting confirmation';
   const body = document.getElementById('scanShipQueueBody');
   if (body) {
     body.innerHTML = queue.length ? queue.map(r => `<tr>
+        <td><input type="checkbox" autocomplete="off" ${shipRowTickable(r) ? '' : 'disabled title="No tracking number: scan it, or add the tracking number first"'} ${shipSel.has(r.request_id) ? 'checked' : ''} onchange="toggleShipRow('${jsAttr(r.request_id)}', this.checked)"></td>
         <td class="mono">${shipSerialHtml(r)}</td><td>${r.clinic||'Unknown'}</td>
         <td>${workBadge(r.work_done)}</td>
-        <td class="mono">${r.tracking||'<span style="color:var(--danger)">no tracking #</span>'}</td>
+        <td class="mono">${r.tracking||(r.priority === 'Pickup' ? 'Pickup' : '<span style="color:var(--danger)">no tracking #</span>')}</td>
         <td style="font-size:11px;color:var(--muted)">${r.date||''}</td>
-      </tr>`).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing waiting to be confirmed</td></tr>';
+      </tr>`).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing waiting to be confirmed</td></tr>';
   }
+  const bb = document.getElementById('scanShipBulkBtn');
+  if (bb) { bb.disabled = shipSel.size === 0; bb.textContent = shipSel.size ? 'Confirm ' + shipSel.size + ' selected' : 'Confirm selected'; }
+  const allBox = document.getElementById('scanShipAll');
+  if (allBox) { const t = queue.filter(shipRowTickable); allBox.checked = t.length > 0 && t.every(r => shipSel.has(r.request_id)); }
 }
 
 // UPS tracking numbers are 1Z + 16 alphanumeric characters (18 total) --
@@ -18656,17 +18724,19 @@ function openFinalQcFail(id) {
 function onFqFailCategoryChange() {
   const cat = document.querySelector('input[name="fqFailCategory"]:checked')?.value;
   const isTypo = cat === 'typo';
+  const isBack = cat === 'sendback';
   const r = pendingFinalQcFail;
   document.getElementById('fqTypoFields').style.display = isTypo ? '' : 'none';
-  document.getElementById('fqFailReasonLabel').textContent = isTypo ? 'What was wrong with the serial? *' : 'Reason for Failure *';
+  document.getElementById('fqFailReasonLabel').textContent = isTypo ? 'What was wrong with the serial? *' : isBack ? 'Why is it being sent back? *' : 'Reason for Failure *';
   document.getElementById('fqFailReason').placeholder = isTypo
     ? 'e.g. transposed digits on check-in'
-    : 'What needs to be fixed before this can pass?';
+    : isBack ? 'e.g. duplicate of another ticket, or entered as TRT Stock by mistake' : 'What needs to be fixed before this can pass?';
   const btn = document.getElementById('confirmFinalQcFailBtn');
-  if (btn) btn.textContent = isTypo ? 'Save Corrected Serial' : '\u2717 Fail + Return to Technician';
+  if (btn) btn.textContent = isTypo ? 'Save Corrected Serial' : isBack ? '\u21a9 Send back to Technician' : '\u2717 Fail + Return to Technician';
   const sum = document.getElementById('fqFailSummary');
   if (sum && r) sum.textContent = isTypo
     ? `${r.app_sn||''} \u00b7 ${r.clinic||''} \u2014 corrects the serial everywhere it was recorded for this job; stays in Final QC`
+    : isBack ? `${r.app_sn||''} \u00b7 ${r.clinic||''} \u2014 goes back to ${r.technician || 'the assigned technician'}. NOT counted as a QC failure.`
     : `${r.app_sn||''} \u00b7 ${r.clinic||''} \u2014 will return to ${r.technician || 'the assigned technician'}`;
 }
 let finalQcFailBusy = false;
@@ -18676,8 +18746,20 @@ async function confirmFinalQcFail() {
   const reason = document.getElementById('fqFailReason').value.trim();
   if (!reason) { toast('Reason for failure is required'); document.getElementById('fqFailReason').focus(); return; }
   const categoryEl = document.querySelector('input[name="fqFailCategory"]:checked');
-  if (!categoryEl) { toast('Select a category (Functional, Cosmetic or Typo)'); return; }
+  if (!categoryEl) { toast('Select a category (Functional, Cosmetic, Typo or Send back)'); return; }
   if (categoryEl.value === 'typo') { await applyFinalQcSerialTypo(r, reason); return; }
+  if (categoryEl.value === 'sendback') {
+    finalQcFailBusy = true;
+    const bb = document.getElementById('confirmFinalQcFailBtn'); if (bb) { bb.disabled = true; bb.textContent = 'Sending\u2026'; }
+    try {
+      const res = await api('final_qc_send_back', { request_id: r.request_id, reason });
+      if (!res) return;
+      closeModal('finalQcFailModal');
+      toast((r.app_sn || 'Unit') + ' \u2192 sent back to ' + (r.technician || 'technician') + ' (not a QC fail)');
+      renderAdmin();
+    } finally { finalQcFailBusy = false; if (bb) { bb.disabled = false; bb.textContent = '\u2717 Fail + Return to Technician'; } }
+    return;
+  }
   finalQcFailBusy = true;
   const btn = document.getElementById('confirmFinalQcFailBtn');
   if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; }
