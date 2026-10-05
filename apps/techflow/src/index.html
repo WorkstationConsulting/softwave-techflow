@@ -6834,7 +6834,7 @@ async function refreshServiceData() {
     // the export still computes its own client-side billing_status the
     // same way it did before this migration; wiring the export to read
     // FROM these instead is a later phase, not this one.
-    fetchByIdChunks((ids) => sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type,billing_created_at').in('request_id', ids).order('billing_id'), requestIds),
+    fetchByIdChunks((ids) => sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type,billing_created_at,clinic_name,swid').in('request_id', ids).order('billing_id'), requestIds),
     fetchAllRows(() => sb.from('current_stock_state').select('app_sn,condition,source,entered_at').order('app_sn')),
   ]);
   // Never fail quietly: a half-loaded billing list shows blank tracking numbers and ship dates with no error, which is how an accounting
@@ -6881,6 +6881,8 @@ async function refreshServiceData() {
       // own client-computed billing_status (a different, export-only
       // concept until a later phase unifies them).
       row.db_billing_status = b.billing_status||''; row.final_qc_status = b.final_qc_status||''; row.billing_type = b.billing_type||'';
+      // the billing line's own clinic: for a unit returned to TRT Stock the line stays under the clinic it came from
+      row.bill_clinic = b.clinic_name || ''; row.bill_swid = b.swid;
       // shipped_by predates Scan to Ship being split into Shipped (QC pass,
       // automatic) vs Confirmed Shipped (Perry's separate physical
       // confirmation, see migration 38) -- confirmed_shipped_by/at are the
@@ -7050,6 +7052,7 @@ function applyBillingRealtimeChange(newRow) {
   existing.shipped_by = newRow.shipped_by ? techIdToName(newRow.shipped_by) : '';
   existing.confirmed_shipped_at = newRow.confirmed_shipped_at || '';
   existing.confirmed_shipped_by = newRow.confirmed_shipped_by ? techIdToName(newRow.confirmed_shipped_by) : '';
+  existing.bill_clinic = newRow.clinic_name || ''; existing.bill_swid = newRow.swid;
   scheduleRealtimeRerender();
 }
 
@@ -8921,9 +8924,9 @@ async function demoApi(action, p) {
       if (!rs) { toast('Job not found'); return null; }
       if (clinicIsTrtStock(rs.clinic)) { toast('This unit is already a TRT Stock job'); return null; }
       if (!['RETURN TO STOCK', 'REPLACEMENT', 'REPAIR-REPLACEMENT'].includes((rs.work_done||'').toUpperCase())) { toast('Work Done must be RETURN TO STOCK (or a replacement still to be sent) to complete this way'); return null; }
-      const { data: rawRs } = await sb.from('service_requests').select('clinic_name,tech_notes,replacement_sn,app_sn').eq('request_id', p.request_id).maybeSingle();
+      const { data: rawRs } = await sb.from('service_requests').select('clinic_name,tech_notes,replacement_sn,app_sn,swid,doctor_name').eq('request_id', p.request_id).maybeSingle();
       const fromClinic = rawRs?.clinic_name || 'the clinic';
-      const noteAdd = 'Returned to TRT Stock from ' + fromClinic + (rawRs?.replacement_sn ? ' · replaced by ' + rawRs.replacement_sn : (p.pending_replacement ? ' · replacement pending (upon call or when a unit is available)' : ' · replacement N/A'));
+      const noteAdd = 'Returned to TRT Stock from ' + fromClinic + (rawRs?.replacement_sn ? ' · replaced by ' + rawRs.replacement_sn : ' · No replacement yet' + (p.pending_replacement ? ' (will be replaced upon call or availability)' : ''));
       const rsPatch = {
         status: 'stocked', swid: 0, clinic_name: 'TRT Stock', work_completed_at: new Date().toISOString(),
         outcome: 'to_stock', unit_disposition: 'RETURN_TO_TRT_STOCK',
@@ -8942,7 +8945,7 @@ async function demoApi(action, p) {
       const { data: rsBill } = await sb.from('billing_entries').select('billing_id').eq('request_id', p.request_id).limit(1);
       if (!rsBill || !rsBill.length) {
         const { error: rsBillErr } = await withRetry(() => sb.from('billing_entries').insert({
-          request_id: p.request_id, swid: 0, clinic_name: 'TRT Stock', doctor_name: null,
+          request_id: p.request_id, swid: rawRs?.swid ?? 0, clinic_name: fromClinic, doctor_name: rawRs?.doctor_name || null, replacement_sn: rawRs?.replacement_sn || null,
           app_type: rsLocked[0].app_type, app_sn: rsLocked[0].app_sn, work_done: 'RETURN TO STOCK',
           customer_reported_shock: rsLocked[0].customer_reported_shock, actual_shock_count: rsLocked[0].actual_shock_count,
           parts_replaced: rsLocked[0].parts_replaced, tech_notes: rsPatch.tech_notes, technician: APP.session.name,
@@ -8950,6 +8953,11 @@ async function demoApi(action, p) {
           billing_status: 'READY', final_qc_status: 'NOT_REQUIRED', billing_type: 'TRT_STOCK_SERVICE',
         }).select(), {label:'Return to stock billing entry'});
         if (rsBillErr) toast(friendlyError(rsBillErr, 'Completed, but saving the billing entry failed'));
+      }
+      // the billing line the stock trigger just made is under TRT Stock; put it under the clinic, with the replacement serial or the 'No replacement yet' tag
+      if (rsBill && rsBill.length) {
+        const { error: rsLineErr } = await withRetry(() => sb.from('billing_entries').update({ clinic_name: fromClinic, swid: rawRs?.swid ?? 0, doctor_name: rawRs?.doctor_name || null, replacement_sn: rawRs?.replacement_sn || null, tech_notes: rsPatch.tech_notes }).eq('request_id', p.request_id), {label:'Billing line clinic'});
+        if (rsLineErr) toast(friendlyError(rsLineErr, 'Moved to TRT Stock, but the billing line could not be put under the clinic -- tell Isaac'));
       }
       advanceStockCondition(rsLocked[0].app_sn, 'ready');
       sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', rsLocked[0].app_sn).then(()=>{});
@@ -14287,7 +14295,7 @@ function stockPileClinicHtml(r) {
   const name = r.clinic || '';
   if (!name || clinicIsTrtStock(name)) {
     // units returned with "Complete service" carry their origin in the note (the stored name is TRT Stock)
-    const m = /Returned to TRT Stock from ([^|]+?)(?: \u00b7 (replaced by [^|\u00b7]+|replacement [^|]+))?(?:\||$)/.exec(r.tech_notes || '');
+    const m = /Returned to TRT Stock from ([^|]+?)(?: \u00b7 (replaced by [^|\u00b7]+|No replacement yet[^|]*|replacement [^|]+))?(?:\||$)/.exec(r.tech_notes || '');
     const origin = m ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ' + m[1] + (m[2] ? ' \u00b7 ' + m[2] : '') + '</div>' : '';
     return (name || 'TRT Stock') + origin + ledgerChipSpan('stock', r);
   }
@@ -20472,7 +20480,8 @@ function renderBillingTable() {
   const billAll = APP.data.service || [], billIx = historyIndex(billAll);
   document.getElementById('billingTableBody').innerHTML = filtered.slice(0,100).map(r => {
     const billHf = historyFields(r, billAll, billIx);
-    const billClinic = billHf.usedFor ? 'TRT Stock <span style="color:var(--muted);font-size:10.5px">· used for replacement for ' + billHf.usedFor.names.join(' / ') + '</span>' : (r.clinic || '—');
+    const retFrom = returnedUnitBillClinic(r);
+    const billClinic = retFrom ? retFrom + ' <span style="color:var(--muted);font-size:10.5px">\u00b7 returned to TRT Stock</span>' : billHf.usedFor ? 'TRT Stock <span style="color:var(--muted);font-size:10.5px">· used for replacement for ' + billHf.usedFor.names.join(' / ') + '</span>' : (r.clinic || '—');
     const trk = r.tracking
       ? `<a href="https://www.ups.com/track?tracknum=${r.tracking}" target="_blank" class="tracking-link">${ICONS.truck} ${r.tracking}</a>`
       : `<div class="track-edit"><input type="text" placeholder="1Z..." id="trk-${r.request_id}" maxlength="30"><button class="track-save" onclick="saveTracking('${r.request_id}')">Save</button></div>`;
@@ -24044,6 +24053,10 @@ function isOutgoingShockSuspicious(r) {
 // 57) now separately preserves the original intake request, satisfying
 // "preserve both" without needing to alter what shipping_type itself
 // pulls from.
+// A unit returned to TRT Stock is TRT Stock in the system, but its billing line stays under the clinic it came from (Isaac 2026-10-05).
+function returnedUnitBillClinic(r) {
+  return (r && clinicIsTrtStock(r.clinic) && r.bill_clinic && !clinicIsTrtStock(r.bill_clinic)) ? r.bill_clinic : '';
+}
 function accountingRowFields(r) {
   const shockActual = normalizeShockCount(r.shock_actual, r.app_type);
   const shockOutgoing = normalizeShockCount(r.shock_outgoing, r.app_type);
@@ -24114,9 +24127,9 @@ function accountingRowFields(r) {
     // exports for reconciliation" (migration 66/67).
     service_display_id: r.service_display_id || '',
     technician: r.technician,
-    clinic: r.clinic,
+    clinic: returnedUnitBillClinic(r) || r.clinic,
     doctor: r.doctor,
-    swid: r.swid || '',
+    swid: (returnedUnitBillClinic(r) && r.bill_swid) ? r.bill_swid : (r.swid || ''),
     app_type: r.app_type,
     app_sn: r.app_sn,
     shock_reported: r.shock_reported,
