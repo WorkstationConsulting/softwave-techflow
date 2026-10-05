@@ -10684,6 +10684,9 @@ async function replClinicLedger() {
 
 // Proof of who is signed in, for the database (migration 84). Silent: if the setting is off or not applied, nothing happens.
 async function ledgerStartSession(userId, password) {
+  // Only when the ledger is actually switched on (this browser, or the shop-wide setting): a person's password is never sent to a feature that is off.
+  let on = false; try { on = ledgerFlagOn() || ledgerGlobalOn(); } catch (e) {}
+  if (!on) return;
   try { await sb.rpc('ledger_session_start', { p_user_id: userId, p_pin: password }); } catch (e) {}
 }
 const REPL_SWITCH_TEXT = {
