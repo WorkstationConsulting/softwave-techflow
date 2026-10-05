@@ -126,3 +126,9 @@ td { overflow-wrap: normal; }
 .j-id { font-size: 16px; font-weight: 650; letter-spacing: .01em; margin-bottom: 3px; }
 .j-nm { font-size: 14px; }
 .qi-id { font-size: 16px; font-weight: 650; letter-spacing: .01em; }
+
+/* ledger line under a clinic name: readable, not fine print */
+.ledger-chip { font-size: 12.5px !important; line-height: 1.35; margin-top: 3px !important; color: var(--muted) !important; }
+/* every cell in a row sits on the same centre line (buttons were riding at the top of tall rows) */
+.view table:not(.hs-table) td { vertical-align: middle; }
+.view table:not(.hs-table) td > div[style*="display:flex"][style*="gap:5px"] { align-items: center; }
