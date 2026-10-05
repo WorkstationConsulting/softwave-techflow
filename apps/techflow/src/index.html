@@ -11226,11 +11226,22 @@ function replacementAlreadyShipped(r, rows) {
   // 9 of them on 2026-10-01, including Ethos SW-2890, Thrive SW-2921 and Beacon of Life
   // SW-2741 -- Isaac: "two apps not showing the final QC". So it also needs proof the
   // unit went out: a tracking number, or a Scan to Ship confirmation.
+  //
+  // Isaac 2026-10-05 (OP155S008136, New Orleans Saints): the same serial had gone out to Hutchison on 10/2, was
+  // later refurbed back into stock, and was then named as the Saints' replacement on 10/5. The 10/2 shipment
+  // hid the Saints' ticket from Final QC while a replacement was due out that day. A shipment that happened
+  // BEFORE this ticket was created cannot be this ticket's replacement leaving, so it no longer counts.
+  const created = new Date(r.checked_in_at || 0).getTime();
+  const leftBeforeThisTicket = (x) => {
+    const at = new Date(x.sent_out_at_raw || x.confirmed_shipped_at || 0).getTime();
+    return !!(created && at && at < created - 5 * 60000);
+  };
   return list.find(x => x && !x.voided
     && x.request_id !== r.request_id
     && (x.app_sn || '').trim().toUpperCase() === sn
     && x.status === 'Shipped'
-    && (x.tracking || x.confirmed_shipped_at)) || null;
+    && (x.tracking || x.confirmed_shipped_at)
+    && !leftBeforeThisTicket(x)) || null;
 }
 
 function fulfilledUnderReplacementIds(rows) {
