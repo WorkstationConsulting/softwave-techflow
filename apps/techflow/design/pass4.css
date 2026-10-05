@@ -151,3 +151,63 @@ td { overflow-wrap: normal; }
 .panel.pp > .fg > .fl { display: block; margin: 0 0 6px; line-height: 1.3; }
 /* panel headers that carry search + date + buttons wrap instead of clipping on narrower windows */
 .view .p-hd { flex-wrap: wrap; row-gap: 8px; }
+
+/* ═══ colour that means something (Isaac 2026-10-05: "a bit bland, the colours should pop"). Flat saturated fills, tinted washes and
+   colour-coded numbers only. No glow, no gradients on text, no neon. ═══════════════════════════════════════════════════════════ */
+
+/* a little more separation between the page and the cards (light theme only; gray and dark keep their own) */
+:root:not([data-theme="dark"]):not([data-theme="gray"]) { --bg: #e2e7f2; --surface: #fcfcff; }
+:root:not([data-theme="dark"]) .panel, :root:not([data-theme="dark"]) .mws-card, :root:not([data-theme="dark"]) .mws-kpi,
+:root:not([data-theme="dark"]) #liveKpis, :root:not([data-theme="dark"]) #liveKpisCompact { box-shadow: 0 1px 2px rgba(22, 34, 70, .07), 0 6px 16px rgba(22, 34, 70, .05); }
+
+/* sidebar: a richer navy, blue icons, a solid blue active item */
+.sidebar { background: linear-gradient(180deg, #172a63 0%, #0f1d46 55%, #0b1433 100%); }
+[data-theme="gray"] .sidebar { background: linear-gradient(180deg, #162858 0%, #101f49 60%, #0c1637 100%); }
+[data-theme="dark"] .sidebar { background: linear-gradient(180deg, #101831 0%, #080d1c 100%); }
+.sidebar .nav-item { color: #dbe4fb; }
+.sidebar .nav-item .ni { color: #8db0ff; opacity: 1; }
+.sidebar .nav-item:hover { background: rgba(130, 170, 255, .16); color: #fff; }
+.sidebar .nav-item.on { background: linear-gradient(180deg, #4081ff, #2c64e8); color: #fff; font-weight: 600; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 1px 3px rgba(0, 0, 0, .35); }
+.sidebar .nav-item.on .ni { color: #fff; }
+.sidebar .sidebar-section-label { color: #93abe6; font-weight: 600; }
+.sidebar .sb-sub { color: #93abe6; }
+
+/* Live Room: every stage number wears its stage colour, the same colours as the bar above it */
+#liveKpis .kpi { --c: var(--navy); }
+#liveKpis .kpi:nth-child(4) { --c: var(--navy); }
+#liveKpis .kpi:nth-child(2) { --c: var(--warning); }
+#liveKpis .kpi:nth-child(3) { --c: var(--danger); }
+#liveKpis .kpi:nth-child(5) { --c: var(--purple); }
+#liveKpis .kpi:nth-child(6) { --c: var(--success); }
+#liveKpis .kpi .kpi-val { color: var(--c) !important; }
+#liveKpis .kpi .kpi-lbl::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; background: var(--c); vertical-align: 0; }
+#liveKpis .flow-bar { height: 14px; }
+
+/* the compact metric list: numbers keep the meaning the code gave them (amber = watch, green = good, violet = timing, blue = flow) */
+#liveKpisCompact .kpi-mini { --c: var(--navy); }
+#liveKpisCompact .kpi-mini.mini-warning { --c: var(--warning); }
+#liveKpisCompact .kpi-mini.mini-success { --c: var(--success); }
+#liveKpisCompact .kpi-mini.mini-purple { --c: var(--purple); }
+#liveKpisCompact .kpi-mini .kpi-mini-v { color: var(--c) !important; }
+#liveKpisCompact .kpi-mini .kpi-mini-l::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; background: var(--c); vertical-align: 1px; }
+
+/* panels: a faint wash of their own colour at the top */
+#view-live .mini-chart-panel { background: linear-gradient(180deg, color-mix(in srgb, var(--navy) 7%, var(--surface)) 0%, var(--surface) 45%); }
+#view-live .panel > .p-hd { background: color-mix(in srgb, var(--navy) 8%, transparent) !important; }
+#view-live [style*="grid-area:priority"] > .p-hd { background: color-mix(in srgb, var(--warning) 9%, transparent) !important; }
+#view-live [style*="grid-area:failedqc"] > .p-hd { background: color-mix(in srgb, var(--danger) 7%, transparent) !important; }
+#failedFeed .empty-state { color: var(--success); font-weight: 600; }
+#view-live .p-title { font-weight: 650; }
+
+/* technician Summary: each card and number has a hue; the greeting takes the accent */
+.mws-name { color: var(--navy); }
+.mws-kpi[data-hue], .mws-card[data-hue] { --h: var(--navy); }
+[data-hue="amber"] { --h: var(--warning) !important; } [data-hue="green"] { --h: var(--success) !important; }
+[data-hue="violet"] { --h: var(--purple) !important; } [data-hue="red"] { --h: var(--danger) !important; } [data-hue="blue"] { --h: var(--navy) !important; }
+.mws-kpi[data-hue] { background: linear-gradient(180deg, color-mix(in srgb, var(--h) 11%, var(--surface)) 0%, var(--surface) 75%); border-color: color-mix(in srgb, var(--h) 24%, var(--divider)); }
+.mws-kpi[data-hue] .mws-kpi-v { color: var(--h); }
+.mws-kpi-l { color: var(--text2); font-weight: 500; }
+.mws-card[data-hue] { border-color: color-mix(in srgb, var(--h) 16%, var(--divider)); }
+.mws-card[data-hue] .mws-card-t::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 9px; background: var(--h); vertical-align: 1px; }
+.mws-act { background: color-mix(in srgb, var(--navy) 15%, transparent); }
+.mws-act.solid { background: linear-gradient(180deg, #4081ff, #2c64e8); }
