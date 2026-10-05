@@ -11806,7 +11806,8 @@ function renderFinalQcList() {
                doesn't accidentally click one of them") -- hidden for him,
                left in place for anyone else final-QC-capable, same scope
                as the Electrical Safety gate right above (isLeithan). -->
-          ${!isLeithan ? `<button class="qc-btn" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')">→ TRT Stock</button>` : ''}
+          <!-- Back for everyone who does Final QC, Leithan included (Isaac 2026-10-05: duplicates and stock units go straight to the TRT Stock backlog). Not locked behind the electrical safety test: plain stock does not need it. -->
+          <button class="qc-btn" onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')" title="Send to the TRT Stock backlog (billed as a $0 TRT Stock line, never charged to the clinic)">→ TRT Stock</button>
           <!-- Client-requested (2026-09-08 call): "have a button that says
                view details for the popup instead of them clicking on the
                whole row because clicking on the row is how he does the
@@ -11957,7 +11958,7 @@ function renderLeithanOvernightListBody() {
 // accounting-sheet push every other Final QC pass gets, just routed to
 // TRT Stock instead of shipped.
 async function sendFinalQcToTrtStock(requestId, appSn) {
-  if (!confirm(`Send ${appSn||requestId} to TRT Stock instead of shipping to the customer?\n\nStill passes Final QC and creates a billing entry -- it just lands in TRT Stock for a tech to grab later instead of shipping out.`)) return;
+  if (!confirm(`Send ${appSn||requestId} to TRT Stock instead of shipping to the customer?\n\nIt leaves Final QC and lands in the TRT Stock backlog, labelled TRT Stock. It is billed as a TRT Stock line ($0), never as a charge to the clinic.`)) return;
   await api('final_qc', {request_id: requestId, result: 'pass', force_trt_stock: true});
   finalQcCache = finalQcCanFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
   renderFinalQcList();
