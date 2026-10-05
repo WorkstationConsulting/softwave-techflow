@@ -1881,6 +1881,11 @@ canvas { max-width: 100%; }
 .lk-sg-v { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lk-sg-s { font-size: 12px; color: var(--muted); white-space: nowrap; flex: none; }
 .lk-sg mark { background: transparent; color: var(--navy); font-weight: 700; }
+.qi-sent { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.qi-sent b { color: var(--text2); font-weight: 600; }
+.qi-age { font-weight: 600; }
+.qi-age.warn { color: var(--warning); }
+.qi-age.bad { color: var(--danger); }
 </style>
 <style id="design-v2">
 /* ═════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -11728,6 +11733,16 @@ function finalQcGroupedHtml(rows, rowHtml, dayOf) {
   }).join('');
 }
 // Midday UTC so the label cannot slip a day against the stored date.
+// "Sent to Final QC Wed, Sep 30, 1:53 PM ET by Michael · 5 days ago" -- the day and time the technician sent it, in shop (Eastern) time.
+function finalQcSentLineHtml(r) {
+  if (!r || !r.work_completed_at) return '';
+  const t = new Date(r.work_completed_at); if (isNaN(t)) return '';
+  const when = t.toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const days = Math.floor((Date.now() - t.getTime()) / 86400000);
+  const age = days <= 0 ? 'today' : days === 1 ? '1 day ago' : days + ' days ago';
+  const cls = days >= 5 ? 'bad' : days >= 2 ? 'warn' : '';
+  return '<div class="qi-sent">Sent to Final QC <b>' + when + ' ET</b>' + (r.technician ? ' by ' + r.technician : '') + ' \u00b7 <span class="qi-age ' + cls + '">' + age + '</span></div>';
+}
 function prettyShopDay(day) {
   return new Date(day + 'T12:00:00Z').toLocaleDateString(undefined,
     { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' });
@@ -11788,6 +11803,7 @@ function renderFinalQcList() {
           <div class="qi" style="${needsElecSafety?'cursor:pointer':''}" ${needsElecSafety?`onclick="toggleLeithanElecRow('${r.request_id}')"`:''}>
             <div class="qi-id">${displaySn}${ledgerChipSpan('qc', r)}${r.replacement_sn?` <span style="color:var(--muted);font-size:11px;font-weight:400">(outgoing · original ${r.app_sn||'—'})</span>`:''} ${needsElecSafety?`<span style="color:var(--muted);font-size:11px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
             <div class="qi-nm">${r.clinic}${(r.doctor && r.doctor !== r.clinic && !/^(rts|n\/a)$/i.test(r.doctor)) ? ` (Dr. ${r.doctor})` : ''} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
+            ${finalQcSentLineHtml(r)}
           </div>
           <!-- Client-requested (2026-09-01 call): when a job was sent to
                Final QC, to the left of the Final + Bill button.
@@ -11798,8 +11814,7 @@ function renderFinalQcList() {
                check-in or grab time. toLocaleString already renders in
                each viewer's own local timezone, same fix as the rest of
                the app's date/time display. -->
-          ${r.work_completed_at ? `<span style="font-size:11px;color:var(--muted);white-space:nowrap" title="Sent to Final QC">${new Date(r.work_completed_at).toLocaleString(undefined, {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</span>` : ''}
-          <button class="qc-btn qc-final-pass" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
+                    <button class="qc-btn qc-final-pass" ${finalBtnLocked?'disabled title="Complete Electrical Safety (§10) + sign off first"':''} onclick="openFinalQc('${r.request_id}')">✓ Final + Bill</button>
           <button class="qc-btn qc-fail" onclick="openFinalQcFail('${r.request_id}')">✗ Fail</button>
           <!-- Client-requested (2026-09-08, later call): Leithan
                specifically shouldn't have this button anymore ("so he
