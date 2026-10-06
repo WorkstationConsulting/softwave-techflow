@@ -12906,6 +12906,7 @@ function renderSerialLookupResultFor(query) {
         <div>
           <div style="font-family:var(--mono);font-size:20px;font-weight:700">${r.app_sn}</div>
           <div style="font-size:13px;color:var(--text2);margin-top:2px">${r.clinic||'Unknown'}</div>
+          ${(() => { const o = returnedFromInfo(r); return o ? '<div style="font-size:12px;color:var(--text2);margin-top:2px">Came in from <b>' + o.clinic + '</b>' + (o.replacedBy ? ' \u00b7 replaced by <span class="mono">' + escapeHtml(o.replacedBy) + '</span>' : '') + '</div>' : ''; })()}
         </div>
         ${statusBadge(r.status, r)}
       </div>
@@ -12924,6 +12925,14 @@ function renderSerialLookupResultFor(query) {
     </div>`;
 }
 
+// Who a returned unit came in from. Only for a ticket stored under TRT Stock whose note says where it came from
+// ("Returned to TRT Stock from <clinic> \u00b7 replaced by <serial>" / "No replacement yet" / "replacement pending"). Text is already escaped.
+function returnedFromInfo(r) {
+  if (!r || !clinicIsTrtStock(r.clinic || '')) return null;
+  const m = /Returned to TRT Stock from ([^|]+?)(?: \u00b7 (replaced by ([^|\u00b7\s]+)|No replacement yet[^|]*|replacement [^|]+))?(?:\||$)/.exec(r.tech_notes || '');
+  return m ? { clinic: m[1].trim(), replacedBy: m[3] || '', pending: m[2] && !m[3] ? m[2] : '' } : null;
+}
+
 // A serial's whole story, newest first: every visit it made AND every time it went out as
 // somebody's replacement, each saying what role the unit played. The header above shows the
 // record that matters now; this is everything else, so nothing is hidden behind "the most
@@ -12932,25 +12941,34 @@ function serialLifetimeHtml(sn, own, asRepl) {
   const all = APP.data.service || [];
   const rows = [];
   own.forEach(x => {
+    const origin = returnedFromInfo(x);
+    if (origin) {
+      // Two separate records, as asked: when it came in and from whom, and when it went back to stock.
+      rows.push({ x, at: x.checked_in_at || x.date || '', role: 'Came in from ' + origin.clinic + (origin.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(origin.replacedBy) : (origin.pending ? ' \u00b7 ' + origin.pending : '')),
+        meta: 'Checked in ' + escapeHtml(x.date || '\u2014'), badge: '<span class="badge b-shipped">Came in</span>' });
+      rows.push({ x, at: x.work_completed_at || x.checked_in_at || '', role: 'TRT Stock work, returned to stock' + (origin.replacedBy ? ', replaced by ' + escapeHtml(origin.replacedBy) : ''),
+        meta: escapeHtml(x.work_done || 'RETURN TO STOCK') + ' \u00b7 ' + escapeHtml(x.work_completed_at ? nyDateFromTs(x.work_completed_at) : (x.date || '\u2014')) });
+      return;
+    }
     const served = (!(x.replacement_sn || '').trim()) ? replacementJobFor(x, all) : null;
     rows.push({ x, role: served
-      ? 'TRT Stock work, used for replacement for ' + (served.clinic || 'a clinic')
+      ? 'TRT Stock work, used for replacement for ' + ((returnedFromInfo(served) || {}).clinic || served.clinic || 'a clinic')
       : (clinicIsTrtStock(x.clinic) ? 'TRT Stock work' : 'In for service from ' + (x.clinic || 'an unknown clinic')) });
   });
-  asRepl.forEach(x => rows.push({ x, role: 'Sent out as the replacement for ' + (x.clinic || 'a clinic')
+  asRepl.forEach(x => rows.push({ x, role: 'Sent out as the replacement for ' + ((returnedFromInfo(x) || {}).clinic || x.clinic || 'a clinic')
     + (x.app_sn ? ' (their unit ' + escapeHtml(x.app_sn) + ')' : ' (their unit never came in)') }));
   if (!rows.length) return '';
-  rows.sort((a, b) => (b.x.checked_in_at || b.x.date || '').localeCompare(a.x.checked_in_at || a.x.date || ''));
+  rows.sort((a, b) => (b.at || b.x.checked_in_at || b.x.date || '').localeCompare(a.at || a.x.checked_in_at || a.x.date || ''));
   const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn.toUpperCase() === sn);
   const where = app ? historyWhereNow(app) : '';
   return `<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
     <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px">Everything recorded for this serial · ${rows.length} record${rows.length === 1 ? '' : 's'}${where ? ' · right now: ' + where : ''}</div>
-    ${rows.map(({ x, role }) => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(x.request_id)}')">
+    ${rows.map(({ x, role, meta, badge }) => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(x.request_id)}')">
       <div class="rr-body">
         <div class="rr-name">${role}</div>
-        <div class="rr-meta">${escapeHtml(x.work_done || 'Work type not set')} · ${escapeHtml(x.date || '—')} · ${escapeHtml(x.request_id)}</div>
+        <div class="rr-meta">${meta || (escapeHtml(x.work_done || 'Work type not set') + ' · ' + escapeHtml(x.date || '—') + ' · ' + escapeHtml(x.request_id))}</div>
       </div>
-      <div style="flex-shrink:0">${statusBadge(x.status, x)}</div>
+      <div style="flex-shrink:0">${badge || statusBadge(x.status, x)}</div>
     </div>`).join('')}</div>`;
 }
 
@@ -18183,7 +18201,8 @@ function trtStockUsedFor(r) {
   if (!used) return null;
   // app_sn is genuinely empty on "REPLACEMENT FOR APP NOT HERE" -- the
   // customer's unit never came in, so there is no serial to show.
-  return { clinic: used.clinic || 'Unknown clinic', replacedSn: (used.app_sn || '').trim(), jobId: used.request_id };
+  const ret = returnedFromInfo(used);
+  return { clinic: (ret && ret.clinic) || used.clinic || 'Unknown clinic', replacedSn: (used.app_sn || '').trim(), jobId: used.request_id };
 }
 // The "what it was used for" line, or empty when there is nothing to say.
 function trtStockUsedForText(r) {
@@ -20423,7 +20442,7 @@ function historyFields(r, all, ix) {
     techNotes: (() => { const sp = splitTicketNotes(r); return [noteHtml(sp.tech), r.parts_replaced ? 'parts: ' + escapeHtml(r.parts_replaced) : ''].filter(Boolean); })(),
     technician: r.technician || '',
     shipDate: historyShipDate(r), tracking: r.tracking || '', trackingAlso: historyTrackingAlso(r, all, ix),
-    replacedBy: (r.replacement_sn || '').trim(), wentOut, merged: r.status === 'Merged',
+    replacedBy: (r.replacement_sn || '').trim(), wentOut, merged: r.status === 'Merged', cameFrom: returnedFromInfo(r),
     mts: historyMtsCell(r), form: historyForm(r), status: r.status || '', where: historyWhereNow(app),
   };
 }
@@ -20439,7 +20458,7 @@ function historyVisitHtml(r, all, ix) {
     + (f.wentOut.conflict ? ' <span style="color:var(--warning)" title="More than one record claims this unit">(records disagree)</span>' : ''));
   if (f.merged) swap.push('TRT Stock work');
   return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')">
-    <td>${f.clinic}</td>
+    <td>${f.clinic}${f.cameFrom ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ' + f.cameFrom.clinic + (f.cameFrom.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(f.cameFrom.replacedBy) : '') + '</div>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.date)}</td>
     <td class="mono">${escapeHtml(f.appSn)}${f.appSn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
     <td class="mono hs-text" style="text-align:right">${f.shocks}${f.shocksDoubt ? ' <span style="color:var(--warning);font-family:var(--sans);font-size:10px" title="A percentage cannot be over 100. Check the original record.">(check)</span>' : ''}</td>
