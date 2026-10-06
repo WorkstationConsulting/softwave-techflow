@@ -9061,7 +9061,7 @@ async function demoApi(action, p) {
       if (!rs) { toast('Job not found'); return null; }
       if (clinicIsTrtStock(rs.clinic)) { toast('This unit is already a TRT Stock job'); return null; }
       if (!['RETURN TO STOCK', 'REPLACEMENT', 'REPAIR-REPLACEMENT'].includes((rs.work_done||'').toUpperCase())) { toast('Work Done must be RETURN TO STOCK (or a replacement still to be sent) to complete this way'); return null; }
-      const { data: rawRs } = await sb.from('service_requests').select('clinic_name,tech_notes,replacement_sn,app_sn,swid,doctor_name').eq('request_id', p.request_id).maybeSingle();
+      const { data: rawRs } = await sb.from('service_requests').select('clinic_name,tech_notes,replacement_sn,app_sn,swid,doctor_name,priority,checked_in_at').eq('request_id', p.request_id).maybeSingle();
       const fromClinic = rawRs?.clinic_name || 'the clinic';
       const noteAdd = 'Returned to TRT Stock from ' + fromClinic + (rawRs?.replacement_sn ? ' · replaced by ' + rawRs.replacement_sn : ' · No replacement yet' + (p.pending_replacement ? ' (will be replaced upon call or availability)' : ''));
       const rsPatch = {
@@ -9095,6 +9095,12 @@ async function demoApi(action, p) {
       if (rsBill && rsBill.length) {
         const { error: rsLineErr } = await withRetry(() => sb.from('billing_entries').update({ clinic_name: fromClinic, swid: rawRs?.swid ?? 0, doctor_name: rawRs?.doctor_name || null, replacement_sn: rawRs?.replacement_sn || null, tech_notes: rsPatch.tech_notes }).eq('request_id', p.request_id), {label:'Billing line clinic'});
         if (rsLineErr) toast(friendlyError(rsLineErr, 'Moved to TRT Stock, but the billing line could not be put under the clinic -- tell Isaac'));
+      }
+      // The replacement going to the clinic still needs Leithan (see makeReplacementFinalQcEntry).
+      let rsRepl = null;
+      if ((rawRs?.replacement_sn || '').trim()) {
+        rsRepl = await makeReplacementFinalQcEntry({ fromId: p.request_id, clinic: fromClinic, swid: rawRs.swid, doctor: rawRs.doctor_name, priority: rawRs.priority, since: rawRs.checked_in_at, replSn: rawRs.replacement_sn, returnedSn: rawRs.app_sn });
+        if (rsRepl && rsRepl !== 'exists') toast('Replacement ' + String(rawRs.replacement_sn).toUpperCase() + ' sent to Final QC for ' + fromClinic);
       }
       advanceStockCondition(rsLocked[0].app_sn, 'ready');
       sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', rsLocked[0].app_sn).then(()=>{});
@@ -19574,6 +19580,37 @@ function suggestClinicNames(inputId, resultsId) {
 // migration 65's outgoing_service_job_id is a real FK, so passing a
 // wrong/invented id would fail the constraint outright rather than
 // silently corrupt anything, but this stays honest either way.
+// The replacement a clinic is getting, as its own record in Final QC under the replacement serial. Same shape as the ad-hoc "Replacement for app not here"
+// record staff make by hand (Detroit Lions, Skraitz). Never creates a second one: if a record for this serial was already made after the returned unit
+// came in (by hand, or by an earlier click), it does nothing. Returns the record, 'exists', or null when it could not be made (the caller says so).
+async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, priority, since, replSn, returnedSn }) {
+  const rn = String(replSn || '').trim().toUpperCase();
+  if (!rn) return null;
+  const rows = APP.data.service || [];
+  const sinceMs = since ? new Date(since).getTime() : 0;
+  const existing = rows.find(x => x && !x.voided && x.request_id !== fromId && (x.replacement_sn || '').trim().toUpperCase() === rn
+    && /REPLACEMENT/i.test(x.work_done || '') && ['Pending Final QC', 'Shipped', 'In Progress', 'Checked In'].includes(x.status)
+    && (!sinceMs || new Date(x.checked_in_at || 0).getTime() >= sinceMs - 60000));
+  if (existing) return 'exists';
+  const stockJobId = findOutgoingServiceJobId(rn, fromId);
+  const stockJob = stockJobId ? rows.find(x => x.request_id === stockJobId) : null;
+  let appType = (stockJob && stockJob.app_type) || '';
+  if (!appType) { const { data: ap } = await sb.from('applicators').select('app_type').eq('app_sn', rn).maybeSingle(); appType = (ap && ap.app_type) || '(unknown)'; }
+  const notes = 'Tech Marked As Unknown: replacement sent with the returned unit' + (returnedSn ? ' ' + returnedSn : '');
+  const nowIso = new Date().toISOString();
+  const row = Object.assign({
+    swid: swid ?? 1, clinic_name: clinic, doctor_name: doctor || null, app_sn: null, app_type: appType, series: seriesFromSn(rn),
+    priority: priority || 'regular', requested_priority: priority || 'regular', status: 'pending_final_qc',
+    checked_in_by: APP.session.user_id, technician: APP.session.user_id, work_done: 'REPLACEMENT FOR APP NOT HERE',
+    tech_notes: notes, check_in_notes: notes, replacement_sn: rn, outgoing_service_job_id: stockJobId || null,
+    work_completed_at: nowIso, electrode_serial: 'N/A', entry_source: 'ad_hoc',
+  }, deriveWorkPerformedOutcome('REPLACEMENT FOR APP NOT HERE', notes));
+  const { data, error } = await withRetry(() => sb.from('service_requests').insert(row).select().single(), {label:'Replacement to Final QC'});
+  if (error || !data) { toast(friendlyError(error, 'Returned to TRT Stock, but the replacement could not be sent to Final QC. Add it by hand: ad-hoc entry, Replacement for app not here, serial ' + rn)); return null; }
+  sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+    action:'Replacement sent to Final QC (from Complete service)', detail: rn + ' for ' + clinic, request_id:data.request_id, app_sn:null, entity_type:'service_request'}).then(()=>{});
+  return data;
+}
 function findOutgoingServiceJobId(replSn, excludeRequestId) {
   if (!replSn) return null;
   const candidates = APP.data.service.filter(x => x.app_sn === replSn && x.request_id !== excludeRequestId);

@@ -413,3 +413,9 @@ reference), `WORK_DONE_FLOW_AUDIT.md`, `WORK_DONE_MIGRATION_PLAN.md`, `LIVE_ROOM
 `BILLING_SHEET_SYNC_GUIDE.md`, `PDF_GENERATION_GUIDE.md`, `RECHARGE_BRIEF.md` (**describes a
 Recharge Sheet design that does not match the app; read the code**), and
 `apps/techflow/supabase/migrations/README.md`.
+
+**Complete service must still send the replacement to Final QC (found 2026-10-06, Lawson OP155003433).** The Complete service button on a clinic's RETURN TO STOCK job moves the
+returned unit to TRT Stock with no Final QC, but the replacement going to the clinic still has to be passed and shipped by Leithan. `makeReplacementFinalQcEntry` (called from
+`complete_return_to_stock`) now creates that record: Pending Final QC, "REPLACEMENT FOR APP NOT HERE", under the replacement serial, once only. Test: `scratchpad/test_rts_replacement_qc.js`.
+NOT done on purpose: Sent to MTS with a replacement. That job is already billed as a customer service line when it is sent, so a replacement record that gets passed would bill the clinic a second
+time (Thrive OP155S003202). Amanda decides first. 7 jobs sent to MTS or returned have a replacement with no Final QC pass and no tracking: ask Isaac which are still in the building.
