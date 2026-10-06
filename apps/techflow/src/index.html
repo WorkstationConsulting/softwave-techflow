@@ -12630,9 +12630,16 @@ function renderScanToShip() {
 // note instead of a blank -- Perry has nothing to scan for it and it'll
 // need a manual fix, not silently sit here unexplained.
 const shipSel = new Set();
+function shipRowIsReplacementShadow(r, all) {
+  if (!r || r.tracking || r.priority === 'Pickup') return false;
+  const rows = all || APP.data.service;
+  if (!isStockServiceJob(r, rows)) return false;
+  const j = replacementJobFor(r, rows);
+  return !!(j && j.tracking);
+}
 function shipRowTickable(r) { return !!(r.tracking || r.priority === 'Pickup'); }
 function toggleShipRow(id, on) { if (on) shipSel.add(id); else shipSel.delete(id); renderScanShipQueue(); }
-function toggleShipAll(on) { APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at && shipRowTickable(r)).forEach(r => { if (on) shipSel.add(r.request_id); else shipSel.delete(r.request_id); }); renderScanShipQueue(); }
+function toggleShipAll(on) { APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at && !shipRowIsReplacementShadow(r) && shipRowTickable(r)).forEach(r => { if (on) shipSel.add(r.request_id); else shipSel.delete(r.request_id); }); renderScanShipQueue(); }
 async function confirmSelectedShipments() {
   const ids = [...shipSel]; if (!ids.length) return;
   if (!confirm('Mark ' + ids.length + ' shipment' + (ids.length === 1 ? '' : 's') + ' as confirmed shipped?\n\nThey were not scanned. Only do this for shipments that really left, with a tracking number or a pickup.')) return;
@@ -12643,7 +12650,7 @@ async function confirmSelectedShipments() {
 }
 function renderScanShipQueue() {
   renderScanShipConfirmed();
-  const queue = APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at);
+  const queue = APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at && !shipRowIsReplacementShadow(r));
   [...shipSel].forEach(id => { if (!queue.some(r => r.request_id === id)) shipSel.delete(id); });
   const countEl = document.getElementById('scanShipCount');
   if (countEl) countEl.textContent = queue.length + ' awaiting confirmation';
@@ -20428,6 +20435,7 @@ function historyFields(r, all, ix) {
   // clinic. Presentation only: the stored name is untouched because shipping, Final QC
   // routing and billing still read it.
   const usedFor = (!(r.replacement_sn || '').trim() && wentOut.names.length) ? wentOut : null;
+  const via = (usedFor && !r.tracking) ? wentOut.ids.map(id => all.find(x => x.request_id === id)).find(x => x && x.tracking) : null;
   return {
     usedFor,
     statusLabel: (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status || ''),
@@ -20441,7 +20449,7 @@ function historyFields(r, all, ix) {
     notes, checkInNotes: (() => { const sp = splitTicketNotes(r); return sp.legacy || !sp.checkIn ? [] : [noteHtml(sp.checkIn)]; })(),
     techNotes: (() => { const sp = splitTicketNotes(r); return [noteHtml(sp.tech), r.parts_replaced ? 'parts: ' + escapeHtml(r.parts_replaced) : ''].filter(Boolean); })(),
     technician: r.technician || '',
-    shipDate: historyShipDate(r), tracking: r.tracking || '', trackingAlso: historyTrackingAlso(r, all, ix),
+    shipDate: historyShipDate(r), tracking: r.tracking || '', viaTracking: via ? via.tracking : '', viaShipDate: via ? historyShipDate(via) : '', trackingAlso: historyTrackingAlso(r, all, ix),
     replacedBy: (r.replacement_sn || '').trim(), wentOut, merged: r.status === 'Merged', cameFrom: returnedFromInfo(r),
     mts: historyMtsCell(r), form: historyForm(r), status: r.status || '', where: historyWhereNow(app),
   };
@@ -20469,8 +20477,8 @@ function historyVisitHtml(r, all, ix) {
     <td class="hs-wrap">${f.checkInNotes.join(' \u00b7 ')}</td>
     <td class="hs-wrap">${f.techNotes.join(' \u00b7 ')}</td>
     <td style="white-space:nowrap">${f.technician}</td>
-    <td class="mono" style="white-space:nowrap">${escapeHtml(f.shipDate)}</td>
-    <td class="mono" style="font-size:11px">${f.tracking ? escapeHtml(f.tracking) : ''}${f.trackingAlso.length ? `<div class="rr-meta" style="font-size:10px;color:var(--warning);font-family:var(--sans)" title="The same tracking number is recorded against a different clinic">also on: ${f.trackingAlso.join(' / ')}</div>` : ''}</td>
+    <td class="mono" style="white-space:nowrap">${escapeHtml(f.shipDate)}${!f.shipDate && f.viaShipDate ? '<div class="rr-meta" style="font-size:10px;font-family:var(--sans)" title="This unit went out on the clinic\u2019s replacement record, which carries the ship date">' + escapeHtml(f.viaShipDate) + ' (replacement record)</div>' : ''}</td>
+    <td class="mono" style="font-size:11px">${f.tracking ? escapeHtml(f.tracking) : ''}${!f.tracking && f.viaTracking ? '<div class="rr-meta" style="font-size:10px;font-family:var(--sans)" title="This unit went out on the clinic\u2019s replacement record, which carries the tracking number">' + escapeHtml(f.viaTracking) + ' (replacement record)</div>' : ''}${f.trackingAlso.length ? `<div class="rr-meta" style="font-size:10px;color:var(--warning);font-family:var(--sans)" title="The same tracking number is recorded against a different clinic">also on: ${f.trackingAlso.join(' / ')}</div>` : ''}</td>
     <td class="hs-wrap">${swap.join('<br>')}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mts)}</td>
     <td style="white-space:nowrap">${f.form.kind === 'link' ? `<a href="${f.form.value}" target="_blank" rel="noopener" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : (f.form.kind === 'drive' ? `<span class="mono" style="font-size:10px;color:var(--muted)" title="${f.form.value}">Shared drive</span>` : '')}</td>
