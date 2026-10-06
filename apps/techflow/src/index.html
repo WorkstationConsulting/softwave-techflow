@@ -12947,8 +12947,9 @@ function renderSerialLookupResultFor(query) {
         <div><div class="fl">Priority</div><div>${priorityBadge(r.priority)}</div></div>
         <div><div class="fl">Technician</div><div>${r.technician||'—'}</div></div>
         <div><div class="fl">Checked In</div><div>${r.date||'—'}</div></div>
-        <div><div class="fl">Shipped</div><div>${r.shipped_date||'—'}</div></div>
-        <div><div class="fl">Tracking #</div><div class="mono">${r.tracking||'—'}</div></div>
+        ${(() => { const via = (!r.tracking && isStockServiceJob(r)) ? replacementJobFor(r) : null; const v = via && via.tracking ? via : null;
+          return '<div><div class="fl">Shipped</div><div>' + (r.shipped_date || (v && v.shipped_date ? v.shipped_date + ' <span style="color:var(--muted);font-size:10px">(replacement record)</span>' : '—')) + '</div></div>'
+            + '<div><div class="fl">Tracking #</div><div class="mono">' + (r.tracking || (v ? v.tracking + ' <span style="color:var(--muted);font-size:10px;font-family:var(--sans)">(replacement record)</span>' : '—')) + '</div></div>'; })()}
       </div>
       ${r.tech_notes?`<div style="background:var(--panel);padding:8px 10px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-top:12px"><b>Notes:</b> ${r.tech_notes}</div>`:''}
       ${serialLifetimeHtml(sn, matches, asRepl)}
