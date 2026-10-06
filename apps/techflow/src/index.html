@@ -8604,6 +8604,21 @@ async function demoApi(action, p) {
       await refreshServiceData();
       return rel || [];
     }
+    case 'final_qc_to_carts': {
+      // Only a unit still waiting in Final QC. The wait is dated from when the service was finished (the unit has really been waiting since then).
+      const { data: cur, error: curErr } = await sb.from('service_requests').select('status,app_sn,work_completed_at').eq('request_id', p.request_id).single();
+      if (curErr || !cur) { toast(friendlyError(curErr, 'Move to Waiting on Carts failed')); return null; }
+      if (cur.status !== 'pending_final_qc') { toast('That unit is no longer waiting in Final QC'); await refreshServiceData(); return null; }
+      const { data: upd, error: updErr } = await withRetry(() => sb.from('service_requests')
+        .update({ status: 'waiting_carts', waiting_carts_at: cur.work_completed_at || new Date().toISOString(), waiting_carts_by: APP.session.user_id, carts_released_at: null, carts_released_by: null })
+        .eq('request_id', p.request_id).eq('status', 'pending_final_qc').eq('voided', false).select('request_id'), {label:'Move to Waiting on Carts'});
+      if (updErr) { toast(friendlyError(updErr, 'Move to Waiting on Carts failed')); return null; }
+      if (!upd || !upd.length) { toast('That unit was changed by someone else. Refresh and look again.'); await refreshServiceData(); return null; }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'qc',
+        action:'Moved from Final QC to Waiting on Carts', detail:'Still waiting on carts, not at the Final QC rack', request_id:p.request_id, app_sn:cur.app_sn, entity_type:'service_request'}).then(()=>{});
+      await refreshServiceData();
+      return { ok: true };
+    }
     case 'final_qc_send_back': {
       // Not a QC failure: no qc_events row (so First Pass Yield is untouched), no billing change. The unit goes back to the
       // technician's Active Jobs with the reason in front of their notes. Only a unit that is still waiting in Final QC.
@@ -11986,6 +12001,7 @@ function renderFinalQcList() {
                as the Electrical Safety gate right above (isLeithan). -->
           <!-- Back for everyone who does Final QC, Leithan included (Isaac 2026-10-05: duplicates and stock units go straight to the TRT Stock backlog). Not locked behind the electrical safety test: plain stock does not need it. -->
           <button class="qc-btn" onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')" title="Send to the TRT Stock backlog (billed as a $0 TRT Stock line, never charged to the clinic)">→ TRT Stock</button>
+          ${cartsReady() ? `<button class="qc-btn" onclick="sendFinalQcToCarts('${r.request_id}','${escapeHtml(r.replacement_sn||r.app_sn||'')}')" title="Not at the rack: still waiting on carts. Moves it to the Waiting on Carts tab; nothing is billed or failed.">Waiting on carts</button>` : ''}
           <!-- Client-requested (2026-09-08 call): "have a button that says
                view details for the popup instead of them clicking on the
                whole row because clicking on the row is how he does the
@@ -12135,6 +12151,13 @@ function renderLeithanOvernightListBody() {
 // qc_events insert, same billing trigger, same audit log, same
 // accounting-sheet push every other Final QC pass gets, just routed to
 // TRT Stock instead of shipped.
+async function sendFinalQcToCarts(requestId, appSn) {
+  if (!confirm('Move ' + (appSn || requestId) + ' to Waiting on Carts?\n\nIt is still waiting on carts, so it leaves your Final QC list. Confirm it in the Waiting on Carts tab when the carts are in and it comes straight back here. Nothing is billed or failed.')) return;
+  const res = await api('final_qc_to_carts', { request_id: requestId });
+  if (res) toast((appSn || requestId) + ' moved to Waiting on Carts');
+  finalQcCache = finalQcCanFinalHere ? sortFinalQcByDateSentToQc(await api('list_final_qc')) : [];
+  renderFinalQcList();
+}
 async function sendFinalQcToTrtStock(requestId, appSn) {
   if (!confirm(`Send ${appSn||requestId} to TRT Stock instead of shipping to the customer?\n\nIt leaves Final QC and lands in the TRT Stock backlog, labelled TRT Stock. It is billed as a TRT Stock line ($0), never as a charge to the clinic.`)) return;
   await api('final_qc', {request_id: requestId, result: 'pass', force_trt_stock: true});
