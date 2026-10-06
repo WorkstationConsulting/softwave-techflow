@@ -11850,9 +11850,11 @@ function finalQcHiddenList(rows) {
 function finalQcHiddenNoticeHtml() {
   const list = finalQcHiddenList();
   if (!list.length) return '';
-  const shown = list.slice(0, 6).map(h => '<b>' + escapeHtml(h.r.replacement_sn || h.r.app_sn || h.r.request_id) + '</b> (' + escapeHtml(h.r.request_id) + ', ' + h.r.clinic + ') \u2014 ' + escapeHtml(h.why)).join('<br>');
-  return '<div class="alert-strip" style="border-left-color:var(--warning);color:var(--text);background:var(--warning-s)">' + ICONS.alertTriangle + ' ' + list.length + ' unit' + (list.length === 1 ? ' is' : 's are') +
-    ' marked Final QC but not in this list. If one of these is still in the building, tell Tobiloba:<br>' + shown + (list.length > 6 ? '<br>and ' + (list.length - 6) + ' more' : '') + '</div>';
+  // Staff-facing wording: serial and clinic only (no ticket ids), a plain reason, and the full list tucked behind one line.
+  const plain = (w) => /^(its replacement unit already left|already fulfilled)/.test(w) ? 'replacement already shipped' : 'not in the queue';
+  const rows = list.map(h => '<div style="padding:3px 0;border-top:1px solid var(--border)"><b class="mono">' + escapeHtml(h.r.replacement_sn || h.r.app_sn || 'No serial') + '</b> \u00b7 ' + h.r.clinic + ' \u00b7 ' + plain(h.why) + '</div>').join('');
+  return '<details class="alert-strip" style="border-left-color:var(--warning);color:var(--text);background:var(--warning-s);display:block"><summary style="cursor:pointer">' + ICONS.alertTriangle + ' ' + list.length +
+    ' unit' + (list.length === 1 ? ' is' : 's are') + ' in Final QC but not listed here (replacement already shipped). <span style="color:var(--muted)">Show</span></summary><div style="margin-top:6px;max-height:220px;overflow:auto">' + rows + '</div></details>';
 }
 
 // Item 1 (2026-09-27 call). Splits the board into one section per shop
