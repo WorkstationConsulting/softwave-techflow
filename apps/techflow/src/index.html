@@ -2324,7 +2324,7 @@ td { overflow-wrap: normal; }
 .nav-item { font-size: 14px; }
 .wip-val, .fi, select.wip-val { font-size: 13.5px; }
 
-/* serial numbers on the job cards are what people hunt for: bigger and heavier (Isaac/Tobiloba 2026-10-05) */
+/* serial numbers on the job cards are what people hunt for: bigger and heavier (Isaac 2026-10-05) */
 .j-id { font-size: 16px; font-weight: 650; letter-spacing: .01em; margin-bottom: 3px; }
 .j-nm { font-size: 14px; }
 .qi-id { font-size: 16px; font-weight: 650; letter-spacing: .01em; }
@@ -6820,7 +6820,7 @@ async function verifyBillingLoad(billLen, qcLen) {
     const shortB = (b.count || 0) - billLen, shortQ = (q.count || 0) - qcLen;
     // a few rows can be created between the two requests; a real cap loses hundreds
     if (shortB > 5 || shortQ > 5) {
-      toast('Only part of the billing / QC records loaded (' + billLen + ' of ' + b.count + ' billing, ' + qcLen + ' of ' + q.count + ' QC). Tracking numbers may look blank. Press Sync, and tell Tobiloba if this stays.');
+      toast('Only part of the billing / QC records loaded (' + billLen + ' of ' + b.count + ' billing, ' + qcLen + ' of ' + q.count + ' QC). Tracking numbers may look blank. Press Sync. If this keeps happening, let an admin know.');
       try { if (window.Sentry && Sentry.captureMessage) Sentry.captureMessage('Billing load incomplete: ' + billLen + '/' + b.count + ' billing, ' + qcLen + '/' + q.count + ' qc'); } catch (e) {}
     }
   } catch (e) { /* a failed count must never get in the way of the shop */ }
