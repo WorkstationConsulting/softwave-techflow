@@ -8774,6 +8774,7 @@ async function demoApi(action, p) {
         // reporting purposes) regardless of whether Perry has physically
         // confirmed it yet.
         const billPatch = { sent_out_at: new Date().toISOString() };
+        if (locked[0].entry_source === 'ad_hoc' && /replacement sent with the (returned|MTS) unit/i.test(locked[0].tech_notes || '')) billPatch.final_qc_status = 'PASSED'; // fulfillment only: still not billable
         if (p.credit_note) billPatch.credit_note = p.credit_note;
         if (p.cartridges) billPatch.cartridges_sent = p.cartridges;
         if (p.tracking) billPatch.tracking_number = p.tracking;
@@ -9087,19 +9088,20 @@ async function demoApi(action, p) {
           customer_reported_shock: rsLocked[0].customer_reported_shock, actual_shock_count: rsLocked[0].actual_shock_count,
           parts_replaced: rsLocked[0].parts_replaced, tech_notes: rsPatch.tech_notes, technician: APP.session.name,
           billing_created_by: APP.session.user_id,
-          billing_status: 'READY', final_qc_status: 'NOT_REQUIRED', billing_type: 'TRT_STOCK_SERVICE',
+          billing_status: 'READY', final_qc_status: 'NOT_REQUIRED', billing_type: 'CUSTOMER_SERVICE',
         }).select(), {label:'Return to stock billing entry'});
         if (rsBillErr) toast(friendlyError(rsBillErr, 'Completed, but saving the billing entry failed'));
       }
-      // the billing line the stock trigger just made is under TRT Stock; put it under the clinic, with the replacement serial or the 'No replacement yet' tag
+      // the billing line the stock trigger just made is under TRT Stock; put it under the clinic, with the replacement serial or the 'No replacement yet' tag.
+      // Isaac 2026-10-07: the original clinic service row is the billable row, so it is a customer service line (not a $0 stock line), carrying both serials.
       if (rsBill && rsBill.length) {
-        const { error: rsLineErr } = await withRetry(() => sb.from('billing_entries').update({ clinic_name: fromClinic, swid: rawRs?.swid ?? 0, doctor_name: rawRs?.doctor_name || null, replacement_sn: rawRs?.replacement_sn || null, tech_notes: rsPatch.tech_notes }).eq('request_id', p.request_id), {label:'Billing line clinic'});
+        const { error: rsLineErr } = await withRetry(() => sb.from('billing_entries').update({ clinic_name: fromClinic, swid: rawRs?.swid ?? 0, doctor_name: rawRs?.doctor_name || null, replacement_sn: rawRs?.replacement_sn || null, tech_notes: rsPatch.tech_notes, billing_type: 'CUSTOMER_SERVICE' }).eq('request_id', p.request_id), {label:'Billing line clinic'});
         if (rsLineErr) toast(friendlyError(rsLineErr, 'Moved to TRT Stock, but the billing line could not be put under the clinic -- tell Isaac'));
       }
       // The replacement going to the clinic still needs Leithan (see makeReplacementFinalQcEntry).
       let rsRepl = null;
       if ((rawRs?.replacement_sn || '').trim()) {
-        rsRepl = await makeReplacementFinalQcEntry({ fromId: p.request_id, clinic: rawRs.destination_clinic_name || fromClinic, swid: rawRs.destination_clinic_name ? (rawRs.destination_swid ?? 1) : rawRs.swid, doctor: rawRs.destination_clinic_name ? (rawRs.destination_doctor || null) : rawRs.doctor_name, priority: rawRs.priority, since: rawRs.checked_in_at, replSn: rawRs.replacement_sn, returnedSn: rawRs.app_sn });
+        rsRepl = await makeReplacementFinalQcEntry({ fromId: p.request_id, clinic: rawRs.destination_clinic_name || fromClinic, swid: rawRs.destination_clinic_name ? (rawRs.destination_swid ?? 1) : rawRs.swid, doctor: rawRs.destination_clinic_name ? (rawRs.destination_doctor || null) : rawRs.doctor_name, priority: rawRs.priority, since: rawRs.checked_in_at, replSn: rawRs.replacement_sn, returnedSn: rawRs.app_sn, kind: 'returned' });
         if (rsRepl && rsRepl !== 'exists') toast('Replacement ' + String(rawRs.replacement_sn).toUpperCase() + ' sent to Final QC for ' + (rawRs.destination_clinic_name || fromClinic));
       }
       advanceStockCondition(rsLocked[0].app_sn, 'ready');
@@ -12979,6 +12981,12 @@ function returnedFromInfo(r) {
 
 // A stock unit's own job is marked Shipped by the app when its service completes. The unit has not left until the replacement record it went out on is passed in Final QC.
 // Returns the plain label to show instead, or null when "Shipped" is true (or nothing links to it). Isaac 2026-10-06: "it says shipped and it's not shipped".
+// Where an open job is, in plain words (Isaac 2026-10-07: "it's supposed to tell you where they have it at", not who has it).
+function openJobWhere(r) {
+  const W = { 'In Progress': 'in Active Jobs', 'Pending Final QC': 'in Final QC', 'Waiting for Carts': 'in Waiting on Carts', 'To MTS': 'at MTS', 'Needs Sorting': 'in Needs Sorting',
+    'Credit Hold': 'on Credit Hold', 'Out of Order': 'in Out of Order', 'Failed QC': 'back in Active Jobs after a Final QC fail', 'Checked In': 'in the Ready Queue', 'Backlog': 'in Held Units' };
+  return W[r && r.status] || 'already open';
+}
 function stockUnitStatusNote(r, rows, ix) {
   if (!r || r.status !== 'Shipped' || r.tracking || r.confirmed_shipped_at || r.priority === 'Pickup' || r.replacement_sn) return null;
   const list = rows || APP.data.service || [];
@@ -16443,6 +16451,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     // not already set, so a unit that goes to MTS, returns and goes again keeps
     // the first send, which is what the column documents.
     sb.from('service_requests').update({sent_to_mts_at: new Date().toISOString()}).eq('request_id', id).is('sent_to_mts_at', null).then(()=>{}, ()=>{});
+    await mtsReplacementFulfillment(id);
     logAudit('mts','Sent to MTS Germany',`App: ${sr?.app_sn||''} · ${document.getElementById('jmr-'+id)?.value||''}`,id,sr?.app_sn||'',APP.session.name);
   }
   // Client-requested (2026-09-01 call): Transfer to Final QC on a
@@ -17164,7 +17173,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // Backlog, Credit Hold, Out of Order, Needs Sorting, unclaimed) is fair
   // game: saving here claims it, same as clicking Grab would.
   if (sr && sr.status === 'In Progress' && sr.technician && sr.technician !== APP.session.name) {
-    toast(`Already claimed by ${sr.technician} — ask them to update it, or Grab it yourself from the Ready Queue.`);
+    toast(`This job is already open, ${openJobWhere(sr)}. Update it from there so it is not duplicated.`);
     return;
   }
   const workDone = document.getElementById('quWorkDone').value;
@@ -17383,6 +17392,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     // not already set, so a unit that goes to MTS, returns and goes again keeps
     // the first send, which is what the column documents.
     sb.from('service_requests').update({sent_to_mts_at: new Date().toISOString()}).eq('request_id', id).is('sent_to_mts_at', null).then(()=>{}, ()=>{});
+    await mtsReplacementFulfillment(id);
     logAudit('mts', 'Sent to MTS Germany',
       `App SN: ${sr?.app_sn||''} · Reason: ${params.mts_reason}`,
       id, sr?.app_sn||'', APP.session.name);
@@ -18185,7 +18195,7 @@ function doAhLookup() {
     fillAdHocFromMatch(openMatch);
     updateAhSubmitBtnLabel();
     notice.innerHTML = (openMatch.technician && openMatch.technician !== APP.session.name)
-      ? `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} Already claimed by ${openMatch.technician} — saving will be blocked. Ask them, or Grab it yourself from the Ready Queue.</div>`
+      ? `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} This job is already open, ${openJobWhere(openMatch)} — saving will be blocked so it is not duplicated.</div>`
       : `<div class="confirm-strip" style="margin:0">Open job found — fields filled in below, saving will update it.</div>`;
     return;
   }
@@ -19645,7 +19655,7 @@ function suggestClinicNames(inputId, resultsId) {
 // The replacement a clinic is getting, as its own record in Final QC under the replacement serial. Same shape as the ad-hoc "Replacement for app not here"
 // record staff make by hand (Detroit Lions, Skraitz). Never creates a second one: if a record for this serial was already made after the returned unit
 // came in (by hand, or by an earlier click), it does nothing. Returns the record, 'exists', or null when it could not be made (the caller says so).
-async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, priority, since, replSn, returnedSn }) {
+async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, priority, since, replSn, returnedSn, kind }) {
   const rn = String(replSn || '').trim().toUpperCase();
   if (!rn) return null;
   const rows = APP.data.service || [];
@@ -19658,7 +19668,7 @@ async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, prior
   const stockJob = stockJobId ? rows.find(x => x.request_id === stockJobId) : null;
   let appType = (stockJob && stockJob.app_type) || '';
   if (!appType) { const { data: ap } = await sb.from('applicators').select('app_type').eq('app_sn', rn).maybeSingle(); appType = (ap && ap.app_type) || '(unknown)'; }
-  const notes = 'Tech Marked As Unknown: replacement sent with the returned unit' + (returnedSn ? ' ' + returnedSn : '');
+  const notes = 'Tech Marked As Unknown: replacement sent with the ' + (kind === 'mts' ? 'MTS' : 'returned') + ' unit' + (returnedSn ? ' ' + returnedSn : '') + ' (fulfillment only: the clinic\u2019s own row carries the charge)';
   const nowIso = new Date().toISOString();
   const row = Object.assign({
     swid: swid ?? 1, clinic_name: clinic, doctor_name: doctor || null, app_sn: null, app_type: appType, series: seriesFromSn(rn),
@@ -19668,10 +19678,31 @@ async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, prior
     work_completed_at: nowIso, electrode_serial: 'N/A', entry_source: 'ad_hoc',
   }, deriveWorkPerformedOutcome('REPLACEMENT FOR APP NOT HERE', notes));
   const { data, error } = await withRetry(() => sb.from('service_requests').insert(row).select().single(), {label:'Replacement to Final QC'});
-  if (error || !data) { toast(friendlyError(error, 'Returned to TRT Stock, but the replacement could not be sent to Final QC. Add it by hand: ad-hoc entry, Replacement for app not here, serial ' + rn)); return null; }
+  if (error || !data) { toast(friendlyError(error, 'The replacement could not be sent to Final QC. Add it by hand: ad-hoc entry, Replacement for app not here, serial ' + rn)); return null; }
+  // Fulfillment is not a second charge (Isaac 2026-10-07). The billing line is made now, as "waiting", so the pass trigger (ON CONFLICT DO NOTHING) cannot add a READY customer charge.
+  // It still holds the tracking and the scan confirmation, which is what Scan to Ship reads. billing_status is not READY, so it is not billable in the export.
+  const { error: bErr } = await withRetry(() => sb.from('billing_entries').insert({
+    request_id: data.request_id, swid: row.swid, clinic_name: clinic, doctor_name: doctor || null, app_type: appType, app_sn: null, work_done: 'REPLACEMENT FOR APP NOT HERE',
+    replacement_sn: rn, tech_notes: notes, technician: APP.session.name, billing_created_by: APP.session.user_id,
+    billing_status: 'WAITING_FINAL_QC', final_qc_status: 'PENDING', billing_type: 'CUSTOMER_REPLACEMENT',
+  }).select(), {label:'Fulfillment line'});
+  if (bErr) toast('Replacement ' + rn + ' is in Final QC, but its no-charge line could not be saved. Do not pass it until it is checked, or the clinic could be charged twice.');
   sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
-    action:'Replacement sent to Final QC (from Complete service)', detail: rn + ' for ' + clinic, request_id:data.request_id, app_sn:null, entity_type:'service_request'}).then(()=>{});
+    action:'Replacement sent to Final QC (fulfillment, no second charge)', detail: rn + ' for ' + clinic, request_id:data.request_id, app_sn:null, entity_type:'service_request'}).then(()=>{});
   return data;
+}
+// Sent to MTS with a replacement serial (Isaac 2026-10-07): the clinic's own line stays billable and names the replacement; the replacement goes to Final QC with no new charge.
+// Only jobs sent from now on: the jobs already at MTS are not touched.
+async function mtsReplacementFulfillment(id) {
+  try {
+    const { data: raw } = await sb.from('service_requests').select('clinic_name,swid,doctor_name,priority,checked_in_at,replacement_sn,app_sn,destination_clinic_name,destination_swid,destination_doctor').eq('request_id', id).maybeSingle();
+    if (!raw || !(raw.replacement_sn || '').trim()) return;
+    await sb.from('billing_entries').update({ replacement_sn: raw.replacement_sn }).eq('request_id', id).is('replacement_sn', null).then(() => {}, () => {});
+    const dest = raw.destination_clinic_name;
+    const made = await makeReplacementFinalQcEntry({ kind: 'mts', fromId: id, clinic: dest || raw.clinic_name, swid: dest ? (raw.destination_swid ?? 1) : raw.swid, doctor: dest ? (raw.destination_doctor || null) : raw.doctor_name,
+      priority: raw.priority, since: raw.checked_in_at, replSn: raw.replacement_sn, returnedSn: raw.app_sn });
+    if (made && made !== 'exists') toast('Replacement ' + String(raw.replacement_sn).toUpperCase() + ' sent to Final QC for ' + (dest || raw.clinic_name));
+  } catch (e) { /* the MTS send itself has already saved; a miss here is reported by the leak check */ }
 }
 function findOutgoingServiceJobId(replSn, excludeRequestId) {
   if (!replSn) return null;
@@ -20216,7 +20247,7 @@ function historyWhereNow(a) {
       // The unit's newest record says where it is. Plain steps, in the order the unit moves.
       const r = last.r, stt = r.status;
       if (stt === 'Checked In') return 'In the Ready Queue' + (r.date ? ' \u00b7 checked in ' + r.date : '');
-      if (stt === 'In Progress') return 'Being worked on' + (r.technician ? ' by ' + r.technician : '');
+      if (stt === 'In Progress') return 'In Active Jobs';
       if (stt === 'Pending Final QC') return 'Awaiting Final QC';
       if (stt === 'Waiting for Carts') return 'Waiting on carts';
       if (stt === 'Needs Sorting') return 'Needs sorting';

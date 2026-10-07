@@ -419,3 +419,9 @@ returned unit to TRT Stock with no Final QC, but the replacement going to the cl
 `complete_return_to_stock`) now creates that record: Pending Final QC, "REPLACEMENT FOR APP NOT HERE", under the replacement serial, once only. Test: `scratchpad/test_rts_replacement_qc.js`.
 NOT done on purpose: Sent to MTS with a replacement. That job is already billed as a customer service line when it is sent, so a replacement record that gets passed would bill the clinic a second
 time (Thrive OP155S003202). Amanda decides first. 7 jobs sent to MTS or returned have a replacement with no Final QC pass and no tracking: ask Isaac which are still in the building.
+
+**Replacement billing model (Isaac, final, 2026-10-07 evening; supersedes his earlier same-day message).** The ORIGINAL clinic service row is the billable row and carries both serials (App SN = the clinic's unit, Replacement SN = the unit we gave).
+A replacement is fulfillment, not work performed: Final QC follows the outgoing Replacement SN (clinic first) and passing it must NOT create another clinic charge. A separate TRT Stock row exists only when real work was done on that stock serial.
+Built: `complete_return_to_stock` bills the clinic's row as CUSTOMER_SERVICE; `makeReplacementFinalQcEntry` pre-inserts the fulfillment record's billing line as WAITING_FINAL_QC/PENDING (the pass trigger is ON CONFLICT DO NOTHING, so no READY charge appears; the line still carries tracking and the scan);
+`mtsReplacementFulfillment` does the same for Sent to MTS jobs from now on. The 24 jobs already at MTS are NOT touched. NOT built: stopping the stock-unit claim from creating a stock row merely because a unit was selected as the replacement.
+Tests: `scratchpad/test_rts_replacement_qc.js`, `test_mts_fulfillment.js`. "Where is the unit now" says where (e.g. "In Active Jobs"), never who (`openJobWhere`).
