@@ -16539,6 +16539,9 @@ async function executeDeleteActiveJob() {
 // just not this tech's anymore. technician:null is the explicit-clear
 // signal 'update_status' needs (see the case's comment).
 async function returnToReadyQueue(id, appSn) {
+  const rtqRow = (APP.data.service || []).find(r => r.request_id === id);
+  if (rtqRow && rtqRow.status === 'Pending Final QC') { toast((appSn || id) + ' is already in Final QC. It cannot go back to the Ready Queue from here.'); return; }
+  if (rtqRow && rtqRow.work_completed_at && !confirm((appSn || id) + ' was already sent to Final QC on ' + nyDateFromTs(rtqRow.work_completed_at) + '.\n\nReturning it to the Ready Queue resets it, and it drops out of the Final QC list even if the unit is on Leithan\u2019s rack.\n\nIf it still needs Final QC, press Cancel and use Transfer to Final QC instead.\n\nReturn it to the Ready Queue anyway?')) return;
   if (!confirm(`Return ${appSn||id} to the Ready Queue?\n\nIt'll be unclaimed and back up for anyone to grab, including you.`)) return;
   const result = await api('update_status', {request_id: id, status: 'Checked In', technician: null, user: APP.session.name});
   if (!result) return; // case already toasted the real error
