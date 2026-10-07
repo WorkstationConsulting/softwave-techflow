@@ -10995,8 +10995,10 @@ function workBadge(w) {
   return `<span class="badge b-pending">${w.toUpperCase()}</span>`;
 }
 // Isaac 2026-10-05: a pickup (customer collects it, nothing ships) reads "Picked up", not "Shipped".
-function statusBadge(s, row) {
+function statusBadge(s, row, skipStockNote) {
   if (s === 'Shipped' && row && row.priority === 'Pickup') return '<span class="badge b-shipped">PICKED UP</span>';
+  const noShip = (s === 'Shipped' && row && !skipStockNote) ? stockUnitStatusNote(row) : null;
+  if (noShip) return '<span class="badge ' + noShip.cls + '">' + noShip.label.toUpperCase() + '</span>';
   if (s === 'Voided') return '<span class="badge b-fail" style="text-decoration:line-through">VOIDED</span>';
   const map = {
     'Checked In':       ['b-pending', 'CHECKED IN'],
@@ -12968,6 +12970,18 @@ function returnedFromInfo(r) {
   if (!r || !clinicIsTrtStock(r.clinic || '')) return null;
   const m = /Returned to TRT Stock from ([^|]+?)(?: \u00b7 (replaced by ([^|\u00b7\s]+)|No replacement yet[^|]*|replacement [^|]+))?(?:\||$)/.exec(r.tech_notes || '');
   return m ? { clinic: m[1].trim(), replacedBy: m[3] || '', pending: m[2] && !m[3] ? m[2] : '' } : null;
+}
+
+// A stock unit's own job is marked Shipped by the app when its service completes. The unit has not left until the replacement record it went out on is passed in Final QC.
+// Returns the plain label to show instead, or null when "Shipped" is true (or nothing links to it). Isaac 2026-10-06: "it says shipped and it's not shipped".
+function stockUnitStatusNote(r, rows, ix) {
+  if (!r || r.status !== 'Shipped' || r.tracking || r.confirmed_shipped_at || r.priority === 'Pickup' || r.replacement_sn) return null;
+  const list = rows || APP.data.service || [];
+  const linked = (ix && ix.outgoing ? (ix.outgoing.get(r.request_id) || []) : list).filter(x => x && !x.voided && x.request_id !== r.request_id && x.outgoing_service_job_id === r.request_id);
+  if (!linked.length) return null;
+  if (linked.some(x => x.status === 'Pending Final QC')) return { label: 'Awaiting Final QC', cls: 'b-final' };
+  if (linked.some(x => x.status === 'Shipped')) return { label: 'Used for replacement', cls: 'b-shipped' };
+  return { label: 'Not shipped yet', cls: 'b-pending' };
 }
 
 // A serial's whole story, newest first: every visit it made AND every time it went out as
@@ -18524,7 +18538,7 @@ function renderMyHistory() {
   }
   // Client-requested (2026-08-24): serial search on every list screen.
   const myHistQ = (document.getElementById('myHistorySearch')?.value||'').trim().toLowerCase();
-  if (myHistQ) h = h.filter(r => (r.app_sn||'').toLowerCase().includes(myHistQ));
+  if (myHistQ) h = h.filter(r => (r.app_sn||'').toLowerCase().includes(myHistQ) || (r.clinic||'').toLowerCase().includes(myHistQ) || ((returnedFromInfo(r) || {}).clinic || '').toLowerCase().includes(myHistQ));
   // Client-requested (2026-09-24, Isaac): "for the my history table, let it
   // sort from latest to oldest." There was no sort here at all -- rows came
   // out in whatever order APP.data.service happened to hold, and that array
@@ -18589,7 +18603,9 @@ function renderMyHistory() {
         const statusCell = fulfilledBy
           ? `${statusBadge('Shipped')} <span style="font-size:11px;color:var(--muted)">under ${fulfilledBy}</span>`
           : usedAsReplJob
-          ? `<span class="status-badge" style="background:var(--panel);color:var(--muted)">Used for Replacement · ${usedAsReplJob.date||''}</span>`
+          ? (stockUnitStatusNote(r) && stockUnitStatusNote(r).label === 'Awaiting Final QC'
+              ? statusBadge('Shipped', r)
+              : `<span class="status-badge" style="background:var(--panel);color:var(--muted)">Used for Replacement · ${usedAsReplJob.date||''}</span>`)
           : justFailed
           ? `${statusBadge(r.status, r)} ${qcBadge('', 'fail')}`
           : statusBadge(r.status, r);
@@ -18597,9 +18613,10 @@ function renderMyHistory() {
         // for replacement for <clinic>" -- not as the clinic. Same guard as isStockServiceJob
         // (a record with a replacement serial of its own is a clinic's job, not stock work).
         const stockFor = (usedAsReplJob && !r.replacement_sn && usedAsReplJob.request_id !== r.request_id) ? usedAsReplJob : null;
+        const origin = returnedFromInfo(r);
         const clinicCell = stockFor
-          ? `TRT Stock<div class="rr-meta" style="font-size:10px;font-weight:400">used for replacement for ${stockFor.clinic || 'a clinic'}</div>`
-          : r.clinic;
+          ? `TRT Stock<div class="rr-meta" style="font-size:10px;font-weight:400">used for replacement for ${(returnedFromInfo(stockFor) || {}).clinic || stockFor.clinic || 'a clinic'}</div>`
+          : origin ? `${r.clinic}<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ${origin.clinic}${origin.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(origin.replacedBy) : ''}</div>` : r.clinic;
         return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
         <td>${clinicCell}</td><td class="sn">${r.app_sn}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
@@ -20356,7 +20373,7 @@ function historySaneMfg(d) {
 // Fixed column widths (px), in column order. Fixed rather than automatic so the columns
 // stay put while more rows are appended on scroll; automatic sizing would re-measure the
 // whole table on every append and the columns would shift under the reader.
-const HISTORY_COL_WIDTHS = [220, 124, 140, 96, 124, 200, 150, 170, 230, 230, 110, 124, 170, 260, 120, 90, 170];
+const HISTORY_COL_WIDTHS = [220, 124, 170, 140, 96, 124, 200, 150, 170, 230, 230, 110, 124, 170, 260, 120, 90];
 
 // The row at the bottom of a partly-drawn list, and the three functions that extend it.
 function historyMoreRowHtml() {
@@ -20496,10 +20513,11 @@ function historyFields(r, all, ix) {
   // clinic. Presentation only: the stored name is untouched because shipping, Final QC
   // routing and billing still read it.
   const usedFor = (!(r.replacement_sn || '').trim() && wentOut.names.length) ? wentOut : null;
+  const stockNote = r.status === 'Shipped' ? stockUnitStatusNote(r, all, ix) : null;
   const via = (usedFor && !r.tracking) ? wentOut.ids.map(id => all.find(x => x.request_id === id)).find(x => x && x.tracking) : null;
   return {
     usedFor,
-    statusLabel: (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status || ''),
+    statusLabel: (r.status === 'Shipped' && stockNote) ? stockNote.label : (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status || ''),
     clinic: usedFor ? 'TRT Stock' : (r.clinic || ''), date: r.date || '', appSn: r.app_sn || '',
     shocks,
     // A percentage over 100 cannot be true (17 records have one, e.g. "100000%"). It is
@@ -20529,6 +20547,7 @@ function historyVisitHtml(r, all, ix) {
   return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')">
     <td>${f.clinic}${f.cameFrom ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ' + f.cameFrom.clinic + (f.cameFrom.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(f.cameFrom.replacedBy) : '') + '</div>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.date)}</td>
+    <td style="white-space:nowrap">${f.statusLabel !== r.status ? '<span class="badge ' + (/^Awaiting/.test(f.statusLabel) ? 'b-final' : /^Not shipped/.test(f.statusLabel) ? 'b-pending' : 'b-shipped') + '">' + escapeHtml(f.statusLabel).toUpperCase() + '</span>' : statusBadge(r.status, r, true)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
     <td class="mono">${escapeHtml(f.appSn)}${f.appSn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
     <td class="mono hs-text" style="text-align:right">${f.shocks}${f.shocksDoubt ? ' <span style="color:var(--warning);font-family:var(--sans);font-size:10px" title="A percentage cannot be over 100. Check the original record.">(check)</span>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mfg)}</td>
@@ -20543,7 +20562,6 @@ function historyVisitHtml(r, all, ix) {
     <td class="hs-wrap">${swap.join('<br>')}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mts)}</td>
     <td style="white-space:nowrap">${f.form.kind === 'link' ? `<a href="${f.form.value}" target="_blank" rel="noopener" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : (f.form.kind === 'drive' ? `<span class="mono" style="font-size:10px;color:var(--muted)" title="${f.form.value}">Shared drive</span>` : '')}</td>
-    <td style="white-space:nowrap">${f.statusLabel !== r.status ? '<span class="badge b-shipped">' + escapeHtml(f.statusLabel).toUpperCase() + '</span>' : statusBadge(r.status, r)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
   </tr>`;
 }
 
@@ -20603,11 +20621,11 @@ function historyTimelineHtml(rows, q, cutFrom) {
     ${note}
     <div class="hs-scroll"${historySheetHeight() ? ' style="height:' + historySheetHeight() + 'px"' : ''} onscroll="historySheetScroll(this)"><table class="hs-table" style="width:${HISTORY_COL_WIDTHS.reduce((a, b) => a + b, 0)}px">
       <colgroup>${HISTORY_COL_WIDTHS.map(w => '<col style="width:' + w + 'px">').join('')}</colgroup><thead><tr>
-      <th>Clinic</th><th>Date In</th><th>App SN</th><th style="text-align:right">Shocks In</th>
+      <th>Clinic</th><th>Date In</th><th>Status</th><th>App SN</th><th style="text-align:right">Shocks In</th>
       <th>Mfg Date</th><th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Check-in notes</th><th>Notes by tech</th>
       <th>Done By</th><th title="The date the tracking number was recorded in TechFlow. Blank when none was recorded.">Ship Date</th>
       <th title="What we shipped out \u2014 the number you would look up in Worldwide Express">Tracking #</th>
-      <th>Replacement</th><th>Sent to MTS</th><th>Form</th><th>Status</th>
+      <th>Replacement</th><th>Sent to MTS</th><th>Form</th>
     </tr></thead><tbody>
       ${(() => {
         const all = APP.data.service || [], ix = historyIndex(all);
