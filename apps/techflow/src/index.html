@@ -11987,8 +11987,8 @@ function renderFinalQcList() {
         return `<div class="qc-row" style="flex-direction:column;align-items:stretch">
         <div style="display:flex;align-items:center;gap:8px;width:100%">
           <div class="qi" style="${needsElecSafety?'cursor:pointer':''}" ${needsElecSafety?`onclick="toggleLeithanElecRow('${r.request_id}')"`:''}>
-            <div class="qi-id">${displaySn}${ledgerChipSpan('qc', r)}${r.replacement_sn?` <span style="color:var(--muted);font-size:11px;font-weight:400">(outgoing · original ${r.app_sn||'—'})</span>`:''} ${needsElecSafety?`<span style="color:var(--muted);font-size:11px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
-            <div class="qi-nm">${r.clinic}${(r.doctor && r.doctor !== r.clinic && !/^(rts|n\/a)$/i.test(r.doctor)) ? ` (Dr. ${r.doctor})` : ''} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>
+            ${r.replacement_sn ? finalQcReplacementRowHtml(r, needsElecSafety, elecDone) : `<div class="qi-id">${displaySn}${ledgerChipSpan('qc', r)} ${needsElecSafety?`<span style="color:var(--muted);font-size:11px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
+            <div class="qi-nm">${r.clinic}${(r.doctor && r.doctor !== r.clinic && !/^(rts|n\/a)$/i.test(r.doctor)) ? ` (Dr. ${r.doctor})` : ''} · ${r.technician} · ${priorityBadge(r.priority)} ${r.swid?`SWID ${r.swid}`:''}</div>`}
             ${finalQcSentLineHtml(r)}
           </div>
           <!-- Client-requested (2026-09-01 call): when a job was sent to
@@ -12196,6 +12196,11 @@ function openFinalQcDetail(requestId) {
 // are internal enum values (RETURN_TO_CUSTOMER, SAME_UNIT, etc.), never
 // shown to a user anywhere else in the app until now.
 const UNIT_DISPOSITION_LABELS = { RETURN_TO_CUSTOMER:'Return to Customer', RETURN_TO_TRT_STOCK:'Return to TRT Stock', SEND_TO_MTS:'Send to MTS', SCRAP:'Scrap', HOLD:'Hold' };
+function fulfillmentLabel(r) {
+  // NEW_APP is only the default for a replacement. When the replacement is a unit from our own stock (its own stock job is linked), say so.
+  if (r && r.customer_fulfillment === 'NEW_APP' && r.outgoing_service_job_id) return 'TRT Stock Replacement';
+  return CUSTOMER_FULFILLMENT_LABELS[r && r.customer_fulfillment] || '';
+}
 const CUSTOMER_FULFILLMENT_LABELS = { SAME_UNIT:'Same Unit', TRT_STOCK_REPLACEMENT:'TRT Stock Replacement', NEW_APP:'New App', UPGRADE:'Upgrade', NONE:'None (internal service)' };
 function buildFinalQcDetailHtml(r) {
   const alert = r.app_sn ? (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === r.app_sn.toUpperCase()) : null;
@@ -12223,7 +12228,7 @@ function buildFinalQcDetailHtml(r) {
     jiField('Work Performed', workPerformedLabel || (r.work_done ? workBadge(r.work_done) : '')),
     jiField('Parts / Reason / Fault', r.parts_replaced || ''),
     jiField('Unit Disposition', UNIT_DISPOSITION_LABELS[r.unit_disposition] || ''),
-    jiField('Customer Fulfillment', CUSTOMER_FULFILLMENT_LABELS[r.customer_fulfillment] || ''),
+    jiField('Customer Fulfillment', fulfillmentLabel(r)),
     jiField('Outgoing Shock Count', r.shock_outgoing),
     jiField('Technician Notes', r.tech_notes ? r.tech_notes.replace(/\n/g,'<br>') : ''),
     // provider_form_link is already escapeHtml()'d by mapServiceRow --
@@ -12264,7 +12269,7 @@ function buildFinalQcDetailHtml(r) {
     outgoingRows = [
       jiField('Outgoing App Type', outApplicator ? escapeHtml(outApplicator.app_type) : ''),
       jiField('Outgoing Serial', `<span class="mono">${escapeHtml(r.replacement_sn)}</span>`),
-      jiField('Fulfillment Type', CUSTOMER_FULFILLMENT_LABELS[r.customer_fulfillment] || ''),
+      jiField('Fulfillment Type', fulfillmentLabel(r)),
       jiField('TRT Stock Condition', outStock ? (stockConditionBadge(r.replacement_sn)) : ''),
       // Client-requested (2026-09-08, later call): the trailing request_id
       // (e.g. "· SW-1234") isn't useful to show here -- confirmed not
@@ -12984,6 +12989,26 @@ function stockUnitStatusNote(r, rows, ix) {
   return { label: 'Not shipped yet', cls: 'b-pending' };
 }
 
+// What a Final QC row for an outgoing replacement needs to say (Isaac's mock-up, 2026-10-07): the clinic it is for, the serial going out, the clinic's own unit it replaces
+// (or "original serial unknown" when that was never recorded), and the work the stock unit had done, by whom.
+function finalQcReplacementInfo(r) {
+  const rows = APP.data.service || [];
+  const sn = (r.replacement_sn || '').trim().toUpperCase();
+  const orig = rows.find(x => x && !x.voided && x.request_id !== r.request_id && (x.replacement_sn || '').trim().toUpperCase() === sn && (x.app_sn || '').trim());
+  const origin = (r.app_sn || '').trim() || (orig ? (orig.app_sn || '').trim() : '');
+  const stockJob = r.outgoing_service_job_id ? rows.find(x => x && x.request_id === r.outgoing_service_job_id) : null;
+  return { origin, work: (stockJob && stockJob.work_done) || '', tech: (stockJob && stockJob.technician) || r.technician || '' };
+}
+function finalQcReplacementRowHtml(r, needsElecSafety, elecDone) {
+  const i = finalQcReplacementInfo(r);
+  const dr = (r.doctor && r.doctor !== r.clinic && !/^(rts|n\/a)$/i.test(r.doctor)) ? ' <span style="color:var(--muted);font-size:11px;font-weight:400">(Dr. ' + r.doctor + ')</span>' : '';
+  return '<div class="qi-id" style="font-size:14px">' + r.clinic + dr + '</div>'
+    + '<div class="qi-nm" style="margin-top:3px">Outgoing App <b class="mono">' + (r.replacement_sn || '') + '</b>' + ledgerChipSpan('qc', r) + '</div>'
+    + '<div class="qi-nm">Replacement for <b class="mono">' + (i.origin ? escapeHtml(i.origin) : '<span style="font-weight:400;color:var(--muted)">original serial unknown</span>') + '</b></div>'
+    + '<div class="qi-nm">Work performed <b>' + escapeHtml(i.work || '\u2014') + '</b> \u00b7 Technician <b>' + (i.tech || '\u2014') + '</b> \u00b7 ' + priorityBadge(r.priority) + (r.swid ? ' SWID ' + r.swid : '') + '</div>'
+    + (needsElecSafety ? '<div class="qi-nm" style="color:var(--muted)">\u25be Electrical Safety ' + (elecDone ? '\u2713 Complete' : '(required)') + '</div>' : '');
+}
+
 // A serial's whole story, newest first: every visit it made AND every time it went out as
 // somebody's replacement, each saying what role the unit played. The header above shows the
 // record that matters now; this is everything else, so nothing is hidden behind "the most
@@ -13639,7 +13664,22 @@ function buildWorkDoneHtml(r) {
     jiField('Work Order ID', `<span class="mono">${escapeHtml(r.request_id)}</span>`),
   ].join('');
   const notesRows = (() => { const n = splitTicketNotes(r); return jiField('Check-In Notes', n.legacy ? '' : noteHtml(n.checkIn)) + jiField('Tech Notes', noteHtml(n.tech)); })();
-  const html = jiSection('Applicator', applicatorRows) + jiSection('Arrival', arrivalRows) + jiSection('Work Performed', workRows) +
+  // A unit returned to TRT Stock from a clinic: say what it is first (Isaac's mock-up).
+  const stockCard = (() => {
+    const o = returnedFromInfo(r); if (!o) return '';
+    const st = APP.data.stockState && APP.data.stockState[(r.app_sn || '').trim().toUpperCase()];
+    const COND = { ready: 'READY', needs_work: 'NEEDS WORK', hold: 'HOLD', quarantine: 'QUARANTINE', scrapped: 'SCRAPPED', allocated: 'ALLOCATED' };
+    const added = st && st.entered_at ? nyDateFromTs(st.entered_at) : (r.work_completed_at ? nyDateFromTs(r.work_completed_at) : '');
+    return jiSection('TRT Stock', [
+      jiField('Serial', r.app_sn ? `<span class="mono">${escapeHtml(r.app_sn)}</span>` : ''),
+      jiField('Status', st && st.condition ? (COND[st.condition] || escapeHtml(String(st.condition).toUpperCase())) : ''),
+      jiField('Came From', o.clinic),
+      jiField('Added to TRT Stock', escapeHtml(added)),
+      jiField('Reason', o.replacedBy ? 'Original retained after replacement' : (o.pending ? 'Returned to stock, replacement pending' : 'Returned to stock, no replacement yet')),
+      jiField('Replaced By', o.replacedBy ? `<span class="mono">${escapeHtml(o.replacedBy)}</span>` : ''),
+    ].join(''));
+  })();
+  const html = stockCard + jiSection('Applicator', applicatorRows) + jiSection('Arrival', arrivalRows) + jiSection('Work Performed', workRows) +
     jiSection('Status', statusRows) + jiSection('Shipping', shipRows) + jiSection('Notes', notesRows);
   return html || '<div class="empty-state">No work details on file for this job.</div>';
 }
@@ -18633,6 +18673,8 @@ function renderMyHistory() {
 }
 
 async function moveBackToActive(requestId) {
+  const mbRow = (APP.data.service || []).find(r => r.request_id === requestId);
+  if (mbRow && mbRow.status === 'Pending Final QC' && !confirm((mbRow.replacement_sn || mbRow.app_sn || requestId) + ' is in Final QC.\n\nMoving it back to Active Jobs takes it off Leithan\u2019s Final QC list until you send it again.\n\nMove it back anyway?')) return;
   const result = await api('update_status', {request_id: requestId, status: 'In Progress', user: APP.session.name});
   if (!result) return; // demoApi's case already toasted the real error
   toast(requestId+' moved back to Active Jobs');
@@ -20170,9 +20212,28 @@ function historyWhereNow(a) {
       const when = r.checked_in_at || r.date || '';
       if (!last || when > last.when) last = { r, own, asRepl, when };
     });
-    if (last && last.r.status === 'Shipped' && !clinicIsTrtStock(last.r.clinic)) {
-      const via = last.asRepl && !last.own ? ' as a replacement' : '';
-      return 'Assigned to ' + last.r.clinic + (via ? ' \u00b7 sent out as a replacement' : '') + (last.r.date ? ' \u00b7 ' + last.r.date : '');
+    if (last) {
+      // The unit's newest record says where it is. Plain steps, in the order the unit moves.
+      const r = last.r, stt = r.status;
+      if (stt === 'Checked In') return 'In the Ready Queue' + (r.date ? ' \u00b7 checked in ' + r.date : '');
+      if (stt === 'In Progress') return 'Being worked on' + (r.technician ? ' by ' + r.technician : '');
+      if (stt === 'Pending Final QC') return 'Awaiting Final QC';
+      if (stt === 'Waiting for Carts') return 'Waiting on carts';
+      if (stt === 'Needs Sorting') return 'Needs sorting';
+      if (stt === 'Credit Hold') return 'On credit hold';
+      if (stt === 'Shipped') {
+        if (r.priority === 'Pickup') return r.confirmed_shipped_at ? 'Picked up' : 'Ready for pickup';
+        const note = stockUnitStatusNote(r);
+        if (note && note.label !== 'Used for replacement') return note.label;   // a stock unit's own job: not shipped until its replacement record ships
+        if (!note && !clinicIsTrtStock(r.clinic)) {
+          if (r.confirmed_shipped_at) {
+            const via = last.asRepl && !last.own ? ' as a replacement' : '';
+            return 'Out at the clinic \u00b7 ' + r.clinic + (via ? ' \u00b7 sent out as a replacement' : '') + (r.date ? ' \u00b7 ' + r.date : '');
+          }
+          if (r.tracking) return 'Passed Final QC \u00b7 waiting for shipment confirmation';
+          return 'Marked shipped, no tracking on file \u00b7 ' + r.clinic;
+        }
+      }
     }
   }
   const st = APP.data.stockState[(a.app_sn || '').trim().toUpperCase()];
@@ -20184,6 +20245,7 @@ function historyWhereNow(a) {
     return 'In TRT Stock' + cond + since;
   }
   if (a.at_mts === 'True' || a.at_mts === true) return 'At MTS';
+  // Only reached for a unit whose own records are not in the working set (older units): its last recorded outcome was a shipment, long ago.
   if (a.last_status === 'Shipped') return 'Out at the clinic';
   return '';
 }
