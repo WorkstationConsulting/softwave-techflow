@@ -20131,6 +20131,7 @@ async function searchHistory() {
   // narrowing it further, since the total then no longer describes what is shown).
   const cutFrom = (result.clinicHistoryTotal > (result.clinicHistory || []).length && APP.ui.historyFilter === 'all') ? result.clinicHistoryTotal : 0;
   if (sheetEl) sheetEl.innerHTML = historyTimelineHtml(sheetRows, q, cutFrom) + historyNoServiceHtml(apps, q);
+  if (sheetEl) loadHistoryRechargePdfs();
   if (sheetEl) ledgerHistoryStrip(sheetRows, q); // LEDGER READ STRIP, flag-gated
 
   if (filtered.length === 0 && customers.length === 0 && unknownCheckins.length === 0) {
@@ -20478,7 +20479,7 @@ function historySaneMfg(d) {
 // Fixed column widths (px), in column order. Fixed rather than automatic so the columns
 // stay put while more rows are appended on scroll; automatic sizing would re-measure the
 // whole table on every append and the columns would shift under the reader.
-const HISTORY_COL_WIDTHS = [220, 124, 170, 140, 96, 124, 200, 150, 170, 230, 230, 110, 124, 170, 260, 120, 90];
+const HISTORY_COL_WIDTHS = [220, 124, 170, 130, 140, 96, 124, 200, 150, 170, 230, 230, 110, 120, 124, 170, 260, 120, 90];
 
 // The row at the bottom of a partly-drawn list, and the three functions that extend it.
 function historyMoreRowHtml() {
@@ -20547,6 +20548,41 @@ function historyForm(r) {
   if (/^https?:\/\//i.test(v)) return { kind: 'link', value: v };
   if (/^([a-z]:[\\/]|\\)/i.test(v)) return { kind: 'drive', value: v };
   return { kind: '', value: '' };
+}
+
+// Billed (Isaac 2026-10-08): "if it has been built, it says Billed and the date it was built, so we can look at that export".
+// A billing line the export treats as billable (READY or EXPORTED, billingLineReady) is Billed, with the day the line was made
+// (billed_date, New York time). A line still waiting on Final QC says so. No line = blank: nothing is claimed either way.
+function historyBilled(r) {
+  if (!r) return { label: '', date: '' };
+  if (billingLineReady(r)) return { label: 'Billed', date: r.billed_date || '' };
+  if (r.db_billing_status === 'WAITING_FINAL_QC') return { label: 'Waiting for Final QC', date: '' };
+  return { label: '', date: '' };
+}
+// Recharge record PDFs, same rule as the single-unit timeline: a completed sheet generated on the same shop day the work was
+// completed. recharge_generations has no link back to the visit, so this is matched by serial and date (a known limit).
+// Loaded once, all pages (the server stops silently at 1,000 rows), then the empty cells already on screen are filled in place.
+function historyRechargeKey(r) {
+  const d = r && r.work_completed_at ? nyDateFromTs(r.work_completed_at) : '';
+  return r && r.app_sn && d ? String(r.app_sn).toUpperCase() + '|' + d : '';
+}
+function historyRechargeLink(key) {
+  const idx = APP.data.historyRechargePdfs;
+  const url = idx && key ? idx[key] : '';
+  return url ? '<a href="' + escapeHtml(url) + '" target="_blank" rel="noopener noreferrer" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">PDF</a>' : '';
+}
+async function loadHistoryRechargePdfs() {
+  if (APP.data.historyRechargePdfs || APP.ui.hsRcLoading) return;
+  APP.ui.hsRcLoading = true;
+  try {
+    const { data, error } = await fetchAllRows(() => sb.from('recharge_generations')
+      .select('id,app_sn,generated_at,pdf_url').eq('status', 'complete').not('pdf_url', 'is', null).order('id'));
+    if (error || !data) return;
+    const idx = {};
+    data.forEach(g => { const d = g.generated_at ? nyDateFromTs(g.generated_at) : ''; if (g.app_sn && d) idx[String(g.app_sn).toUpperCase() + '|' + d] = g.pdf_url; });
+    APP.data.historyRechargePdfs = idx;
+    document.querySelectorAll('#historySheetPanel td.hs-rc[data-rc]').forEach(td => { td.innerHTML = historyRechargeLink(td.getAttribute('data-rc')); });
+  } catch (e) { /* the column simply stays empty */ } finally { APP.ui.hsRcLoading = false; }
 }
 
 // Where this unit went after this visit. The link is outgoing_service_job_id. Two
@@ -20636,6 +20672,7 @@ function historyFields(r, all, ix) {
     shipDate: historyShipDate(r), tracking: r.tracking || '', viaTracking: via ? via.tracking : '', viaShipDate: via ? historyShipDate(via) : '', trackingAlso: historyTrackingAlso(r, all, ix),
     replacedBy: (r.replacement_sn || '').trim(), wentOut, merged: r.status === 'Merged', cameFrom: returnedFromInfo(r),
     mts: historyMtsCell(r), form: historyForm(r), status: r.status || '', where: historyWhereNow(app),
+    billed: historyBilled(r), rcKey: historyRechargeKey(r),
   };
 }
 
@@ -20653,6 +20690,7 @@ function historyVisitHtml(r, all, ix) {
     <td>${f.clinic}${f.cameFrom ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ' + f.cameFrom.clinic + (f.cameFrom.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(f.cameFrom.replacedBy) : '') + '</div>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.date)}</td>
     <td style="white-space:nowrap">${f.statusLabel !== r.status ? '<span class="badge ' + (/^Awaiting/.test(f.statusLabel) ? 'b-final' : /^Not shipped/.test(f.statusLabel) ? 'b-pending' : 'b-shipped') + '">' + escapeHtml(f.statusLabel).toUpperCase() + '</span>' : statusBadge(r.status, r, true)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
+    <td style="white-space:nowrap">${f.billed.label ? '<span class="badge ' + (f.billed.date ? 'b-shipped' : 'b-pending') + '">' + escapeHtml(f.billed.label).toUpperCase() + '</span>' + (f.billed.date ? '<div class="rr-meta mono" style="font-size:10px">' + escapeHtml(f.billed.date) + '</div>' : '') : ''}</td>
     <td class="mono">${escapeHtml(f.appSn)}${f.appSn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
     <td class="mono hs-text" style="text-align:right">${f.shocks}${f.shocksDoubt ? ' <span style="color:var(--warning);font-family:var(--sans);font-size:10px" title="A percentage cannot be over 100. Check the original record.">(check)</span>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mfg)}</td>
@@ -20662,6 +20700,7 @@ function historyVisitHtml(r, all, ix) {
     <td class="hs-wrap">${f.checkInNotes.join(' \u00b7 ')}</td>
     <td class="hs-wrap">${f.techNotes.join(' \u00b7 ')}</td>
     <td style="white-space:nowrap">${f.technician}</td>
+    <td class="hs-rc" style="white-space:nowrap"${f.rcKey ? ' data-rc="' + escapeHtml(f.rcKey) + '"' : ''}>${historyRechargeLink(f.rcKey)}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.shipDate)}${!f.shipDate && f.viaShipDate ? '<div class="rr-meta" style="font-size:10px;font-family:var(--sans)" title="This unit went out on the clinic\u2019s replacement record, which carries the ship date">' + escapeHtml(f.viaShipDate) + ' (replacement record)</div>' : ''}</td>
     <td class="mono" style="font-size:11px">${f.tracking ? escapeHtml(f.tracking) : ''}${!f.tracking && f.viaTracking ? '<div class="rr-meta" style="font-size:10px;font-family:var(--sans)" title="This unit went out on the clinic\u2019s replacement record, which carries the tracking number">' + escapeHtml(f.viaTracking) + ' (replacement record)</div>' : ''}${f.trackingAlso.length ? `<div class="rr-meta" style="font-size:10px;color:var(--warning);font-family:var(--sans)" title="The same tracking number is recorded against a different clinic">also on: ${f.trackingAlso.join(' / ')}</div>` : ''}</td>
     <td class="hs-wrap">${swap.join('<br>')}</td>
@@ -20726,9 +20765,9 @@ function historyTimelineHtml(rows, q, cutFrom) {
     ${note}
     <div class="hs-scroll"${historySheetHeight() ? ' style="height:' + historySheetHeight() + 'px"' : ''} onscroll="historySheetScroll(this)"><table class="hs-table" style="width:${HISTORY_COL_WIDTHS.reduce((a, b) => a + b, 0)}px">
       <colgroup>${HISTORY_COL_WIDTHS.map(w => '<col style="width:' + w + 'px">').join('')}</colgroup><thead><tr>
-      <th>Clinic</th><th>Date In</th><th>Status</th><th>App SN</th><th style="text-align:right">Shocks In</th>
+      <th>Clinic</th><th>Date In</th><th>Status</th><th title="Billed, and the day the billing line was made. Blank when no billing line exists.">Billed</th><th>App SN</th><th style="text-align:right">Shocks In</th>
       <th>Mfg Date</th><th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Check-in notes</th><th>Notes by tech</th>
-      <th>Done By</th><th title="The date the tracking number was recorded in TechFlow. Blank when none was recorded.">Ship Date</th>
+      <th>Done By</th><th title="The recharge sheet PDF made on the day the work was completed">Recharge PDF</th><th title="The date the tracking number was recorded in TechFlow. Blank when none was recorded.">Ship Date</th>
       <th title="What we shipped out \u2014 the number you would look up in Worldwide Express">Tracking #</th>
       <th>Replacement</th><th>Sent to MTS</th><th>Form</th>
     </tr></thead><tbody>
@@ -20752,7 +20791,7 @@ function exportClinicHistoryCsv() {
   const rows = APP.ui.lastClinicHistory || [];
   if (!rows.length) { toast('Nothing to export'); return; }
   const all = APP.data.service || [];
-  const head = ['Clinic','Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Check-in notes','Notes by tech','Done By','Ship Date','Tracking #','Replacement','Sent to MTS','Form','Status'];
+  const head = ['Clinic','Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Check-in notes','Notes by tech','Done By','Recharge PDF','Ship Date','Tracking #','Replacement','Sent to MTS','Form','Status','Billed','Date billed'];
   const cell = (v) => {
     const s = historyPlain(v);
     return /[\",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -20767,8 +20806,8 @@ function exportClinicHistoryCsv() {
     if (f.merged) swap.push('TRT Stock work');
     lines.push([
       f.clinic, f.date, f.appSn, f.shocks, f.mfg, f.work, f.doctor, f.email,
-      historyPlain(f.checkInNotes.join(' | ')), historyPlain(f.techNotes.join(' | ')), f.technician, f.shipDate, f.tracking, swap.join(' | '), f.mts,
-      f.form.value, f.statusLabel,
+      historyPlain(f.checkInNotes.join(' | ')), historyPlain(f.techNotes.join(' | ')), f.technician, ((APP.data.historyRechargePdfs || {})[f.rcKey] || ''), f.shipDate, f.tracking, swap.join(' | '), f.mts,
+      f.form.value, f.statusLabel, f.billed.label, f.billed.date,
     ].map(cell).join(','));
   }
   // \ufeff so Excel opens it as UTF-8 rather than mangling a clinic name.
