@@ -20556,8 +20556,8 @@ function historyForm(r) {
 function historyBilled(r) {
   if (!r) return { label: '', date: '' };
   if (billingLineReady(r)) return { label: 'Billed', date: r.billed_date || '' };
-  // A replacement's own line stays WAITING on purpose (passing it must not add a charge); once it has passed, say so plainly.
-  if (r.db_billing_status === 'WAITING_FINAL_QC' && r.final_qc_status === 'PASSED') return { label: 'Replacement, no charge', date: '' };
+  // A replacement's own line stays WAITING on purpose (passing it must not add a charge); once it has passed (its record is Shipped), say so plainly. The line's own Final QC flag is not relied on: on 2026-10-08 it stayed PENDING after a real pass.
+  if (r.db_billing_status === 'WAITING_FINAL_QC' && (r.final_qc_status === 'PASSED' || r.status === 'Shipped')) return { label: 'Replacement, no charge', date: '' };
   if (r.db_billing_status === 'WAITING_FINAL_QC') return { label: 'Waiting for Final QC', date: '' };
   return { label: '', date: '' };
 }
