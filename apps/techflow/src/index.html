@@ -17130,6 +17130,15 @@ function fillAdHocFromMatch(sr) {
 // bypasses the Replacement SN required-field block below and forces
 // status to the new Waiting for Replacement section instead of blocking
 // the save outright -- see NEEDS_WAITING_REPLACEMENT_OPTION.
+// A unit checked in on the spot by this form is created as "Checked In", which IS the shared Ready Queue. The rest of the form is checked after that, so a
+// failed check (Work Done missing, a required field) used to leave it sitting in the Ready Queue for everyone to see until the next save (seen 2026-10-08, and
+// 17 of the 18 ad-hoc units that were claimed in a separate step sat there from 20 seconds to days). Claim it at once, with the same Grab every unit uses.
+// Only a plain Ready Queue unit is claimed; a TRT Stock unit (stocked) or anything else keeps the status it was given.
+async function claimNewAdHocEntry(created) {
+  if (!created || created.status !== 'Checked In') return created;
+  const claimed = await api('grab_order', { request_id: created.request_id, technician: APP.session.name });
+  return claimed || created;
+}
 async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingForReplacement=false) {
   const saveBtn = document.getElementById('ahSubmitBtn');
   // Same duplicate-click guard as submitAdHocTrtStock -- this can now
@@ -17204,6 +17213,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     refreshHistoryCatalogIfLoaded();
     id = created.request_id;
     quMatchedRequestId = id;
+    await claimNewAdHocEntry(created); // never leave a new ad-hoc unit in the shared Ready Queue
   }
   const sr = APP.data.service.find(r => r.request_id === id);
   // Someone else's actively-claimed job -- don't silently take it over just
