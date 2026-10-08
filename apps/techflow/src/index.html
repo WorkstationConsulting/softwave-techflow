@@ -2159,6 +2159,10 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .hs-table thead th { background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; border-top: 0; border-bottom: 1px solid var(--border2); padding: 10px 12px; }
 .hs-table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--fill) 55%, var(--surface)); }
 .hs-table tbody tr:hover td { background: var(--navy-s); }
+/* The frozen Clinic column must be solid: the zebra and hover tints are see-through, so cells scrolling underneath showed through it. */
+.hs-table tbody tr td:first-child { background-color: var(--surface); }
+.hs-table tbody tr:nth-child(even) td:first-child { background-image: linear-gradient(var(--fill), var(--fill)); }
+.hs-table tbody tr:hover td:first-child { background-image: linear-gradient(var(--navy-s), var(--navy-s)); }
 .hf-btn { border: 0; background: var(--fill); color: var(--text2); border-radius: var(--r-pill); padding: 6px 13px; font-size: 12.5px; transition: background .15s var(--ease); }
 .hf-btn:hover { background: var(--fill-2); color: var(--text); }
 .hf-btn.on { background: var(--navy); color: var(--on-tint); }
@@ -20750,20 +20754,6 @@ function historyTimelineHtml(rows, q, cutFrom) {
   // what the screen opens on. cutFrom is the true total when the safety ceiling cut
   // the list short (0 / undefined when nothing was cut).
   if (!rows.length) return '';
-  const clinics = [...new Set(rows.map(r => r.clinic).filter(Boolean))];
-  // More than one clinic name in one result usually means the same clinic typed
-  // two ways (Isaac: "tech types Glenn Frieder Chiropractic, but it could go out
-  // as Frieder Chiropractic"). Say so rather than quietly merging them.
-  // Naming them is the whole point -- "3 clinic names in these results" makes
-  // you go hunting for which three. Capped so a broad search (a bare "&" hits
-  // 42 rows) cannot turn this into a wall of text.
-  const shown = clinics.slice(0, 4).join('  /  ');
-  const more = clinics.length > 4 ? '  /  +' + (clinics.length - 4) + ' more' : '';
-  const note = q && clinics.length > 1
-    ?'<div class="rr-meta" style="padding:6px 16px;color:var(--warning)">' + clinics.length
-      + ' clinic names in these results \u2014 check whether some are the same clinic spelled differently:<br><b>'
-      + shown + more + '</b></div>'
-    : '';
   // Kept so Export CSV writes exactly the rows on screen, not a re-query.
   APP.ui.lastClinicHistory = rows;
   // Shipped = records whose status IS Shipped. It used to count rows that had a ship
@@ -20789,7 +20779,6 @@ function historyTimelineHtml(rows, q, cutFrom) {
         <button class="tb-btn" onclick="exportClinicHistoryCsv()">Export CSV</button>
       </div>
     </div>
-    ${note}
     <div class="hs-scroll"${historySheetHeight() ? ' style="height:' + historySheetHeight() + 'px"' : ''} onscroll="historySheetScroll(this)"><table class="hs-table" style="width:${HISTORY_COL_WIDTHS.reduce((a, b) => a + b, 0)}px">
       <colgroup>${HISTORY_COL_WIDTHS.map(w => '<col style="width:' + w + 'px">').join('')}</colgroup><thead><tr>
       <th>Clinic</th><th>Date In</th><th>Status</th><th title="Billed, and the day the billing line was made. Blank when no billing line exists.">Billed</th><th>App SN</th><th style="text-align:right">Shocks In</th>
