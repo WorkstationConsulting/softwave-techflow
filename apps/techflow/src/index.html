@@ -20556,6 +20556,8 @@ function historyForm(r) {
 function historyBilled(r) {
   if (!r) return { label: '', date: '' };
   if (billingLineReady(r)) return { label: 'Billed', date: r.billed_date || '' };
+  // A replacement's own line stays WAITING on purpose (passing it must not add a charge); once it has passed, say so plainly.
+  if (r.db_billing_status === 'WAITING_FINAL_QC' && r.final_qc_status === 'PASSED') return { label: 'Replacement, no charge', date: '' };
   if (r.db_billing_status === 'WAITING_FINAL_QC') return { label: 'Waiting for Final QC', date: '' };
   return { label: '', date: '' };
 }
