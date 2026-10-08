@@ -11513,6 +11513,23 @@ function leithanElecValidate(id) {
 }
 
 let leithanElecGenerating = false;
+// The five boxes on the MTS recharge sheet (cleaning, function check, cartridge, testing, packaging) are always done for a refurb, so a completed sheet has all
+// five checked (Isaac 2026-10-08). Repair parts go on the defect line, "no-problem-found" excluded (it means the opposite of a defect).
+function rcRepairPartsText(csv) {
+  return String(csv || '').split(',').map(t => t.trim()).filter(t => t && t !== 'no-problem-found').join(', ');
+}
+function rcCompleteSheetInput(input, jobParts) {
+  input.compliance = { cleaning: true, functionCheck: true, cartridge: true, testing: true, packaging: true };
+  if (!String(input.defectDescription || '').trim()) input.defectDescription = rcRepairPartsText(jobParts);
+  return input;
+}
+// What the tech's handoff copy holds: taken from the values collected when the button was pressed (params), never read back from a card that has been redrawn since.
+function rcHandoffFromParams(params) {
+  return {
+    compliance: { cleaning: !!params.compliance_cleaning, functionCheck: !!params.compliance_function_check, cartridge: !!params.compliance_cartridge, testing: !!params.compliance_testing, packaging: !!params.compliance_packaging },
+    defectDescription: rcRepairPartsText(params.parts_replaced),
+  };
+}
 async function leithanElecGenerate(id) {
   if (leithanElecGenerating) return;
   const r = finalQcCache.find(x => x.request_id === id);
@@ -11583,6 +11600,7 @@ async function leithanElecGenerate(id) {
     // actually printed at the time, same as every other completed record
     // in this app.
     if (pending) { input.customerName = r.clinic || input.customerName; input.appSn = r.app_sn || input.appSn; }
+    rcCompleteSheetInput(input, r.parts_replaced); // every box checked, repair parts on the defect line (Isaac 2026-10-08)
     // Client-reported (2026-08-27): the signature line was showing the
     // wrong person. technicianInitials feeds the "[date] - [initials]"
     // stamp drawn across all 23 signature/date blanks on the PDF
@@ -15561,11 +15579,11 @@ async function renderActiveJobs() {
             </span>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:4px">
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompCleaning-${r.request_id}" ${r.compliance_cleaning?'checked':''}> Cleaning</label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompFunctionCheck-${r.request_id}" ${r.compliance_function_check?'checked':''}> Function Check</label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompCartridge-${r.request_id}" ${r.compliance_cartridge?'checked':''}> Cartridge</label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompTesting-${r.request_id}" ${r.compliance_testing?'checked':''}> Testing / Calibration</label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompPackaging-${r.request_id}" ${r.compliance_packaging?'checked':''}> Packaging / Shipping</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompCleaning-${r.request_id}" checked> Cleaning</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompFunctionCheck-${r.request_id}" checked> Function Check</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompCartridge-${r.request_id}" checked> Cartridge</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompTesting-${r.request_id}" checked> Testing / Calibration</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompPackaging-${r.request_id}" checked> Packaging / Shipping</label>
           </div>
         </div>
         <!-- Client-requested (2026-09-13 call, in-person): moved down here
@@ -16527,18 +16545,12 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
           // non-empty -- just needed real parts data feeding it.
           // "no-problem-found" specifically means the opposite of a
           // defect, so it's excluded rather than read literally.
-          defectDescription: getRepairTags('jp-'+id).split(', ').filter(t => t && t !== 'no-problem-found').join(', '),
+          defectDescription: rcHandoffFromParams(params).defectDescription,
           // Compliance Items: real checkboxes now live on this card (see
           // jcompliance-wrap above) -- reads what the tech actually set,
           // not the blanket-true fallback leithanElecGenerate still uses
           // when this section was never touched at all.
-          compliance: {
-            cleaning: document.getElementById('jcompCleaning-'+id)?.checked || false,
-            functionCheck: document.getElementById('jcompFunctionCheck-'+id)?.checked || false,
-            cartridge: document.getElementById('jcompCartridge-'+id)?.checked || false,
-            testing: document.getElementById('jcompTesting-'+id)?.checked || false,
-            packaging: document.getElementById('jcompPackaging-'+id)?.checked || false,
-          },
+          compliance: rcHandoffFromParams(params).compliance,
         },
       });
     }
