@@ -1326,6 +1326,11 @@ mark { background: var(--mark-bg); color: var(--mark-fg); border-radius: 2px; pa
 .fqc-day-n { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--muted);
   background: var(--panel); border-radius: var(--r-pill); padding: 1px 8px; }
 .fqc-day-today { background: var(--flag-s); border-color: var(--danger); }
+details.fqc-fold > summary.fqc-day-hd { cursor: pointer; list-style: none; }
+details.fqc-fold > summary.fqc-day-hd::-webkit-details-marker { display: none; }
+details.fqc-fold > summary.fqc-day-hd > span:first-child::before { content: '\25B8'; display: inline-block; width: 16px; }
+details.fqc-fold[open] > summary.fqc-day-hd > span:first-child::before { content: '\25BE'; }
+details.fqc-fold:not([open]) > summary.fqc-day-hd { margin-bottom: 0; }
 .fqc-day-today .fqc-day-hd { color: var(--danger); }
 .fqc-day-today .fqc-day-n { background: var(--surface); color: var(--danger); }
 
@@ -11892,7 +11897,7 @@ function finalQcHiddenNoticeHtml() {
 // bottom rather than being dropped or silently dated today.
 // dayOf lets a caller group on a different timestamp -- Scan to Ship groups
 // on when a shipment was CONFIRMED, not when the work was finished.
-function finalQcGroupedHtml(rows, rowHtml, dayOf) {
+function finalQcGroupedHtml(rows, rowHtml, dayOf, fold) {
   const groups = new Map();
   for (const r of rows) {
     const stamp = dayOf ? dayOf(r) : finalQcSentAt(r);
@@ -11909,11 +11914,31 @@ function finalQcGroupedHtml(rows, rowHtml, dayOf) {
     const label = day === '' ? 'No date recorded'
       : isToday ? `Today \u00b7 ${prettyShopDay(day)}`
       : prettyShopDay(day);
+    if (fold) {
+      // Scan to Ship (Isaac 2026-10-08): click a day to see everything confirmed that day. Today is open; older days are closed
+      // unless the person opened them (remembered across the refresh a scan causes).
+      const open = shipDayIsOpen(day);
+      return `<details class="fqc-day fqc-fold${isToday ? ' fqc-day-today' : ''}" data-day="${escapeHtml(day)}" data-def="${isToday}"${open ? ' open' : ''} ontoggle="shipDayToggled(this)">
+      <summary class="fqc-day-hd"><span>${label}</span><span class="fqc-day-n">${list.length}</span></summary>
+      ${list.map(rowHtml).join('')}
+    </details>`;
+    }
     return `<div class="fqc-day${isToday ? ' fqc-day-today' : ''}">
       <div class="fqc-day-hd"><span>${label}</span><span class="fqc-day-n">${list.length}</span></div>
       ${list.map(rowHtml).join('')}
     </div>`;
   }).join('');
+}
+// Only a CHOICE is remembered (a day the person opened or closed against the default); the default itself needs no memory.
+function shipDayIsOpen(day) {
+  const st = APP.ui.shipDayState;
+  if (st && Object.prototype.hasOwnProperty.call(st, day)) return !!st[day];
+  return day === currentShopDay();
+}
+function shipDayToggled(el) {
+  const day = el.getAttribute('data-day') || '';
+  if (!APP.ui.shipDayState) APP.ui.shipDayState = {};
+  if (el.open === (el.getAttribute('data-def') === 'true')) delete APP.ui.shipDayState[day]; else APP.ui.shipDayState[day] = el.open;
 }
 // Midday UTC so the label cannot slip a day against the stored date.
 // "Sent to Final QC Wed, Sep 30, 1:53 PM ET by Michael · 5 days ago" -- the day and time the technician sent it, in shop (Eastern) time.
@@ -12631,7 +12656,7 @@ function renderScanShipConfirmed() {
   const done = APP.data.service
     .filter(r => r.confirmed_shipped_at)
     .sort((a, b) => (b.confirmed_shipped_at || '').localeCompare(a.confirmed_shipped_at || ''))
-    .slice(0, 200);
+    .slice(0, 1000);
   const today = currentShopDay();
   const todayCount = done.filter(r => shopDayFromTs(r.confirmed_shipped_at) === today).length;
   if (countEl) countEl.textContent = todayCount + ' today \u00b7 ' + done.length + ' shown';
@@ -12649,7 +12674,7 @@ function renderScanShipConfirmed() {
         <div class="rr-meta"><span class="mono">${escapeHtml(r.tracking || 'no tracking #')}</span>${r.confirmed_shipped_by ? ' \u00b7 ' + escapeHtml(r.confirmed_shipped_by) : ''}${at ? ' \u00b7 ' + escapeHtml(at) : ''}</div>
       </div>
     </div>`;
-  }, r => r.confirmed_shipped_at);
+  }, r => r.confirmed_shipped_at, true);
 }
 
 function renderScanToShip() {
@@ -20771,7 +20796,7 @@ function historyTimelineHtml(rows, q, cutFrom) {
       <th>Mfg Date</th><th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Check-in notes</th><th>Notes by tech</th>
       <th>Done By</th><th title="The recharge sheet PDF made on the day the work was completed">Recharge PDF</th><th title="The date the tracking number was recorded in TechFlow. Blank when none was recorded.">Ship Date</th>
       <th title="What we shipped out \u2014 the number you would look up in Worldwide Express">Tracking #</th>
-      <th>Replacement</th><th>Sent to MTS</th><th>Form</th>
+      <th>Replacement</th><th>Sent to MTS</th><th>Provider Form</th>
     </tr></thead><tbody>
       ${(() => {
         const all = APP.data.service || [], ix = historyIndex(all);
@@ -20793,7 +20818,7 @@ function exportClinicHistoryCsv() {
   const rows = APP.ui.lastClinicHistory || [];
   if (!rows.length) { toast('Nothing to export'); return; }
   const all = APP.data.service || [];
-  const head = ['Clinic','Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Check-in notes','Notes by tech','Done By','Recharge PDF','Ship Date','Tracking #','Replacement','Sent to MTS','Form','Status','Billed','Date billed'];
+  const head = ['Clinic','Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Check-in notes','Notes by tech','Done By','Recharge PDF','Ship Date','Tracking #','Replacement','Sent to MTS','Provider Form','Status','Billed','Date billed'];
   const cell = (v) => {
     const s = historyPlain(v);
     return /[\",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
