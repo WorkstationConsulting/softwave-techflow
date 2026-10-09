@@ -1326,6 +1326,17 @@ mark { background: var(--mark-bg); color: var(--mark-fg); border-radius: 2px; pa
 .fqc-day-n { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--muted);
   background: var(--panel); border-radius: var(--r-pill); padding: 1px 8px; }
 .fqc-day-today { background: var(--flag-s); border-color: var(--danger); }
+.hs-compact .hs-table th, .hs-compact .hs-table td { padding: 5px 8px; font-size: 11.5px; line-height: 1.3; }
+.hs-compact .hs-table thead th { padding: 7px 8px; font-size: 11px; }
+.hs-compact .hs-table .hs-wrap { min-width: 0; max-width: none; font-size: 11px; }
+.hs-compact .hs-table .rr-meta { font-size: 9.5px; }
+.hs-actions .tb-btn.on { background: var(--navy-s); border-color: transparent; color: var(--navy); }
+details.hs-colmenu { position: relative; display: inline-block; }
+details.hs-colmenu > summary { list-style: none; cursor: pointer; }
+details.hs-colmenu > summary::-webkit-details-marker { display: none; }
+.hs-colbox { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 190px; max-height: 340px; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.hs-colbox label { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.hs-colbox .tb-btn { margin-top: 6px; }
 details.fqc-fold > summary.fqc-day-hd { cursor: pointer; list-style: none; }
 details.fqc-fold > summary.fqc-day-hd::-webkit-details-marker { display: none; }
 details.fqc-fold > summary.fqc-day-hd > span:first-child::before { content: '\25B8'; display: inline-block; width: 16px; }
@@ -20543,11 +20554,73 @@ function historySaneMfg(d) {
 // whole table on every append and the columns would shift under the reader.
 const HISTORY_COL_WIDTHS = [220, 124, 170, 130, 140, 96, 124, 200, 150, 170, 230, 230, 110, 120, 124, 170, 260, 120, 90];
 
+// The table's columns in table order. w = comfortable width, c = compact width, p = 1 means always shown, h = the order columns are hidden in on a small screen (1 goes first).
+function historyCols() {
+  return [
+    { k: 'clinic', l: 'Clinic', w: 220, c: 190, p: 1 }, { k: 'date', l: 'Date In', w: 124, c: 84, p: 1 }, { k: 'status', l: 'Status', w: 170, c: 118, p: 1 },
+    { k: 'billed', l: 'Billed', w: 130, c: 96, p: 1 }, { k: 'sn', l: 'App SN', w: 140, c: 112, p: 1 }, { k: 'shocks', l: 'Shocks In', w: 96, c: 62, p: 2, h: 1 },
+    { k: 'mfg', l: 'Mfg Date', w: 124, c: 84, p: 2, h: 2 }, { k: 'work', l: 'Refurb / Repair', w: 200, c: 130, p: 1 }, { k: 'doctor', l: 'Doctor', w: 150, c: 110, p: 2, h: 6 },
+    { k: 'email', l: 'Email', w: 170, c: 130, p: 2, h: 3 }, { k: 'checkin', l: 'Check-in notes', w: 230, c: 170, p: 2, h: 4 }, { k: 'tech', l: 'Notes by tech', w: 230, c: 190, p: 2, h: 7 },
+    { k: 'doneby', l: 'Done By', w: 110, c: 70, p: 2, h: 5 }, { k: 'recharge', l: 'Recharge PDF', w: 120, c: 98, p: 2, h: 10 }, { k: 'ship', l: 'Ship Date', w: 124, c: 84, p: 2, h: 8 },
+    { k: 'tracking', l: 'Tracking #', w: 170, c: 148, p: 2, h: 13 }, { k: 'replacement', l: 'Replacement', w: 260, c: 190, p: 2, h: 12 }, { k: 'mts', l: 'Sent to MTS', w: 120, c: 84, p: 2, h: 9 },
+    { k: 'form', l: 'Provider Form', w: 100, c: 98, p: 2, h: 11 },
+  ];
+}
+function historyPrefGet(key) { try { return localStorage.getItem('techflow.' + key); } catch (e) { return null; } }
+function historyPrefSet(key, val) { try { if (val === null) localStorage.removeItem('techflow.' + key); else localStorage.setItem('techflow.' + key, val); } catch (e) { /* the view still works for this visit */ } }
+// What to show right now: density, which columns are hidden, the table width, and the CSS that hides them. Pure apart from reading the saved choice and the panel's width.
+function historyViewState(availableWidth) {
+  const cols = historyCols();
+  const compact = historyPrefGet('hsCompact') !== '0';
+  let chosen = null;
+  try { const raw = historyPrefGet('hsHidden'); if (raw) { const a = JSON.parse(raw); if (Array.isArray(a)) chosen = new Set(a); } } catch (e) { chosen = null; }
+  const wOf = (c) => compact ? c.c : c.w;
+  let hidden = new Set(), auto = !chosen;
+  if (chosen) { cols.forEach(c => { if (c.p !== 1 && chosen.has(c.k)) hidden.add(c.k); }); }
+  else {
+    const avail = availableWidth || (typeof document !== 'undefined' && document.getElementById('historySheet') ? document.getElementById('historySheet').clientWidth : 0) || 100000;
+    const total = () => cols.filter(c => !hidden.has(c.k)).reduce((a, c) => a + wOf(c), 0);
+    const order = cols.filter(c => c.p !== 1).sort((a, b) => a.h - b.h);
+    for (const c of order) { if (total() <= avail - 24) break; hidden.add(c.k); }
+  }
+  const visible = cols.filter(c => !hidden.has(c.k));
+  const css = cols.map((c, i) => hidden.has(c.k) ? '#historySheetPanel .hs-table th:nth-child(' + (i + 1) + '),#historySheetPanel .hs-table td:nth-child(' + (i + 1) + '){display:none}' : '').join('');
+  return { compact, auto, hidden, visible, cols, widths: visible.map(wOf), width: visible.reduce((a, c) => a + wOf(c), 0), visibleCount: visible.length, css, autoHiddenCount: auto ? hidden.size : 0 };
+}
+function historyRedrawPanel() {
+  const panel = document.getElementById('historySheetPanel');
+  if (!panel || !(APP.ui.hsRows || []).length) return;
+  const scroller = panel.querySelector('.hs-scroll'), top = scroller ? scroller.scrollTop : 0, left = scroller ? scroller.scrollLeft : 0;
+  const rows = APP.ui.hsRows, q = APP.ui.hsQ, cut = APP.ui.hsCut;
+  const wrap = document.createElement('div'); wrap.innerHTML = historyTimelineHtml(rows, q, cut);
+  panel.replaceWith(wrap.firstElementChild);
+  const s2 = document.querySelector('#historySheetPanel .hs-scroll'); if (s2) { s2.scrollTop = top; s2.scrollLeft = left; }
+  if (typeof loadHistoryRechargePdfs === 'function') { APP.data.historyRechargePdfs ? document.querySelectorAll('#historySheetPanel td.hs-rc[data-rc]').forEach(td => { td.innerHTML = historyRechargeLink(td.getAttribute('data-rc')); }) : loadHistoryRechargePdfs(); }
+}
+function toggleHistoryDensity() { historyPrefSet('hsCompact', historyViewState().compact ? '0' : '1'); historyRedrawPanel(); }
+function toggleHistoryCol(key, on) {
+  const st = historyViewState(); const hidden = new Set(st.hidden);
+  if (on) hidden.delete(key); else hidden.add(key);
+  historyPrefSet('hsHidden', JSON.stringify([...hidden])); historyRedrawPanel();
+  const box = document.querySelector('#historySheetPanel details.hs-colmenu'); if (box) box.open = true;
+}
+function resetHistoryCols() { historyPrefSet('hsHidden', null); historyRedrawPanel(); }
+// Redraw when the window is resized enough to change which columns fit (automatic mode only)
+let historyResizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(historyResizeTimer);
+  historyResizeTimer = setTimeout(() => {
+    const panel = document.getElementById('historySheetPanel'); if (!panel) return;
+    const st = historyViewState(); if (!st.auto) return;
+    if (st.visibleCount !== APP.ui.hsVisibleCount) historyRedrawPanel();
+  }, 250);
+});
+
 // The row at the bottom of a partly-drawn list, and the three functions that extend it.
 function historyMoreRowHtml() {
   const shown = APP.ui.hsShown || 0, total = (APP.ui.hsRows || []).length;
   if (shown >= total) return '';
-  return `<tr id="hsMoreRow" class="hs-more"><td colspan="${HISTORY_COL_WIDTHS.length}"><span id="hsMoreLabel">Showing ${shown} of ${total}</span> · scroll for the rest <button class="tb-btn" onclick="historySheetMore(true)">Show all ${total}</button></td></tr>`;
+  return `<tr id="hsMoreRow" class="hs-more"><td colspan="${APP.ui.hsVisibleCount || HISTORY_COL_WIDTHS.length}"><span id="hsMoreLabel">Showing ${shown} of ${total}</span> · scroll for the rest <button class="tb-btn" onclick="historySheetMore(true)">Show all ${total}</button></td></tr>`;
 }
 function historySheetMore(all) {
   const rows = APP.ui.hsRows || [], from = APP.ui.hsShown || 0;
@@ -20789,6 +20862,8 @@ function historyTimelineHtml(rows, q, cutFrom) {
   if (!rows.length) return '';
   // Kept so Export CSV writes exactly the rows on screen, not a re-query.
   APP.ui.lastClinicHistory = rows;
+  APP.ui.hsQ = q; APP.ui.hsCut = cutFrom;
+  const view = historyViewState(); APP.ui.hsVisibleCount = view.visibleCount;
   // Shipped = records whose status IS Shipped. It used to count rows that had a ship
   // DATE recorded, among only the 150 then shown, and read "42 shipped" when 601
   // records have shipped (Isaac: "there's been more than 42 shipped"). The pills
@@ -20796,24 +20871,30 @@ function historyTimelineHtml(rows, q, cutFrom) {
   const shipped = rows.filter(r => r.status === 'Shipped').length;
   const tracked = rows.filter(r => r.tracking).length;
   const mts = rows.filter(r => historyMtsCell(r)).length;
-  return `<div class="panel hs-panel${APP.ui.historySheetFull ? ' hs-full' : ''}" id="historySheetPanel">
+  return `<div class="panel hs-panel${APP.ui.historySheetFull ? ' hs-full' : ''}${view.compact ? ' hs-compact' : ''}" id="historySheetPanel"><style>${view.css}</style>
     <div class="hs-head">
       <div class="hs-titles">
         <div class="hs-title">${q ? 'Service History' : 'All arrivals'}</div>
         <div class="hs-sub">${(q ? 'Every arrival matching \u201c' + escapeHtml(q) + '\u201d, newest first' : 'Every check-in across all clinics, newest first')
-          + (cutFrom ? ' \u00b7 showing the newest ' + rows.length + ' of ' + cutFrom : '')}</div>
+          + (cutFrom ? ' \u00b7 showing the newest ' + rows.length + ' of ' + cutFrom : '')
+          + (view.autoHiddenCount ? ' \u00b7 ' + view.autoHiddenCount + ' column' + (view.autoHiddenCount === 1 ? '' : 's') + ' hidden to fit your screen (Columns shows them)' : '')}</div>
       </div>
       <div class="hs-stats">
         ${[[rows.length, rows.length === 1 ? 'Arrival' : 'Arrivals'], [shipped, 'Shipped'], [tracked, 'Tracked'], [mts, 'Sent to MTS']]
           .map(([n, label]) => `<span class="hs-stat${n ? '' : ' zero'}"><b>${n}</b> ${label}</span>`).join('')}
       </div>
       <div class="hs-actions">
+        <button class="tb-btn${view.compact ? ' on' : ''}" onclick="toggleHistoryDensity()" title="Tighter rows and narrower columns">${view.compact ? 'Compact: on' : 'Compact: off'}</button>
+        <details class="hs-colmenu"><summary class="tb-btn">Columns</summary><div class="hs-colbox">
+          ${view.cols.map(c => '<label' + (c.p === 1 ? ' title="Always shown"' : '') + '><input type="checkbox"' + (view.hidden.has(c.k) ? '' : ' checked') + (c.p === 1 ? ' disabled' : '') + ' onchange="toggleHistoryCol(\'' + c.k + '\', this.checked)"> ' + c.l + '</label>').join('')}
+          <button type="button" class="tb-btn" onclick="resetHistoryCols()">Fit to my screen</button>
+        </div></details>
         <button class="tb-btn" id="historySheetFullBtn" onclick="toggleHistorySheetFull()">${APP.ui.historySheetFull ? 'Close full screen' : 'Full screen'}</button>
         <button class="tb-btn" onclick="exportClinicHistoryCsv()">Export CSV</button>
       </div>
     </div>
-    <div class="hs-scroll"${historySheetHeight() ? ' style="height:' + historySheetHeight() + 'px"' : ''} onscroll="historySheetScroll(this)"><table class="hs-table" style="width:${HISTORY_COL_WIDTHS.reduce((a, b) => a + b, 0)}px">
-      <colgroup>${HISTORY_COL_WIDTHS.map(w => '<col style="width:' + w + 'px">').join('')}</colgroup><thead><tr>
+    <div class="hs-scroll"${historySheetHeight() ? ' style="height:' + historySheetHeight() + 'px"' : ''} onscroll="historySheetScroll(this)"><table class="hs-table" style="width:${view.width}px">
+      <colgroup>${view.widths.map(w => '<col style="width:' + w + 'px">').join('')}</colgroup><thead><tr>
       <th>Clinic</th><th>Date In</th><th>Status</th><th title="Billed, and the day the billing line was made. Blank when no billing line exists.">Billed</th><th>App SN</th><th style="text-align:right">Shocks In</th>
       <th>Mfg Date</th><th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Check-in notes</th><th>Notes by tech</th>
       <th>Done By</th><th title="The recharge sheet PDF made on the day the work was completed">Recharge PDF</th><th title="The date the tracking number was recorded in TechFlow. Blank when none was recorded.">Ship Date</th>
