@@ -3306,7 +3306,7 @@ th,
           <div class="live-chip"><div class="ldot"></div>Live · <span id="clock">—</span></div>
           <button class="icon-btn-lg" id="themeToggleBtn" onclick="cycleTheme()" title="Switch theme"></button>
           <button class="tb-btn priority" id="priorityBtn" onclick="openPriority()" style="display:none"><span class="ni-inline"></span>Flag Priority</button>
-          <button class="tb-btn" onclick="refreshAll()"><span class="ni-inline"></span>Sync</button>
+          <button class="tb-btn" onclick="hardRefreshPage()" title="Reloads the page to get the latest version"><span class="ni-inline"></span>Sync</button>
         </div>
       </div>
 
@@ -16401,7 +16401,8 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   if (rtsComplete && replSn && !replType) { toast('Pick the App Type for the replacement unit ' + replSn.toUpperCase()); return; }
   if (markDone && !rtsComplete) params.status = (waitCarts && cartsReady()) ? 'Waiting for Carts' : 'Done';
   let statusOverridden = false;
-  if (NEEDS_SCRAP.has(wu)) { params.status = 'Out of Order'; statusOverridden = true; }
+  // Save Update only saves (Isaac 2026-10-09): scrap and send-to-MTS move the job only from the Send button, never from a plain save.
+  if (markDone && NEEDS_SCRAP.has(wu)) { params.status = 'Out of Order'; statusOverridden = true; }
   // REMOVED (2026-09-08, real live bug caught investigating a genuine
   // "tech work completed didn't even count" report -- SW-2131, real
   // REFURB work, motor+push-button+electrode replaced, real DHR data on
@@ -16424,7 +16425,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   // "To MTS" (a real Backlog category now) instead of the normal
   // Done -> Pending Final QC pipeline -- same override pattern as Scrap/
   // TRT Stock above.
-  if (NEEDS_MTS.has(wu)) { params.status = 'To MTS'; statusOverridden = true; }
+  if (markDone && NEEDS_MTS.has(wu)) { params.status = 'To MTS'; statusOverridden = true; }
   // REVERTED (2026-09-08, same day): the garbled call this came from
   // ("send to Backlog after Work Performed") turned out, per Isaac's own
   // detailed written follow-up, to describe the WRONG behavior --
@@ -16497,7 +16498,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   // used to happen here, paired with the status override just removed
   // above -- now redundant, case 'final_qc' does this same sync itself
   // (confirmed, fixed earlier today) once the job actually passes there.
-  if (NEEDS_MTS.has(wu)) {
+  if (markDone && NEEDS_MTS.has(wu)) {
     const sr = APP.data.service.find(r=>r.request_id===id);
     if (sr?.app_sn) await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
     // Migration 81: record WHEN it went, not just that it did. Fire-and-forget
@@ -16555,7 +16556,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
       });
     }
   }
-  toast(NEEDS_MTS.has(wu) ? id+' → To MTS' : rtsComplete ? id+' → TRT Stock ✓ (billed)' : (markDone && params.status === 'Waiting for Carts') ? id+' → Waiting on carts ✓' : markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
+  toast(markDone && NEEDS_MTS.has(wu) ? id+' → To MTS' : rtsComplete ? id+' → TRT Stock ✓ (billed)' : (markDone && params.status === 'Waiting for Carts') ? id+' → Waiting on carts ✓' : markDone ? id+' → Final QC ✓' : 'Update saved · '+id);
   // renderActiveJobs() below rebuilds this card's markup from scratch
   // (fresh <button>, no disabled attribute), so no manual re-enable is
   // needed on this success path -- the stale reference above simply stops
@@ -17146,6 +17147,12 @@ function fillAdHocFromMatch(sr) {
 // failed check (Work Done missing, a required field) used to leave it sitting in the Ready Queue for everyone to see until the next save (seen 2026-10-08, and
 // 17 of the 18 ad-hoc units that were claimed in a separate step sat there from 20 seconds to days). Claim it at once, with the same Grab every unit uses.
 // Only a plain Ready Queue unit is claimed; a TRT Stock unit (stocked) or anything else keeps the status it was given.
+// Sync (Isaac 2026-10-09): a hard page refresh, so one click gets everyone the latest version. The page's own copy is refreshed first (cache: reload), then reloaded.
+// Anything typed but not saved on screen is lost, as with any refresh.
+async function hardRefreshPage() {
+  try { await fetch(location.pathname + location.search, { cache: 'reload' }); } catch (e) { /* offline or a file:// page: just reload */ }
+  location.reload();
+}
 async function claimNewAdHocEntry(created) {
   if (!created || created.status !== 'Checked In') return created;
   const claimed = await api('grab_order', { request_id: created.request_id, technician: APP.session.name });
@@ -17163,6 +17170,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = markDone ? 'Sending…' : 'Saving…'; }
   try {
   let id = quMatchedRequestId;
+  const wasNewEntry = !id; // "Create Entry + Start Working" starts a brand-new unit; a plain Save Update on an existing one only saves
   const appType = document.getElementById('ahType').value;
   if (!appType) { toast('App Type required'); return; }
   if (!id) {
@@ -17363,7 +17371,10 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // Not already this tech's active job -- claim it into Active Jobs at the
   // same time as saving the work, instead of leaving it sitting wherever it
   // was (Ready Queue/Backlog/etc.) under the old status.
-  else if (!sr || sr.status !== 'In Progress') params.status = 'In Progress';
+  else if (wasNewEntry && (!sr || sr.status !== 'In Progress')) params.status = 'In Progress';
+  // Save Update only saves what was typed (Isaac 2026-10-09): on an existing job that is not already this person's own active job it neither
+  // claims it nor moves it (no status, no technician); the job stays exactly where it was.
+  if (!wasNewEntry && !(sr && sr.status === 'In Progress' && sr.technician === APP.session.name)) { delete params.technician; delete params.technician_id; }
   // SCRAP always overrides -- never goes through Done/Pending Final QC or
   // sits In Progress, straight to Out of Order regardless of which button
   // was clicked (client-requested 2026-08-15).
