@@ -1302,6 +1302,7 @@ body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
 /* !important: a height she dragged to is an inline style, and full screen must win. */
 .hs-panel.hs-full .hs-scroll { height: auto !important; flex: 1; }
 .hs-panel.hs-full .hs-grip { display: none; }
+.page:has(.hs-panel.hs-full) .topbar { z-index: 0; }
 .app-card { padding: 9px 12px; border-radius: var(--r-sm); cursor: pointer; border: 1px solid var(--border); background: var(--surface); margin-bottom: 4px; transition: all .10s; }
 .app-card:hover { border-color: var(--border2); background: var(--panel); }
 .app-card.selected { border-color: var(--navy); background: var(--navy-s); }
@@ -20465,6 +20466,7 @@ function toggleHistorySheetFull(force) {
   if (b) b.textContent = on ? 'Close full screen' : 'Full screen';
   // The page behind a fixed overlay must not scroll under it.
   document.body.style.overflow = on ? 'hidden' : '';
+  if (historyViewState().auto) historyRedrawPanel(); // fitting to the screen: the whole window is available now (or no longer is)
   if (on && !APP._hsEsc) {
     APP._hsEsc = (e) => { if (e.key === 'Escape') toggleHistorySheetFull(false); };
     document.addEventListener('keydown', APP._hsEsc);
@@ -20575,17 +20577,20 @@ function historyViewState(availableWidth) {
   let chosen = null;
   try { const raw = historyPrefGet('hsHidden'); if (raw) { const a = JSON.parse(raw); if (Array.isArray(a)) chosen = new Set(a); } } catch (e) { chosen = null; }
   const wOf = (c) => compact ? c.c : c.w;
-  let hidden = new Set(), auto = !chosen;
+  const fit = historyPrefGet('hsFit') === '1';
+  let hidden = new Set(), auto = !chosen && fit;
   if (chosen) { cols.forEach(c => { if (c.p !== 1 && chosen.has(c.k)) hidden.add(c.k); }); }
-  else {
-    const avail = availableWidth || (typeof document !== 'undefined' && document.getElementById('historySheet') ? document.getElementById('historySheet').clientWidth : 0) || 100000;
+  else if (fit) {
+    // In full screen the table has the whole window; otherwise it has the width of its box on the page.
+    const full = typeof APP !== 'undefined' && APP.ui && APP.ui.historySheetFull && typeof window !== 'undefined';
+    const avail = availableWidth || (full ? window.innerWidth : (typeof document !== 'undefined' && document.getElementById('historySheet') ? document.getElementById('historySheet').clientWidth : 0)) || 100000;
     const total = () => cols.filter(c => !hidden.has(c.k)).reduce((a, c) => a + wOf(c), 0);
     const order = cols.filter(c => c.p !== 1).sort((a, b) => a.h - b.h);
     for (const c of order) { if (total() <= avail - 24) break; hidden.add(c.k); }
   }
   const visible = cols.filter(c => !hidden.has(c.k));
   const css = cols.map((c, i) => hidden.has(c.k) ? '#historySheetPanel .hs-table th:nth-child(' + (i + 1) + '),#historySheetPanel .hs-table td:nth-child(' + (i + 1) + '){display:none}' : '').join('');
-  return { compact, auto, hidden, visible, cols, widths: visible.map(wOf), width: visible.reduce((a, c) => a + wOf(c), 0), visibleCount: visible.length, css, autoHiddenCount: auto ? hidden.size : 0 };
+  return { compact, auto, fit, hidden, visible, cols, widths: visible.map(wOf), width: visible.reduce((a, c) => a + wOf(c), 0), visibleCount: visible.length, css, autoHiddenCount: auto ? hidden.size : 0 };
 }
 function historyRedrawPanel() {
   const panel = document.getElementById('historySheetPanel');
@@ -20604,7 +20609,8 @@ function toggleHistoryCol(key, on) {
   historyPrefSet('hsHidden', JSON.stringify([...hidden])); historyRedrawPanel();
   const box = document.querySelector('#historySheetPanel details.hs-colmenu'); if (box) box.open = true;
 }
-function resetHistoryCols() { historyPrefSet('hsHidden', null); historyRedrawPanel(); }
+function resetHistoryCols() { historyPrefSet('hsHidden', null); historyPrefSet('hsFit', null); historyRedrawPanel(); }
+function toggleHistoryFit() { historyPrefSet('hsHidden', null); historyPrefSet('hsFit', historyViewState().fit ? null : '1'); historyRedrawPanel(); }
 // Redraw when the window is resized enough to change which columns fit (automatic mode only)
 let historyResizeTimer = null;
 window.addEventListener('resize', () => {
@@ -20885,9 +20891,10 @@ function historyTimelineHtml(rows, q, cutFrom) {
       </div>
       <div class="hs-actions">
         <button class="tb-btn${view.compact ? ' on' : ''}" onclick="toggleHistoryDensity()" title="Tighter rows and narrower columns">${view.compact ? 'Compact: on' : 'Compact: off'}</button>
+        <button class="tb-btn${view.fit ? ' on' : ''}" onclick="toggleHistoryFit()" title="Hide the least important columns so the rest fit without sliding sideways">${view.fit ? 'Fit to screen: on' : 'Fit to screen: off'}</button>
         <details class="hs-colmenu"><summary class="tb-btn">Columns</summary><div class="hs-colbox">
           ${view.cols.map(c => '<label' + (c.p === 1 ? ' title="Always shown"' : '') + '><input type="checkbox"' + (view.hidden.has(c.k) ? '' : ' checked') + (c.p === 1 ? ' disabled' : '') + ' onchange="toggleHistoryCol(\'' + c.k + '\', this.checked)"> ' + c.l + '</label>').join('')}
-          <button type="button" class="tb-btn" onclick="resetHistoryCols()">Fit to my screen</button>
+          <button type="button" class="tb-btn" onclick="resetHistoryCols()">Show all columns</button>
         </div></details>
         <button class="tb-btn" id="historySheetFullBtn" onclick="toggleHistorySheetFull()">${APP.ui.historySheetFull ? 'Close full screen' : 'Full screen'}</button>
         <button class="tb-btn" onclick="exportClinicHistoryCsv()">Export CSV</button>
