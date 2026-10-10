@@ -20577,7 +20577,9 @@ function historyViewState(availableWidth) {
   let chosen = null;
   try { const raw = historyPrefGet('hsHidden'); if (raw) { const a = JSON.parse(raw); if (Array.isArray(a)) chosen = new Set(a); } } catch (e) { chosen = null; }
   const wOf = (c) => compact ? c.c : c.w;
-  const fit = historyPrefGet('hsFit') === '1';
+  // Fit to screen follows Compact unless the person has switched it on or off themselves: compact on = fits, compact off = every column.
+  const fitPref = historyPrefGet('hsFit');
+  const fit = fitPref === '1' ? true : fitPref === '0' ? false : compact;
   let hidden = new Set(), auto = !chosen && fit;
   if (chosen) { cols.forEach(c => { if (c.p !== 1 && chosen.has(c.k)) hidden.add(c.k); }); }
   else if (fit) {
@@ -20610,7 +20612,7 @@ function toggleHistoryCol(key, on) {
   const box = document.querySelector('#historySheetPanel details.hs-colmenu'); if (box) box.open = true;
 }
 function resetHistoryCols() { historyPrefSet('hsHidden', null); historyPrefSet('hsFit', null); historyRedrawPanel(); }
-function toggleHistoryFit() { historyPrefSet('hsHidden', null); historyPrefSet('hsFit', historyViewState().fit ? null : '1'); historyRedrawPanel(); }
+function toggleHistoryFit() { historyPrefSet('hsHidden', null); historyPrefSet('hsFit', historyViewState().fit ? '0' : '1'); historyRedrawPanel(); }
 // Redraw when the window is resized enough to change which columns fit (automatic mode only)
 let historyResizeTimer = null;
 window.addEventListener('resize', () => {
@@ -20891,7 +20893,7 @@ function historyTimelineHtml(rows, q, cutFrom) {
       </div>
       <div class="hs-actions">
         <button class="tb-btn${view.compact ? ' on' : ''}" onclick="toggleHistoryDensity()" title="Tighter rows and narrower columns">${view.compact ? 'Compact: on' : 'Compact: off'}</button>
-        <button class="tb-btn${view.fit ? ' on' : ''}" onclick="toggleHistoryFit()" title="Hide the least important columns so the rest fit without sliding sideways">${view.fit ? 'Fit to screen: on' : 'Fit to screen: off'}</button>
+        <button class="tb-btn${view.fit ? ' on' : ''}" onclick="toggleHistoryFit()" title="On: the least important columns hide so the rest fit. Off: every column shows and you slide sideways.">${view.fit ? 'Fit to screen: on' : 'Fit to screen: off'}</button>
         <details class="hs-colmenu"><summary class="tb-btn">Columns</summary><div class="hs-colbox">
           ${view.cols.map(c => '<label' + (c.p === 1 ? ' title="Always shown"' : '') + '><input type="checkbox"' + (view.hidden.has(c.k) ? '' : ' checked') + (c.p === 1 ? ' disabled' : '') + ' onchange="toggleHistoryCol(\'' + c.k + '\', this.checked)"> ' + c.l + '</label>').join('')}
           <button type="button" class="tb-btn" onclick="resetHistoryCols()">Show all columns</button>
