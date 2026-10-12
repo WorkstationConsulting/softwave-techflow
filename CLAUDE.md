@@ -271,6 +271,14 @@ the Supabase management API. Several scripts there contain credentials: **never 
   screenshot, and check computed styles. Do not trust a test page whose colours did not resolve.
 - Before shipping, run the real-browser checks against the **patched production file**, not just
   the source.
+- **Whole-site audit (2026-10-12, after `openDrawer` crashed every Edit User / Add Team Member panel for two weeks):**
+  `scratchpad/audit/` holds `audit_screens.js` (opens all 18 screens as admin, tech, billing and cs on real rows, writes
+  blocked), `audit_clicks.js` (clicks EVERY inline button and link, about 1,350, and lists each that throws; run it on the
+  patched production file too, `node audit_clicks.js <file>`), `audit_data.js` (read-only database and data health:
+  row limits, duplicate functions, functions anon can run, duplicate open jobs, orphan billing) and an ESLint `no-undef` /
+  `no-use-before-define` pass over the extracted main script. **Run `audit_clicks.js` and the ESLint pass before every deploy;
+  the expected result is zero throws and zero `no-undef`.** The click audit on the pre-fix live file flagged the password
+  bug, so it is the check that would have caught it.
 
 ---
 

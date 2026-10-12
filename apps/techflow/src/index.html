@@ -21656,9 +21656,10 @@ function openDrawer(userId) {
   const vo = document.getElementById('editViewOnly');
   const trq = document.getElementById('editCanTriageReadyQueue');
   const css = document.getElementById('editCanStageShip');
-  if (css) css.checked = !!u.can_stage_ship;
   if (userId) {
     const u = APP.data.users.find(x => x.user_id===userId);
+    if (!u) { toast('That person could not be found. Refresh and try again.'); return; }
+    if (css) css.checked = !!u.can_stage_ship;
     document.getElementById('drawerTitle').textContent = 'Edit User';
     document.getElementById('editUserId').value = u.user_id;
     document.getElementById('editName').value = u.name;
@@ -21678,6 +21679,7 @@ function openDrawer(userId) {
     document.getElementById('editRole').value = 'tech';
     document.getElementById('editPin').value = '';
     document.getElementById('editPin').placeholder = 'Password';
+    if (css) css.checked = false;
     if (fqc) fqc.checked = false;
     if (vo) vo.checked = false;
     if (trq) trq.checked = false;
@@ -22776,16 +22778,16 @@ function rcRenderComplianceGrid() {
     </label>`).join('');
 }
 function rcSetAllCompliance(on) {
-  Object.keys(RC_COMPLIANCE_GROUPS).forEach(cat => { document.getElementById('rcComp_' + cat).checked = on; });
-  document.getElementById('rcPreset').value = 'custom';
+  Object.keys(RC_COMPLIANCE_GROUPS).forEach(cat => { const el = document.getElementById('rcComp_' + cat); if (el) el.checked = on; });
+  const presetEl = document.getElementById('rcPreset'); if (presetEl) presetEl.value = 'custom';
 }
 function rcApplyPreset(name) {
   if (!name) return;
   const preset = RC_PRESETS[name];
   if (!preset) return;
-  Object.keys(RC_COMPLIANCE_GROUPS).forEach(cat => { document.getElementById('rcComp_' + cat).checked = !!preset[cat]; });
-  document.getElementById('rcBillingType').value = preset.billingType;
-  document.getElementById('rcPreset').value = name;
+  Object.keys(RC_COMPLIANCE_GROUPS).forEach(cat => { const el = document.getElementById('rcComp_' + cat); if (el) el.checked = !!preset[cat]; });
+  const billingEl = document.getElementById('rcBillingType'); if (billingEl) billingEl.value = preset.billingType;
+  const presetEl = document.getElementById('rcPreset'); if (presetEl) presetEl.value = name;
   rcUpdateShippingSummary();
 }
 
