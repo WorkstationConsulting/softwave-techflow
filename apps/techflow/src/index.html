@@ -8237,6 +8237,7 @@ async function demoApi(action, p) {
       // the job already has a billing record / completed work, it's real
       // and can't be thrown away -- get it out of Active Jobs by marking it
       // shipped instead, keeping it on the books.
+      if (isFulfillmentRecord(sr) || sr.db_billing_status === 'WAITING_FINAL_QC') { toast(FULFILLMENT_LOCK_MSG); return null; }
       if (sr.db_billing_status || sr.work_completed_at) {
         const { error: shipErr } = await withRetry(() => sb.from('service_requests')
           .update({ status: 'shipped', technician: null, grabbed_at: null })
@@ -18760,14 +18761,22 @@ function renderMyHistory() {
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.date||'—'}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.work_completed_at ? nyDateFromTs(r.work_completed_at) : r.sent_to_mts_at ? nyDateFromTs(r.sent_to_mts_at) : '—'}</td>
-        <td>${fulfilledBy ? '' : r.status==='Pending Final QC' ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="event.stopPropagation();moveBackToActive('${r.request_id}')">→ Active Jobs</button>`
+        <td>${fulfilledBy ? '' : (r.status==='Pending Final QC' && !isFulfillmentRecord(r)) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="event.stopPropagation();moveBackToActive('${r.request_id}')">→ Active Jobs</button>`
           : justFailed ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;background:var(--danger-s);color:var(--danger);border-color:transparent" onclick="event.stopPropagation();jumpToFailedJobInActive('${r.request_id}')">Failed — Open →</button>`
           : ''}</td>
       </tr>`;
       }).join('');
 }
 
+// A replacement record made so Leithan can pass and ship the outgoing unit: work "REPLACEMENT FOR APP NOT HERE", a replacement serial, and the "replacement sent with the returned/MTS unit" note.
+// It has no work of its own to redo, so it must never be reopened, deleted or cleared by the person who sent the job (that is how OP155002768 ended up "shipped" with no tracking).
+function isFulfillmentRecord(r) {
+  return !!r && /REPLACEMENT FOR APP NOT HERE/i.test(r.work_done || '') && !!String(r.replacement_sn || '').trim()
+    && /replacement sent with the (returned|MTS) unit/i.test(r.tech_notes || '');
+}
+const FULFILLMENT_LOCK_MSG = 'This replacement is waiting in Final QC. Leithan adds the tracking there, so it cannot be moved back, deleted or cleared.';
 async function moveBackToActive(requestId) {
+  { const fr = (APP.data.service || []).find(r => r.request_id === requestId); if (fr && isFulfillmentRecord(fr)) { toast(FULFILLMENT_LOCK_MSG); return; } }
   const mbRow = (APP.data.service || []).find(r => r.request_id === requestId);
   if (mbRow && mbRow.status === 'Pending Final QC' && !confirm((mbRow.replacement_sn || mbRow.app_sn || requestId) + ' is in Final QC.\n\nMoving it back to Active Jobs takes it off Leithan\u2019s Final QC list until you send it again.\n\nMove it back anyway?')) return;
   const result = await api('update_status', {request_id: requestId, status: 'In Progress', user: APP.session.name});
@@ -20805,7 +20814,7 @@ function historyFields(r, all, ix) {
   const via = (usedFor && !r.tracking) ? wentOut.ids.map(id => all.find(x => x.request_id === id)).find(x => x && x.tracking) : null;
   return {
     usedFor,
-    statusLabel: (r.status === 'Shipped' && stockNote) ? stockNote.label : (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status || ''),
+    statusLabel: (r.status === 'Shipped' && stockNote) ? stockNote.label : (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status === 'Shipped' && !r.tracking && !r.confirmed_shipped_at) ? 'No tracking on file' : (r.status || ''),
     clinic: usedFor ? 'TRT Stock' : (r.clinic || ''), date: r.date || '', appSn: r.app_sn || '',
     shocks,
     // A percentage over 100 cannot be true (17 records have one, e.g. "100000%"). It is
@@ -20836,7 +20845,7 @@ function historyVisitHtml(r, all, ix) {
   return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')">
     <td>${f.clinic}${f.cameFrom ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ' + f.cameFrom.clinic + (f.cameFrom.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(f.cameFrom.replacedBy) : '') + '</div>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.date)}</td>
-    <td style="white-space:nowrap">${f.statusLabel !== r.status ? '<span class="badge ' + (/^Awaiting/.test(f.statusLabel) ? 'b-final' : /^Not shipped/.test(f.statusLabel) ? 'b-pending' : 'b-shipped') + '">' + escapeHtml(f.statusLabel).toUpperCase() + '</span>' : statusBadge(r.status, r, true)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
+    <td style="white-space:nowrap">${f.statusLabel !== r.status ? '<span class="badge ' + (/^Awaiting/.test(f.statusLabel) ? 'b-final' : /^(Not shipped|No tracking)/.test(f.statusLabel) ? 'b-pending' : 'b-shipped') + '">' + escapeHtml(f.statusLabel).toUpperCase() + '</span>' : statusBadge(r.status, r, true)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
     <td style="white-space:nowrap">${f.billed.label ? '<span class="badge ' + (f.billed.date ? 'b-shipped' : 'b-pending') + '">' + escapeHtml(f.billed.label).toUpperCase() + '</span>' + (f.billed.date ? '<div class="rr-meta mono" style="font-size:10px">' + escapeHtml(f.billed.date) + '</div>' : '') : ''}</td>
     <td class="mono">${escapeHtml(f.appSn)}${f.appSn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
     <td class="mono hs-text" style="text-align:right">${f.shocks}${f.shocksDoubt ? ' <span style="color:var(--warning);font-family:var(--sans);font-size:10px" title="A percentage cannot be over 100. Check the original record.">(check)</span>' : ''}</td>
