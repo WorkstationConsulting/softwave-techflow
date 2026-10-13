@@ -3400,7 +3400,7 @@ th,
                panel (donut sits left, legend needs the room on the right)
                -- other mini-chart-panels are untouched. -->
           <div class="mini-chart-panel" style="grid-area:chart1;padding-right:8px">
-            <div class="mini-chart-title">Work Type Distribution · This Week</div>
+            <div class="mini-chart-title" id="chartWorkTypesTitle">Work Type Distribution · Today</div>
             <!-- Client-requested (2026-09-09, real staging test): "the
                  space there is too much" -- .chart-container's shared
                  width:100% stretched this canvas to the full panel
@@ -12541,7 +12541,9 @@ async function renderLiveRoom() {
   // paths stamp the tech who did that check-in, not always Taylor, so
   // this narrows the count on purpose, not just filters noise out).
   const taylorId = techNameToId('Taylor');
-  const receivedToday = APP.data.service.filter(r => nyDateFromTs(r.checked_in_at) === todayStr && r.checked_in_by === taylorId).length;
+  const rangeStartDay = liveRangeStart(liveRange);
+  const receivedToday = APP.data.service.filter(r => historyIsLive(r) && r.checked_in_at && nyDateFromTs(r.checked_in_at) >= rangeStartDay && r.checked_in_by === taylorId).length;
+  const completedInRange = completedRows.filter(r => historyIsLive(r) && nyDateFromTs(r.work_completed_at) >= rangeStartDay).length;
   // Client-requested (2026-08-24, replacing the 2026-08-16 definition
   // above): "the 38 [everything Taylor's checked in, unshipped] -- but
   // only count backlog, ooo, in progress, and what she's checked in that
@@ -12597,8 +12599,8 @@ async function renderLiveRoom() {
     miniKpi('', avgWaitTime, 'Avg Wait Before Pickup', 'check-in \u2192 a tech grabbing it, working days') +
     (cartsReady() ? miniKpi('mini-warning', (() => { const a = cartsAvgWaitMs(); return a == null ? '\u2014' : fmtWaitDur(a); })(), 'Avg Wait On Carts', 'service completed \u2192 sent to Final QC, last 90 days') : '') +
     miniKpi('mini-purple', avgRepairTime, 'Avg Repair Time', 'grabbed \u2192 work finished, working days') +
-    miniKpi('mini-success', receivedToday, 'Received Today', 'units Taylor checked in today') +
-    miniKpi('mini-success', completedToday.length, 'Completed Today', 'work finished today') +
+    miniKpi('mini-success', receivedToday, 'Received ' + LIVE_RANGE_TITLE[liveRange], 'units Taylor checked in ' + LIVE_RANGE_LABEL[liveRange]) +
+    miniKpi('mini-success', completedInRange, 'Completed ' + LIVE_RANGE_TITLE[liveRange], 'work finished ' + LIVE_RANGE_LABEL[liveRange]) +
     miniKpi('mini-warning', currentBacklog, 'Current Backlog', 'Checked In + TRT Stock + Needs Sorting + Credit Hold') +
     miniKpi('mini-warning', customerBacklog, 'Customer Backlog', 'Checked In only \u2014 part of Current Backlog, not extra') +
     miniKpi('mini-warning', totalBacklog, 'Total Backlog', 'Checked In + TRT Stock not yet refurbed + Needs Sorting') +
@@ -21877,6 +21879,7 @@ function setLiveDate() {
 // that starts lit.
 let liveRange = 'day';
 const LIVE_RANGE_LABEL = { day: 'today', week: 'this week', month: 'this month' };
+const LIVE_RANGE_TITLE = { day: 'Today', week: 'This Week', month: 'This Month' };
 // The first day the range covers, as YYYY-MM-DD Eastern. Week starts
 // Monday -- the shop works Monday to Friday (item 10), so a Sunday-start
 // week would split a working week across two buckets.
@@ -21888,6 +21891,19 @@ function liveRangeStart(range) {
   const back = (d.getUTCDay() + 6) % 7; // Monday = 0
   d.setUTCDate(d.getUTCDate() - back);
   return d.toISOString().slice(0, 10);
+}
+// Work types done in the Live Room's current range (Day / Week / Month, Eastern days). A job counts on the day its work was recorded: finished, or sent to MTS (those have no
+// finish time). Voided jobs are left out; merged ones stay, as in Tech Activity, because the work really was done. Pure: rows and range in, counts out.
+function liveWorkTypeCounts(rows, range) {
+  const start = liveRangeStart(range), counts = {};
+  (rows || []).forEach(r => {
+    if (!r || !r.work_done || r.voided || r.status === 'Voided') return;
+    const stamp = r.work_completed_at || r.sent_to_mts_at;
+    if (!stamp) return;
+    if (nyDateFromTs(stamp) < start) return;
+    counts[r.work_done] = (counts[r.work_done] || 0) + 1;
+  });
+  return counts;
 }
 function setPt(btn) {
   btn.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
@@ -25656,9 +25672,13 @@ function renderLiveCharts() {
   const wtCtx = document.getElementById('chartWorkTypes');
   if (wtCtx) {
     const D = APP.data;
-    const counts = {};
-    D.service.forEach(r => { if (r.work_done) counts[r.work_done] = (counts[r.work_done]||0) + 1; });
-    const entries = Object.entries(counts).sort((a,b) => b[1]-a[1]).slice(0,6);
+    // Follows the Day / Week / Month filter (Isaac 2026-10-13). More than six types: the five biggest plus one honest "Other" slice, so the pie always adds up to the real total.
+    const counts = liveWorkTypeCounts(D.service, liveRange);
+    let entries = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+    if (entries.length > 6) { const rest = entries.slice(5).reduce((a, [, c]) => a + c, 0); entries = entries.slice(0, 5).concat([['Other', rest]]); }
+    const wtTitle = document.getElementById('chartWorkTypesTitle'); if (wtTitle) wtTitle.textContent = 'Work Type Distribution \u00b7 ' + LIVE_RANGE_TITLE[liveRange];
+    const wtEmpty = entries.length === 0;
+    if (wtEmpty) entries = [['No work recorded', 1]];
     // Raw work_done values can run long ("REPLACEMENT FOR APP NOT HERE")
     // -- shortened for display rather than clipped (a label that won't
     // fit doesn't get clipped, per the dataviz spec); the underlying
@@ -25697,12 +25717,12 @@ function renderLiveCharts() {
     try {
       window._charts.push(new Chart(wtCtx, {
         type: 'doughnut',
-        data: { labels, datasets: [{ data, backgroundColor: colors, borderWidth: 0, hoverOffset: 4 }] },
+        data: { labels, datasets: [{ data, backgroundColor: wtEmpty ? [colors[5]] : colors, borderWidth: 0, hoverOffset: wtEmpty ? 0 : 4 }] },
         options: {
           responsive: true, maintainAspectRatio: false, cutout: '65%',
           plugins: {
             legend: { position: 'right', labels: { color: textColor, boxWidth: 9, boxHeight: 9, padding: 10, usePointStyle: true, pointStyle: 'rectRounded', font: { size: 12 } } },
-            tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.raw}` } }
+            tooltip: { callbacks: { label: ctx => wtEmpty ? ' Nothing recorded in this period' : ` ${ctx.label}: ${ctx.raw}` } }
           }
         }
       }));
