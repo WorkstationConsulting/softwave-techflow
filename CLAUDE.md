@@ -64,13 +64,14 @@ accounting), **Alexa** (looks clinics up for a living), **Leithan** (does Final 
 
 GitHub: `WorkstationConsulting/softwave-techflow`.
 
+Full model: `docs/engineering/BRANCHING_AND_RELEASES.md` (GitHub flow). In short:
+
 | Branch | Role |
 |---|---|
-| `main` | Readable source. **Stale on GitHub** (`a121c1f`); real work currently sits on the branch below. Do not move it without asking. |
-| `staging/client-history-master-sheet` | Carries all work since 2026-09-30 (Client History, Final QC fix, TRT Stock grab fix). Backed up on GitHub. |
-| `prod-snapshot` | Read-only mirror of what is live. Refresh after verified deploys. Never branch from it. |
-| `ui-redesign-2026-09` | Staging-only visual work. Never goes to production directly. |
-| `supabase-integration` | Historical. |
+| `main` | The readable source of truth. Changes arrive by pull request from short-lived branches (`feature/`, `fix/`, `chore/`, `docs/`), deleted after merging. Merging does **not** deploy. |
+| `prod-snapshot` | Read-only mirror of the exact bytes that are live, one commit per deploy, tagged `prod-YYYY-MM-DD`. Never branch from it. |
+| `feature/ui-redesign-v2` | Staging-only visual redesign. Never goes to production wholesale. |
+| `archive/*` | Frozen history (`supabase-integration`, `dev`, the old staging branch). Read-only. |
 
 Layout: `apps/techflow/src/index.html` (the app), `apps/techflow/supabase/migrations/*.sql`
 (88 files, numbered `20260701000001` to `…0082+`, **applied manually**), `docs/` (guides),
