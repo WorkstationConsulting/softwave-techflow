@@ -13171,6 +13171,7 @@ function renderSerialLookupResultFor(query) {
         <div><div class="fl">Technician</div><div>${r.technician||'—'}</div></div>
         <div><div class="fl">Checked In</div><div>${r.date||'—'}</div></div>
         <div><div class="fl">Cartridges received</div><div>${r.cartridges_received ? escapeHtml(r.cartridges_received) : '—'}</div></div>
+        <div><div class="fl">Cartridges sent</div><div>${r.cartridges_sent ? escapeHtml(r.cartridges_sent) : '—'}</div></div>
         ${(() => { const via = (!r.tracking && isStockServiceJob(r)) ? replacementJobFor(r) : null; const v = via && via.tracking ? via : null;
           return '<div><div class="fl">Shipped</div><div>' + (r.shipped_date || (v && v.shipped_date ? v.shipped_date + ' <span style="color:var(--muted);font-size:10px">(replacement record)</span>' : '—')) + '</div></div>'
             + '<div><div class="fl">Tracking #</div><div class="mono">' + (r.tracking || (v ? v.tracking + ' <span style="color:var(--muted);font-size:10px;font-family:var(--sans)">(replacement record)</span>' : '—')) + '</div></div>'; })()}
@@ -20733,7 +20734,7 @@ function historySaneMfg(d) {
 // Fixed column widths (px), in column order. Fixed rather than automatic so the columns
 // stay put while more rows are appended on scroll; automatic sizing would re-measure the
 // whole table on every append and the columns would shift under the reader.
-const HISTORY_COL_WIDTHS = [220, 124, 170, 130, 140, 96, 124, 200, 150, 170, 230, 230, 110, 120, 124, 170, 260, 120, 90, 150];
+const HISTORY_COL_WIDTHS = [220, 124, 170, 130, 140, 96, 124, 200, 150, 170, 230, 230, 110, 120, 124, 170, 260, 120, 90, 150, 150];
 
 // The table's columns in table order. w = comfortable width, c = compact width, p = 1 means always shown, h = the order columns are hidden in on a small screen (1 goes first).
 function historyCols() {
@@ -20744,7 +20745,7 @@ function historyCols() {
     { k: 'email', l: 'Email', w: 170, c: 130, p: 2, h: 3 }, { k: 'checkin', l: 'Check-in notes', w: 230, c: 170, p: 2, h: 4 }, { k: 'tech', l: 'Notes by tech', w: 230, c: 190, p: 2, h: 7 },
     { k: 'doneby', l: 'Done By', w: 110, c: 70, p: 2, h: 5 }, { k: 'recharge', l: 'Recharge PDF', w: 120, c: 98, p: 2, h: 10 }, { k: 'ship', l: 'Ship Date', w: 124, c: 84, p: 2, h: 8 },
     { k: 'tracking', l: 'Tracking #', w: 170, c: 148, p: 2, h: 13 }, { k: 'replacement', l: 'Replacement', w: 260, c: 190, p: 2, h: 12 }, { k: 'mts', l: 'Sent to MTS', w: 120, c: 84, p: 2, h: 9 },
-    { k: 'form', l: 'Provider Form', w: 100, c: 98, p: 2, h: 11 }, { k: 'carts', l: 'Cartridges In', w: 150, c: 120, p: 2, h: 14 },
+    { k: 'form', l: 'Provider Form', w: 100, c: 98, p: 2, h: 11 }, { k: 'carts', l: 'Cartridges In', w: 150, c: 120, p: 2, h: 14 }, { k: 'cartsout', l: 'Cartridges Out', w: 150, c: 120, p: 2, h: 15 },
   ];
 }
 function historyPrefGet(key) { try { return localStorage.getItem('techflow.' + key); } catch (e) { return null; } }
@@ -20996,7 +20997,7 @@ function historyFields(r, all, ix) {
     shipDate: historyShipDate(r), tracking: r.tracking || '', viaTracking: via ? via.tracking : '', viaShipDate: via ? historyShipDate(via) : '', trackingAlso: historyTrackingAlso(r, all, ix),
     replacedBy: (r.replacement_sn || '').trim(), wentOut, merged: r.status === 'Merged', cameFrom: returnedFromInfo(r),
     mts: historyMtsCell(r), form: historyForm(r), status: r.status || '', where: historyWhereNow(app),
-    billed: historyBilled(r), rcKey: historyRechargeKey(r), cartridges: String(r.cartridges_received || '').trim(),
+    billed: historyBilled(r), rcKey: historyRechargeKey(r), cartridges: String(r.cartridges_received || '').trim(), cartridgesOut: String(r.cartridges_sent || '').trim(),
   };
 }
 
@@ -21031,6 +21032,7 @@ function historyVisitHtml(r, all, ix) {
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mts)}</td>
     <td style="white-space:nowrap">${f.form.kind === 'link' ? `<a href="${f.form.value}" target="_blank" rel="noopener" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : (f.form.kind === 'drive' ? `<span class="mono" style="font-size:10px;color:var(--muted)" title="${f.form.value}">Shared drive</span>` : '')}</td>
     <td class="hs-wrap">${escapeHtml(f.cartridges)}</td>
+    <td class="hs-wrap">${escapeHtml(f.cartridgesOut)}</td>
   </tr>`;
 }
 
@@ -21088,7 +21090,7 @@ function historyTimelineHtml(rows, q, cutFrom) {
       <th>Mfg Date</th><th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Check-in notes</th><th>Notes by tech</th>
       <th>Done By</th><th title="The recharge sheet PDF made on the day the work was completed">Recharge PDF</th><th title="The date the tracking number was recorded in TechFlow. Blank when none was recorded.">Ship Date</th>
       <th title="What we shipped out \u2014 the number you would look up in Worldwide Express">Tracking #</th>
-      <th>Replacement</th><th>Sent to MTS</th><th>Provider Form</th><th title="The cartridges Taylor logged at check-in">Cartridges In</th>
+      <th>Replacement</th><th>Sent to MTS</th><th>Provider Form</th><th title="The cartridges Taylor logged at check-in">Cartridges In</th><th title="The cartridges Leithan entered when he confirmed shipping">Cartridges Out</th>
     </tr></thead><tbody>
       ${(() => {
         const all = APP.data.service || [], ix = historyIndex(all);
@@ -21110,7 +21112,7 @@ function exportClinicHistoryCsv() {
   const rows = APP.ui.lastClinicHistory || [];
   if (!rows.length) { toast('Nothing to export'); return; }
   const all = APP.data.service || [];
-  const head = ['Clinic','Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Check-in notes','Notes by tech','Done By','Recharge PDF','Ship Date','Tracking #','Replacement','Sent to MTS','Provider Form','Status','Billed','Date billed','Cartridges In'];
+  const head = ['Clinic','Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Check-in notes','Notes by tech','Done By','Recharge PDF','Ship Date','Tracking #','Replacement','Sent to MTS','Provider Form','Status','Billed','Date billed','Cartridges In','Cartridges Out'];
   const cell = (v) => {
     const s = historyPlain(v);
     return /[\",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -21126,7 +21128,7 @@ function exportClinicHistoryCsv() {
     lines.push([
       f.clinic, f.date, f.appSn, f.shocks, f.mfg, f.work, f.doctor, f.email,
       historyPlain(f.checkInNotes.join(' | ')), historyPlain(f.techNotes.join(' | ')), f.technician, ((APP.data.historyRechargePdfs || {})[f.rcKey] || ''), f.shipDate, f.tracking, swap.join(' | '), f.mts,
-      f.form.value, f.statusLabel, f.billed.label, f.billed.date, f.cartridges,
+      f.form.value, f.statusLabel, f.billed.label, f.billed.date, f.cartridges, f.cartridgesOut,
     ].map(cell).join(','));
   }
   // \ufeff so Excel opens it as UTF-8 rather than mangling a clinic name.

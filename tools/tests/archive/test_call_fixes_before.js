@@ -3,10 +3,10 @@
 //  2. a unit that went out as a replacement is "Assigned to <that clinic>", never TRT Stock shelf
 //  3. VLOOKUP by clinic finds "Amazing Grace" from part of the name; app serial and SWID stay exact
 const fs = require('fs'), path = require('path');
-const { chromium } = require('../lib/env').playwright;
-const EXE = require('../lib/env').chromiumExe;
+const { chromium } = require('../../lib/env').playwright;
+const EXE = require('../../lib/env').chromiumExe;
 const file = path.resolve(__dirname, 'design/index_head_call.html');
-const TOKEN = require('../lib/env').supabaseToken, REF = require('../lib/env').supabaseRef;
+const TOKEN = require('../../lib/env').supabaseToken, REF = require('../../lib/env').supabaseRef;
 const q = async (sql) => (await fetch('https://api.supabase.com/v1/projects/' + REF + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) })).json();
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 (async () => {

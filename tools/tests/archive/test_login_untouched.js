@@ -1,8 +1,8 @@
 // The login screen must look exactly as it did before the redesign, in every theme. Pixel compare, old build vs new build.
 const fs = require('fs'), path = require('path');
-const { chromium } = require('../lib/env').playwright;
-const EXE = require('../lib/env').chromiumExe;
-const OLD = path.resolve(__dirname, 'design/index_before_redesign.html'), NEW = path.resolve(__dirname, '../../apps/techflow/src/index.html');
+const { chromium } = require('../../lib/env').playwright;
+const EXE = require('../../lib/env').chromiumExe;
+const OLD = path.resolve(__dirname, 'design/index_before_redesign.html'), NEW = path.resolve(__dirname, '../../../apps/techflow/src/index.html');
 let PNG; try { PNG = require('pngjs').PNG; } catch (e) {}
 (async () => {
   const b = await chromium.launch({ executablePath: EXE });

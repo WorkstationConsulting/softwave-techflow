@@ -93,7 +93,7 @@ const esc = (s) => String(s == null ? '' : s)
   // Status moved to the 3rd column on screen on 2026-10-06 (Isaac: "after the date"); the CSV keeps the master-sheet order.
   const HEAD = ['Clinic','Date In','Status','Billed','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor',
                 'Email','Check-in notes','Notes by tech','Done By','Recharge PDF','Ship Date','Tracking #','Replacement','Sent to MTS',
-                'Provider Form','Cartridges In'];
+                'Provider Form','Cartridges In','Cartridges Out'];
   const any = historyTimelineHtml(search('chiro'), 'chiro');
   const ths = [...any.matchAll(/<th[^>]*>(.*?)<\/th>/g)].map(m => m[1]);
   ok('every master-sheet column is present, in order', JSON.stringify(ths) === JSON.stringify(HEAD),
@@ -116,7 +116,7 @@ const esc = (s) => String(s == null ? '' : s)
   console.log('\n[2b] Isaac\'s Amazing Grace example from the 2026-10-03 call');
   const stockJob = rows.find(x => x.request_id === 'SW-3055'), clinicJob = rows.find(x => x.request_id === 'SW-3058');
   if (stockJob && clinicJob) {
-    const cells = (r) => { const a = [...historyVisitHtml(r, rows, historyIndex(rows)).matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()); a.pop(); /* the new last column (Cartridges In) is not part of this positional check */ a.splice(13, 1); a.splice(3, 1); a.push(a.splice(2, 1)[0]); return a; }; // Billed and Recharge PDF (new 2026-10-08) dropped, tested on their own; Status back at the end: the checks below index by master-sheet position
+    const cells = (r) => { const a = [...historyVisitHtml(r, rows, historyIndex(rows)).matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(m => m[1].replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim()); a.pop(); a.pop(); /* the two new last columns (Cartridges In, Out) are not part of this positional check */ a.splice(13, 1); a.splice(3, 1); a.push(a.splice(2, 1)[0]); return a; }; // Billed and Recharge PDF (new 2026-10-08) dropped, tested on their own; Status back at the end: the checks below index by master-sheet position
     const s = cells(stockJob), c = cells(clinicJob);
     ok('the stock unit (SW-3055) shows as TRT Stock, not as the clinic', s[0] === 'TRT Stock', s[0]);
     ok('...with its serial', s[2] === 'OP155003932');

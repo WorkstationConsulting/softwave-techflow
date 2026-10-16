@@ -3,7 +3,7 @@
 // see this; a typo here would only show up as a silent "could not find the function" in production.
 const fs = require('fs'), path = require('path');
 const { chromium } = require('../lib/env').playwright;
-const { PGlite } = require(path.resolve(__dirname, 'pg/node_modules/@electric-sql/pglite'));
+const { PGlite } = require(path.resolve(__dirname, '../../apps/techflow/supabase/tests/ledger/node_modules/@electric-sql/pglite'));
 const EXE = require('../lib/env').chromiumExe;
 const file = path.resolve(__dirname, '../../apps/techflow/src/index.html');
 const MIG = fs.readFileSync(path.resolve(__dirname, '../../apps/techflow/supabase/migrations/20260701000083_serial_ledger_and_replacement_obligations.sql'), 'utf8');

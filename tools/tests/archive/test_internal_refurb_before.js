@@ -1,7 +1,7 @@
 // Rule (Isaac 2026-10-05): plain TRT Stock work never goes to Final QC and is billed when the tech finishes it. Real api('complete_internal_stock'), stand-in database.
 const fs = require('fs'), path = require('path');
-const { chromium } = require('../lib/env').playwright;
-const EXE = require('../lib/env').chromiumExe;
+const { chromium } = require('../../lib/env').playwright;
+const EXE = require('../../lib/env').chromiumExe;
 const file = path.resolve(__dirname, 'design/index_head_internal.html');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 (async () => {

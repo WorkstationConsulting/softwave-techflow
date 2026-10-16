@@ -1,10 +1,10 @@
 const path=require('path');
-const { chromium } = require('../lib/env').playwright;
-const EXE = require('../lib/env').chromiumExe;
+const { chromium } = require('../../lib/env').playwright;
+const EXE = require('../../lib/env').chromiumExe;
 let fails=0;const ok=(c,m)=>{console.log((c?'PASS  ':'FAIL  ')+m);if(!c)fails++};
 (async()=>{
 const b=await chromium.launch({executablePath:EXE});const pg=await b.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));
-await pg.goto('file:///'+path.resolve(__dirname,'../../apps/techflow/src/index.html').split(path.sep).join('/'));await pg.waitForTimeout(2000);
+await pg.goto('file:///'+path.resolve(__dirname,'prodpatch/patched.html').split(path.sep).join('/'));await pg.waitForTimeout(2000);
 const r=await pg.evaluate(async()=>{
   const out={};
   out.pick=statusBadge('Shipped',{priority:'Pickup'});out.ship=statusBadge('Shipped',{priority:'2-Day'});out.plain=statusBadge('Shipped');

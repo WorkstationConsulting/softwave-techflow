@@ -3,8 +3,9 @@
 // exercised in production. Run the live beforeSend against realistic events and
 // find out whether a genuine TechFlow bug would actually get reported.
 const fs = require('fs');
+// The page to check: a saved copy if LIVE_HTML_SNAPSHOT is set, otherwise whatever production serves right now.
 const LIVE = (process.env.LIVE_HTML_SNAPSHOT || '');
-const s = fs.readFileSync(LIVE, 'utf8');
+const s = LIVE ? fs.readFileSync(LIVE, 'utf8') : require('child_process').execFileSync('curl', ['-s', 'https://techflow.workstationconsulting.com/'], { encoding: 'utf8', maxBuffer: 1e8 });
 
 const a = s.indexOf('window.sentryOnLoad = function () {');
 const b = s.indexOf('</script>', a);

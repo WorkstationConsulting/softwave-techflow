@@ -1,11 +1,11 @@
 // Cross-check the Final QC queue (exactly as the LIVE app shows it) against the billing records, for Isaac / Leithan / Amanda. Read-only.
 const fs = require('fs'), path = require('path');
-const { chromium } = require('../lib/env').playwright;
-const EXE = require('../lib/env').chromiumExe;
-const LIVE = path.resolve(__dirname, process.env.XREF_FILE || '../../apps/techflow/src/index.html');
+const { chromium } = require('../../lib/env').playwright;
+const EXE = require('../../lib/env').chromiumExe;
+const LIVE = path.resolve(__dirname, process.env.XREF_FILE || '../../../apps/techflow/src/index.html');
 const OUT = path.join(__dirname, '_xref_tmp'); 
 const t = fs.readFileSync(__dirname + '/test_all.js', 'utf8');
-const TOKEN = require('../lib/env').supabaseToken, REF = require('../lib/env').supabaseRef;
+const TOKEN = require('../../lib/env').supabaseToken, REF = require('../../lib/env').supabaseRef;
 const q = async (sql) => { const r = await (await fetch('https://api.supabase.com/v1/projects/' + REF + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) })).json(); if (!Array.isArray(r)) throw new Error(JSON.stringify(r).slice(0, 300)); return r; };
 async function all(table, order) { const out = []; for (let o = 0; ; o += 400) { const rows = await q(`select * from ${table} order by ${order} limit 400 offset ${o}`); out.push(...rows); if (rows.length < 400) break; } return out; }
 const csv = (rows, cols) => '\ufeff' + [cols.join(',')].concat(rows.map(r => cols.map(c => { const v = r[c] == null ? '' : String(r[c]); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','))).join('\r\n');

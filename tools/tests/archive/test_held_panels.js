@@ -57,7 +57,7 @@ async function withStubs(fn) {
   throw new Error('too many missing globals');
 }
 
-const TOKEN = require('../lib/env').supabaseToken, REF = 'vqgdqjiobsxktkdalsgb';
+const TOKEN = require('../../lib/env').supabaseToken, REF = 'vqgdqjiobsxktkdalsgb';
 async function q(sql) {
   const r = await fetch('https://api.supabase.com/v1/projects/' + REF + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) });
   const j = await r.json(); if (!Array.isArray(j)) throw new Error(JSON.stringify(j).slice(0, 300)); return j;

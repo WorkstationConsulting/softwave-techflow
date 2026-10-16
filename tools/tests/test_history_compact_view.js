@@ -59,11 +59,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const wide = await run(2900), mid = await run(1400); const r = mid.r;
   console.log('1400px: compact on shows', r.def.shown.length, '| fit off shows', r.fitOff.shown.length, '| compact off shows', r.compactOff.shown.length, '| full screen (compact on) shows', r.full.shown.length);
   const KEY = ['Clinic', 'Date In', 'Status', 'Billed', 'App SN', 'Refurb / Repair'];
-  ok(r.allTh === 20 && r.cells.every(n => n === 20), 'every row still has all 20 cells, whatever is hidden (counts, CSV and search are untouched)');
+  ok(r.allTh === 21 && r.cells.every(n => n === 21), 'every row still has all 21 cells, whatever is hidden (counts, CSV and search are untouched)');
   ok(r.def.compactClass && r.def.btns.join('|') === 'Compact: on|Fit to screen: on', 'Compact is on by default, and it fits the screen: ' + r.def.btns.join(' | '));
-  ok(r.def.shown.length < 20 && KEY.every(k => r.def.shown.includes(k)) && /column.* hidden to fit/.test(r.def.note) && r.def.width <= r.avail, 'Compact on: the least important columns hide to fit (' + r.def.shown.length + ' shown, ' + Math.round(r.def.width) + 'px of ' + r.avail + 'px), the six key columns never hide, and it says how many are hidden');
-  ok(r.fitOff.shown.length === 20 && r.fitOff.canSlide && /auto|scroll/.test(r.fitOff.overflowX) && !/hidden to fit/.test(r.fitOff.note) && /Fit to screen: off/.test(r.fitOff.btns.join('|')), 'Fit to screen OFF (still compact): all 20 columns and you slide sideways (' + Math.round(r.fitOff.width) + 'px in ' + r.avail + 'px)');
-  ok(r.compactOff.shown.length === 20 && r.compactOff.canSlide && /Compact: off/.test(r.compactOff.btns.join('|')), 'Compact OFF: every column, slide sideways');
+  ok(r.def.shown.length < 21 && KEY.every(k => r.def.shown.includes(k)) && /column.* hidden to fit/.test(r.def.note) && r.def.width <= r.avail, 'Compact on: the least important columns hide to fit (' + r.def.shown.length + ' shown, ' + Math.round(r.def.width) + 'px of ' + r.avail + 'px), the six key columns never hide, and it says how many are hidden');
+  ok(r.fitOff.shown.length === 21 && r.fitOff.canSlide && /auto|scroll/.test(r.fitOff.overflowX) && !/hidden to fit/.test(r.fitOff.note) && /Fit to screen: off/.test(r.fitOff.btns.join('|')), 'Fit to screen OFF (still compact): all 21 columns and you slide sideways (' + Math.round(r.fitOff.width) + 'px in ' + r.avail + 'px)');
+  ok(r.compactOff.shown.length === 21 && r.compactOff.canSlide && /Compact: off/.test(r.compactOff.btns.join('|')), 'Compact OFF: every column, slide sideways');
   ok(parseFloat(r.def.pad) < parseFloat(r.compactOff.pad) && r.fitOff.width < r.compactOff.width, 'compact is tighter and narrower than comfortable (' + r.def.pad + ' vs ' + r.compactOff.pad + '; ' + Math.round(r.fitOff.width) + 'px vs ' + Math.round(r.compactOff.width) + 'px for the same 19 columns)');
   ok(r.vScroll.canScrollDown && /auto|scroll/.test(r.vScroll.overflowY) && r.vScroll.moved, 'scrolling down through the rows works: ' + JSON.stringify(r.vScroll));
   ok(r.full.shown.length > r.def.shown.length, 'in full screen the fit uses the whole window, so more columns fit (' + r.full.shown.length + ' vs ' + r.def.shown.length + ')');
@@ -71,7 +71,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(!r.hideEmail.shown.includes('Email') && r.hideEmail.stored && JSON.parse(r.hideEmail.stored).includes('email'), 'a person can hide a column from the Columns menu and it is remembered in this browser');
   ok(r.reset.shown.join('|') === r.def.shown.join('|') && r.reset.hidden === null && r.reset.fit === null, '"Show all columns" clears their choices and goes back to the default view');
   ok(r.clinicStillShown, 'the Clinic column cannot be hidden');
-  ok(wide.r.def.shown.length === 20, 'a very wide screen shows all 20 even with Compact on');
+  ok(wide.r.def.shown.length === 21, 'a very wide screen shows all 21 even with Compact on');
   ok(wide.errs.length + mid.errs.length === 0, 'no page errors ' + [...wide.errs, ...mid.errs].join(' | '));
   await b.close(); console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

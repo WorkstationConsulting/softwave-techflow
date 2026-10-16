@@ -2,11 +2,11 @@
 // Opens each screen of both builds with the same real records and compares the text of that screen (hidden tabs included).
 // "Elevate, never remove" -- anything missing is listed by screen.
 const fs = require('fs'), path = require('path');
-const { chromium } = require('../lib/env').playwright;
-const EXE = require('../lib/env').chromiumExe;
+const { chromium } = require('../../lib/env').playwright;
+const EXE = require('../../lib/env').chromiumExe;
 const OLD = path.resolve(__dirname, 'design/index_before_redesign.html');
-const NEW = path.resolve(__dirname, '../../apps/techflow/src/index.html');
-const TOKEN = require('../lib/env').supabaseToken, REF = require('../lib/env').supabaseRef;
+const NEW = path.resolve(__dirname, '../../../apps/techflow/src/index.html');
+const TOKEN = require('../../lib/env').supabaseToken, REF = require('../../lib/env').supabaseRef;
 const q = async (sql) => { const r = await fetch('https://api.supabase.com/v1/projects/' + REF + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) }); const j = await r.json(); if (!Array.isArray(j)) throw new Error(JSON.stringify(j).slice(0, 200)); return j; };
 const VIEWS = ['live', 'mywork', 'admin', 'scanship', 'seriallookup', 'history', 'billing', 'users', 'tickets', 'techkpi', 'recharge', 'kpidash', 'kpihistory', 'voids', 'audit', 'cs', 'repair'];
 async function collect(file, users, raw, bill) {
