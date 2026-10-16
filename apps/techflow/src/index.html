@@ -5856,8 +5856,9 @@ th,
       <div class="view" id="view-users">
         <div class="pg-hd">
           <div><div class="pg-title">Team Management</div><div class="pg-sub">Add, edit, or deactivate team members · Manage QC permissions</div></div>
-          <button class="tb-btn dark" onclick="openDrawer(null)">+ Add Team Member</button>
+          <div style="display:flex;gap:8px"><button class="tb-btn" onclick="toggleTabAccessPanel()">Tab access</button><button class="tb-btn dark" onclick="openDrawer(null)">+ Add Team Member</button></div>
         </div>
+        <div class="panel" id="tabAccessPanel" style="display:none;margin-bottom:12px"></div>
         <div class="um-layout">
           <div class="panel"><div class="p-hd"><span class="p-title">All Users</span><span class="p-meta" id="userCount">—</span></div><div id="userList"></div></div>
           <div style="display:flex;flex-direction:column;gap:9px;align-self:start">
@@ -8089,6 +8090,10 @@ async function demoApi(action, p) {
         .update({app_sn:newSn, clinic_name:newClinic||'Unknown'}).eq('request_id', p.request_id).eq('voided', false)
         .select(), {label:'Edit check-in'});
       if (error) { toast(friendlyError(error, 'Edit failed')); return null; }
+      // The billing line carries the unit's serial too. When the serial is corrected, correct that line as well, but only if it still holds the OLD serial (never the clinic: a returned unit bills under its original clinic on purpose).
+      if (updated && updated.length && sr && sr.app_sn && newSn !== sr.app_sn) {
+        try { await sb.from('billing_entries').update({app_sn:newSn}).eq('request_id', p.request_id).eq('app_sn', sr.app_sn); } catch (e) {}
+      }
       if (!updated || !updated.length) {
         toast('This record was voided and can no longer be edited.');
         await refreshServiceData();
@@ -8604,6 +8609,29 @@ async function demoApi(action, p) {
         action: p.status === 'Done' ? 'Sent to Final QC' : p.status === 'Waiting for Carts' ? 'Service completed: waiting on carts' : 'Work saved',
         detail: p.work_done || '', request_id:p.request_id, app_sn:updated[0].app_sn,
         entity_type:'service_request'}).then(()=>{});
+      // The billing line carries the replacement serial too. When it is changed here, change it there as well, but only a line that still holds the OLD one (the cache still has the row as it was before this save).
+      if (p.replacement_sn) {
+        const oldRepl = String((D.service.find(r => r.request_id === p.request_id) || {}).replacement_sn || '').trim();
+        if (oldRepl && oldRepl.toUpperCase() !== String(p.replacement_sn).trim().toUpperCase()) {
+          try { await sb.from('billing_entries').update({replacement_sn: p.replacement_sn}).eq('request_id', p.request_id).eq('replacement_sn', oldRepl); } catch (e) {}
+          // The job sent to MTS that still points at the OLD replacement unit (same clinic, same old outgoing job, same old replacement serial) is brought in line, so the old unit stops reading "used for replacement".
+          try {
+            const me = D.service.find(r => r.request_id === p.request_id) || {};
+            const oldOut = me.outgoing_service_job_id || '';
+            const oldU = oldRepl.toUpperCase();
+            const sibs = oldOut ? D.service.filter(x => x && x.request_id !== p.request_id && historyIsLive(x) && x.status === 'To MTS' && x.clinic === me.clinic
+              && x.outgoing_service_job_id === oldOut && String(x.replacement_sn || '').trim().toUpperCase() === oldU) : [];
+            for (const x of sibs) {
+              const sp = { replacement_sn: p.replacement_sn };
+              if (p.outgoing_service_job_id !== undefined) sp.outgoing_service_job_id = p.outgoing_service_job_id || null;
+              await sb.from('service_requests').update(sp).eq('request_id', x.request_id).eq('voided', false).eq('status', 'to_mts');
+              await sb.from('billing_entries').update({replacement_sn: p.replacement_sn}).eq('request_id', x.request_id).eq('replacement_sn', x.replacement_sn);
+              sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', action:'Replacement link updated',
+                detail: x.replacement_sn + ' -> ' + p.replacement_sn + ' (swapped on ' + p.request_id + ')', request_id:x.request_id, app_sn:x.app_sn, entity_type:'service_request'}).then(()=>{});
+            }
+          } catch (e) {}
+        }
+      }
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -9123,8 +9151,8 @@ async function demoApi(action, p) {
       // The replacement going to the clinic still needs Leithan (see makeReplacementFinalQcEntry).
       let rsRepl = null;
       if ((rawRs?.replacement_sn || '').trim()) {
-        rsRepl = await makeReplacementFinalQcEntry({ fromId: p.request_id, clinic: rawRs.destination_clinic_name || fromClinic, swid: rawRs.destination_clinic_name ? (rawRs.destination_swid ?? 1) : rawRs.swid, doctor: rawRs.destination_clinic_name ? (rawRs.destination_doctor || null) : rawRs.doctor_name, priority: rawRs.priority, since: rawRs.checked_in_at, replSn: rawRs.replacement_sn, returnedSn: rawRs.app_sn, kind: 'returned' });
-        if (rsRepl && rsRepl !== 'exists') toast('Replacement ' + String(rawRs.replacement_sn).toUpperCase() + ' sent to Final QC for ' + (rawRs.destination_clinic_name || fromClinic));
+        rsRepl = await makeReplacementFinalQcEntry({ fromId: p.request_id, clinic: rawRs.destination_clinic_name || fromClinic, swid: rawRs.destination_clinic_name ? (rawRs.destination_swid ?? 1) : rawRs.swid, doctor: rawRs.destination_clinic_name ? (rawRs.destination_doctor || null) : rawRs.doctor_name, priority: rawRs.priority, since: rawRs.checked_in_at, replSn: rawRs.replacement_sn, returnedSn: rawRs.app_sn, kind: 'returned', waitCarts: !!p.wait_carts });
+        if (rsRepl && rsRepl !== 'exists') toast('Replacement ' + String(rawRs.replacement_sn).toUpperCase() + (p.wait_carts ? ' is waiting on carts for ' : ' sent to Final QC for ') + (rawRs.destination_clinic_name || fromClinic));
       }
       advanceStockCondition(rsLocked[0].app_sn, 'ready');
       sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', rsLocked[0].app_sn).then(()=>{});
@@ -10035,6 +10063,7 @@ function startSession(u, colorIdx=0) {
   // login/session-resume, same as every other name-gated startup behavior
   // in this function.
   if (u.name === 'Amanda') checkAmandaExportGaps();
+  tabAccessLoad().then((changed) => { if (changed) rebuildNavKeepView(); });
   buildNav(); goTo('live');
 }
 
@@ -10355,11 +10384,118 @@ const NAV_SECTIONS = {
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
     { section: 'RECORDS', items: [
+      {id:'seriallookup', icon:'scan',label:'Lookup'},
       {id:'history', icon:'history',label:'Client History'},
     ]},
   ],
 };
 const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',techkpi:'Tech Activity',scanship:'Scan to Ship',seriallookup:'Lookup',replacements:'Replacements'};
+
+// ── Who sees which tabs (Isaac 2026-10-16) ──────────────────────────────────
+// user_tab_access (migration 86): per person, hidden_tabs removes menu items, extra_tabs adds menu items their role does not have, can_manage marks who may change it.
+// This only decides what is in the SIDE MENU. It is not a security wall: every signed-in company login can still read the same data, and a hidden screen can still be opened by anyone who knows how.
+// Without the table (or with no row for a person) the menu is exactly what the role gets by default.
+function tabAccessReady() { return !!APP.tabAccessReady; }
+function tabAccessFor(userId) { return (APP.data.tabAccess || {})[userId] || null; }
+function isTabAccessManager() { const me = tabAccessFor(APP.session && APP.session.user_id); return !!(me && me.can_manage); }
+async function tabAccessLoad() {
+  try {
+    const { data, error } = await sb.from('user_tab_access').select('*');
+    if (error) { APP.tabAccessReady = false; return false; }
+    const map = {}; (data || []).forEach(r => { map[r.user_id] = r; });
+    const before = JSON.stringify(APP.data.tabAccess || {});
+    APP.data.tabAccess = map; APP.tabAccessReady = true;
+    return JSON.stringify(map) !== before;
+  } catch (e) { APP.tabAccessReady = false; return false; }
+}
+// Every plain menu item any role can have (not external links, not the special items built from a person's capabilities).
+function tabCatalog() {
+  const seen = new Map();
+  Object.values(NAV_SECTIONS).forEach(secs => secs.forEach(sec => sec.items.forEach(it => { if (!it.href && !it.action && !seen.has(it.id)) seen.set(it.id, { id: it.id, label: it.label, icon: it.icon }); })));
+  return [...seen.values()];
+}
+function tabsForRole(role) {
+  const secs = NAV_SECTIONS[role] || NAV_SECTIONS.tech;
+  return new Set(secs.flatMap(sec => sec.items.filter(i => !i.href && !i.action).map(i => i.id)));
+}
+// What a person's menu is after their own choices. Never leaves them with an empty menu.
+function applyTabAccess(sections, userId) {
+  const a = tabAccessFor(userId);
+  if (!a) return sections;
+  const hidden = new Set(a.hidden_tabs || []), extra = [...new Set(a.extra_tabs || [])];
+  let out = sections.map(sec => ({ ...sec, items: sec.items.filter(it => !hidden.has(it.id)) })).filter(sec => sec.items.length);
+  if (!out.some(sec => sec.items.some(i => !i.href && !i.action))) out = sections; // nothing real left: ignore the hiding rather than strand someone
+  const present = new Set(out.flatMap(sec => sec.items.map(i => i.id)));
+  const cat = tabCatalog(), added = extra.filter(id => !present.has(id)).map(id => cat.find(c => c.id === id)).filter(Boolean);
+  if (added.length) out = [...out, { section: 'ADDED FOR YOU', items: added }];
+  return out;
+}
+function rebuildNavKeepView() {
+  try { buildNav(); const b = document.querySelector('[data-view="' + (typeof currentView !== 'undefined' ? currentView : '') + '"]'); if (b) b.classList.add('on'); } catch (e) {}
+}
+function tabDraftFor(u) {
+  APP.ui.tabDraft = APP.ui.tabDraft || {};
+  if (!APP.ui.tabDraft[u.user_id]) { const a = tabAccessFor(u.user_id) || {}; APP.ui.tabDraft[u.user_id] = { hidden: new Set(a.hidden_tabs || []), extra: new Set(a.extra_tabs || []) }; }
+  return APP.ui.tabDraft[u.user_id];
+}
+function tabDraftChanged(u) {
+  const d = tabDraftFor(u), a = tabAccessFor(u.user_id) || {};
+  const same = (x, y) => x.length === y.length && x.every((v, i) => v === y[i]);
+  return !same([...d.hidden].sort(), [...(a.hidden_tabs || [])].sort()) || !same([...d.extra].sort(), [...(a.extra_tabs || [])].sort());
+}
+function tabAccessVisible(u, id) { const d = tabDraftFor(u); return tabsForRole(u.role).has(id) ? !d.hidden.has(id) : d.extra.has(id); }
+function toggleTabAccessPanel() {
+  const p = document.getElementById('tabAccessPanel'); if (!p) return;
+  if (p.style.display === 'none') { p.style.display = ''; renderTabAccessPanel(); tabAccessLoad().then(() => { APP.ui.tabDraft = {}; renderTabAccessPanel(); }); }
+  else p.style.display = 'none';
+}
+function renderTabAccessPanel() {
+  const p = document.getElementById('tabAccessPanel'); if (!p || p.style.display === 'none') return;
+  if (!tabAccessReady()) { p.innerHTML = '<div class="pp" style="font-size:13px;color:var(--muted)">Tab access is not switched on yet. It needs one database step first (migration 86).</div>'; return; }
+  const manage = isTabAccessManager(), cat = tabCatalog(), users = (APP.data.users || []).filter(u => u.active);
+  const roleName = (r) => r === 'admin' ? 'Admin' : r === 'billing' ? 'Billing / Final QC' : r === 'cs' ? 'Customer Service' : 'Technician';
+  const changed = users.filter(tabDraftChanged).length;
+  p.innerHTML = '<div class="p-hd"><span class="p-title">Who sees which tabs</span><span class="p-meta">' + (manage ? 'Tick a tab to show it, untick to hide it' : 'Read only: only an access manager can change this') + '</span></div>'
+    + '<div class="pp" style="overflow-x:auto"><table style="border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left;padding:4px 10px 8px 0">Person</th>'
+    + cat.map(c => '<th style="padding:4px 6px 8px;font-weight:600;white-space:nowrap">' + escapeHtml(c.label) + '</th>').join('') + '</tr></thead><tbody>'
+    + users.map(u => '<tr style="border-top:1px solid var(--border)"><td style="padding:6px 10px 6px 0;white-space:nowrap"><b>' + escapeHtml(u.name) + '</b><div style="font-size:10px;color:var(--muted)">' + roleName(u.role) + '</div></td>'
+      + cat.map(c => { const locked = !manage || (u.user_id === APP.session.user_id && c.id === 'users');
+        return '<td style="text-align:center;padding:6px"><input type="checkbox" autocomplete="off"' + (tabAccessVisible(u, c.id) ? ' checked' : '') + (locked ? ' disabled' : '') + ' onchange="tabAccessToggle(\'' + jsAttr(u.user_id) + '\',\'' + jsAttr(c.id) + '\',this.checked)"></td>'; }).join('') + '</tr>').join('')
+    + '</tbody></table></div><div class="pp" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
+    + (manage ? '<button class="tb-btn dark" id="tabAccessSaveBtn" onclick="saveTabAccess()"' + (changed ? '' : ' disabled') + '>' + (changed ? 'Save changes (' + changed + ' ' + (changed === 1 ? 'person' : 'people') + ')' : 'No changes') + '</button>' : '')
+    + '<button class="tb-btn" onclick="exportTabAccessCsv()">Download who sees what</button>'
+    + '<span style="font-size:11px;color:var(--muted)">Controls the side menu only. Scan to Ship, Waiting on Carts and the Final QC queue still follow each person\u2019s permissions.</span></div>';
+}
+function tabAccessToggle(userId, tabId, on) {
+  const u = (APP.data.users || []).find(x => x.user_id === userId); if (!u || !isTabAccessManager()) return;
+  const d = tabDraftFor(u);
+  if (tabsForRole(u.role).has(tabId)) { if (on) d.hidden.delete(tabId); else d.hidden.add(tabId); }
+  else { if (on) d.extra.add(tabId); else d.extra.delete(tabId); }
+  renderTabAccessPanel();
+}
+async function saveTabAccess() {
+  if (!isTabAccessManager()) { toast('Only an access manager can change this.'); return; }
+  const users = (APP.data.users || []).filter(u => u.active && tabDraftChanged(u));
+  if (!users.length) return;
+  const btn = document.getElementById('tabAccessSaveBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Saving\u2026'; }
+  let done = 0, failed = 0;
+  for (const u of users) {
+    const d = tabDraftFor(u);
+    const { error } = await sb.rpc('set_user_tab_access', { p_actor: APP.session.user_id, p_user: u.user_id, p_hidden: [...d.hidden], p_extra: [...d.extra] });
+    if (error) { failed++; toast(friendlyError(error, 'Could not save ' + u.name + '\u2019s tabs')); } else { done++; sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system', action:'Tab access changed', detail: u.name + ': hidden ' + ([...d.hidden].join(', ') || 'none') + ' \u00b7 added ' + ([...d.extra].join(', ') || 'none'), entity_type:'user'}).then(() => {}, () => {}); }
+  }
+  await tabAccessLoad(); APP.ui.tabDraft = {};
+  renderTabAccessPanel(); rebuildNavKeepView();
+  if (done) toast(done + (done === 1 ? ' person' : ' people') + ' updated' + (failed ? ', ' + failed + ' failed' : ''));
+}
+function exportTabAccessCsv() {
+  const cat = tabCatalog(), users = (APP.data.users || []).filter(u => u.active);
+  const cell = (v) => { const t = String(v == null ? '' : v); return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const lines = [['Person', 'Role'].concat(cat.map(c => c.label)).map(cell).join(',')];
+  users.forEach(u => lines.push([u.name, u.role].concat(cat.map(c => tabAccessVisible(u, c.id) ? 'Yes' : 'No')).map(cell).join(',')));
+  const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'who-sees-which-tabs.csv'; document.body.appendChild(a); a.click(); a.remove();
+}
 
 function buildNav() {
   try { ledgerGlobalOn(); } catch (e) {} // reads the shop-wide ledger switch once; silent if the table is not there
@@ -10412,6 +10548,7 @@ function buildNav() {
   sections = sections.some(sec => sec.section === 'WORKFLOW')
     ? sections.map(sec => sec.section === 'WORKFLOW' ? { ...sec, items: [...sec.items, cartsNavItem] } : sec)
     : [...sections, { section: 'WORKFLOW', items: [cartsNavItem] }];
+  sections = applyTabAccess(sections, APP.session.user_id);
   nav.innerHTML = '';
   sections.forEach(sec => {
     const secEl = document.createElement('div');
@@ -13033,6 +13170,7 @@ function renderSerialLookupResultFor(query) {
         <div><div class="fl">Priority</div><div>${priorityBadge(r.priority)}</div></div>
         <div><div class="fl">Technician</div><div>${r.technician||'—'}</div></div>
         <div><div class="fl">Checked In</div><div>${r.date||'—'}</div></div>
+        <div><div class="fl">Cartridges received</div><div>${r.cartridges_received ? escapeHtml(r.cartridges_received) : '—'}</div></div>
         ${(() => { const via = (!r.tracking && isStockServiceJob(r)) ? replacementJobFor(r) : null; const v = via && via.tracking ? via : null;
           return '<div><div class="fl">Shipped</div><div>' + (r.shipped_date || (v && v.shipped_date ? v.shipped_date + ' <span style="color:var(--muted);font-size:10px">(replacement record)</span>' : '—')) + '</div></div>'
             + '<div><div class="fl">Tracking #</div><div class="mono">' + (r.tracking || (v ? v.tracking + ' <span style="color:var(--muted);font-size:10px;font-family:var(--sans)">(replacement record)</span>' : '—')) + '</div></div>'; })()}
@@ -14613,7 +14751,7 @@ function renderCartsTab() {
     const when = new Date(since(r)).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     return `<tr>
       <td><input type="checkbox" autocomplete="off" ${cartsSel.has(r.request_id) ? 'checked' : ''} onchange="toggleCartRow('${jsAttr(r.request_id)}', this.checked)"></td>
-      <td>${r.clinic}</td><td class="mono">${escapeHtml(r.app_sn || '')}</td><td>${workBadge(r.work_done)}</td><td>${r.technician || '\u2014'}</td>
+      <td>${r.clinic}</td><td class="mono">${escapeHtml(r.app_sn || (r.replacement_sn ? 'Replacement ' + r.replacement_sn : ''))}</td><td>${workBadge(r.work_done)}</td><td>${r.technician || '\u2014'}</td>
       <td>${when} ET</td><td><b>${fmtWaitDur(now - since(r))}</b></td></tr>`;
   }).join('') : '<tr><td colspan="7"><div class="empty-state">Nothing is waiting on cartridges</div></td></tr>';
   const sendBtn = document.getElementById('cartsSendBtn');
@@ -14625,7 +14763,11 @@ function renderCartsTab() {
   if (kp) kp.innerHTML = kpi(rows.length, 'Waiting now') + kpi(longest == null ? '\u2014' : fmtWaitDur(longest), 'Longest waiting') + kpi(avg == null ? '\u2014' : fmtWaitDur(avg), 'Avg wait on carts');
 }
 async function confirmWaitingOnCarts(id) {
-  if (!confirm('This will be waiting on carts.\n\nConfirm it in the Waiting on Carts tab when fulfilled.')) return;
+  const cw = ((document.getElementById('jw-' + id) || {}).value || (APP.data.service.find(r => r.request_id === id) || {}).work_done || '').toUpperCase();
+  const goesOut = cw === 'RETURN TO STOCK' || NEEDS_MTS.has(cw);
+  if (!confirm(goesOut
+    ? 'The unit is completed as normal (' + (NEEDS_MTS.has(cw) ? 'sent to MTS' : 'back to TRT Stock') + ', billed).\n\nThe replacement waits in Waiting on Carts, and goes to Final QC when you send it from that tab.'
+    : 'This will be waiting on carts.\n\nConfirm it in the Waiting on Carts tab when fulfilled.')) return;
   await saveInlineUpdate(id, true, false, true);
 }
 async function releaseSelectedCarts() {
@@ -15695,7 +15837,7 @@ async function renderActiveJobs() {
               const btnText = isRtsComplete ? 'Complete service →' : toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow && isMtsBound ? 'Send to MTS →' : isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
               const labelText = isRtsComplete ? (isMtsBound ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow && isMtsBound ? 'Sends to MTS' : isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
               const btnClick = isInternalComplete ? `checkRechargeSheetThenComplete('${r.request_id}')` : `saveInlineUpdate('${r.request_id}',true)`;
-              const showCarts = cartsReady() && btnText === 'Transfer to Final QC →';
+              const showCarts = cartsReady() && (btnText === 'Transfer to Final QC →' || (isRtsComplete && !!String(r.replacement_sn || '').trim()));
               return `<button class="inline-done" id="jdone-${r.request_id}" onclick="${btnClick}">${btnText}</button>
             <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>
             <button type="button" class="inline-done inline-carts" id="jcarts-${r.request_id}" style="${showCarts ? '' : 'display:none;'}margin-top:8px;background:var(--panel);color:var(--navy);border:1px solid var(--navy)" onclick="confirmWaitingOnCarts('${r.request_id}')">Service completed: waiting on carts</button>`;
@@ -15944,7 +16086,7 @@ function onInlineWorkChange(id) {
     doneBtn.textContent = rtsC ? 'Complete service →' : toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
     if (doneLabelEl) doneLabelEl.textContent = rtsC ? (NEEDS_MTS.has(w) ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
     doneBtn.setAttribute('onclick', isInternalComplete ? `checkRechargeSheetThenComplete('${id}')` : `saveInlineUpdate('${id}',true)`);
-    { const cartsBtn = document.getElementById('jcarts-'+id); if (cartsBtn) cartsBtn.style.display = (cartsReady() && !rtsC && !toBacklog && !isInternalComplete && !isTrtStockRow) ? '' : 'none'; }
+    { const cartsBtn = document.getElementById('jcarts-'+id); if (cartsBtn) cartsBtn.style.display = (cartsReady() && (rtsC ? !!liveReplSn : (!toBacklog && !isInternalComplete && !isTrtStockRow))) ? '' : 'none'; }
     // Client-requested (2026-09-17, Isaac): "when they have replacement
     // selected or sent to MTS gray out the transfer to final qc button
     // till they have a replacement sn." Same exact pair of work types
@@ -16503,7 +16645,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   }
   await recordDesignUpdates(id, designChoices);
   if (rtsComplete) {
-    const rtsDone = await api('complete_return_to_stock', {request_id: id, user: APP.session.name});
+    const rtsDone = await api('complete_return_to_stock', {request_id: id, user: APP.session.name, wait_carts: !!(waitCarts && cartsReady())});
     if (!rtsDone) {
       if (inlineSaveBtn) { inlineSaveBtn.disabled = false; inlineSaveBtn.textContent = inlineSaveBtn.dataset.origText || inlineSaveBtn.textContent; }
       renderActiveJobs(); return; // the case already said why
@@ -16523,7 +16665,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     // not already set, so a unit that goes to MTS, returns and goes again keeps
     // the first send, which is what the column documents.
     sb.from('service_requests').update({sent_to_mts_at: new Date().toISOString()}).eq('request_id', id).is('sent_to_mts_at', null).then(()=>{}, ()=>{});
-    await mtsReplacementFulfillment(id);
+    await mtsReplacementFulfillment(id, !!(waitCarts && cartsReady()));
     logAudit('mts','Sent to MTS Germany',`App: ${sr?.app_sn||''} · ${document.getElementById('jmr-'+id)?.value||''}`,id,sr?.app_sn||'',APP.session.name);
   }
   // Client-requested (2026-09-01 call): Transfer to Final QC on a
@@ -18045,17 +18187,19 @@ async function sortTriageRow(requestId, dest) {
   // below -- lets "Put Back" later send it here instead of always the
   // Ready Queue.
   const claimFromStatus = STATUS_TO_DB[row.status] || row.status;
+  // A unit that goes back to the Ready Queue is unclaimed: no technician, no grab time. Only when no work was ever completed on it (Tech Activity credits completed work, so that credit is never touched).
+  const unclaimed = row.work_completed_at ? {} : { technician: null, grabbed_at: null };
   if (dest === 'WORK') update = sorterIsTaylor
-    ? { status: 'checked_in' }
+    ? { status: 'checked_in', ...unclaimed }
     : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), pre_grab_status: claimFromStatus };
   else if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = sorterIsTaylor
-    ? { status: 'checked_in', work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) }
+    ? { status: 'checked_in', ...unclaimed, work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) }
     : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), pre_grab_status: claimFromStatus, work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
   else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK', ...deriveWorkPerformedOutcome('RETURN TO STOCK', row.tech_notes) };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
   else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
   else if (dest === 'NEEDS_SORTING') update = { status: 'needs_sorting' };
-  else if (dest === 'READY') update = { status: 'checked_in' };
+  else if (dest === 'READY') update = { status: 'checked_in', ...unclaimed };
   else return;
 
   // Real bug (2026-09-07, Isaac's own staging test caught it): this had no
@@ -18178,12 +18322,35 @@ async function reclaimToActiveJobs(requestId) {
 // there's no recorded value -- a job claimed before this feature existed,
 // or via some other path -- same safe default the existing button uses,
 // never a dead end.
+// Who finished the unit's service before someone grabbed it (the grab replaces the technician on the job). Read from the Audit Log; null when it cannot be found.
+async function lastServiceTechId(id) {
+  try {
+    const { data } = await sb.from('audit_log').select('actor').eq('request_id', id)
+      .like('action', 'Internal TRT Stock service complete%').order('created_at', { ascending: false }).limit(1);
+    return (data && data[0] && data[0].actor) || null;
+  } catch (e) { return null; }
+}
+// Grabbing a unit from TRT Stock closes its stock entry. Putting it back reopens one with the condition it had, but ONLY when nothing was done to the unit since the grab (work saved, sent on): a changed unit must not get its old condition back. Never invents one: no earlier entry, nothing is added.
+async function reopenStockEntry(appSn, requestId, grabbedAt) {
+  try {
+    if (!appSn || !requestId || !grabbedAt) return;
+    const { data: done } = await sb.from('audit_log').select('action').eq('request_id', requestId).gte('created_at', grabbedAt).in('action', ['Work saved', 'Sent to Final QC', 'Service completed: waiting on carts']).limit(1);
+    if (done && done.length) return;
+    const { data: open } = await sb.from('stock_records').select('stock_record_id').eq('app_sn', appSn).is('exited_at', null).limit(1);
+    if (open && open.length) return;
+    const { data: last } = await sb.from('stock_records').select('condition').eq('app_sn', appSn).order('entered_at', { ascending: false }).limit(1);
+    if (!last || !last.length || !last[0].condition) return;
+    await sb.from('stock_records').insert({ app_sn: appSn, condition: last[0].condition, source: 'manual', entered_by: APP.session.user_id, notes: 'Put back, nothing done to it' });
+  } catch (e) {}
+}
 async function putBackActiveJob(id) {
   const row = APP.data.service.find(r => r.request_id === id);
   if (!row) return;
   const target = row.pre_grab_status || 'checked_in';
+  // A unit whose service was already finished keeps the technician who finished it (Lookup shows who did the last service).
+  const keepTech = row.work_completed_at ? await lastServiceTechId(id) : null;
   const { data: moved, error } = await withRetry(() => sb.from('service_requests')
-    .update({ status: target, technician: null, grabbed_at: null, pre_grab_status: null })
+    .update({ status: target, technician: keepTech, grabbed_at: null, pre_grab_status: null })
     .eq('request_id', id).eq('status', 'in_progress')
     .select(), {label:'Put back'});
   if (error) { toast(friendlyError(error, 'Could not put this back')); return; }
@@ -18193,6 +18360,7 @@ async function putBackActiveJob(id) {
     renderActiveJobs();
     return;
   }
+  if (target === 'stocked') await reopenStockEntry(row.app_sn, id, row.grabbed_at);
   await logAudit('system', 'Put back', `to ${target}`, id, row.app_sn||'', APP.session.name);
   await refreshServiceData();
   renderActiveJobs(); renderReadyQueue(); renderOutOfOrder(); renderRtsPanel(); renderCreditHoldTab(); renderBacklogTab(); renderHeldTab();
@@ -19749,13 +19917,13 @@ function suggestClinicNames(inputId, resultsId) {
 // The replacement a clinic is getting, as its own record in Final QC under the replacement serial. Same shape as the ad-hoc "Replacement for app not here"
 // record staff make by hand (Detroit Lions, Skraitz). Never creates a second one: if a record for this serial was already made after the returned unit
 // came in (by hand, or by an earlier click), it does nothing. Returns the record, 'exists', or null when it could not be made (the caller says so).
-async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, priority, since, replSn, returnedSn, kind }) {
+async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, priority, since, replSn, returnedSn, kind, waitCarts }) {
   const rn = String(replSn || '').trim().toUpperCase();
   if (!rn) return null;
   const rows = APP.data.service || [];
   const sinceMs = since ? new Date(since).getTime() : 0;
   const existing = rows.find(x => x && !x.voided && x.request_id !== fromId && (x.replacement_sn || '').trim().toUpperCase() === rn
-    && /REPLACEMENT/i.test(x.work_done || '') && ['Pending Final QC', 'Shipped', 'In Progress', 'Checked In'].includes(x.status)
+    && /REPLACEMENT/i.test(x.work_done || '') && ['Pending Final QC', 'Waiting for Carts', 'Shipped', 'In Progress', 'Checked In'].includes(x.status)
     && (!sinceMs || new Date(x.checked_in_at || 0).getTime() >= sinceMs - 60000));
   if (existing) return 'exists';
   const stockJobId = findOutgoingServiceJobId(rn, fromId);
@@ -19766,11 +19934,11 @@ async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, prior
   const nowIso = new Date().toISOString();
   const row = Object.assign({
     swid: swid ?? 1, clinic_name: clinic, doctor_name: doctor || null, app_sn: null, app_type: appType, series: seriesFromSn(rn),
-    priority: priority || 'regular', requested_priority: priority || 'regular', status: 'pending_final_qc',
+    priority: priority || 'regular', requested_priority: priority || 'regular', status: (waitCarts && cartsReady()) ? 'waiting_carts' : 'pending_final_qc',
     checked_in_by: APP.session.user_id, technician: APP.session.user_id, work_done: 'REPLACEMENT FOR APP NOT HERE',
     tech_notes: notes, check_in_notes: notes, replacement_sn: rn, outgoing_service_job_id: stockJobId || null,
     work_completed_at: nowIso, electrode_serial: 'N/A', entry_source: 'ad_hoc',
-  }, deriveWorkPerformedOutcome('REPLACEMENT FOR APP NOT HERE', notes));
+  }, (waitCarts && cartsReady()) ? { waiting_carts_at: nowIso, waiting_carts_by: APP.session.user_id } : {}, deriveWorkPerformedOutcome('REPLACEMENT FOR APP NOT HERE', notes));
   const { data, error } = await withRetry(() => sb.from('service_requests').insert(row).select().single(), {label:'Replacement to Final QC'});
   if (error || !data) { toast(friendlyError(error, 'The replacement could not be sent to Final QC. Add it by hand: ad-hoc entry, Replacement for app not here, serial ' + rn)); return null; }
   // Fulfillment is not a second charge (Isaac 2026-10-07). The billing line is made now, as "waiting", so the pass trigger (ON CONFLICT DO NOTHING) cannot add a READY customer charge.
@@ -19782,20 +19950,20 @@ async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, prior
   }).select(), {label:'Fulfillment line'});
   if (bErr) toast('Replacement ' + rn + ' is in Final QC, but its no-charge line could not be saved. Do not pass it until it is checked, or the clinic could be charged twice.');
   sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
-    action:'Replacement sent to Final QC (fulfillment, no second charge)', detail: rn + ' for ' + clinic, request_id:data.request_id, app_sn:null, entity_type:'service_request'}).then(()=>{});
+    action: (waitCarts && cartsReady()) ? 'Replacement waiting on carts (fulfillment, no second charge)' : 'Replacement sent to Final QC (fulfillment, no second charge)', detail: rn + ' for ' + clinic, request_id:data.request_id, app_sn:null, entity_type:'service_request'}).then(()=>{});
   return data;
 }
 // Sent to MTS with a replacement serial (Isaac 2026-10-07): the clinic's own line stays billable and names the replacement; the replacement goes to Final QC with no new charge.
 // Only jobs sent from now on: the jobs already at MTS are not touched.
-async function mtsReplacementFulfillment(id) {
+async function mtsReplacementFulfillment(id, waitCarts) {
   try {
     const { data: raw } = await sb.from('service_requests').select('clinic_name,swid,doctor_name,priority,checked_in_at,replacement_sn,app_sn,destination_clinic_name,destination_swid,destination_doctor').eq('request_id', id).maybeSingle();
     if (!raw || !(raw.replacement_sn || '').trim()) return;
     await sb.from('billing_entries').update({ replacement_sn: raw.replacement_sn }).eq('request_id', id).is('replacement_sn', null).then(() => {}, () => {});
     const dest = raw.destination_clinic_name;
     const made = await makeReplacementFinalQcEntry({ kind: 'mts', fromId: id, clinic: dest || raw.clinic_name, swid: dest ? (raw.destination_swid ?? 1) : raw.swid, doctor: dest ? (raw.destination_doctor || null) : raw.doctor_name,
-      priority: raw.priority, since: raw.checked_in_at, replSn: raw.replacement_sn, returnedSn: raw.app_sn });
-    if (made && made !== 'exists') toast('Replacement ' + String(raw.replacement_sn).toUpperCase() + ' sent to Final QC for ' + (dest || raw.clinic_name));
+      priority: raw.priority, since: raw.checked_in_at, replSn: raw.replacement_sn, returnedSn: raw.app_sn, waitCarts: !!waitCarts });
+    if (made && made !== 'exists') toast('Replacement ' + String(raw.replacement_sn).toUpperCase() + (waitCarts ? ' is waiting on carts for ' : ' sent to Final QC for ') + (dest || raw.clinic_name));
   } catch (e) { /* the MTS send itself has already saved; a miss here is reported by the leak check */ }
 }
 function findOutgoingServiceJobId(replSn, excludeRequestId) {
@@ -20565,7 +20733,7 @@ function historySaneMfg(d) {
 // Fixed column widths (px), in column order. Fixed rather than automatic so the columns
 // stay put while more rows are appended on scroll; automatic sizing would re-measure the
 // whole table on every append and the columns would shift under the reader.
-const HISTORY_COL_WIDTHS = [220, 124, 170, 130, 140, 96, 124, 200, 150, 170, 230, 230, 110, 120, 124, 170, 260, 120, 90];
+const HISTORY_COL_WIDTHS = [220, 124, 170, 130, 140, 96, 124, 200, 150, 170, 230, 230, 110, 120, 124, 170, 260, 120, 90, 150];
 
 // The table's columns in table order. w = comfortable width, c = compact width, p = 1 means always shown, h = the order columns are hidden in on a small screen (1 goes first).
 function historyCols() {
@@ -20576,7 +20744,7 @@ function historyCols() {
     { k: 'email', l: 'Email', w: 170, c: 130, p: 2, h: 3 }, { k: 'checkin', l: 'Check-in notes', w: 230, c: 170, p: 2, h: 4 }, { k: 'tech', l: 'Notes by tech', w: 230, c: 190, p: 2, h: 7 },
     { k: 'doneby', l: 'Done By', w: 110, c: 70, p: 2, h: 5 }, { k: 'recharge', l: 'Recharge PDF', w: 120, c: 98, p: 2, h: 10 }, { k: 'ship', l: 'Ship Date', w: 124, c: 84, p: 2, h: 8 },
     { k: 'tracking', l: 'Tracking #', w: 170, c: 148, p: 2, h: 13 }, { k: 'replacement', l: 'Replacement', w: 260, c: 190, p: 2, h: 12 }, { k: 'mts', l: 'Sent to MTS', w: 120, c: 84, p: 2, h: 9 },
-    { k: 'form', l: 'Provider Form', w: 100, c: 98, p: 2, h: 11 },
+    { k: 'form', l: 'Provider Form', w: 100, c: 98, p: 2, h: 11 }, { k: 'carts', l: 'Cartridges In', w: 150, c: 120, p: 2, h: 14 },
   ];
 }
 function historyPrefGet(key) { try { return localStorage.getItem('techflow.' + key); } catch (e) { return null; } }
@@ -20828,7 +20996,7 @@ function historyFields(r, all, ix) {
     shipDate: historyShipDate(r), tracking: r.tracking || '', viaTracking: via ? via.tracking : '', viaShipDate: via ? historyShipDate(via) : '', trackingAlso: historyTrackingAlso(r, all, ix),
     replacedBy: (r.replacement_sn || '').trim(), wentOut, merged: r.status === 'Merged', cameFrom: returnedFromInfo(r),
     mts: historyMtsCell(r), form: historyForm(r), status: r.status || '', where: historyWhereNow(app),
-    billed: historyBilled(r), rcKey: historyRechargeKey(r),
+    billed: historyBilled(r), rcKey: historyRechargeKey(r), cartridges: String(r.cartridges_received || '').trim(),
   };
 }
 
@@ -20862,6 +21030,7 @@ function historyVisitHtml(r, all, ix) {
     <td class="hs-wrap">${swap.join('<br>')}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mts)}</td>
     <td style="white-space:nowrap">${f.form.kind === 'link' ? `<a href="${f.form.value}" target="_blank" rel="noopener" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : (f.form.kind === 'drive' ? `<span class="mono" style="font-size:10px;color:var(--muted)" title="${f.form.value}">Shared drive</span>` : '')}</td>
+    <td class="hs-wrap">${escapeHtml(f.cartridges)}</td>
   </tr>`;
 }
 
@@ -20919,7 +21088,7 @@ function historyTimelineHtml(rows, q, cutFrom) {
       <th>Mfg Date</th><th>Refurb / Repair</th><th>Doctor</th><th>Email</th><th>Check-in notes</th><th>Notes by tech</th>
       <th>Done By</th><th title="The recharge sheet PDF made on the day the work was completed">Recharge PDF</th><th title="The date the tracking number was recorded in TechFlow. Blank when none was recorded.">Ship Date</th>
       <th title="What we shipped out \u2014 the number you would look up in Worldwide Express">Tracking #</th>
-      <th>Replacement</th><th>Sent to MTS</th><th>Provider Form</th>
+      <th>Replacement</th><th>Sent to MTS</th><th>Provider Form</th><th title="The cartridges Taylor logged at check-in">Cartridges In</th>
     </tr></thead><tbody>
       ${(() => {
         const all = APP.data.service || [], ix = historyIndex(all);
@@ -20941,7 +21110,7 @@ function exportClinicHistoryCsv() {
   const rows = APP.ui.lastClinicHistory || [];
   if (!rows.length) { toast('Nothing to export'); return; }
   const all = APP.data.service || [];
-  const head = ['Clinic','Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Check-in notes','Notes by tech','Done By','Recharge PDF','Ship Date','Tracking #','Replacement','Sent to MTS','Provider Form','Status','Billed','Date billed'];
+  const head = ['Clinic','Date In','App SN','Shocks In','Mfg Date','Refurb / Repair','Doctor','Email','Check-in notes','Notes by tech','Done By','Recharge PDF','Ship Date','Tracking #','Replacement','Sent to MTS','Provider Form','Status','Billed','Date billed','Cartridges In'];
   const cell = (v) => {
     const s = historyPlain(v);
     return /[\",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
@@ -20957,7 +21126,7 @@ function exportClinicHistoryCsv() {
     lines.push([
       f.clinic, f.date, f.appSn, f.shocks, f.mfg, f.work, f.doctor, f.email,
       historyPlain(f.checkInNotes.join(' | ')), historyPlain(f.techNotes.join(' | ')), f.technician, ((APP.data.historyRechargePdfs || {})[f.rcKey] || ''), f.shipDate, f.tracking, swap.join(' | '), f.mts,
-      f.form.value, f.statusLabel, f.billed.label, f.billed.date,
+      f.form.value, f.statusLabel, f.billed.label, f.billed.date, f.cartridges,
     ].map(cell).join(','));
   }
   // \ufeff so Excel opens it as UTF-8 rather than mangling a clinic name.
@@ -21998,6 +22167,12 @@ function initShockUnit(idsCsv, appType) {
 function shockFieldKeydown(e) {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (['Backspace','Delete','Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','Enter'].includes(e.key)) return;
+  // Actual Shock Count only (data-allow-na): the letters of N/A may be typed, in that order, and nothing else mixes with them.
+  if (e.target.dataset.allowNa === '1') {
+    const cur = e.target.value.toUpperCase(), replacing = e.target.selectionStart !== e.target.selectionEnd;
+    if (/^[nNaA\/]$/.test(e.key)) { if (!(replacing ? e.key.toUpperCase() === 'N' : 'N/A'.startsWith(cur + e.key.toUpperCase()))) e.preventDefault(); return; }
+    if (/^[0-9]$/.test(e.key) && /^[NA\/]/.test(cur) && !replacing) { e.preventDefault(); return; }
+  }
   if (!/^[0-9]$/.test(e.key)) { e.preventDefault(); return; }
   const el = e.target;
   if ((el.dataset.unit || '#') !== '%') return;
@@ -22012,6 +22187,7 @@ function shockFieldKeydown(e) {
 // Paste/autofill bypasses keydown entirely, so input is sanitized again
 // here: strip anything that is not a digit, then re-apply the % cap.
 function shockFieldSanitize(el) {
+  if (el.dataset.allowNa === '1') { const up = el.value.toUpperCase(); if (/^N(\/A?)?$/.test(up)) { if (el.value !== up) el.value = up; return; } }
   const unit = el.dataset.unit || '#';
   let digits = el.value.replace(/[^0-9]/g, '');
   if (unit === '%' && digits.length > 3) digits = digits.slice(0, 3);
@@ -22022,6 +22198,7 @@ function shockFieldSanitize(el) {
 // time as a second, independent safety net for any path that bypasses
 // this wiring (e.g. a value set directly by code, not typed).
 function shockFieldBlur(el) {
+  if (el.dataset.allowNa === '1') { const up = el.value.toUpperCase(); if (up === 'N/A') { el.value = 'N/A'; return; } if (/^N\/?$/.test(up)) { el.value = ''; return; } }
   shockFieldSanitize(el);
   if ((el.dataset.unit || '#') === '%' && el.value && !el.value.endsWith('%')) el.value += '%';
 }
@@ -22034,6 +22211,7 @@ function wireShockFieldFormatting(id) {
   const el = document.getElementById(id);
   if (!el || el.dataset.shockWired) return;
   el.dataset.shockWired = '1';
+  el.dataset.allowNa = (id === 'quShock' || id.indexOf('js-') === 0) ? '1' : '';
   el.addEventListener('keydown', shockFieldKeydown);
   el.addEventListener('input', () => shockFieldSanitize(el));
   el.addEventListener('blur', () => shockFieldBlur(el));
@@ -22045,6 +22223,7 @@ function shockVal(inputId) {
   if (!input) return '';
   let v = input.value.trim();
   if (!v) return '';
+  if (input.dataset.allowNa === '1' && v.toUpperCase() === 'N/A') return 'N/A';
   const unit = input.dataset.unit || '#';
   if (unit === '%' && !v.endsWith('%')) v += '%';
   if (unit === '#' && v.endsWith('%')) v = v.slice(0, -1).trim();
