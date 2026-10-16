@@ -24,18 +24,22 @@ const SECRET_PATTERNS = [
 ];
 function jwtRole(token) { try { return JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString()).role; } catch (e) { return null; } }
 
+let s_info = [];
 function status() {
   const problems = [];
   const branch = git('rev-parse', '--abbrev-ref', 'HEAD').out;
   const dirty = git('status', '--porcelain').out.split('\n').filter(Boolean);
   if (dirty.length) problems.push({ kind: 'uncommitted', text: dirty.length + ' file(s) changed but not committed:\n    ' + dirty.slice(0, 12).join('\n    ') + (dirty.length > 12 ? '\n    ...' : '') });
   const rows = git('for-each-ref', '--format=%(refname:short)|%(upstream:short)', 'refs/heads').out.split('\n').filter(Boolean);
+  const info = [];
   for (const row of rows) {
     const [b, up] = row.split('|');
-    if (!up) { problems.push({ kind: 'no-upstream', branch: b, text: `branch "${b}" has never been pushed to GitHub` }); continue; }
-    const ahead = parseInt(git('rev-list', '--count', `${up}..${b}`).out, 10) || 0;
-    if (ahead) problems.push({ kind: 'ahead', branch: b, text: `branch "${b}" has ${ahead} commit(s) that GitHub does not have` });
+    // What matters is whether a commit exists on GitHub ANYWHERE. A local branch that merely points behind or ahead of its own remote twin is housekeeping, not loss.
+    const onNoRemote = parseInt(git('rev-list', '--count', b, '--not', '--remotes=origin').out, 10) || 0;
+    if (onNoRemote) { problems.push({ kind: up ? 'ahead' : 'no-upstream', branch: b, text: `branch "${b}" has ${onNoRemote} commit(s) that exist on no GitHub branch` + (up ? '' : ' (and was never pushed)') }); continue; }
+    if (up) { const ahead = parseInt(git('rev-list', '--count', `${up}..${b}`).out, 10) || 0; if (ahead) info.push(`branch "${b}" is ${ahead} commit(s) ahead of ${up}, but those commits are already on GitHub in another branch`); }
   }
+  s_info = info;
   const stash = git('stash', 'list').out.split('\n').filter(Boolean);
   if (stash.length) problems.push({ kind: 'stash', text: stash.length + ' stash(es) exist: stashes are NOT pushed. Commit that work to a branch instead.' });
   return { branch, problems };
@@ -53,7 +57,7 @@ function scanForSecrets(range) {
 }
 
 function report(s) {
-  if (!s.problems.length) { console.log('BACKED UP: everything git can see is on GitHub (current branch: ' + s.branch + ').'); return; }
+  if (!s.problems.length) { console.log('BACKED UP: everything git can see is on GitHub (current branch: ' + s.branch + ').'); s_info.forEach(i => console.log('  note: ' + i)); return; }
   console.log('NOT BACKED UP (current branch: ' + s.branch + '):');
   s.problems.forEach(p => console.log('  - ' + p.text));
 }
