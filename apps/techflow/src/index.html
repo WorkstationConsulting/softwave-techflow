@@ -12412,7 +12412,8 @@ function buildFinalQcDetailHtml(r) {
     jiField('Date Received', r.checked_in_at ? new Date(r.checked_in_at).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
     jiField('Requested Priority', r.requested_priority ? priorityBadge(r.requested_priority) : ''),
     jiField('Customer Reported Shock Count', r.shock_reported),
-    jiField('Cartridges', r.cartridges_received),
+    jiField('Cartridges received', escapeHtml(r.cartridges_received || '')),
+    jiField('Cartridges sent', escapeHtml(r.cartridges_sent || '')),
     // This app has exactly one free-text intake field (tech_notes) -- no
     // separate "Reported Issue" column exists to pull from, same reality
     // buildJobIntakeHtml's own note already documents. Shown once, not
@@ -13779,6 +13780,7 @@ function buildJobIntakeHtml(r) {
     jiField('Applicator Serial', r.app_sn ? `<span class="mono">${escapeHtml(r.app_sn)}</span>` : ''),
     jiField('Applicator Type', escapeHtml(r.app_type)),
     jiField('Customer-Reported Shock Count', r.shock_reported),
+    jiField('Cartridges received', escapeHtml(r.cartridges_received || '')),
     jiField('History', historyNote),
   ].join('');
 
@@ -13868,10 +13870,12 @@ function buildWorkDoneHtml(r) {
     jiField('Doctor', r.doctor || ''),
     jiField('SWID', r.swid ? escapeHtml(String(r.swid)) : ''),
     jiField('Priority', escapeHtml(r.priority || '')),
+    jiField('Cartridges received', escapeHtml(r.cartridges_received || '')),
   ].join('');
   const shipRows = [
     jiField('Ship Date', escapeHtml(historyShipDate(r) || '')),
     jiField('Tracking #', r.tracking ? `<span class="mono">${escapeHtml(r.tracking)}</span>` : ''),
+    jiField('Cartridges sent', escapeHtml(r.cartridges_sent || '')),
     jiField('Where the unit is now', (() => { const a = (APP.data.applicators||[]).find(x => x.app_sn && x.app_sn === r.app_sn); return a ? historyWhereNow(a) : ''; })()),
   ].join('');
   const statusRows = [
@@ -21363,7 +21367,8 @@ function renderTimelineEvent(e) {
       ${!isCheckin && e.shock_outgoing?`<div class="tl-sub">Sent Out Shock Count: ${e.shock_outgoing}</div>`:''}
       ${showWorkFacts && e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
       ${showWorkFacts && e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
-      ${!isCheckin && e.cartridges_sent?`<div class="tl-sub">Cartridges Shipped: ${e.cartridges_sent}</div>`:''}
+      ${isCheckin && e.cartridges_received?`<div class="tl-sub">Cartridges Received: ${escapeHtml(e.cartridges_received)}</div>`:''}
+      ${!isCheckin && e.cartridges_sent?`<div class="tl-sub">Cartridges Sent: ${escapeHtml(e.cartridges_sent)}</div>`:''}
       ${showWorkFacts && e.provider_form_link?`<div class="tl-sub"><b>Provider Form:</b> <a href="${e.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">${e.provider_form_link}</a></div>`:''}
       <!-- Client-requested (2026-09-15, Isaac): "let Taylor's check in
            notes populate just as it currently does but let it say check
