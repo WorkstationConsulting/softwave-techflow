@@ -1,3 +1,5 @@
+> **Superseded (2026-10-16).** This page described an earlier state of the branches. The current, accurate guide is [engineering/DEPLOYMENT.md](engineering/DEPLOYMENT.md) and the branch model is in [engineering/BRANCHING_AND_RELEASES.md](engineering/BRANCHING_AND_RELEASES.md). Kept for history.
+
 # How TechFlow actually gets deployed
 
 Read this before touching production, or before wondering why `main`

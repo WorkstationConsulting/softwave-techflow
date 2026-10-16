@@ -1,0 +1,34 @@
+// Audit 2026-10-03: replacement shipment rows omit the physical serial. Real helper, real records.
+const fs = require('fs');
+const path = require('path');
+const { chromium } = require('../lib/env').playwright;
+const EXE = require('../lib/env').chromiumExe;
+const file = process.argv[2] || path.resolve(__dirname, '../../apps/techflow/src/index.html');
+let bad = 0;
+const ok = (l, c, x) => { console.log((c ? 'PASS  ' : 'FAIL  ') + l + (x ? '   ' + x : '')); if (!c) bad++; };
+const TOKEN = require('../lib/env').supabaseToken, REF = require('../lib/env').supabaseRef;
+const q = async (sql) => { const r = await fetch('https://api.supabase.com/v1/projects/' + REF + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) }); const j = await r.json(); if (!Array.isArray(j)) throw new Error(JSON.stringify(j).slice(0, 200)); return j; };
+(async () => {
+  const raw = await q(`SELECT * FROM service_requests WHERE voided IS NOT TRUE;`);
+  const browser = await chromium.launch({ executablePath: EXE });
+  const pg = await browser.newPage();
+  const errors = []; pg.on('pageerror', e => errors.push(String(e.message).slice(0, 180)));
+  await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' });
+  await pg.waitForTimeout(3500);
+  const out = await pg.evaluate((raw) => raw.map(x => { const r = mapServiceRow(x, {}); return { id: r.request_id, app: r.app_sn, repl: r.replacement_sn, html: shipSerialHtml(r) }; }), raw);
+  const txt = (h) => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const withRepl = out.filter(r => (r.repl || '').trim());
+  const blankApp = out.filter(r => !(r.app || '').trim() && (r.repl || '').trim());
+  console.log('[1] all ' + out.length + ' live records');
+  console.log('        records that ship a replacement unit: ' + withRepl.length + ', of which the clinic\'s own unit never came in (no serial of their own): ' + blankApp.length);
+  ok('every replacement shows the unit that ships', withRepl.every(r => txt(r.html).startsWith(r.repl.trim())));
+  ok('...including the ' + blankApp.length + ' that used to read "No serial"', blankApp.length > 0 && blankApp.every(r => txt(r.html).startsWith(r.repl.trim()) && !/no serial/i.test(txt(r.html))));
+  ok('a replacement with a clinic unit also shows what it replaces', withRepl.filter(r => (r.app || '').trim() && r.app.trim().toUpperCase() !== r.repl.trim().toUpperCase()).every(r => txt(r.html).includes('replaces ' + r.app.trim())));
+  ok('every other job ships the unit that came in, unchanged', out.filter(r => !(r.repl || '').trim() && (r.app || '').trim()).every(r => txt(r.html) === r.app.trim()));
+  ok('a job with no serial anywhere still says so, in red', out.filter(r => !(r.repl || '').trim() && !(r.app || '').trim()).every(r => /no serial/i.test(txt(r.html))));
+  ok('a serial is escaped', await pg.evaluate(() => shipSerialHtml({ app_sn: '<img src=x onerror=1>', replacement_sn: '' }).indexOf('<img') === -1));
+  ok('the page throws no error', errors.length === 0, errors.join(' | '));
+  await browser.close();
+  console.log(bad === 0 ? '\nALL CHECKS PASSED' : '\n' + bad + ' CHECK(S) FAILED');
+  process.exit(bad === 0 ? 0 : 1);
+})().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

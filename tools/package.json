@@ -1,0 +1,25 @@
+{
+  "name": "techflow-tools",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Developer and operations tooling for TechFlow: the real-data test suite, the whole-site audits, and the production patch pipeline. Not shipped to users.",
+  "scripts": {
+    "test": "node tests/run_suite.js",
+    "audit:clicks": "node audit/audit_clicks.js",
+    "audit:screens": "node audit/audit_screens.js",
+    "audit:data": "node audit/audit_data.js",
+    "audit:rules": "node audit/audit_rules.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "acorn": "^8.19.0",
+    "diff": "^9.0.0",
+    "docx": "^9.8.1",
+    "eslint": "^8.57.1",
+    "parse5": "^8.0.1",
+    "playwright": "^1.60.0",
+    "pngjs": "^7.0.0",
+    "postcss": "^8.5.29",
+    "terser": "^5.51.2"
+  }
+}

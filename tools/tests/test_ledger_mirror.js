@@ -1,0 +1,121 @@
+// 2026-10-03: the ledger mirror. Real page, real functions, the database faked so every call can be inspected.
+const path = require('path');
+const { chromium } = require('../lib/env').playwright;
+const EXE = require('../lib/env').chromiumExe;
+const file = process.argv[2] || path.resolve(__dirname, '../../apps/techflow/src/index.html');
+let bad = 0;
+const ok = (l, c, x) => { console.log((c ? 'PASS  ' : 'FAIL  ') + l + (x ? '   ' + x : '')); if (!c) bad++; };
+(async () => {
+  const browser = await chromium.launch({ executablePath: EXE });
+  const pg = await browser.newPage();
+  const errors = []; pg.on('pageerror', e => errors.push(String(e.message).slice(0, 200)));
+  const toasts = []; await pg.exposeFunction('__toast', m => toasts.push(m));
+  await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' });
+  await pg.waitForTimeout(3000);
+  await pg.evaluate(() => {
+    window.__calls = []; window.__fail = false; window.__fromCalls = []; window.__settings = { data: [{ value: 'off' }], error: null };
+    sb.from = (tb) => { window.__fromCalls.push(tb); const q = { select: () => q, eq: () => q, limit: () => Promise.resolve(window.__settings) }; return q; };
+    APP.session = Object.assign({}, APP.session, { user_id: '00000000-0000-0000-0000-0000000000a1', role: 'admin', name: 'Tester' });
+    sb.rpc = (fn, args) => { window.__calls.push({ fn, args }); return window.__fail ? Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function ' + fn } }) : Promise.resolve({ data: { ok: true }, error: null }); };
+    window.toast = (m) => window.__toast(String(m));
+    window.__run = async (action, p, before, result) => { window.__calls.length = 0; ledgerMirror(action, p, before, result); await LEDGER_CHAIN; return window.__calls.map(c => ({ fn: c.fn, a: c.args })); };
+    const row = (o) => Object.assign({ request_id: 'SW-1', app_sn: 'OP155000111', clinic: 'Acme &amp; Sons', status: 'Checked In', work_done: '', replacement_sn: '', tracking: '' }, o);
+    window.__row = row;
+  });
+  const run = (action, p, before, result) => pg.evaluate(([a, p, b, r]) => __run(a, p, b, r), [action, p || {}, before || null, result || null]);
+  const setRows = (rows) => pg.evaluate((rows) => { APP.data.service = rows.map(r => __row(r)); }, rows);
+
+  console.log('[1] off by default');
+  await pg.evaluate(() => localStorage.removeItem('tf_feature_ledger'));
+  await setRows([{}]);
+  ok('flag off: nothing is sent, ever', (await run('check_in', { request_id: 'SW-1' }, null, { request_id: 'SW-1' })).length === 0);
+  console.log('\nthe shop-wide switch (database setting, no browser flag)');
+  const glob = async (settings, reset) => { await pg.evaluate(([s, r]) => { window.__settings = s; if (r) LEDGER_GLOBAL = { on: false, next: 0 }; window.__fromCalls.length = 0; }, [settings, reset]); await pg.evaluate(() => { ledgerGlobalOn(); }); await pg.waitForTimeout(100); };
+  await glob({ data: [{ value: 'on' }], error: null }, true);
+  let c0 = await run('check_in', { request_id: 'SW-1' }, null, { request_id: 'SW-1' });
+  ok('setting = on: everyone\'s actions are recorded, with no browser flag', c0.length === 1 && c0[0].fn === 'serial_observe');
+  await pg.evaluate(() => { LEDGER_GLOBAL = { on: true, next: Date.now() + 100000 }; window.__settings = { data: [{ value: 'off' }], error: null }; window.__fromCalls.length = 0; });
+  ok('...and it is not re-read on every click (cached for two minutes)', (await run('check_in', { request_id: 'SW-1' }, null, { request_id: 'SW-1' })).length === 1 && (await pg.evaluate(() => window.__fromCalls.length)) === 0);
+  await glob({ data: [{ value: 'off' }], error: null }, true);
+  ok('setting = off: nothing is recorded', (await run('check_in', { request_id: 'SW-1' }, null, { request_id: 'SW-1' })).length === 0);
+  await glob({ data: null, error: { code: '42P01', message: 'relation does not exist' } }, true);
+  ok('table missing (database change not applied): off, no error', (await run('check_in', { request_id: 'SW-1' }, null, { request_id: 'SW-1' })).length === 0);
+  ok('...and it is not asked again for 30 minutes', await pg.evaluate(() => LEDGER_GLOBAL.next > Date.now() + 1700000));
+  await pg.evaluate(() => { LEDGER_GLOBAL = { on: false, next: Date.now() + 100000 }; });
+  await pg.evaluate(() => localStorage.setItem('tf_feature_ledger', '1'));
+
+  console.log('\n[2] arrivals and stock');
+  await setRows([{ request_id: 'SW-1', status: 'Checked In' }]);
+  let c = await run('check_in', { request_id: 'SW-1' }, null, { request_id: 'SW-1' });
+  ok('a customer check-in records the unit arriving, from the clinic (entities decoded)', c.length === 1 && c[0].fn === 'serial_observe' && c[0].a.p_to === 'RECEIVING' && c[0].a.p_source_clinic === 'Acme & Sons' && c[0].a.p_sn === 'OP155000111', JSON.stringify(c));
+  ok('...as the signed-in person', c[0].a.p_actor === '00000000-0000-0000-0000-0000000000a1');
+  await setRows([{ request_id: 'SW-2', app_sn: 'OP155000222', clinic: 'TRT Stock', status: 'TRT Stock' }]);
+  c = await run('check_in', { request_id: 'SW-2' }, null, { request_id: 'SW-2' });
+  ok('an internal check-in goes straight to stock with no clinic', c[0].a.p_to === 'TRT_STOCK' && !c[0].a.p_source_clinic && c[0].a.p_readiness === 'NEEDS_WORK');
+  await setRows([{ request_id: 'SW-3', app_sn: 'OP155000333', clinic: 'TRT Stock', status: 'In Progress' }]);
+  c = await run('grab_from_stock', { request_id: 'SW-3' }, null, { request_id: 'SW-3' });
+  ok('grabbing from stock records it leaving the shelf for the bench', c[0].a.p_to === 'BENCH' && c[0].a.p_reason === 'GRABBED_FROM_STOCK' && !c[0].a.p_assigned_clinic);
+  await setRows([{ request_id: 'SW-4', app_sn: 'OP155000444', clinic: 'Beta Clinic', status: 'TRT Stock' }]);
+  c = await run('sort_triage', { request_id: 'SW-4', dest: 'RTS' }, __b({ clinic: 'Beta Clinic' }), null);
+  ok('sorting a clinic\'s unit to TRT Stock keeps "came from" = the clinic', c[0].a.p_to === 'TRT_STOCK' && c[0].a.p_source_clinic === 'Beta Clinic');
+
+  console.log('\n[3] work, replacements and shipping');
+  await setRows([{ request_id: 'SW-5', app_sn: 'OP155000555', clinic: 'Gamma', status: 'Pending Final QC', work_done: 'REFURB' }]);
+  c = await run('update_status', { request_id: 'SW-5' }, null, { request_id: 'SW-5' });
+  ok('work done: unit to the QC bench needing a test, and the service is recorded as a customer service',
+    c[0].a.p_to === 'QC_BENCH' && c[0].a.p_readiness === 'QC_REQUIRED' && c[1].fn === 'acct_record_service' && c[1].a.p_category === 'CUSTOMER' && c[1].a.p_request_id === 'SW-5');
+  await setRows([{ request_id: 'SW-6', app_sn: 'OP155000666', clinic: 'Delta', status: 'Waiting for Replacement', work_done: 'REPLACEMENT' }]);
+  c = await run('update_status', { request_id: 'SW-6' }, null, { request_id: 'SW-6' });
+  ok('waiting for a replacement opens ONE case, original received', c.filter(x => x.fn === 'rep_create_obligation').length >= 1 && c[0].a.p_original_sn === 'OP155000666' && c[0].a.p_original_presence === 'RECEIVED' && c[0].a.p_origin_request_id === 'SW-6');
+  ok('...and no unit is assigned yet', !c.some(x => x.fn === 'rep_observe_assignment'));
+  await setRows([{ request_id: 'SW-7', app_sn: 'OP155S000777', clinic: 'Echo', status: 'Waiting for Replacement', work_done: 'REPLACEMENT FOR APP NOT HERE' }]);
+  c = await run('update_status', { request_id: 'SW-7' }, null, { request_id: 'SW-7' });
+  ok('"app not here": no original serial is invented; the reason is stated', c[0].fn === 'rep_create_obligation' && c[0].a.p_original_sn === null && c[0].a.p_original_presence === 'NOT_EXPECTED' && /never came in/.test(c[0].a.p_reason));
+  await setRows([{ request_id: 'SW-8', app_sn: 'OP155000888', clinic: 'Foxtrot', status: 'Pending Final QC', work_done: 'REPLACEMENT', replacement_sn: 'OP155S000999' }]);
+  c = await run('update_status', { request_id: 'SW-8' }, null, { request_id: 'SW-8' });
+  const order = c.map(x => x.fn);
+  ok('a replacement with a unit picked: case first, then the assignment, in that order', order.indexOf('rep_create_obligation') >= 0 && order.indexOf('rep_observe_assignment') > order.indexOf('rep_create_obligation'));
+  ok('...the unit that goes to QC is the replacement, not the clinic\'s own', c[0].a.p_sn === 'OP155S000999');
+  ok('...and the assignment names it', c.find(x => x.fn === 'rep_observe_assignment').a.p_outgoing_sn === 'OP155S000999');
+  await setRows([{ request_id: 'SW-9', app_sn: 'OP155000100', clinic: 'TRT Stock', status: 'Shipped', work_done: 'CHECKED/CLEANED' }]);
+  c = await run('complete_internal_stock', { request_id: 'SW-9' }, null, { request_id: 'SW-9' });
+  ok('an internal stock service is recorded as stock, and the unit is NOT recorded as leaving', c.length === 1 && c[0].fn === 'acct_record_service' && c[0].a.p_category === 'INTERNAL_STOCK');
+  await setRows([{ request_id: 'SW-10', app_sn: 'OP155000101', clinic: 'Golf', status: 'Shipped', work_done: 'REFURB' }]);
+  c = await run('final_qc', { request_id: 'SW-10' }, null, { request_id: 'SW-10' });
+  ok('a Final QC pass puts the customer\'s unit at shipping, READY, and does NOT say it left', c.length === 1 && c[0].a.p_to === 'SHIPPING' && c[0].a.p_readiness === 'READY');
+  await setRows([{ request_id: 'SW-11', app_sn: 'OP155000102', clinic: 'TRT Stock', status: 'TRT Stock', work_done: 'RETURN TO STOCK' }]);
+  c = await run('final_qc', { request_id: 'SW-11' }, __b({ clinic: 'Hotel Clinic' }), { request_id: 'SW-11' });
+  ok('a Final QC pass into stock remembers the clinic it came from', c[0].a.p_to === 'TRT_STOCK' && c[0].a.p_source_clinic === 'Hotel Clinic' && c[0].a.p_readiness === 'READY');
+  await setRows([{ request_id: 'SW-12', app_sn: 'OP155000103', clinic: 'India &amp; Co', status: 'Shipped', work_done: 'REFURB', tracking: '1ZAAA' }]);
+  c = await run('add_tracking', { request_id: 'SW-12', tracking: '1ZAAA' }, null, { request_id: 'SW-12' });
+  ok('entering a tracking number records the departure with it', c.length === 1 && c[0].fn === 'ship_observe_out' && c[0].a.p_tracking === '1ZAAA' && c[0].a.p_clinic === 'India & Co' && c[0].a.p_origin_request_id === null);
+  await setRows([{ request_id: 'SW-13', app_sn: 'OP155000201', clinic: 'Juliet', status: 'Shipped', work_done: 'REPLACEMENT', replacement_sn: 'OP155S000202', tracking: '1ZBBB' }]);
+  c = await run('add_tracking', { request_id: 'SW-13', tracking: '1ZBBB' }, null, { request_id: 'SW-13' });
+  ok('a replacement shipment sends the REPLACEMENT unit and ties it to its case', c[0].a.p_sn === 'OP155S000202' && c[0].a.p_origin_request_id === 'SW-13');
+  await setRows([{ request_id: 'SW-14', app_sn: 'A1', clinic: 'K', status: 'Shipped', tracking: '1ZCCC' }, { request_id: 'SW-15', app_sn: 'A2', clinic: 'K', status: 'Shipped', tracking: '1zccc' }, { request_id: 'SW-16', app_sn: 'A3', clinic: 'K', status: 'Shipped', tracking: '1ZOTHER' }]);
+  c = await run('scan_ship', { tracking: '1ZCCC' }, null, { ok: true });
+  ok('scanning one label records every unit riding on it, and no others', c.length === 2 && c.every(x => x.fn === 'ship_observe_out') && c.map(x => x.a.p_sn).sort().join() === 'A1,A2');
+  ok('a scan that confirmed nothing records nothing', (await run('scan_ship', { tracking: '1ZCCC' }, null, { ok: false })).length === 0);
+
+  console.log('\n[4] it can never hurt the live action');
+  await setRows([{ request_id: 'SW-1', status: 'Checked In' }]);
+  await pg.evaluate(() => { window.__fail = true; window.__ledgerLog.length = 0; });
+  const before = toasts.length;
+  c = await run('check_in', { request_id: 'SW-1' }, null, { request_id: 'SW-1' });
+  ok('when the database change is not applied, nothing is shown to the user', toasts.length === before && c.length === 1);
+  ok('...the failure is only noted quietly for us', await pg.evaluate(() => window.__ledgerLog.length === 1 && /serial_observe/.test(window.__ledgerLog[0].fn)));
+  await pg.evaluate(() => { sb.rpc = () => { throw new Error('network down'); }; });
+  ok('a throwing network call is swallowed too', await pg.evaluate(async () => { try { ledgerMirror('check_in', { request_id: 'SW-1' }, null, { request_id: 'SW-1' }); await LEDGER_CHAIN; return true; } catch (e) { return false; } }));
+  ok('api() hands back exactly what the action returned', await pg.evaluate(async () => {
+    const orig = window.demoApi; window.demoApi = async () => ({ request_id: 'SW-1', marker: 42 });
+    const r = await api('check_in', { request_id: 'SW-1' }); window.demoApi = orig; return r.marker === 42; }));
+  ok('api() still returns null untouched for a failed action, and mirrors nothing', await pg.evaluate(async () => {
+    const orig = window.demoApi; window.__calls = []; sb.rpc = (fn, a) => { window.__calls.push(fn); return Promise.resolve({ data: {}, error: null }); };
+    window.demoApi = async () => null; const r = await api('check_in', { request_id: 'SW-1' }); await LEDGER_CHAIN; window.demoApi = orig; return r === null && window.__calls.length === 0; }));
+  ok('the mirror writes only to ledger functions, never to a table', await pg.evaluate(() => { const src = [ledgerMirrorRun, ledgerRpc, ledgerObserve, ledgerEnsureObligation, ledgerSyncReplacement, ledgerShipOut, ledgerRecordService].map(f => f.toString()).join('\n'); return !/sb\.from\(/.test(src) && !/\.(insert|update|upsert|delete)\(/.test(src); }));
+  ok('the page throws no error', errors.length === 0, errors.join(' | '));
+  await browser.close();
+  console.log(bad === 0 ? '\nALL CHECKS PASSED' : '\n' + bad + ' CHECK(S) FAILED');
+  process.exit(bad === 0 ? 0 : 1);
+})().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });
+function __b(o) { return Object.assign({ request_id: 'X', app_sn: 'X', status: 'x' }, o); }

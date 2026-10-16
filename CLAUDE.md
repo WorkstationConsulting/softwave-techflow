@@ -4,7 +4,7 @@ Read this first. It is the operating manual for working on this repo safely. The
 docs (what the screens do, how staff use them) live in `docs/`; this file is about how to
 change the code without breaking a live shop.
 
-Last reviewed: 2026-10-03.
+Last reviewed: 2026-10-16.
 
 ---
 
@@ -48,6 +48,15 @@ accounting), **Alexa** (looks clinics up for a living), **Leithan** (does Final 
    Tobiloba is done with same-day live hotfixes.
 10. **Tests must assert rules, not snapshots.** "Exactly 6 jobs close" broke a week later when a
     seventh replacement shipped. Assert the invariant.
+11. **Everything lives on GitHub; nothing may exist only on the laptop.** Work on a feature branch, commit often,
+    and push before ending any block of work and before and after every deploy: `node tools/backup-check.js` shows
+    what is missing, `node tools/backup-check.js --push` pushes the current branch (it scans for secrets first and
+    refuses to push `main`). "Git-ignored" means **not backed up**, so anything that matters is never left only in
+    `scratchpad/`. A Stop hook enforces this. Say at the end of a reply whether the work is backed up. Secrets go in
+    `tools/.env.local`, never in git (see `docs/engineering/SECRETS_AND_ACCESS.md`).
+12. **Report everything you did, not only what was asked.** New files, settings, branches, pushes, anything run against
+    the shared database, and anything you noticed on the way (unpushed work, a leaked secret, a stale doc) is
+    reported in the same reply, plainly, with what you have and have not verified. Do not leave it for later.
 
 ---
 
@@ -164,9 +173,9 @@ from what is live (hand-fixed styling, staging-only features that must not ship)
 8. Always prepare the rollback first: re-point the domain alias at the previous deployment id.
    It deletes nothing.
 
-The scripts that do this (`build_generic.js`, `make_prod_patch*.js`, `verify_patch*.js`,
-`deploy_prod_*.js`, `rollback_prod_*.js`) live in the session scratch folder
-`…\scratchpad\minify-build\` and are **not committed**. Regenerate them from this method.
+The scripts that do this (`build_generic.js`, `assemble2.js`, `stm_diff.js`, `verify_static.js`, `verify_browser.js`,
+and every `make_*`, `deploy_prod_*`, `rollback_prod_*` ever used) are committed in `tools/deploy/`
+(older ones in `tools/deploy/history/`). The step-by-step guide is `docs/engineering/DEPLOYMENT.md`.
 **Claude's session may be blocked from running a production deploy.** If so, prepare
 everything, then hand Tobiloba the exact two-line command to run himself, and verify afterwards
 from the outside (fetch the live URL; run the checks against it).
@@ -255,10 +264,11 @@ Staging deploys are the same API call without `target`, then re-point the stagin
 
 ## 9. Testing
 
-The suite lives in `scratchpad/test_*.js` (**gitignored, not in the repo**). Each test extracts
+The suite lives in `tools/tests/test_*.js` (committed; run it with `node tools/tests/run_suite.js`). Each test extracts
 real functions from `index.html` by name and runs them on **live production rows** read through
-the Supabase management API. Several scripts there contain credentials: **never commit
-`scratchpad/`.**
+the Supabase management API. Tokens come from `tools/.env.local` through `tools/lib/env.js` (never a literal in
+a script). `scratchpad/` is the private, git-ignored place for throwaway one-off scripts only; if you use one twice,
+tidy it into `tools/`. Guide: `docs/engineering/TESTING.md`.
 
 - `test_data_verified.js` recomputes every Client History cell independently and compares.
 - `test_final_qc_shipped.js`, `test_grab_from_stock.js`, `test_search_history_wiring.js`,
