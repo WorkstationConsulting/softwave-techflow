@@ -23,6 +23,8 @@ npm install
 cp .env.example .env.local        # then fill in the tokens (ask for them; never commit .env.local)
 ```
 
+The ledger tests need one more install: `cd apps/techflow/supabase/tests/ledger && npm install`.
+
 Playwright finds its browser automatically in `%LOCALAPPDATA%\ms-playwright`; if it cannot, run `npx playwright install chromium-headless-shell` or set `CHROMIUM_EXE` in `.env.local`.
 
 ## Everyday commands

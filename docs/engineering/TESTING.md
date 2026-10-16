@@ -25,6 +25,8 @@ node tests/run_suite.js --only=putback,cart   # a subset
 node tests/test_cartridges.js                 # one test
 ```
 
+The ledger tests (`test_ledger_contract`) also need the database library used by the migration tests: run `npm install` once in `apps/techflow/supabase/tests/ledger`.
+
 `run_suite.js` reports each test as pass, **known stale**, or **FAIL**. A new FAIL is yours to fix. Known stale tests were written for an older version of a screen and fail for that reason; they are listed in `KNOWN_STALE` in `run_suite.js`. Fix or delete a stale test rather than growing the list.
 
 Some tests depend on a snapshot of an older build that is no longer kept (`test_sentry_filter`, `test_trt_usedfor_*`): supply it with `LIVE_HTML_SNAPSHOT` / `PATCH_BUILD_DIR` or accept that they are skipped as stale.
