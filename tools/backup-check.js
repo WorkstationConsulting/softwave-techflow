@@ -40,6 +40,13 @@ function status() {
     if (up) { const ahead = parseInt(git('rev-list', '--count', `${up}..${b}`).out, 10) || 0; if (ahead) info.push(`branch "${b}" is ${ahead} commit(s) ahead of ${up}, but those commits are already on GitHub in another branch`); }
   }
   s_info = info;
+  // Tags are never pushed by a plain push. A release tag that exists only here is a release record that exists only here.
+  const remote = git('ls-remote', '--tags', 'origin');
+  if (remote.ok) {
+    const onGit = new Set(remote.out.split('\n').map(l => (l.split('\t')[1] || '').replace('refs/tags/', '').replace(/\^\{\}$/, '')).filter(Boolean));
+    const missing = git('tag').out.split('\n').filter(Boolean).filter(t => !onGit.has(t));
+    if (missing.length) problems.push({ kind: 'tags', text: 'tag(s) not on GitHub: ' + missing.join(', ') + '  (git push origin <tag>)' });
+  } else info.push('could not reach GitHub to compare tags: ' + remote.err.split('\n')[0]);
   const stash = git('stash', 'list').out.split('\n').filter(Boolean);
   if (stash.length) problems.push({ kind: 'stash', text: stash.length + ' stash(es) exist: stashes are NOT pushed. Commit that work to a branch instead.' });
   return { branch, problems };
