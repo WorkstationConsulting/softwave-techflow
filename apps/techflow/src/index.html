@@ -25268,6 +25268,10 @@ function isOutgoingShockSuspicious(r) {
 function returnedUnitBillClinic(r) {
   return (r && clinicIsTrtStock(r.clinic) && r.bill_clinic && !clinicIsTrtStock(r.bill_clinic) && /Returned to TRT Stock from /.test(r.tech_notes || '')) ? r.bill_clinic : '';
 }
+// mapServiceRow stores clinic, doctor, notes and shock text HTML-escaped for the screens (escapeHtml). A spreadsheet cell must hold the real characters, so the five escapes are undone exactly once, & last.
+function exportCellText(v) {
+  return String(v == null ? '' : v).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+}
 function accountingRowFields(r) {
   const shockActual = normalizeShockCount(r.shock_actual, r.app_type);
   const shockOutgoing = normalizeShockCount(r.shock_outgoing, r.app_type);
@@ -25493,7 +25497,7 @@ async function exportAccountingSheet() {
   const dateHeaders = [...ACCOUNTING_HEADERS, ...designCols.headers];
   dateHeaders[0] = basis === 'qc' ? 'Date (QC’d)' : 'Date (Work Completed)';
   const csv = [dateHeaders.join(','),
-    ...rows.map((r, i) => [...ACCOUNTING_KEYS.map(k => r[k]), ...(designCols.values[i] || [])].map(v => `"${String(v||'').replace(/"/g,'""')}"`).join(','))
+    ...rows.map((r, i) => [...ACCOUNTING_KEYS.map(k => r[k]), ...(designCols.values[i] || [])].map(v => `"${exportCellText(v||'').replace(/"/g,'""')}"`).join(','))
   ].join('\n');
   // Real live bug (2026-09-08, reported: "let's fix wtv that extra ǎË
   // is"): a CSV with no UTF-8 BOM opened in Excel on Windows defaults to
