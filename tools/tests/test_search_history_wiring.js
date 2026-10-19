@@ -32,7 +32,7 @@ global.api = async () => nextResult;
 
 eval([
   'escapeHtml', 'jsAttr', 'isoNextDay', 'isoIsWeekend', 'isoNextWorkDay', 'nyDateFromTs', 'shopDayFromTs',
-  'currentShopDay', 'historyPlain', 'historyShipDate', 'historyMtsCell', 'historyCols', 'historyPrefGet', 'historyPrefSet', 'historyViewState', 'historyBilled', 'historyRechargeKey', 'historyRechargeLink', 'loadHistoryRechargePdfs', 'billingLineReady', 'historyWhereNow', 'splitTicketNotes', 'noteHtml', 'clinicIsTrtStock', 'returnedFromInfo', 'stockUnitStatusNote', 'historyClinicEmail', 'historySheetHeight', 'historyIsLive', 'historyRealValue', 'historyDoctor', 'historySaneMfg', 'historyTodayNY', 'historyIndex', 'historyMoreRowHtml', 'historySheetMore', 'historySheetScroll', 'historyForm', 'historyWentOut', 'historyTrackingAlso', 'historyFields',
+  'currentShopDay', 'historyPlain', 'historyShipDate', 'historyMtsCell', 'historyCols', 'historyPrefGet', 'historyPrefSet', 'historyViewState', 'historyBilled', 'historyRechargeKey', 'historyRechargeLink', 'loadHistoryRechargePdfs', 'billingLineReady', 'historyWhereNow', 'splitTicketNotes', 'noteHtml', 'clinicIsTrtStock', 'returnedFromInfo', 'stockUnitStatusNote', 'historyClinicEmail', 'historySheetHeight', 'historyIsLive', 'historyRealValue', 'historyDoctor', 'historySaneMfg', 'historyTodayNY', 'historyIndex', 'historyMoreRowHtml', 'historySheetMore', 'historySheetScroll', 'historyForm', 'historyWentOut', 'historyTrackingAlso', 'historyFields', 'shockText',
   'historyRowMatchesFilter', 'historyVisitHtml', 'historyTimelineHtml', 'historyNoServiceHtml', 'searchHistory',
 ].map(grab).join('\n'));
 

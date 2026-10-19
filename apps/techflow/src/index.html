@@ -20974,7 +20974,7 @@ function historyFields(r, all, ix) {
     const k = String(n || '').toLowerCase().replace(/\s+/g, ' ').trim();
     if (k && !seenNote[k]) { seenNote[k] = 1; notes.push(n); }
   });
-  const shocks = historyRealValue(r.shock_actual);
+  const shocks = shockText(historyRealValue(r.shock_actual));
   const wentOut = historyWentOut(r, all, ix);
   // A record with no replacement serial of its own, that a clinic's replacement went out
   // on, is the stock unit's OWN service line (same rule as isStockServiceJob). It is
@@ -21362,9 +21362,9 @@ function renderTimelineEvent(e) {
       <div class="tl-date">${dateDisplay}${e.technician?' · '+e.technician:''}</div>
       ${e.clinic?`<div style="font-size:12px;font-weight:600;color:var(--navy);margin-bottom:1px">${e.clinic}</div>`:''}
       <div class="tl-title">${label}</div>
-      ${isCheckin && e.shock_reported && !(isLiveCheckin && e.shock_actual)?`<div class="tl-sub">Reported Shock: ${e.shock_reported}</div>`:''}
-      ${showWorkFacts && e.shock_actual?`<div class="tl-sub">Shock: ${e.shock_reported||'?'} → ${e.shock_actual}</div>`:''}
-      ${!isCheckin && e.shock_outgoing?`<div class="tl-sub">Sent Out Shock Count: ${e.shock_outgoing}</div>`:''}
+      ${isCheckin && e.shock_reported && !(isLiveCheckin && e.shock_actual)?`<div class="tl-sub">Reported Shock: ${shockText(e.shock_reported)}</div>`:''}
+      ${showWorkFacts && e.shock_actual?`<div class="tl-sub">Shock: ${shockText(e.shock_reported)||'?'} → ${shockText(e.shock_actual)}</div>`:''}
+      ${!isCheckin && e.shock_outgoing?`<div class="tl-sub">Sent Out Shock Count: ${shockText(e.shock_outgoing)}</div>`:''}
       ${showWorkFacts && e.parts_replaced?`<div class="tl-sub">Parts: ${e.parts_replaced}</div>`:''}
       ${showWorkFacts && e.replacement_sn?`<div class="tl-sub" style="color:var(--navy);font-weight:500">→ Replacement SN: ${e.replacement_sn}</div>`:''}
       ${isCheckin && e.cartridges_received?`<div class="tl-sub">Cartridges Received: ${escapeHtml(e.cartridges_received)}</div>`:''}
@@ -22232,7 +22232,7 @@ function shockVal(inputId) {
   if (!v) return '';
   if (input.dataset.allowNa === '1' && v.toUpperCase() === 'N/A') return 'N/A';
   const unit = input.dataset.unit || '#';
-  if (unit === '%' && !v.endsWith('%')) v += '%';
+  if (unit === '%' && !v.endsWith('%') && !(parseFloat(v.replace(/,/g, '')) > 100)) v += '%';   // a number above 100 is a count, never a percent
   if (unit === '#' && v.endsWith('%')) v = v.slice(0, -1).trim();
   return v;
 }
@@ -24983,6 +24983,12 @@ function appTypeRatedCapacity(appType) {
 // "Accounting columns must contain numeric values only... never...
 // commas" -- toLocaleString's comma grouping is gone, plain digit
 // strings only.
+// A shock count is a percent (0-100%) or a raw count. A "%" on a number above 100 cannot be a percent: it is a raw count that picked up a percent sign. Show it, and export it, as the plain number.
+function shockText(v) {
+  const t = String(v == null ? '' : v).trim();
+  const m = /^(\d[\d,]*(?:\.\d+)?)\s*%$/.exec(t);
+  return (m && parseFloat(m[1].replace(/,/g, '')) > 100) ? m[1] : t;
+}
 function normalizeShockCount(raw, appType) {
   const s = (raw||'').trim();
   if (!s) return { value: '', flagged: false, reason: '' };
@@ -24994,6 +25000,7 @@ function normalizeShockCount(raw, appType) {
   // still shown verbatim in the reason if it genuinely can't be parsed.
   const c = s.replace(/,/g, '').replace(/\s*(shocks?|shots?|pulses?|counts?)\s*$/i, '').trim();
   const pct = c.match(/^(\d+(?:\.\d+)?)\s*%$/);
+  if (pct && parseFloat(pct[1]) > 100) return { value: String(Math.round(parseFloat(pct[1]))), flagged: false, reason: '' };   // above 100% it is a raw count that picked up a percent sign
   if (pct) {
     const cap = appTypeRatedCapacity(appType);
     if (cap == null) return { value: 'NEEDS CORRECTION', flagged: true, reason: `Unresolved capacity for app type "${appType||'(blank)'}" -- cannot convert "${s}" to a count` };

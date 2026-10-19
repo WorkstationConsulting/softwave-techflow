@@ -30,7 +30,7 @@ eval([
   'escapeHtml', 'jsAttr', 'isoNextDay', 'isoIsWeekend', 'isoNextWorkDay', 'nyDateFromTs', 'shopDayFromTs',
   'currentShopDay', 'techIdToName', 'mapServiceRow', 'historyPlain', 'historyShipDate', 'historyRealValue',
   'historyDoctor', 'historySaneMfg', 'historyTodayNY', 'historyIndex', 'historyMoreRowHtml', 'historySheetMore', 'historySheetScroll', 'historyForm', 'historyWentOut', 'historyTrackingAlso',
-  'historyClinicEmail', 'historyMtsCell', 'historyCols', 'historyPrefGet', 'historyPrefSet', 'historyViewState', 'historyBilled', 'historyRechargeKey', 'historyRechargeLink', 'billingLineReady', 'historyWhereNow', 'splitTicketNotes', 'noteHtml', 'clinicIsTrtStock', 'returnedFromInfo', 'stockUnitStatusNote', 'historyFields', 'historyVisitHtml', 'historyIsLive',
+  'historyClinicEmail', 'historyMtsCell', 'historyCols', 'historyPrefGet', 'historyPrefSet', 'historyViewState', 'historyBilled', 'historyRechargeKey', 'historyRechargeLink', 'billingLineReady', 'historyWhereNow', 'splitTicketNotes', 'noteHtml', 'clinicIsTrtStock', 'returnedFromInfo', 'stockUnitStatusNote', 'historyFields', 'shockText', 'historyVisitHtml', 'historyIsLive',
   'historyTimelineHtml', 'historySheetHeight',
 ].map(grab).join('\n'));
 
