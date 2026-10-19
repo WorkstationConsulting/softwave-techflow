@@ -4004,7 +4004,7 @@ th,
             <div id="cartsKpis" style="display:flex;gap:10px;flex-wrap:wrap;padding:0 16px 10px"></div>
             <div class="tbl-wrap">
               <table>
-                <thead><tr><th style="width:28px"><input type="checkbox" id="cartsAll" onchange="toggleCartsAll(this.checked)" autocomplete="off"></th><th>Clinic</th><th>App SN</th><th>Work</th><th>Technician</th><th>Service completed</th><th>Waiting</th></tr></thead>
+                <thead><tr><th style="width:28px"><input type="checkbox" id="cartsAll" onchange="toggleCartsAll(this.checked)" autocomplete="off"></th><th>Clinic</th><th>App SN</th><th>Work</th><th>Technician</th><th>Service completed</th><th>Waiting</th><th></th></tr></thead>
                 <tbody id="cartsTabBody"></tbody>
               </table>
             </div>
@@ -14757,8 +14757,9 @@ function renderCartsTab() {
     return `<tr>
       <td><input type="checkbox" autocomplete="off" ${cartsSel.has(r.request_id) ? 'checked' : ''} onchange="toggleCartRow('${jsAttr(r.request_id)}', this.checked)"></td>
       <td>${r.clinic}</td><td class="mono">${escapeHtml(r.app_sn || (r.replacement_sn ? 'Replacement ' + r.replacement_sn : ''))}</td><td>${workBadge(r.work_done)}</td><td>${r.technician || '\u2014'}</td>
-      <td>${when} ET</td><td><b>${fmtWaitDur(now - since(r))}</b></td></tr>`;
-  }).join('') : '<tr><td colspan="7"><div class="empty-state">Nothing is waiting on cartridges</div></td></tr>';
+      <td>${when} ET</td><td><b>${fmtWaitDur(now - since(r))}</b></td>
+      <td>${canMoveBackFromCarts(r) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;white-space:nowrap" onclick="moveBackToActive('${jsAttr(r.request_id)}')" title="Take it off this list and back into your Active Jobs to change it">→ Active Jobs</button>` : ''}</td></tr>`;
+  }).join('') : '<tr><td colspan="8"><div class="empty-state">Nothing is waiting on cartridges</div></td></tr>';
   const sendBtn = document.getElementById('cartsSendBtn');
   if (sendBtn) { sendBtn.disabled = cartsSel.size === 0; sendBtn.textContent = cartsSel.size ? 'Send ' + cartsSel.size + ' to Final QC' : 'Send to Final QC'; }
   const all = document.getElementById('cartsAll'); if (all) all.checked = rows.length > 0 && cartsSel.size === rows.length;
@@ -18948,12 +18949,27 @@ function isFulfillmentRecord(r) {
     && /replacement sent with the (returned|MTS) unit/i.test(r.tech_notes || '');
 }
 const FULFILLMENT_LOCK_MSG = 'This replacement is waiting in Final QC. Leithan adds the tracking there, so it cannot be moved back, deleted or cleared.';
+// The person who worked the job, or an admin. A replacement record is Leithan's: it cannot be moved back.
+function canMoveBackFromCarts(r) {
+  if (!r || isFulfillmentRecord(r)) return false;
+  return APP.session && (APP.session.role === 'admin' || r.technician === APP.session.name);
+}
 async function moveBackToActive(requestId) {
   { const fr = (APP.data.service || []).find(r => r.request_id === requestId); if (fr && isFulfillmentRecord(fr)) { toast(FULFILLMENT_LOCK_MSG); return; } }
   const mbRow = (APP.data.service || []).find(r => r.request_id === requestId);
   if (mbRow && mbRow.status === 'Pending Final QC' && !confirm((mbRow.replacement_sn || mbRow.app_sn || requestId) + ' is in Final QC.\n\nMoving it back to Active Jobs takes it off Leithan\u2019s Final QC list until you send it again.\n\nMove it back anyway?')) return;
+  const fromCarts = !!(mbRow && mbRow.status === 'Waiting for Carts');
+  if (fromCarts && !canMoveBackFromCarts(mbRow)) { toast('Only the person who worked this job can move it back.'); return; }
+  if (fromCarts && !confirm((mbRow.app_sn || requestId) + ' is waiting on carts.\n\nMoving it back to Active Jobs takes it off the Waiting on Carts list until you finish it again.\n\nMove it back?')) return;
   const result = await api('update_status', {request_id: requestId, status: 'In Progress', user: APP.session.name});
   if (!result) return; // demoApi's case already toasted the real error
+  if (fromCarts) {
+    // it is no longer waiting: clear the wait so it does not look like it still is
+    try { await sb.from('service_requests').update({ waiting_carts_at: null, waiting_carts_by: null }).eq('request_id', requestId).eq('status', 'in_progress'); } catch (e) {}
+    sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', action:'Moved back from waiting on carts', detail:'Back to Active Jobs to make changes', request_id:requestId, app_sn:mbRow.app_sn||'', entity_type:'service_request'}).then(() => {}, () => {});
+    await refreshServiceData();
+    if (typeof renderCartsTab === 'function') renderCartsTab();
+  }
   toast(requestId+' moved back to Active Jobs');
   renderMyHistory();
   renderActiveJobs();
