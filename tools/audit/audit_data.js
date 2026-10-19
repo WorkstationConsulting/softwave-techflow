@@ -1,6 +1,5 @@
 // Data and database health audit (read-only). Things that silently break screens or billing.
 const fs = require('fs'), path = require('path');
-const t = fs.readFileSync(path.join(__dirname, '../test_all.js'), 'utf8');
 const TOKEN = require('../lib/env').supabaseToken, REF = require('../lib/env').supabaseRef;
 const q = async (sql) => { for (let i = 0; i < 3; i++) { const r = await fetch('https://api.supabase.com/v1/projects/' + REF + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) }); const x = await r.text(); try { return JSON.parse(x); } catch (e) { await new Promise(r => setTimeout(r, 3000)); } } throw new Error('api'); };
 const show = async (title, sql, fmt) => { const r = await q(sql); console.log('\n' + title + ': ' + (Array.isArray(r) ? r.length : JSON.stringify(r).slice(0, 200))); if (Array.isArray(r)) r.slice(0, 12).forEach(x => console.log('   ' + (fmt ? fmt(x) : JSON.stringify(x)))); return r; };
