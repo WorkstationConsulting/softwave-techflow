@@ -2018,6 +2018,9 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .topbar.scrolled { background: color-mix(in srgb, var(--bg) 76%, transparent); backdrop-filter: saturate(1.7) blur(22px); -webkit-backdrop-filter: saturate(1.7) blur(22px); box-shadow: inset 0 -.5px 0 var(--border2); }
 .sb-toggle { width: 32px; height: 32px; margin-right: 10px; background: transparent; color: var(--muted); border-radius: var(--r-sm); }
 .sb-toggle:hover { background: var(--fill); color: var(--text); }
+/* Notification panel: on a narrow or half-width window it sits inside the screen instead of running off the left edge (Isaac 2026-10-19) */
+@media (max-width: 1000px) { #notifPanel { position: fixed !important; left: 12px !important; right: 12px !important; top: 64px !important; width: auto !important; max-width: none !important; max-height: 70vh !important; } }
+#waitSearchRow input { width: 240px; max-width: 100%; }
 .crumb { font-size: 13px; color: var(--muted); }
 .crumb span { color: var(--text); font-weight: 600; }
 .live-chip { background: transparent; padding: 0 4px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
@@ -3515,7 +3518,7 @@ th,
           </div>
           <div style="display:flex;gap:12px;align-items:center">
             <div style="position:relative">
-              <button type="button" class="tb-btn" id="moveFeedBell" onclick="toggleNotifPanel(event)" title="Notifications" aria-label="Notifications" style="width:36px;height:36px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative">
+              <button type="button" class="tb-btn" id="moveFeedBell" onclick="toggleNotifPanel(event)" title="Notifications" aria-label="Notifications" style="background:var(--navy-s);color:var(--tint-text);border-color:transparent;width:36px;height:36px;padding:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;position:relative">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                 <span id="moveFeedBellBadge" style="display:none;position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;background:var(--danger);color:#fff;border-radius:8px;font-size:10px;font-weight:700;line-height:16px;text-align:center"></span>
               </button>
@@ -3608,6 +3611,7 @@ th,
           <div class="p-title" style="margin:22px 0 10px">Active Jobs</div>
           <div id="activeJobs"></div>
           <!-- Isaac 2026-10-19: my own waiting replacements, then a drop-down of what the other techs are waiting on, any tech can pick one up. Under Active Jobs, as before. The sidebar item "Replacements" scrolls here. -->
+          <div id="waitSearchRow" style="display:none;justify-content:flex-end;margin-top:14px"><input class="fi" id="waitSearch" type="search" autocomplete="off" placeholder="Search serial or clinic" aria-label="Search the waiting replacements by serial or clinic" oninput="setWaitSearch(this.value)"></div>
           <div class="panel" id="waitingReplacementSection" style="display:none;margin-top:22px">
             <div class="p-hd">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -10571,7 +10575,7 @@ function buildNav() {
   // It opens My Work on that tab.
   const cartsNavItem = { id: 'cartsnav', icon: 'truck', label: 'Waiting on Carts', action: () => { goTo('mywork'); setTimeout(() => { const el = document.getElementById('stabCarts'); if (el) { el.style.display = ''; openMwTab('stabCarts', 'sub-carts'); renderCartsTab(); } }, 60); } };
   // Isaac 2026-10-19: "Replacements" in the sidebar, under Waiting on Carts. It opens My Work on Active Jobs, scrolled to My Replacements and the other techs' drop-down.
-  const replNavItem = { id: 'replnav', icon: 'swap', label: 'Replacements', action: () => { goTo('mywork'); setTimeout(() => { openMwTab('stabActive', 'sub-active'); try { renderWaitingReplacement(); } catch (e) {} const t = document.getElementById('waitingReplacementSection'), o = document.getElementById('otherWaitingSection'); const el = (t && t.style.display !== 'none') ? t : o; if (el && el.style.display !== 'none') el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else toast('Nothing is waiting for a replacement right now.'); }, 80); } };
+  const replNavItem = { id: 'replnav', icon: 'swap', label: 'Waiting on Replacements', action: () => { goTo('mywork'); setTimeout(() => { openMwTab('stabActive', 'sub-active'); try { renderWaitingReplacement(); } catch (e) {} const t = document.getElementById('waitingReplacementSection'), o = document.getElementById('otherWaitingSection'); const el = (t && t.style.display !== 'none') ? t : o; if (el && el.style.display !== 'none') el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else toast('Nothing is waiting for a replacement right now.'); }, 80); } };
   sections = sections.some(sec => sec.section === 'WORKFLOW')
     ? sections.map(sec => sec.section === 'WORKFLOW' ? { ...sec, items: [...sec.items, cartsNavItem, replNavItem] } : sec)
     : [...sections, { section: 'WORKFLOW', items: [cartsNavItem, replNavItem] }];
@@ -13674,12 +13678,15 @@ function renderReadyQueueBody() {
         const dc = r.priority==='Overnight'||r.priority==='Early AM Overnight' ? 'dr' : r.priority==='2-Day' ? 'dy' : 'dg';
         const isFlagged = r.app_sn && flaggedSns.has(r.app_sn.toUpperCase());
         const daysIn = r.date ? Math.max(0, Math.round((new Date(todayStr) - new Date(r.date)) / 86400000)) : null;
+        const flagAlert = isFlagged ? (APP.data.priorityAlerts || []).find(a => (a.app_sn || '').toUpperCase() === r.app_sn.toUpperCase()) : null;
+        const addedOn = flagAlert && flagAlert.timestamp ? (() => { const p = nyDateFromTs(flagAlert.timestamp).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); })() : '';
+        const addedByBadge = flagAlert && flagAlert.created_by ? `<span class="rr-added-by" style="margin-left:6px;font-size:11px;color:var(--muted)">added by ${escapeHtml(flagAlert.created_by)}${addedOn ? ' on ' + escapeHtml(addedOn) : ''}</span>` : '';
         const daysInBadge = daysIn == null ? '' : `<span style="margin-left:6px;font-weight:700;${daysIn>=3?'color:var(--danger)':'color:var(--muted)'}">${daysIn}d in</span>`;
         return `<div class="ready-row" style="${isFlagged?'background:var(--flag-s);border-left:3px solid var(--danger);':''}" title="${isFlagged?'Also in Important Spreadsheet':''}" onclick="showJobIntakeDetails('${r.request_id}')">
           <span class="dot ${dc}"></span>
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
-            <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}</div>
+            <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}${addedByBadge}</div>
             ${canTriage ? readyQueueTriageButtons(r.request_id) : ''}
           </div>
           <button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>
@@ -15123,6 +15130,13 @@ function waitingSummary(mine) {
   return (mine != null ? mine + ' yours \u00b7 ' : '') + all.length + ' in total' + (parts.length ? ' (' + parts.join(', ') + ')' : '');
 }
 
+let waitSearchQ = '';
+function setWaitSearch(v) { waitSearchQ = String(v || '').trim().toLowerCase(); renderWaitingReplacement(); }
+function waitSearchMatch(r) {
+  if (!waitSearchQ) return true;
+  const hay = ((r.app_sn || '') + ' ' + (r.clinic || '')).toLowerCase();
+  return hay.includes(waitSearchQ) || hay.includes(escapeHtml(waitSearchQ).toLowerCase());
+}
 function renderOtherWaitingReplacements() {
   const sec = document.getElementById('otherWaitingSection'), listEl = document.getElementById('otherWaitingJobs');
   try { loadMovementFeed(); } catch (e) {}
@@ -15133,7 +15147,9 @@ function renderOtherWaitingReplacements() {
   sec.style.display = others.length ? '' : 'none';
   const cnt = document.getElementById('otherWaitingCount'); if (cnt) cnt.textContent = '\u00b7 ' + others.length + ' waiting';
   if (!others.length) { listEl.innerHTML = ''; return; }
-  listEl.innerHTML = others.map(r => `
+  const othersShown = others.filter(waitSearchMatch);
+  if (!othersShown.length) { listEl.innerHTML = '<div style="padding:10px 0;color:var(--muted)">No match for this search.</div>'; return; }
+  listEl.innerHTML = othersShown.map(r => `
     <div class="job-card">
       <div class="job-card-hd" style="cursor:default">
         <span class="dot dy"></span>
@@ -15234,15 +15250,18 @@ async function pickUpWaitingReplacement(id) {
 function renderWaitingReplacement() {
   const me = APP.session.name;
   renderOtherWaitingReplacements();
-  const waiting = APP.data.service.filter(r => r.technician === me && r.status === 'Waiting for Replacement');
+  const waitingAll = APP.data.service.filter(r => r.technician === me && r.status === 'Waiting for Replacement');
+  const waiting = waitingAll.filter(waitSearchMatch);
+  const searchRow = document.getElementById('waitSearchRow');
+  if (searchRow) searchRow.style.display = (waitingAll.length || (APP.data.service || []).some(r => historyIsLive(r) && r.status === 'Waiting for Replacement')) ? 'flex' : 'none';
   const section = document.getElementById('waitingReplacementSection');
   const listEl = document.getElementById('waitingReplacementJobs');
   const alertEl = document.getElementById('waitingReplacementStockAlert');
   if (!section || !listEl) return;
-  section.style.display = waiting.length ? '' : 'none';
-  if (!waiting.length) return;
+  section.style.display = waitingAll.length ? '' : 'none';
+  if (!waitingAll.length) return;
   const countsEl = document.getElementById('waitingReplacementCounts');
-  if (countsEl) { countsEl.textContent = '\u00b7 ' + waitingSummary(waiting.length); ledgerOwedCount(); }
+  if (countsEl) { countsEl.textContent = '\u00b7 ' + waitingSummary(waitingAll.length); ledgerOwedCount(); }
   // Client-requested (2026-09-08, later call): "give us a small reminder
   // that says look over stock unit... alerting them that we have stock
   // units for them to use" -- a real count of what's currently sitting
@@ -15256,6 +15275,7 @@ function renderWaitingReplacement() {
     alertEl.style.display = stockCount > 0 ? '' : 'none';
     if (stockCount > 0) alertEl.innerHTML = `<div class="alert-strip" style="background:var(--panel);border-left:3px solid var(--navy);color:var(--text)">${stockCount} unit${stockCount===1?'':'s'} currently in TRT Stock — check if one can fill a job below.</div>`;
   }
+  if (!waiting.length) { listEl.innerHTML = '<div style="padding:10px 0;color:var(--muted)">No match for this search.</div>'; return; }
   listEl.innerHTML = waiting.map(r => `
     <div class="job-card">
       <div class="job-card-hd" style="cursor:default">

@@ -36,7 +36,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     out.sections = { mine: !!document.querySelector('#sub-active #waitingReplacementSection'), other: !!document.querySelector('#sub-active #otherWaitingSection'), feedPanelInActive: !!document.querySelector('#sub-active #moveFeedList') };
     // sidebar click
     setSub(document.getElementById('stabReady'), 'sub-ready'); await new Promise(r => setTimeout(r, 100));
-    const navBtn = [...document.querySelectorAll('#sidebarNav .nav-item')].find(n => /Replacements/.test(n.textContent)); navBtn.click(); await new Promise(r => setTimeout(r, 400));
+    const navBtn = [...document.querySelectorAll('#sidebarNav .nav-item')].find(n => /Waiting on Replacements/.test(n.textContent)); navBtn.click(); await new Promise(r => setTimeout(r, 400));
     out.afterNav = { activeOn: document.getElementById('sub-active').classList.contains('on'), mywork: document.getElementById('view-mywork').classList.contains('on'), mineShown: document.getElementById('waitingReplacementSection').style.display !== 'none' };
     // heading sizes
     const size = (el) => el ? parseFloat(getComputedStyle(el).fontSize) : 0;
@@ -66,8 +66,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     return out;
   }, { users });
   await b.close();
-  const i = r.sidebar.findIndex(x => /^Waiting on Carts/.test(x)), j = r.sidebar.findIndex(x => /^Replacements/.test(x));
-  ok(i >= 0 && j === i + 1, 'LEFT SIDEBAR: "Replacements" sits immediately under "Waiting on Carts" (' + r.sidebar.filter(x => /Waiting on Carts|Replacements/.test(x)).join(' > ') + ')');
+  const i = r.sidebar.findIndex(x => /^Waiting on Carts/.test(x)), j = r.sidebar.findIndex(x => /^Waiting on Replacements/.test(x));
+  ok(i >= 0 && j === i + 1, 'LEFT SIDEBAR: "Waiting on Replacements" sits immediately under "Waiting on Carts" (' + r.sidebar.filter(x => /Waiting on Carts|Waiting on Replacements/.test(x)).join(' > ') + ')');
   ok(!r.tabRowHasReplacements, 'it is NOT a tab in the My Work tab row');
   ok(r.sections.mine && r.sections.other && !r.sections.feedPanelInActive, 'My Replacements and the Other Techs drop-down are under My Active Jobs');
   ok(r.afterNav.mywork && r.afterNav.activeOn && r.afterNav.mineShown, 'clicking the sidebar item opens My Work on My Active Jobs, at My Replacements');
