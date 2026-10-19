@@ -11777,6 +11777,7 @@ async function leithanElecGenerate(id) {
     // actually printed at the time, same as every other completed record
     // in this app.
     if (pending) { input.customerName = r.clinic || input.customerName; input.appSn = r.app_sn || input.appSn; }
+    { const jobShots = rcShotsFromJob(r); if (jobShots) { if (!input.shotsLevel10) input.shotsLevel10 = jobShots; if (!input.shotsLevel16) input.shotsLevel16 = jobShots; } } // a sheet saved with these blank still gets the job's Actual Shock Count (Isaac 2026-10-19)
     rcCompleteSheetInput(input, r.parts_replaced); // every box checked, repair parts on the defect line (Isaac 2026-10-08)
     // Client-reported (2026-08-27): the signature line was showing the
     // wrong person. technicianInitials feeds the "[date] - [initials]"
@@ -14473,6 +14474,11 @@ function rcAutoFillFromAppSn() {
 // to data (it's a pure form-prefill, nothing saved) but the two overlapping
 // refreshes could visibly clobber each other's field values mid-render.
 let rcFillingDraft = false;
+// Remaining Shots (Level 10 and 16) = the job's Actual Shock Count (Isaac 2026-10-19). Only a real number or percent; "N/A", "NEEDS CORRECTION" and blanks give "".
+function rcShotsFromJob(r) {
+  const v = historyRealValue(r && r.shock_actual).replace(/,/g, '');
+  return /^\d+(\.\d+)?%?$/.test(v) ? v : '';
+}
 async function rcFillFromDraft(requestId) {
   if (rcFillingDraft) return;
   const r = APP.data.service.find(x => x.request_id === requestId);
@@ -14506,6 +14512,13 @@ async function rcFillFromDraft(requestId) {
     // only -- see the inline card's jelpos field) is job-specific and wins
     // over whatever the generic refdrive preset just set above.
     if (r.el_pos) document.getElementById('rcElPos').value = r.el_pos;
+    const rcShotsFill = rcShotsFromJob(r);
+    if (rcShotsFill) {
+      rcShotsMode = rcShotsFill.endsWith('%') ? 1 : 0; // a count must not be clamped to 100 by percent mode
+      document.getElementById('rcShotsModeBtn').textContent = 'Mode: ' + RC_SHOTS_MODES[rcShotsMode];
+      document.getElementById('rcShots10').value = rcShotsFill; document.getElementById('rcShots16').value = rcShotsFill;
+      rcClampShots(document.getElementById('rcShots10')); rcClampShots(document.getElementById('rcShots16'));
+    }
     rcCheckRefDrive();
     rcValidate();
     toast(hasElecSafetyAccess()
