@@ -10297,6 +10297,7 @@ const ICONS = {
   truck:         iconSvg('<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>', 12),
   // zap (Lucide's zap was fully redesigned upstream -- old version was a
   // sharp filled polygon; current is a rounder, refined bolt path).
+  swap:          iconSvg('<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>', 12),
   zap:           iconSvg('<path d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"/>', 12),
   packageSm:     iconSvg('<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><polyline points="3.29 7 12 12 20.71 7"/><path d="m7.5 4.27 9 5.15"/>', 11),
   // Client-requested (2026-08-17): admin-only Edit/Delete buttons on
@@ -10570,7 +10571,7 @@ function buildNav() {
   // It opens My Work on that tab.
   const cartsNavItem = { id: 'cartsnav', icon: 'truck', label: 'Waiting on Carts', action: () => { goTo('mywork'); setTimeout(() => { const el = document.getElementById('stabCarts'); if (el) { el.style.display = ''; openMwTab('stabCarts', 'sub-carts'); renderCartsTab(); } }, 60); } };
   // Isaac 2026-10-19: "Replacements" in the sidebar, under Waiting on Carts. It opens My Work on Active Jobs, scrolled to My Replacements and the other techs' drop-down.
-  const replNavItem = { id: 'replnav', icon: 'truck', label: 'Replacements', action: () => { goTo('mywork'); setTimeout(() => { openMwTab('stabActive', 'sub-active'); try { renderWaitingReplacement(); } catch (e) {} const t = document.getElementById('waitingReplacementSection'), o = document.getElementById('otherWaitingSection'); const el = (t && t.style.display !== 'none') ? t : o; if (el && el.style.display !== 'none') el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else toast('Nothing is waiting for a replacement right now.'); }, 80); } };
+  const replNavItem = { id: 'replnav', icon: 'swap', label: 'Replacements', action: () => { goTo('mywork'); setTimeout(() => { openMwTab('stabActive', 'sub-active'); try { renderWaitingReplacement(); } catch (e) {} const t = document.getElementById('waitingReplacementSection'), o = document.getElementById('otherWaitingSection'); const el = (t && t.style.display !== 'none') ? t : o; if (el && el.style.display !== 'none') el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else toast('Nothing is waiting for a replacement right now.'); }, 80); } };
   sections = sections.some(sec => sec.section === 'WORKFLOW')
     ? sections.map(sec => sec.section === 'WORKFLOW' ? { ...sec, items: [...sec.items, cartsNavItem, replNavItem] } : sec)
     : [...sections, { section: 'WORKFLOW', items: [cartsNavItem, replNavItem] }];
