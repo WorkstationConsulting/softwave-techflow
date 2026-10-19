@@ -3545,6 +3545,7 @@ th,
                display-only rename pattern as RTS -> TRT Stock earlier. -->
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Held Units <span class="stab-badge" id="backlogTabCount">0</span></div>
           <div class="stab" id="stabCarts" style="display:none" onclick="setSub(this,'sub-carts')">Waiting on Carts <span class="stab-badge" id="cartsTabCount">0</span></div>
+          <div class="stab" id="stabReplacements" onclick="setSub(this,'sub-replacements');renderWaitingReplacement()">Replacements <span class="stab-badge" id="replacementsTabCount">0</span></div>
           <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
           <!-- Client-requested (2026-08-17): "add the confirmed shipped
                tab to the bottom for everyone to see" -- no visibility
@@ -3595,27 +3596,17 @@ th,
                inline banner here now. -->
           <div class="sh" style="margin-top:0">Stats · Today</div>
           <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:18px" id="myStats"></div>
-          <div class="sh">Active Jobs</div>
+          <div class="sh" style="display:flex;align-items:center;justify-content:space-between;gap:10px">Active Jobs
+            <button type="button" class="tb-btn" id="moveFeedBell" onclick="openMovementFeed()" title="Notifications: who picked up or moved waiting jobs" style="display:inline-flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-weight:600">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              Notifications <span id="moveFeedBellBadge" style="display:none;background:var(--danger);color:#fff;border-radius:10px;padding:0 7px;font-size:11px;line-height:17px"></span>
+            </button>
+          </div>
           <div id="activeJobs"></div>
           <!-- Client-requested (2026-09-08, later call): a divider below
                Active Jobs, separate from Backlog, for anything sent here
                via "Don't Have It Yet" (Replacement/Sent to MTS with no
                unit on hand yet) -- see renderWaitingReplacement(). -->
-          <div id="waitingReplacementSection" style="display:none;margin-top:22px">
-            <div class="sh" style="border-top:1px solid var(--border);padding-top:18px">My Replacements <span id="waitingReplacementCounts" style="font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0"></span></div>
-            <div id="waitingReplacementStockAlert" style="display:none;margin-bottom:10px"></div>
-            <div id="waitingReplacementJobs"></div>
-          </div>
-          <!-- Isaac 2026-10-19: every tech can see what the other techs are still waiting to replace, and pick it up. A drop-down so the page stays short. -->
-          <details id="otherWaitingSection" style="display:none;margin-top:14px">
-            <summary class="sh" style="cursor:pointer;border-top:1px solid var(--border);padding-top:14px">Other Techs Waiting on Replacement <span id="otherWaitingCount" style="font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0"></span></summary>
-            <div id="otherWaitingJobs" style="margin-top:8px"></div>
-          </details>
-          <!-- Isaac 2026-10-19: a small notification window: who picked up or moved a waiting job, so nobody is surprised and mistakes are easy to spot. -->
-          <details id="moveFeedSection" style="margin-top:14px" ontoggle="if (this.open) markMoveFeedSeen()">
-            <summary class="sh" style="cursor:pointer;border-top:1px solid var(--border);padding-top:14px">Recent movement <span id="moveFeedBadge" style="display:none;margin-left:6px;background:var(--danger);color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;text-transform:none;letter-spacing:0"></span></summary>
-            <div id="moveFeedList" style="margin-top:8px;font-size:12px"></div>
-          </details>
           <!-- Item 11 (2026-09-27 call, Isaac): the TRT Stock / To MTS / Credit
                Hold / OOO panel again, at the bottom of Active Jobs, showing
                only what THIS account worked on. The panel under My Work > TRT
@@ -4021,6 +4012,33 @@ th,
           </div>
         </div>
 
+        <!-- Isaac 2026-10-19: replacements waiting to be filled. Mine on top, then everyone else's (drop-down), then who moved what. -->
+        <div class="subview" id="sub-replacements">
+          <div class="panel" id="waitingReplacementSection">
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span class="p-title">My Replacements</span>
+                <span class="p-meta" id="waitingReplacementCounts"></span>
+              </div>
+            </div>
+            <div style="padding:0 16px 14px">
+              <div id="waitingReplacementStockAlert" style="display:none;margin-bottom:10px"></div>
+              <div id="waitingReplacementJobs"></div>
+            </div>
+          </div>
+          <details class="panel" id="otherWaitingSection" style="margin-top:14px" ontoggle="var c=this.querySelector('.chev');if(c)c.textContent=this.open?'▾':'▸';">
+            <summary class="p-hd" style="cursor:pointer">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="chev" style="color:var(--muted);display:inline-block;width:12px">▸</span><span class="p-title">Other Techs Waiting on Replacement</span><span class="p-meta" id="otherWaitingCount"></span></div>
+            </summary>
+            <div id="otherWaitingJobs" style="padding:0 16px 14px"></div>
+          </details>
+          <details class="panel" id="moveFeedSection" style="margin-top:14px" ontoggle="var c=this.querySelector('.chev');if(c)c.textContent=this.open?'▾':'▸';if (this.open) markMoveFeedSeen()">
+            <summary class="p-hd" style="cursor:pointer">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="chev" style="color:var(--muted);display:inline-block;width:12px">▸</span><span class="p-title">Recent movement</span><span class="p-meta">who picked up or moved waiting jobs, last 14 days</span><span id="moveFeedBadge" style="display:none;background:var(--danger);color:#fff;border-radius:10px;padding:0 7px;font-size:11px;line-height:17px"></span></div>
+            </summary>
+            <div id="moveFeedList" style="padding:0 16px 14px;font-size:12px"></div>
+          </details>
+        </div>
         <div class="subview" id="sub-credithold">
           <div class="panel">
             <div class="p-hd">
@@ -15100,8 +15118,11 @@ function renderOtherWaitingReplacements() {
   const me = APP.session.name;
   const others = (APP.data.service || []).filter(r => historyIsLive(r) && r.status === 'Waiting for Replacement' && r.technician !== me)
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
-  sec.style.display = others.length ? '' : 'none';
-  const cnt = document.getElementById('otherWaitingCount'); if (cnt) cnt.textContent = '\u00b7 ' + others.length;
+  sec.style.display = '';
+  const cnt = document.getElementById('otherWaitingCount'); if (cnt) cnt.textContent = '\u00b7 ' + others.length + ' waiting';
+  const mineN = (APP.data.service || []).filter(r => historyIsLive(r) && r.status === 'Waiting for Replacement' && r.technician === me).length;
+  const tabN = document.getElementById('replacementsTabCount'); if (tabN) tabN.textContent = String(others.length + mineN);
+  if (!others.length) { listEl.innerHTML = '<div class="empty-state compact">Nobody else is waiting on a replacement</div>'; return; }
   listEl.innerHTML = others.map(r => `
     <div class="job-card">
       <div class="job-card-hd" style="cursor:default">
@@ -15162,10 +15183,17 @@ function renderMoveFeed() {
   const feed = APP.data.movementFeed || [], seen = moveFeedSeen();
   const mine = feed.filter(e => moveFeedInvolvesMe(e) && (!seen || e.created_at > seen));
   const badge = document.getElementById('moveFeedBadge'); if (badge) { badge.style.display = mine.length ? '' : 'none'; badge.textContent = mine.length + ' new'; }
+  const bell = document.getElementById('moveFeedBellBadge'); if (bell) { bell.style.display = mine.length ? '' : 'none'; bell.textContent = String(mine.length); }
   list.innerHTML = feed.length ? feed.slice(0, 25).map(e => {
     const involves = moveFeedInvolvesMe(e), when = new Date(e.created_at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     return '<div style="padding:6px 8px;border-bottom:1px solid var(--border);' + (involves ? 'background:var(--flag-s);border-left:3px solid var(--danger)' : '') + '"><span style="color:var(--muted)">' + escapeHtml(when) + ' ET</span> \u00b7 <b>' + escapeHtml(techIdToName(e.actor) || 'Someone') + '</b> \u00b7 ' + escapeHtml(e.action) + (e.detail ? '<div style="color:var(--text2)">' + escapeHtml(e.detail) + '</div>' : '') + '</div>';
   }).join('') : '<div class="empty-state compact">No movement in the last 14 days</div>';
+}
+function openMovementFeed() {
+  const tab = document.getElementById('stabReplacements'); if (tab) setSub(tab, 'sub-replacements');
+  renderWaitingReplacement();
+  loadMovementFeed(true);
+  const d = document.getElementById('moveFeedSection'); if (d) { d.open = true; try { d.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {} }
 }
 async function pickUpWaitingReplacement(id) {
   const r = (APP.data.service || []).find(x => x.request_id === id);
@@ -15184,8 +15212,13 @@ function renderWaitingReplacement() {
   const listEl = document.getElementById('waitingReplacementJobs');
   const alertEl = document.getElementById('waitingReplacementStockAlert');
   if (!section || !listEl) return;
-  section.style.display = waiting.length ? '' : 'none';
-  if (!waiting.length) return;
+  section.style.display = '';
+  if (!waiting.length) {
+    listEl.innerHTML = '<div class="empty-state compact">Nothing of yours is waiting for a replacement</div>';
+    if (alertEl) alertEl.style.display = 'none';
+    const c0 = document.getElementById('waitingReplacementCounts'); if (c0) c0.textContent = '';
+    return;
+  }
   const countsEl = document.getElementById('waitingReplacementCounts');
   if (countsEl) { countsEl.textContent = '\u00b7 ' + waitingSummary(waiting.length); ledgerOwedCount(); }
   // Client-requested (2026-09-08, later call): "give us a small reminder
