@@ -6095,6 +6095,26 @@ th,
 const SUPABASE_URL = 'https://vqgdqjiobsxktkdalsgb.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZxZ2RxamlvYnN4a3RrZGFsc2diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMyODk3NTQsImV4cCI6MjA5ODg2NTc1NH0.6AO7IbLr0XTbQeQbETiH5YglpevAy6swSp7eYdwc7QY';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Staging and production share ONE database, so a test on the staging link is a real write. Every audit-log row written from staging, a Vercel preview or localhost
+// carries the tag below in its detail, so test activity is found with: select * from audit_log where detail like '%[staging]%'. The live site is never tagged.
+const STAGING_TAG = '[staging]';
+function isStagingHost(h) { return /\.vercel\.app$/i.test(h || '') || /^(localhost|127\.\d+\.\d+\.\d+)$/.test(h || ''); }
+function installStagingTrace(client, host) {
+  if (!isStagingHost(host)) return false;
+  const realFrom = client.from.bind(client);
+  client.from = function (table) {
+    const q = realFrom(table);
+    if (table !== 'audit_log' || typeof q.insert !== 'function') return q;
+    const realInsert = q.insert.bind(q);
+    q.insert = function (rows, opts) {
+      const tag = (r) => (r && typeof r === 'object') ? Object.assign({}, r, { detail: (r.detail ? String(r.detail) + ' ' : '') + STAGING_TAG }) : r;
+      return realInsert(Array.isArray(rows) ? rows.map(tag) : tag(rows), opts);
+    };
+    return q;
+  };
+  return true;
+}
+installStagingTrace(sb, location.hostname);
 const RECHARGE_BUCKET = 'recharge-sheets';
 
 // Client-requested (2026-08-31): "ensure the timezone is correct for each
