@@ -3602,10 +3602,15 @@ th,
                via "Don't Have It Yet" (Replacement/Sent to MTS with no
                unit on hand yet) -- see renderWaitingReplacement(). -->
           <div id="waitingReplacementSection" style="display:none;margin-top:22px">
-            <div class="sh" style="border-top:1px solid var(--border);padding-top:18px">Waiting for Replacement <span id="waitingReplacementCounts" style="font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0"></span></div>
+            <div class="sh" style="border-top:1px solid var(--border);padding-top:18px">My Replacements <span id="waitingReplacementCounts" style="font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0"></span></div>
             <div id="waitingReplacementStockAlert" style="display:none;margin-bottom:10px"></div>
             <div id="waitingReplacementJobs"></div>
           </div>
+          <!-- Isaac 2026-10-19: every tech can see what the other techs are still waiting to replace, and pick it up. A drop-down so the page stays short. -->
+          <details id="otherWaitingSection" style="display:none;margin-top:14px">
+            <summary class="sh" style="cursor:pointer;border-top:1px solid var(--border);padding-top:14px">Other Techs Waiting on Replacement <span id="otherWaitingCount" style="font-weight:500;color:var(--muted);text-transform:none;letter-spacing:0"></span></summary>
+            <div id="otherWaitingJobs" style="margin-top:8px"></div>
+          </details>
           <!-- Item 11 (2026-09-27 call, Isaac): the TRT Stock / To MTS / Credit
                Hold / OOO panel again, at the bottom of Active Jobs, showing
                only what THIS account worked on. The panel under My Work > TRT
@@ -15080,8 +15085,39 @@ function waitingSummary(mine) {
   return (mine != null ? mine + ' yours \u00b7 ' : '') + all.length + ' in total' + (parts.length ? ' (' + parts.join(', ') + ')' : '');
 }
 
+function renderOtherWaitingReplacements() {
+  const sec = document.getElementById('otherWaitingSection'), listEl = document.getElementById('otherWaitingJobs');
+  if (!sec || !listEl) return;
+  const me = APP.session.name;
+  const others = (APP.data.service || []).filter(r => historyIsLive(r) && r.status === 'Waiting for Replacement' && r.technician !== me)
+    .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  sec.style.display = others.length ? '' : 'none';
+  const cnt = document.getElementById('otherWaitingCount'); if (cnt) cnt.textContent = '\u00b7 ' + others.length;
+  listEl.innerHTML = others.map(r => `
+    <div class="job-card">
+      <div class="job-card-hd" style="cursor:default">
+        <span class="dot dy"></span>
+        <div class="jb">
+          <div class="j-id">${escapeHtml(r.app_sn || '\u2014')}</div>
+          <div class="j-nm">${r.clinic} ${r.work_done ? '\u00b7 ' + workBadge(r.work_done) : ''}</div>
+          <div class="j-meta">${priorityBadge(r.priority)} <span style="font-size:11px;color:var(--muted)">with <b>${r.technician || 'nobody'}</b> \u00b7 waiting since ${r.date}</span></div>
+        </div>
+        <button type="button" class="tb-btn" onclick="pickUpWaitingReplacement('${jsAttr(r.request_id)}')">Pick up &amp; add SN \u2192</button>
+      </div>
+    </div>`).join('');
+}
+async function pickUpWaitingReplacement(id) {
+  const r = (APP.data.service || []).find(x => x.request_id === id);
+  if (!r || r.status !== 'Waiting for Replacement') { toast('That job is not waiting any more.'); return; }
+  const from = r.technician || 'nobody';
+  if (!confirm((r.app_sn || id) + ' is waiting on ' + from + '.\n\nPick it up? It moves into your Active Jobs so you can add the replacement serial.')) return;
+  sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', action:'Picked up a waiting replacement',
+    detail: (r.app_sn || id) + ': from ' + from + ' to ' + APP.session.name, request_id:id, app_sn:r.app_sn||'', entity_type:'service_request'}).then(() => {}, () => {});
+  await resumeWaitingReplacement(id);
+}
 function renderWaitingReplacement() {
   const me = APP.session.name;
+  renderOtherWaitingReplacements();
   const waiting = APP.data.service.filter(r => r.technician === me && r.status === 'Waiting for Replacement');
   const section = document.getElementById('waitingReplacementSection');
   const listEl = document.getElementById('waitingReplacementJobs');
