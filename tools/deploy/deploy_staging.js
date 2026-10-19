@@ -7,7 +7,7 @@ const path = require('path');
 const TOKEN = require('../lib/env').vercelToken;
 const TEAM = 'team_LqzcFNo18i6Yx56ytg42feYA';
 const PROJECT = 'prj_xPYu3hlemwuumQ2TBn1aXO5Z5r9V'; // softwave-techflow
-const SRC = path.join(__dirname, '..', 'apps', 'techflow', 'src');
+const SRC = path.join(__dirname, '..', '..', 'apps', 'techflow', 'src');
 
 const FILES = ['index.html', 'vercel.json', 'favicon.ico', 'logo.png', 'recharge_template.pdf'];
 
@@ -32,7 +32,7 @@ const FILES = ['index.html', 'vercel.json', 'favicon.ico', 'logo.png', 'recharge
       framework: null, buildCommand: null, installCommand: null,
       outputDirectory: null, devCommand: null,
     },
-    meta: { note: 'staging: client history as the master spreadsheet' },
+    meta: { note: 'staging: everything built from the 2026-10-16 and 2026-10-19 calls' },
   };
 
   const r = await fetch(`https://api.vercel.com/v13/deployments?teamId=${TEAM}&forceNew=1&skipAutoDetectionConfirmation=1`, {
