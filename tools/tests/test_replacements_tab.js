@@ -1,5 +1,8 @@
-// The Replacements tab (Isaac, after seeing staging): it sits right after Waiting on Carts, opens its own screen with three panels whose headings are as big as the "My TRT Stock" one, the sections are gone from Active Jobs,
-// and a Notifications bell on Active Jobs shows the unread count and opens Recent movement. Real page and computed styles, server stubbed. Optional argv[2] = page to test.
+// Layout Isaac asked for (2026-10-19, after seeing staging):
+//  - Notifications: a round bell ICON in the My Work header (beside Summary / the 100% box), a dropdown with an unread count, and a pop-up when something new happens to your job.
+//  - My Replacements and "Other Techs Waiting on Replacement" stay under My Active Jobs, with headings as big as "My TRT Stock / To MTS / Credit Hold / OOO".
+//  - "Replacements" is an item in the LEFT SIDEBAR right under Waiting on Carts (not a tab in the tab row); it opens My Active Jobs at those sections.
+// Real page and computed styles, server stubbed. Optional argv[2] = page to test.
 const path = require('path');
 const { chromium } = require('../lib/env').playwright;
 const EXE = require('../lib/env').chromiumExe;
@@ -12,47 +15,69 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1500);
   const r = await pg.evaluate(async ({ users }) => {
-    window.toast = () => {};
+    const toasts = []; window.toast = (m) => toasts.push(String(m));
     const techs = users.filter(u => u.role === 'tech' && u.active), [t1, t2] = techs;
     APP.data.users = users; APP.data.applicators = []; APP.cartsReady = true;
     APP.session = { user_id: t1.user_id, name: t1.name, initials: t1.initials, role: 'tech', colorIdx: 0 };
     const mk = (id, tech) => mapServiceRow({ request_id: id, app_sn: 'OP155S99' + id.slice(-4), clinic_name: 'ZZ TEST CLINIC', swid: 99999, status: 'waiting_replacement', technician: tech.user_id, work_done: 'REPAIR-SENT TO MTS', app_type: '100 APP', checked_in_at: '2026-10-10T15:00:00Z', voided: false, priority: '2-Day' }, {});
     APP.data.service = [mk('SW-T001', t1), mk('SW-T002', t2)];
-    const now = Date.now(); const feedRows = [{ created_at: new Date(now - 5 * 60000).toISOString(), actor: t2.user_id, action: 'Picked up a waiting replacement', detail: 'OP155S99T000: from ' + t1.name + ' to ' + t2.name }];
+    const now = Date.now(); let feedRows = [{ created_at: new Date(now - 5 * 60000).toISOString(), actor: t2.user_id, action: 'Picked up a waiting replacement', detail: 'OP155S99T000: from ' + t1.name + ' to ' + t2.name }];
     sb.from = () => { const ch = new Proxy(function () {}, { get(_, k) { if (k === 'then') return (res, rej) => Promise.resolve({ data: feedRows, error: null }).then(res, rej); return () => ch; } }); return ch; };
     try { localStorage.removeItem('tf_movefeed_seen_' + t1.user_id); } catch (e) {}
     document.getElementById('loginScreen').style.display = 'none'; document.getElementById('app').classList.add('show');
-    goTo('mywork'); await new Promise(r => setTimeout(r, 300));
+    buildNav(); goTo('mywork'); await new Promise(r => setTimeout(r, 300));
     const out = {};
-    const tabs = [...document.querySelectorAll('.stab')].filter(x => getComputedStyle(x).display !== 'none').map(x => x.id);
-    out.tabOrder = tabs; out.tabLabel = (document.getElementById('stabReplacements') || {}).textContent;
-    out.inActive = !!document.querySelector('#sub-active #waitingReplacementSection, #sub-active #otherWaitingSection, #sub-active #moveFeedSection');
-    out.inTab = !!document.querySelector('#sub-replacements #waitingReplacementSection') && !!document.querySelector('#sub-replacements #otherWaitingSection') && !!document.querySelector('#sub-replacements #moveFeedSection');
-    // the bell, before and after the feed has loaded
-    renderWaitingReplacement(); await new Promise(r => setTimeout(r, 300)); loadMovementFeed(true); await new Promise(r => setTimeout(r, 300));
-    setSub(document.getElementById('stabActive'), 'sub-active'); await new Promise(r => setTimeout(r, 200));
-    const bell = document.getElementById('moveFeedBell'); out.bell = { exists: !!bell, visible: !!bell && bell.offsetParent !== null, inActiveHeader: !!bell && !!bell.closest('#sub-active'), badge: document.getElementById('moveFeedBellBadge').textContent, badgeShown: getComputedStyle(document.getElementById('moveFeedBellBadge')).display !== 'none' };
-    // click the bell
-    bell.click(); await new Promise(r => setTimeout(r, 400));
-    out.afterBell = { tabOn: document.getElementById('sub-replacements').classList.contains('on'), feedOpen: document.getElementById('moveFeedSection').open, badgeShown: getComputedStyle(document.getElementById('moveFeedBellBadge')).display !== 'none', feedRows: document.querySelectorAll('#moveFeedList > div').length };
-    // heading sizes against the reference heading
+    // sidebar
+    const items = [...document.querySelectorAll('#sidebarNav .nav-item')].map(n => n.textContent.trim().replace(/\s+/g, ' '));
+    out.sidebar = items;
+    // tab row
+    out.tabRowHasReplacements = !!document.getElementById('stabReplacements') || [...document.querySelectorAll('.stab')].some(x => /Replacements/.test(x.textContent));
+    // sections under Active Jobs
+    out.sections = { mine: !!document.querySelector('#sub-active #waitingReplacementSection'), other: !!document.querySelector('#sub-active #otherWaitingSection'), feedPanelInActive: !!document.querySelector('#sub-active #moveFeedList') };
+    // sidebar click
+    setSub(document.getElementById('stabReady'), 'sub-ready'); await new Promise(r => setTimeout(r, 100));
+    const navBtn = [...document.querySelectorAll('#sidebarNav .nav-item')].find(n => /Replacements/.test(n.textContent)); navBtn.click(); await new Promise(r => setTimeout(r, 400));
+    out.afterNav = { activeOn: document.getElementById('sub-active').classList.contains('on'), mywork: document.getElementById('view-mywork').classList.contains('on'), mineShown: document.getElementById('waitingReplacementSection').style.display !== 'none' };
+    // heading sizes
     const size = (el) => el ? parseFloat(getComputedStyle(el).fontSize) : 0;
     document.getElementById('myHeldSection').style.display = '';
-    out.sizes = { mine: size(document.querySelector('#waitingReplacementSection .p-title')), other: size(document.querySelector('#otherWaitingSection .p-title')), feed: size(document.querySelector('#moveFeedSection .p-title')), ref: size(document.querySelector('#myHeldSection .p-title')) };
-    out.tabBadge = document.getElementById('replacementsTabCount').textContent;
+    out.sizes = { mine: size(document.querySelector('#waitingReplacementSection .p-title')), other: size(document.querySelector('#otherWaitingSection .p-title')), ref: size(document.querySelector('#myHeldSection .p-title')) };
+    // the bell
+    renderWaitingReplacement(); await new Promise(r => setTimeout(r, 300)); await loadMovementFeed(true);
+    const bell = document.getElementById('moveFeedBell'), hdr = document.querySelector('#view-mywork .pg-hd');
+    const summaryBtn = [...hdr.querySelectorAll('button')].find(x => /Summary/.test(x.textContent));
+    out.bell = { inHeader: !!bell && hdr.contains(bell), visible: !!bell && bell.offsetParent !== null, textOnly: bell.textContent.trim().replace(/\d+/g, ''), round: getComputedStyle(bell).borderRadius, hasSvg: !!bell.querySelector('svg'), beforeSummary: !!summaryBtn && (bell.compareDocumentPosition(summaryBtn) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, badge: document.getElementById('moveFeedBellBadge').textContent, badgeShown: getComputedStyle(document.getElementById('moveFeedBellBadge')).display !== 'none', panelClosed: document.getElementById('notifPanel').style.display === 'none' };
+    // open it
+    bell.click(); await new Promise(r => setTimeout(r, 300));
+    const panel = document.getElementById('notifPanel');
+    out.open = { shown: panel.style.display !== 'none', rows: document.querySelectorAll('#moveFeedList > div').length, highlighted: document.querySelectorAll('#moveFeedList > div[style*="flag-s"]').length, badgeStill: getComputedStyle(document.getElementById('moveFeedBellBadge')).display !== 'none' };
+    // click elsewhere closes it and marks it read
+    document.getElementById('myWorkSub').click(); await new Promise(r => setTimeout(r, 100));
+    out.closed = { hidden: panel.style.display === 'none', badgeGone: getComputedStyle(document.getElementById('moveFeedBellBadge')).display === 'none' };
+    // a NEW event arrives: a pop-up, once, and the bell lights up again
+    toasts.length = 0;
+    feedRows = [{ created_at: new Date(Date.now() + 2000).toISOString(), actor: t2.user_id, action: 'Picked up a waiting replacement', detail: 'OP155S99T111: from ' + t1.name + ' to ' + t2.name }].concat(feedRows);
+    await loadMovementFeed(true); await loadMovementFeed(true);
+    out.popup = { count: toasts.length, text: toasts[0] || '', bell: document.getElementById('moveFeedBellBadge').textContent };
+    // mark all read
+    bell.click(); await new Promise(r => setTimeout(r, 100)); [...panel.querySelectorAll('button')].find(x => /Mark all read/.test(x.textContent)).click();
+    out.markAll = getComputedStyle(document.getElementById('moveFeedBellBadge')).display === 'none';
     return out;
   }, { users });
   await b.close();
-  const i = r.tabOrder.indexOf('stabCarts'), j = r.tabOrder.indexOf('stabReplacements');
-  ok(j >= 0 && /Replacements/.test(r.tabLabel), 'there is a "Replacements" tab: "' + r.tabLabel.trim() + '"');
-  ok(i < 0 ? j > 0 : j === i + 1, 'it sits immediately after Waiting on Carts (order: ' + r.tabOrder.join(' > ') + ')');
-  ok(r.inTab && !r.inActive, 'the three sections live in that tab and are gone from Active Jobs');
-  ok(r.sizes.ref > 0 && r.sizes.mine === r.sizes.ref && r.sizes.other === r.sizes.ref && r.sizes.feed === r.sizes.ref, 'the three headings are the same size as the "My TRT Stock / To MTS / Credit Hold / OOO" heading: ' + JSON.stringify(r.sizes));
-  ok(r.bell.exists && r.bell.visible && r.bell.inActiveHeader, 'a Notifications bell is on the Active Jobs header and is visible');
-  ok(r.bell.badgeShown && r.bell.badge === '1', 'it shows 1 unread (a job picked up from me): "' + r.bell.badge + '"');
-  ok(r.afterBell.tabOn && r.afterBell.feedOpen && r.afterBell.feedRows === 1, 'clicking it opens the Replacements tab with Recent movement open and the event listed');
-  ok(!r.afterBell.badgeShown, 'opening it marks the notification read: the red count goes away');
-  ok(r.tabBadge === '2', 'the tab counts every waiting job (' + r.tabBadge + ')');
+  const i = r.sidebar.findIndex(x => /^Waiting on Carts/.test(x)), j = r.sidebar.findIndex(x => /^Replacements/.test(x));
+  ok(i >= 0 && j === i + 1, 'LEFT SIDEBAR: "Replacements" sits immediately under "Waiting on Carts" (' + r.sidebar.filter(x => /Waiting on Carts|Replacements/.test(x)).join(' > ') + ')');
+  ok(!r.tabRowHasReplacements, 'it is NOT a tab in the My Work tab row');
+  ok(r.sections.mine && r.sections.other && !r.sections.feedPanelInActive, 'My Replacements and the Other Techs drop-down are under My Active Jobs');
+  ok(r.afterNav.mywork && r.afterNav.activeOn && r.afterNav.mineShown, 'clicking the sidebar item opens My Work on My Active Jobs, at My Replacements');
+  ok(r.sizes.ref > 0 && r.sizes.mine === r.sizes.ref && r.sizes.other === r.sizes.ref, 'the headings are the same size as the "My TRT Stock / To MTS / Credit Hold / OOO" heading: ' + JSON.stringify(r.sizes));
+  ok(r.bell.inHeader && r.bell.visible && r.bell.beforeSummary, 'the bell is in the My Work header row, just before the Summary button');
+  ok(r.bell.hasSvg && r.bell.textOnly === '' && parseFloat(r.bell.round) >= 10, 'it is an icon only (no words), round: radius ' + r.bell.round);
+  ok(r.bell.badgeShown && r.bell.badge === '1' && r.bell.panelClosed, 'it shows a red 1 for the job picked up from me, and the list starts closed');
+  ok(r.open.shown && r.open.rows === 1 && r.open.highlighted === 1, 'clicking it opens a dropdown listing the event, highlighted as new');
+  ok(r.closed.hidden && r.closed.badgeGone, 'clicking anywhere else closes it and clears the count');
+  ok(r.popup.count === 1 && /picked up a waiting replacement/i.test(r.popup.text) && r.popup.bell === '1', 'something new gives ONE pop-up, and the bell lights up again: "' + r.popup.text + '"');
+  ok(r.markAll, '"Mark all read" clears the count');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

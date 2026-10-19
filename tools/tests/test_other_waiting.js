@@ -28,7 +28,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     out.t1 = { shown: sec.style.display !== 'none', open: sec.open, count: document.getElementById('otherWaitingCount').textContent, names: [...document.querySelectorAll('#otherWaitingJobs .j-meta b')].map(x => x.textContent), mine: document.querySelectorAll('#waitingReplacementJobs .job-card').length };
     APP.data.service = [mk('SW-O002', t2, {})]; as(t1); renderWaitingReplacement();
     out.noneOfMine = { dropdown: document.getElementById('otherWaitingSection').style.display !== 'none', mineSection: document.getElementById('waitingReplacementSection').style.display, mineMsg: document.getElementById('waitingReplacementJobs').textContent.trim(), n: document.querySelectorAll('#otherWaitingJobs .job-card').length };
-    APP.data.service = [mk('SW-O001', t1, {})]; renderWaitingReplacement(); out.alone = { shown: document.getElementById('otherWaitingSection').style.display !== 'none', msg: document.getElementById('otherWaitingJobs').textContent.trim(), tab: document.getElementById('replacementsTabCount').textContent };
+    APP.data.service = [mk('SW-O001', t1, {})]; renderWaitingReplacement(); out.alone = { shown: document.getElementById('otherWaitingSection').style.display !== 'none', msg: document.getElementById('otherWaitingJobs').textContent.trim() };
     APP.data.service = [mk('SW-O002', t2, {})]; as(t1); renderWaitingReplacement();
     const calls = [], audits = []; window.api = async (n, p) => { calls.push({ n, p }); return { request_id: p.request_id }; };
     sb.from = (tb) => ({ insert: (p) => { if (tb === 'audit_log') audits.push(p); return Promise.resolve({ error: null }); } });
@@ -42,8 +42,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(/^My Replacements/.test(r.heading), 'the section is now called "' + r.heading + '"');
   ok(r.t1.shown && !r.t1.open && /2/.test(r.t1.count) && r.t1.mine === 1, 'the drop-down shows other techs waiting jobs (' + r.t1.count + '), is closed by default, and my own list still shows my one job');
   ok(r.t1.names.length === 2 && !r.t1.names.includes(r.pick.me) && r.t1.names.every(Boolean), 'each shows whose it is, never mine, and never a job that is not waiting or is voided: ' + JSON.stringify(r.t1.names));
-  ok(r.noneOfMine.dropdown && r.noneOfMine.n === 1 && /Nothing of yours/.test(r.noneOfMine.mineMsg), 'someone with nothing of their own still gets the drop-down, and a plain line in their own list: "' + r.noneOfMine.mineMsg + '"');
-  ok(r.alone.shown && /Nobody else/.test(r.alone.msg) && r.alone.tab === '1', 'when nobody else is waiting the drop-down says so, and the tab counts my own one job: "' + r.alone.msg + '", tab ' + r.alone.tab);
+  ok(r.noneOfMine.dropdown && r.noneOfMine.n === 1 && r.noneOfMine.mineSection === 'none', 'someone with nothing of their own still gets the drop-down, and no empty My Replacements box');
+  ok(!r.alone.shown, 'when nobody else is waiting the drop-down is hidden');
   ok(r.pick.calls.length === 1 && r.pick.calls[0].n === 'update_status' && r.pick.calls[0].status === 'In Progress' && r.pick.calls[0].techId === r.pick.meId, 'picking up moves the job to my Active Jobs under my name: ' + JSON.stringify(r.pick.calls));
   ok(r.pick.audit.length === 1 && /Picked up a waiting replacement/.test(r.pick.audit[0]) && r.pick.audit[0].includes(r.pick.from) && r.pick.audit[0].includes(r.pick.me), 'the pick-up is in the Audit Log, naming both people: ' + r.pick.audit[0]);
   ok(r.declined === 0, 'answering No changes nothing');
