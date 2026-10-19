@@ -3605,7 +3605,7 @@ th,
                inline banner here now. -->
           <div class="sh" style="margin-top:0">Stats · Today</div>
           <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:18px" id="myStats"></div>
-          <div class="sh">Active Jobs</div>
+          <div class="p-title" style="margin:22px 0 10px">Active Jobs</div>
           <div id="activeJobs"></div>
           <!-- Isaac 2026-10-19: my own waiting replacements, then a drop-down of what the other techs are waiting on, any tech can pick one up. Under Active Jobs, as before. The sidebar item "Replacements" scrolls here. -->
           <div class="panel" id="waitingReplacementSection" style="display:none;margin-top:22px">
@@ -3622,7 +3622,7 @@ th,
           </div>
           <details class="panel" id="otherWaitingSection" style="display:none;margin-top:14px" ontoggle="var c=this.querySelector('.chev');if(c)c.textContent=this.open?'\u25be':'\u25b8';">
             <summary class="p-hd" style="cursor:pointer">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="chev" style="color:var(--muted);display:inline-block;width:12px">\u25b8</span><span class="p-title">Other Techs Waiting on Replacement</span><span class="p-meta" id="otherWaitingCount"></span></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="chev" style="color:var(--muted);display:inline-block;width:12px">▸</span><span class="p-title">Other Techs Waiting on Replacement</span><span class="p-meta" id="otherWaitingCount"></span></div>
             </summary>
             <div id="otherWaitingJobs" style="padding:0 16px 14px"></div>
           </details>

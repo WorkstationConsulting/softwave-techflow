@@ -41,6 +41,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     // heading sizes
     const size = (el) => el ? parseFloat(getComputedStyle(el).fontSize) : 0;
     document.getElementById('myHeldSection').style.display = '';
+    const chev = document.querySelector('#otherWaitingSection .chev'); out.chev = chev ? chev.textContent : null; const ah = [...document.querySelectorAll('#sub-active .p-title, #sub-active .sh')].find(x => x.textContent.trim() === 'Active Jobs'); out.activeHeading = ah ? size(ah) : 0;
     out.sizes = { mine: size(document.querySelector('#waitingReplacementSection .p-title')), other: size(document.querySelector('#otherWaitingSection .p-title')), ref: size(document.querySelector('#myHeldSection .p-title')) };
     // the bell
     renderWaitingReplacement(); await new Promise(r => setTimeout(r, 300)); await loadMovementFeed(true);
@@ -71,6 +72,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.sections.mine && r.sections.other && !r.sections.feedPanelInActive, 'My Replacements and the Other Techs drop-down are under My Active Jobs');
   ok(r.afterNav.mywork && r.afterNav.activeOn && r.afterNav.mineShown, 'clicking the sidebar item opens My Work on My Active Jobs, at My Replacements');
   ok(r.sizes.ref > 0 && r.sizes.mine === r.sizes.ref && r.sizes.other === r.sizes.ref, 'the headings are the same size as the "My TRT Stock / To MTS / Credit Hold / OOO" heading: ' + JSON.stringify(r.sizes));
+  ok(r.chev === String.fromCharCode(0x25b8), 'the drop-down arrow is a real arrow character, not escape text: "' + r.chev + '"');
+  ok(r.activeHeading > 0 && r.activeHeading === r.sizes.ref, '"Active Jobs" is a real heading, the same size as the others: ' + r.activeHeading + 'px vs ' + r.sizes.ref + 'px');
   ok(r.bell.inHeader && r.bell.visible && r.bell.beforeSummary, 'the bell is in the My Work header row, just before the Summary button');
   ok(r.bell.hasSvg && r.bell.textOnly === '' && parseFloat(r.bell.round) >= 10, 'it is an icon only (no words), round: radius ' + r.bell.round);
   ok(r.bell.badgeShown && r.bell.badge === '1' && r.bell.panelClosed, 'it shows a red 1 for the job picked up from me, and the list starts closed');
