@@ -5472,6 +5472,43 @@ th,
         </div>
       </div>
 
+      <!-- Isaac 2026-10-20: one edit panel for a unit that is sorted, queued or in TRT Stock. Doctor and email are saved on the clinic's customer record (shared by all its units). -->
+      <div class="modal-bg" id="unitEditModal">
+        <div class="modal-card" style="width:460px;max-width:94vw">
+          <div class="modal-hd"><div class="modal-title">Edit unit details</div><button class="close-btn" onclick="closeModal('unitEditModal')">✕</button></div>
+          <div class="modal-body">
+            <input type="hidden" id="ueRequestId">
+            <div class="fg"><label class="fl">Clinic name</label><input class="fi" id="ueClinic" autocomplete="off"></div>
+            <div class="fg"><label class="fl">Doctor</label><input class="fi" id="ueDoctor" autocomplete="off"></div>
+            <div class="fg"><label class="fl">Clinic email</label><input class="fi" type="email" id="ueEmail" autocomplete="off"></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+              <div class="fg"><label class="fl">SWID</label><input class="fi" id="ueSwid" inputmode="numeric" autocomplete="off"></div>
+              <div class="fg"><label class="fl">Applicator serial</label><input class="fi" id="ueSn" autocomplete="off" style="text-transform:uppercase"></div>
+            </div>
+            <div class="fg"><label class="fl">Check-in notes</label><textarea class="fi" id="ueNotes" rows="3"></textarea></div>
+            <div style="font-size:11px;color:var(--faint);line-height:1.5">Doctor and email are saved on the clinic's customer record, so they change for every unit of this clinic. A new SWID must already be on file. Every change is written to the Audit Log.</div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn-p" style="margin:0;flex:1" id="ueSaveBtn" onclick="saveUnitEdit()">Save →</button>
+            <button class="btn-g" onclick="closeModal('unitEditModal')">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Isaac 2026-10-20: Delete on a Waiting on Replacements row asks which of two things. -->
+      <div class="modal-bg" id="waitDeleteModal">
+        <div class="modal-card" style="width:460px;max-width:94vw">
+          <div class="modal-hd"><div class="modal-title">Delete from Waiting on Replacements</div><button class="close-btn" onclick="closeModal('waitDeleteModal')">✕</button></div>
+          <div class="modal-body">
+            <input type="hidden" id="wdRequestId">
+            <div id="wdDesc" style="font-weight:600;margin-bottom:10px"></div>
+            <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:12px">Both choices void this waiting record. It stays in the database and the Audit Log, and you will be asked for a reason and a note on the next step.</div>
+            <button class="btn-g" style="width:100%;margin-bottom:8px;text-align:left;padding:10px 12px" onclick="waitDeleteChoose(false)"><b>Remove from Waiting on Replacements only</b><br><span style="font-size:11px;color:var(--muted)">Anything on the Important Spreadsheet for this serial stays.</span></button>
+            <button class="btn-g" style="width:100%;text-align:left;padding:10px 12px" onclick="waitDeleteChoose(true)"><b>Remove and also clear it from the Important Spreadsheet</b><br><span style="font-size:11px;color:var(--muted)">Also marks this serial's open Important Spreadsheet entries as handled.</span></button>
+          </div>
+        </div>
+      </div>
+
       <!-- Client-reported bug (2026-08-17): "it's not letting me add a new
            user" -- the underlying admin_upsert_user RPC and INSERT tested
            clean directly against the DB, so this wasn't a server-side bug;
@@ -13713,7 +13750,7 @@ function renderReadyQueueBody() {
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
             <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}${addedByBadge}</div>
-            ${canTriage ? readyQueueTriageButtons(r.request_id) : ''}
+            ${canTriage ? readyQueueTriageButtons(r.request_id) : ''}${canEditUnitDetails() ? `<div style="margin-top:6px" onclick="event.stopPropagation()">${unitEditPencil(r.request_id)}</div>` : ''}
           </div>
           <button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>
         </div>`;
@@ -14658,7 +14695,7 @@ function renderTrtStockTab() {
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${r.date})</span>`:''}</div>
         <div onclick="event.stopPropagation()">${trtStockShockEditHtml(r)}</div>
       </div>
-      <button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button>
+      <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()">${unitEditPencil(r.request_id)}<button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button></div>
     </div>`).join('') : '<div class="empty-state">Nothing in TRT Stock right now</div>';
 }
 // Client-reported (2026-09-10, Taylor via email): "trying to go back and
@@ -15186,6 +15223,7 @@ function renderOtherWaitingReplacements() {
         </div>
         <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
           <button type="button" class="tb-btn" onclick="pickUpWaitingReplacement('${jsAttr(r.request_id)}')">Pick up &amp; add SN \u2192</button>
+          ${unitEditPencil(r.request_id)}${waitDeleteButton(r.request_id)}
           ${canMoveWaitingToReadyQueue() ? `<button type="button" class="tb-btn" style="color:var(--danger);border-color:var(--danger)" onclick="moveWaitingToReadyQueue('${jsAttr(r.request_id)}')" title="Put it at the top of the Ready Queue, flagged red, for any tech to grab">\u2192 Ready Queue (urgent)</button>` : ''}
         </div>
       </div>
@@ -15311,7 +15349,7 @@ function renderWaitingReplacement() {
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}${ledgerChipSpan('waiting', r)}</div>
           <div class="j-meta">${priorityBadge(r.priority)} <span style="font-size:11px;color:var(--muted)">waiting since ${r.date}</span>${waitingReason(r).label ? ' <span style="font-size:11px;font-weight:600;color:var(--navy)">\u00b7 ' + waitingReason(r).label + '</span>' : ''}</div>
         </div>
-        <button type="button" class="tb-btn" onclick="resumeWaitingReplacement('${r.request_id}')">Add Replacement SN →</button>
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><button type="button" class="tb-btn" onclick="resumeWaitingReplacement('${r.request_id}')">Add Replacement SN →</button><div style="display:flex;gap:6px">${unitEditPencil(r.request_id)}${waitDeleteButton(r.request_id)}</div></div>
       </div>
     </div>`).join('');
 }
@@ -25069,6 +25107,11 @@ async function confirmVoid() {
     });
     if (voidRecErr) toast(`⚠ ${pendingVoidId} voided, but the reason record failed to save — tell Isaac to note it manually.`);
     await logAudit('void', 'Record voided', `${pendingVoidId} · Reason: ${reason} · ${notes.slice(0,60)}`, pendingVoidId, sr.app_sn, APP.session.name);
+    if (voidAlsoClearAlertSn && sr.app_sn && voidAlsoClearAlertSn === sr.app_sn) {
+      const open = (APP.data.priorityAlerts || []).filter(a => (a.app_sn || '').toUpperCase() === sr.app_sn.toUpperCase() && !a.resolved);
+      for (const a of open) { try { await api('resolve_priority_alert', { alert_id: a.alert_id }); } catch (e) {} }
+    }
+    voidAlsoClearAlertSn = '';
     toast(`${pendingVoidId} voided · Visible in Audit Log`);
   } else {
     // Correction — add a correction record linked to the original
@@ -25120,7 +25163,88 @@ async function confirmVoid() {
 // Client-requested (2026-08-17): admin-only quick edit for Backlog rows
 // (the pencil button) -- Clinic Name/Work Done only, see the modal's own
 // HTML comment for why App SN/SWID aren't included yet.
-function openBacklogEditModal(requestId) {
+function openBacklogEditModal(requestId) { openUnitEdit(requestId); }
+// Who may edit a unit's details: admins and anyone who triages the Ready Queue (Taylor).
+function canEditUnitDetails() { return !!APP.session && (APP.session.role === 'admin' || (typeof canTriageReadyQueue === 'function' && canTriageReadyQueue())); }
+function unitEditPencil(id) {
+  return canEditUnitDetails() ? `<button class="tb-btn" title="Edit clinic, doctor, email, SWID, serial and notes" aria-label="Edit unit details" style="padding:3px 7px" onclick="event.stopPropagation();openUnitEdit('${jsAttr(id)}')">${ICONS.pencil}</button>` : '';
+}
+let unitEditOrig = null;
+function openUnitEdit(id) {
+  if (!canEditUnitDetails()) { toast('Only an admin or a Ready Queue triager can edit this.'); return; }
+  const r = (APP.data.service || []).find(x => x.request_id === id);
+  if (!r) { toast('Record not found'); return; }
+  if (r.voided || r.status === 'Voided') { toast('This record was voided and can no longer be edited.'); return; }
+  const cust = (APP.data.customers || []).find(c => String(c.swid) === String(r.swid));
+  const o = { clinic: exportCellText(r.clinic), doctor: exportCellText(r.doctor || (cust && cust.primary_doctor) || ''), email: exportCellText((cust && cust.email) || ''), swid: (r.swid && String(r.swid) !== '0') ? String(r.swid) : '', sn: r.app_sn || '', notes: exportCellText(r.check_in_notes || '') };
+  unitEditOrig = Object.assign({ id }, o);
+  document.getElementById('ueRequestId').value = id;
+  document.getElementById('ueClinic').value = o.clinic; document.getElementById('ueDoctor').value = o.doctor; document.getElementById('ueEmail').value = o.email;
+  document.getElementById('ueSwid').value = o.swid; document.getElementById('ueSn').value = o.sn; document.getElementById('ueNotes').value = o.notes;
+  document.getElementById('unitEditModal').classList.add('show');
+}
+async function saveUnitEdit() {
+  const btn = document.getElementById('ueSaveBtn'); if (btn && btn.disabled) return;
+  const id = document.getElementById('ueRequestId').value, o = unitEditOrig;
+  const r = (APP.data.service || []).find(x => x.request_id === id);
+  if (!r || !o || o.id !== id) { toast('Record not found'); return; }
+  const clinic = document.getElementById('ueClinic').value.trim(), doctor = document.getElementById('ueDoctor').value.trim(), email = document.getElementById('ueEmail').value.trim();
+  const swidRaw = document.getElementById('ueSwid').value.trim(), sn = document.getElementById('ueSn').value.trim().toUpperCase(), notes = document.getElementById('ueNotes').value.trim();
+  if (!clinic) { toast('Clinic name required'); return; }
+  if (!sn) { toast('Applicator serial required'); return; }
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) { toast('That email does not look right.'); return; }
+  if (swidRaw && !/^\d+$/.test(swidRaw)) { toast('SWID must be a number.'); return; }
+  if (sn !== o.sn && !appSnLooksValid(sn, r.app_type, r.app_sn)) { toast('That does not look like a real Applicator Serial. Check it starts with a real type prefix (for example OP155S, OE035).'); return; }
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving\u2026'; }
+  try {
+    let swidNum = null;
+    if (swidRaw && swidRaw !== o.swid) {
+      const { data: c } = await sb.from('customers').select('swid').eq('swid', Number(swidRaw)).maybeSingle();
+      if (!c) { toast('That SWID is not on file. Check it, or have it added at check-in first.'); return; }
+      swidNum = Number(swidRaw);
+    }
+    if (sn !== o.sn) await sb.from('applicators').upsert({ app_sn: sn, app_type: r.app_type || '(unknown)', status: 'in_service' }, { onConflict: 'app_sn', ignoreDuplicates: true });
+    const patch = { clinic_name: clinic, app_sn: sn, doctor_name: doctor || null, check_in_notes: notes || null };
+    if (swidNum != null) patch.swid = swidNum;
+    if (o.notes && exportCellText(r.tech_notes || '') === o.notes) patch.tech_notes = notes || null;   // the check-in copy kept in tech_notes follows
+    const { data: updated, error } = await sb.from('service_requests').update(patch).eq('request_id', id).eq('voided', false).select('request_id');
+    if (error) { toast(friendlyError(error, 'Edit failed')); return; }
+    if (!updated || !updated.length) { toast('This record was voided and can no longer be edited.'); await refreshServiceData(); return; }
+    if (sn !== o.sn && o.sn) { try { await sb.from('billing_entries').update({ app_sn: sn }).eq('request_id', id).eq('app_sn', o.sn); } catch (e) {} }
+    const effSwid = swidNum != null ? swidNum : (o.swid ? Number(o.swid) : null);
+    const custPatch = {};
+    if (email !== o.email) custPatch.email = email || null;
+    if (doctor && doctor !== o.doctor) custPatch.doctor_name = doctor;
+    if (effSwid && Object.keys(custPatch).length) { const { error: ce } = await sb.from('customers').update(custPatch).eq('swid', effSwid); if (ce) toast(friendlyError(ce, 'Saved the unit, but the clinic record (doctor/email) did not update')); }
+    const changes = [];
+    [['Clinic', o.clinic, clinic], ['Doctor', o.doctor, doctor], ['Email', o.email, email], ['SWID', o.swid, swidNum != null ? String(swidNum) : o.swid], ['Serial', o.sn, sn], ['Notes', o.notes, notes]].forEach(([k, a, b]) => { if (a !== b) changes.push(k + ': "' + a + '" \u2192 "' + b + '"'); });
+    await logAudit('void', 'Unit details edited', id + ' \u00b7 ' + (changes.join(' \u00b7 ') || 'no change'), id, sn, APP.session.name);
+    toast(changes.length ? id + ' updated' : 'Nothing changed');
+    closeModal('unitEditModal');
+    await refreshServiceData(); try { await refreshCustomersData(); } catch (e) {}
+    ['renderBacklogTab', 'renderHeldTab', 'renderReadyQueueBody', 'renderTrtStockTab'].forEach(fn => { try { if (typeof window[fn] === 'function') window[fn](); } catch (e) {} });
+  } finally { if (btn) { btn.disabled = false; btn.textContent = 'Save \u2192'; } }
+}
+// Delete on a Waiting on Replacements row (admin): which of two things. Both void the waiting record through the existing Void flow (reason + notes + audit).
+let voidAlsoClearAlertSn = '';
+function waitDeleteButton(id) { return (APP.session && APP.session.role === 'admin') ? `<button type="button" class="tb-btn" style="color:var(--danger)" title="Delete from Waiting on Replacements" onclick="openWaitDelete('${jsAttr(id)}')">Delete</button>` : ''; }
+function openWaitDelete(id) {
+  if (!APP.session || APP.session.role !== 'admin') { toast('Only an admin can delete this.'); return; }
+  const r = (APP.data.service || []).find(x => x.request_id === id);
+  if (!r) { toast('Record not found'); return; }
+  document.getElementById('wdRequestId').value = id;
+  document.getElementById('wdDesc').textContent = (r.app_sn || 'No serial') + ' \u00b7 ' + exportCellText(r.clinic);
+  document.getElementById('waitDeleteModal').classList.add('show');
+}
+function waitDeleteChoose(alsoAlert) {
+  const id = document.getElementById('wdRequestId').value;
+  const r = (APP.data.service || []).find(x => x.request_id === id);
+  if (!r) { toast('Record not found'); return; }
+  closeModal('waitDeleteModal');
+  voidAlsoClearAlertSn = alsoAlert ? (r.app_sn || '') : '';
+  openVoidModal(id, 'waiting', (r.app_sn || 'No serial') + ' \u00b7 ' + exportCellText(r.clinic));
+}
+function openBacklogEditModalLegacy(requestId) {
   const r = APP.data.service.find(x => x.request_id === requestId);
   if (!r) { toast('Record not found'); return; }
   document.getElementById('beRequestId').value = requestId;
