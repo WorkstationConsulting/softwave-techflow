@@ -5486,6 +5486,7 @@ th,
               <div class="fg"><label class="fl">Applicator serial</label><input class="fi" id="ueSn" autocomplete="off" style="text-transform:uppercase"></div>
             </div>
             <div class="fg"><label class="fl">Check-in notes</label><textarea class="fi" id="ueNotes" rows="3" placeholder="For a TRT Stock unit with no origin, add: Came from (clinic name)"></textarea></div>
+            <div class="fg"><label class="fl">Move to</label><div style="display:flex;gap:8px"><select class="fi" id="ueMoveTo" style="flex:1"><option value="">Leave where it is</option><option value="NEEDS_SORTING">Needs Sorting</option><option value="READY">Ready Queue</option><option value="RTS">TRT Stock</option><option value="CREDIT_HOLD">Credit Hold</option><option value="OOO">Out of Order</option></select><button class="btn-g" type="button" onclick="moveUnitFromPanel()">Move</button></div></div>
             <div style="font-size:11px;color:var(--faint);line-height:1.5">Doctor and email are saved on the clinic's customer record, so they change for every unit of this clinic. A new SWID must already be on file. Every change is written to the Audit Log.</div>
           </div>
           <div class="modal-foot">
@@ -6011,7 +6012,7 @@ th,
            hardcoded to Taylor's name. -->
       <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);cursor:pointer;margin-top:10px">
         <input type="checkbox" id="editCanTriageReadyQueue" style="accent-color:var(--navy);width:14px;height:14px">
-        Can sort Ready Queue (Credit Hold / Needs Sorting / Out of Order / TRT Stock)
+        Intake desk (Taylor's role): Check-In, Credit Hold, sort and edit units in Needs Sorting / Ready Queue / TRT Stock, "Edit" instead of Grab, no electrical safety test
       </label>
       <!-- Added 2026-09-29. users.can_stage_ship already existed and was
            loaded on every sign-in, but had no toggle and was read nowhere --
@@ -10099,7 +10100,7 @@ function startSession(u, colorIdx=0) {
   // work and needs the other tabs same as a technician would.
   ['stabActive','stabAdhoc','stabHistory','stabImpSpread','stabRcDrafts','stabTrtStock'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.style.display = (u.name === 'Taylor') ? 'none' : '';
+    if (el) el.style.display = isIntakeDesk(u) ? 'none' : '';
   });
   // Perry's whole job is Final QC packing/shipping (see the Awaiting
   // Shipping panel in Admin Panel) -- he never grabs jobs from Ready Queue,
@@ -10126,14 +10127,14 @@ function startSession(u, colorIdx=0) {
   // replacement) units. Opened to admin too rather than building a
   // parallel admin-only view.
   const stabBacklogEl = document.getElementById('stabBacklog');
-  if (stabBacklogEl) stabBacklogEl.style.display = (u.name === 'Taylor' || u.role === 'tech' || u.role === 'admin') ? '' : 'none';
+  if (stabBacklogEl) stabBacklogEl.style.display = (isIntakeDesk(u) || u.role === 'tech' || u.role === 'admin') ? '' : 'none';
   // Check-In in My Work stays Taylor-only -- it's a genuine duplicate of
   // her Admin Panel form, not a general technician tool.
   const stabCheckInEl = document.getElementById('stabCheckIn');
-  if (stabCheckInEl) stabCheckInEl.style.display = (u.name === 'Taylor') ? '' : 'none';
+  if (stabCheckInEl) stabCheckInEl.style.display = isIntakeDesk(u) ? '' : 'none';
   // Taylor-only dedicated Credit Hold tab (2026-09-10 pt 2).
   const stabCreditHoldEl = document.getElementById('stabCreditHold');
-  if (stabCreditHoldEl) stabCreditHoldEl.style.display = (u.name === 'Taylor') ? '' : 'none';
+  if (stabCreditHoldEl) stabCreditHoldEl.style.display = isIntakeDesk(u) ? '' : 'none';
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
@@ -10241,6 +10242,8 @@ function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.
 // -- a real, independent, off-by-default permission (can_triage_ready_
 // queue, migration 76), granted per person via Team management, same
 // pattern as can_final_qc but without the automatic admin/billing grant.
+// The intake desk (Taylor's role: Check-In, sorting, editing units, no hands-on repair). It follows the Team Management checkbox "Can sort Ready Queue" (users.can_triage_ready_queue), never a name, so it can be switched on for anyone (Isaac 2026-10-20).
+function isIntakeDesk(u) { const id = (u && u.user_id) || (APP.session && APP.session.user_id); const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && x.can_triage_ready_queue); }
 function canTriageReadyQueue() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return !!(u && u.can_triage_ready_queue); }
 // Client-corrected (2026-09-11, real-time call): "not Taylor -- anyone who
 // has final QC [access to the electrical safety device], Taylor doesn't."
@@ -10254,7 +10257,7 @@ function canTriageReadyQueue() { const u=APP.data.users.find(x=>x.user_id===APP.
 // validation/sign-off, or the "Fill Electrical Safety & Generate" button
 // now calls this instead; canFinalQC() itself is untouched everywhere
 // else (Final QC Queue visibility, cartridges/tracking requirement).
-function hasElecSafetyAccess() { return canFinalQC() && APP.session?.name !== 'Taylor'; }
+function hasElecSafetyAccess() { return canFinalQC() && !isIntakeDesk(); }
 // Was byte-identical to canFinalQC(), so delegating Final QC capability to
 // a tech (a real, distinct permission granted via Team management) also
 // silently gave them revenue visibility -- two conceptually different
@@ -13692,11 +13695,11 @@ function renderMyWork() {
   // renderMyRechargeHistory. APP.data.rechargeGenerations was previously
   // only ever populated by visiting the separate Recharge Sheet screen.
   refreshRechargeGenerations().then(renderMyRechargeHistory);
-  if (APP.session.name === 'Taylor' || APP.session.role === 'tech' || APP.session.role === 'admin') { renderBacklogTab(); renderHeldTab(); renderCreditHoldTab(); }
+  if (isIntakeDesk() || APP.session.role === 'tech' || APP.session.role === 'admin') { renderBacklogTab(); renderHeldTab(); renderCreditHoldTab(); }
   // Same today-default as the Admin Panel's Check-In (see renderAdmin) --
   // Taylor only has to touch this to backdate an entry, and it's re-applied
   // here since submitCheckInMyWork() clears the form after every submit.
-  if (APP.session.name === 'Taylor') {
+  if (isIntakeDesk()) {
     const mwDateArrivalEl = document.getElementById('mwCiDateArrival');
     if (mwDateArrivalEl && !mwDateArrivalEl.value) mwDateArrivalEl.value = localDateStr();
   }
@@ -13753,9 +13756,9 @@ function renderReadyQueueBody() {
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
             <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}${addedByBadge}</div>
-            ${canTriage ? readyQueueTriageButtons(r.request_id) : ''}${canEditUnitDetails() ? `<div style="margin-top:6px" onclick="event.stopPropagation()">${unitEditPencil(r.request_id)}</div>` : ''}
+            ${canTriage ? readyQueueTriageButtons(r.request_id) : ''}${(canEditUnitDetails() && !isIntakeDesk()) ? `<div style="margin-top:6px" onclick="event.stopPropagation()">${unitEditPencil(r.request_id)}</div>` : ''}
           </div>
-          <button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>
+          ${isIntakeDesk() ? `<button class="grab-btn" title="Edit this unit, or move it where it belongs" onclick="event.stopPropagation();openUnitEdit('${r.request_id}')">Edit →</button>` : `<button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>`}
         </div>`;
       }).join('');
 }
@@ -14032,7 +14035,7 @@ async function grabOrder(id) {
   }
   // Taylor's job is check-in/triage, not hands-on repair -- her Grab click
   // diverts to Backlog instead of claiming the job under her own name.
-  if (APP.session.name === 'Taylor') {
+  if (isIntakeDesk()) {
     const result = await api('move_to_backlog', {request_id:id});
     if (!result || result.status !== 'Backlog') return; // case already toasted the real error
     toast(id+' moved to Held Units');
@@ -15074,7 +15077,7 @@ function heldRowsHtml(rows, isMtsBacklog) {
       <td><div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
         ${(r.status === 'To MTS' || isMtsBacklog(r)) ? `
         <span style="font-size:11px;color:var(--faint)">Scan it in above once it's back</span>
-        ${APP.session?.name === 'Taylor'
+        ${isIntakeDesk()
           ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" title="Sent to MTS by mistake — put it back in the Ready Queue" onclick="sortTriageRow('${r.request_id}','WORK')">→ Ready Queue</button>`
           : `<button class="tb-btn" style="padding:3px 8px;font-size:11px" title="Sent to MTS by mistake / it's back and it's yours to finish" onclick="reclaimToActiveJobs('${r.request_id}')">↩ My Active Jobs</button>`}`
         : triageActionButtons(r.request_id, {'TRT Stock':'RTS','Out of Order':'OOO','Credit Hold':'CREDIT_HOLD'}[r.status] || '')}
@@ -18393,7 +18396,7 @@ function renderRtsPanel() {
 // button is omitted -- 'NEEDS_SORTING' | 'OOO' | 'RTS' | 'CREDIT_HOLD' |
 // '' (Held tab passes the row's own status-derived dest per row).
 function triageActionButtons(requestId, here) {
-  const isTaylor = APP.session?.name === 'Taylor';
+  const isTaylor = isIntakeDesk();
   const btn = (d, label) => d === here ? '' :
     `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="sortTriageRow('${requestId}','${d}')">${label}</button>`;
   const claim = isTaylor
@@ -18433,7 +18436,7 @@ async function sortTriageRow(requestId, dest) {
   // the case the 2026-09-10 claim-on-sort fix directly above was built for)
   // still claims it. TRT Stock ('RTS') is unaffected either way -- it never
   // enters the Ready Queue, goes straight to stock.
-  const sorterIsTaylor = APP.session?.name === 'Taylor';
+  const sorterIsTaylor = isIntakeDesk();
   // Client-requested (2026-09-10 pt 2, Isaac): the old Refurb / Repair /
   // Refurb+Repair three-way split at sort time is collapsed to ONE action
   // ('WORK') -- the work-type decision moves to whoever actually does the
@@ -25202,7 +25205,14 @@ function openUnitEdit(id) {
   document.getElementById('ueRequestId').value = id;
   document.getElementById('ueClinic').value = o.clinic; document.getElementById('ueDoctor').value = o.doctor; document.getElementById('ueEmail').value = o.email;
   document.getElementById('ueSwid').value = o.swid; document.getElementById('ueSn').value = o.sn; document.getElementById('ueNotes').value = o.notes;
+  const mv = document.getElementById('ueMoveTo'); if (mv) mv.value = '';
   document.getElementById('unitEditModal').classList.add('show');
+}
+async function moveUnitFromPanel() {
+  const id = document.getElementById('ueRequestId').value, dest = document.getElementById('ueMoveTo').value;
+  if (!dest) { toast('Pick where to move it first.'); return; }
+  closeModal('unitEditModal');
+  await sortTriageRow(id, dest);
 }
 async function saveUnitEdit() {
   const btn = document.getElementById('ueSaveBtn'); if (btn && btn.disabled) return;
