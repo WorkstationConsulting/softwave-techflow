@@ -5485,7 +5485,7 @@ th,
               <div class="fg"><label class="fl">SWID</label><input class="fi" id="ueSwid" inputmode="numeric" autocomplete="off"></div>
               <div class="fg"><label class="fl">Applicator serial</label><input class="fi" id="ueSn" autocomplete="off" style="text-transform:uppercase"></div>
             </div>
-            <div class="fg"><label class="fl">Check-in notes</label><textarea class="fi" id="ueNotes" rows="3"></textarea></div>
+            <div class="fg"><label class="fl">Check-in notes</label><textarea class="fi" id="ueNotes" rows="3" placeholder="For a TRT Stock unit with no origin, add: Came from (clinic name)"></textarea></div>
             <div style="font-size:11px;color:var(--faint);line-height:1.5">Doctor and email are saved on the clinic's customer record, so they change for every unit of this clinic. A new SWID must already be on file. Every change is written to the Audit Log.</div>
           </div>
           <div class="modal-foot">
@@ -8025,6 +8025,9 @@ async function demoApi(action, p) {
       const isCreditHold = dest === 'credit_hold';
       const swid = isTrtStock ? 0 : (p.swid ? parseInt(p.swid) : null);
       const clinicName = isTrtStock ? 'TRT Stock' : (p.clinic || 'Unknown');
+      // Alexa 2026-10-20: a unit checked in to TRT Stock is stored as 'TRT Stock', which used to throw the typed clinic away. Keep it, as a note the stock screens read.
+      const cameFromClinic = (isTrtStock && p.clinic && !clinicIsTrtStock(p.clinic) && String(p.clinic).trim().toLowerCase() !== 'unknown') ? String(p.clinic).trim() : '';
+      const intakeNotes = cameFromClinic ? ((p.notes ? p.notes + ' | ' : '') + 'Came from ' + cameFromClinic) : (p.notes || null);
       // customers and applicators are independent tables -- upserting them
       // one after another paid two full network round trips for no reason
       // (measured: ~300-700ms each against this project). Both still have
@@ -8089,7 +8092,7 @@ async function demoApi(action, p) {
         // copy nothing else ever writes to again -- Client History reads
         // THIS one for the check-in event from now on, so it survives
         // regardless of what a tech later does to tech_notes.
-        customer_reported_shock: p.shock_reported || null, tech_notes: p.notes || null, check_in_notes: p.notes || null,
+        customer_reported_shock: p.shock_reported || null, tech_notes: intakeNotes, check_in_notes: intakeNotes,
         cartridges_received: p.cartridges || null,
         // Client-requested (2026-09-08 call): billing needs to tell an
         // Ad-Hoc row from a normal Check-In row apart. p.ad_hoc already
@@ -14693,6 +14696,7 @@ function renderTrtStockTab() {
       <div class="rr-body">
         <div class="rr-name">${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${r.date})</span>`:''}</div>
+        ${stockOrigin(r) ? `<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ${stockOrigin(r)}</div>` : ''}
         <div onclick="event.stopPropagation()">${trtStockShockEditHtml(r)}</div>
       </div>
       <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()">${unitEditPencil(r.request_id)}<button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button></div>
@@ -15034,12 +15038,27 @@ const HELD_STATUSES = ['TRT Stock','Credit Hold','Out of Order','To MTS','Return
 // is separate information and is shown separately. Display only: the stored name is untouched
 // (it is renamed when the unit is grabbed, see grab_from_stock). Already-escaped text in, so
 // no escaping here.
+// Where a unit in TRT Stock came from (Alexa 2026-10-20). In order: the unit's own clinic name, the "Returned to TRT Stock from" note, the "Came from" note written at check-in,
+// then the unit's earlier jobs under the same serial. Text is already escaped (mapServiceRow); '' when nothing records it.
+function stockOrigin(r) {
+  const own = r.clinic || '';
+  if (own && !clinicIsTrtStock(own)) return own;
+  const ret = /Returned to TRT Stock from ([^|]+?)(?: \u00b7 [^|\u00b7]+)?(?:\||$)/.exec(r.tech_notes || '');
+  if (ret) return ret[1];
+  const mk = /(?:^|\| )Came from ([^|\u00b7]+?)\s*(?:\||$)/;
+  const cf = mk.exec(r.tech_notes || '') || mk.exec(r.check_in_notes || '');
+  if (cf) return cf[1];
+  const prev = (APP.data.service || []).filter(x => x.request_id !== r.request_id && x.app_sn && x.app_sn === r.app_sn && historyIsLive(x) && x.clinic && !clinicIsTrtStock(x.clinic) && x.status !== 'Merged')
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))[0];
+  return prev ? prev.clinic : '';
+}
 function stockPileClinicHtml(r) {
   const name = r.clinic || '';
   if (!name || clinicIsTrtStock(name)) {
     // units returned with "Complete service" carry their origin in the note (the stored name is TRT Stock)
     const m = /Returned to TRT Stock from ([^|]+?)(?: \u00b7 (replaced by [^|\u00b7]+|No replacement yet[^|]*|replacement [^|]+))?(?:\||$)/.exec(r.tech_notes || '');
-    const origin = m ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ' + m[1] + (m[2] ? ' \u00b7 ' + m[2] : '') + '</div>' : '';
+    const fb = m ? '' : stockOrigin(r);
+    const origin = m ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ' + m[1] + (m[2] ? ' \u00b7 ' + m[2] : '') + '</div>' : (fb ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ' + fb + '</div>' : '');
     return (name || 'TRT Stock') + origin + ledgerChipSpan('stock', r);
   }
   return 'TRT Stock<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ' + name + '</div>' + ledgerChipSpan('stock', r);
@@ -19919,6 +19938,8 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
     const priorClinic = checkInClinicConflict(sn, clinicTyped);
     if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckIn(dest, true)); return; }
   }
+  const ciClinicTyped = document.getElementById('ciClinic').value.trim();
+  const rtsNoOrigin = dest === 'rts' && (!ciClinicTyped || clinicIsTrtStock(ciClinicTyped));
   const btns = ['ciSubmitBtn','ciBtnOoo','ciBtnRts','ciBtnSorting','ciBtnCreditHold'].map(id => document.getElementById(id));
   if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the buttons submits the same form
   btns.forEach(b => { if (b) b.disabled = true; });
@@ -19946,7 +19967,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
     if (ciSnUnknownEl) { ciSnUnknownEl.checked = false; syncReplSnUnknown('ciSn','ciSnUnknown'); toggleSnUnknownReason('ciSnUnknownReasonRow','ciSnUnknown'); }
     document.getElementById('ciCreditHoldNotice').innerHTML = '';
     updateTrtStockFieldHints('ci'); // Clinic field just got cleared -- reset the N/A dimming too
-    toast(CI_DEST_LABELS[dest] || 'Checked in');
+    toast((CI_DEST_LABELS[dest] || 'Checked in') + (rtsNoOrigin ? ' · no clinic was typed, so this stock unit will not say who it came from' : ''));
     renderAdmin();
   } finally {
     if (clickedBtn) clickedBtn.textContent = clickedLabel;
