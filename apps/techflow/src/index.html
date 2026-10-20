@@ -5600,7 +5600,7 @@ th,
           <div class="p-hd"><span class="p-title">Awaiting Confirmation</span><span class="p-meta">shipped · not yet physically confirmed</span>
             <button class="tb-btn" id="scanShipBulkBtn" style="margin-left:auto;padding:5px 12px;background:var(--navy);color:#fff;border-color:transparent" onclick="confirmSelectedShipments()" disabled>Confirm selected</button></div>
           <div class="tbl-wrap" style="max-height:420px">
-            <table><thead><tr><th style="width:28px"><input type="checkbox" id="scanShipAll" autocomplete="off" onchange="toggleShipAll(this.checked)" title="Select all with a tracking number"></th><th>App SN</th><th>Clinic</th><th>Work</th><th>Tracking #</th><th>Shipped</th></tr></thead>
+            <table><thead><tr><th style="width:28px"><input type="checkbox" id="scanShipAll" autocomplete="off" onchange="toggleShipAll(this.checked)" title="Select all with a tracking number"></th><th>App SN</th><th>Clinic</th><th>Work</th><th>Tracking #</th><th>Tracking added</th></tr></thead>
             <tbody id="scanShipQueueBody"></tbody></table>
           </div>
         </div>
@@ -12938,6 +12938,12 @@ async function confirmSelectedShipments() {
   if (res && res.ok) { ids.forEach(i => shipSel.delete(i)); toast(res.units + ' shipment' + (res.units === 1 ? '' : 's') + ' confirmed'); }
   renderScanShipQueue();
 }
+// The day (and time) the tracking number was entered: billing_entries.sent_out_at in New York time. NOT the check-in date. Blank-safe: a pickup or a row with no tracking yet shows a dash.
+function trackingAddedText(r) {
+  if (!r || !r.shipped_date) return '—';
+  const t = r.sent_out_at_raw ? new Date(r.sent_out_at_raw).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) : '';
+  return escapeHtml(r.shipped_date) + (t ? ' · ' + escapeHtml(t) : '');
+}
 function renderScanShipQueue() {
   renderScanShipConfirmed();
   const queue = APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at && !shipRowIsReplacementShadow(r));
@@ -12951,7 +12957,7 @@ function renderScanShipQueue() {
         <td class="mono">${shipSerialHtml(r)}</td><td>${r.clinic||'Unknown'}</td>
         <td>${workBadge(r.work_done)}</td>
         <td class="mono">${r.tracking||(r.priority === 'Pickup' ? 'Pickup' : '<span style="color:var(--danger)">no tracking #</span>')}</td>
-        <td style="font-size:11px;color:var(--muted)">${r.date||''}</td>
+        <td style="font-size:11px;color:var(--muted)">${trackingAddedText(r)}</td>
       </tr>`).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing waiting to be confirmed</td></tr>';
   }
   const bb = document.getElementById('scanShipBulkBtn');
