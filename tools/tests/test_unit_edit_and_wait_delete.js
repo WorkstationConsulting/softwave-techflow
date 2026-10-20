@@ -31,7 +31,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     as(taylor); buildNav();
     // ---- pencils by person
     const pencils = () => ({
-      ready: (() => { readyQueueCache = [APP.data.service[0]]; setSub(document.getElementById('stabReady'), 'sub-ready'); renderReadyQueueBody(); return document.querySelectorAll('#readyList [aria-label="Edit unit details"]').length; })(),
+      ready: (() => { readyQueueCache = [APP.data.service[0]]; setSub(document.getElementById('stabReady'), 'sub-ready'); renderReadyQueueBody(); return document.querySelectorAll('#readyList [aria-label="Edit unit details"], #readyList button[onclick^="event.stopPropagation();openUnitEdit"]').length; })(),
       trt: (() => { try { renderTrtStockTab(); } catch (e) { return -1; } return document.querySelectorAll('#trtStockList [aria-label="Edit unit details"], [aria-label="Edit unit details"]').length; })(),
       waiting: (() => { renderWaitingReplacement(); return document.querySelectorAll('#otherWaitingJobs [aria-label="Edit unit details"], #waitingReplacementJobs [aria-label="Edit unit details"]').length; })(),
     });
@@ -69,7 +69,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     return out;
   }, { users });
   await b.close();
-  ok(r.taylor.canEdit && r.taylor.ready >= 1 && r.taylor.waiting >= 1, 'Taylor sees the pencil on Ready Queue rows (' + r.taylor.ready + ') and Waiting rows (' + r.taylor.waiting + ')');
+  ok(r.taylor.canEdit && r.taylor.ready >= 1 && r.taylor.waiting >= 1, 'Taylor can open the edit panel from Ready Queue rows (pencil or the Edit button) (' + r.taylor.ready + ') and Waiting rows (' + r.taylor.waiting + ')');
   ok(r.taylor.trt >= 1, 'Taylor sees the pencil on TRT Stock rows (' + r.taylor.trt + ')');
   ok(!r.plain.canEdit && r.plain.ready === 0 && r.plain.waiting === 0, 'a plain tech (no admin, no triage) sees no pencil');
   ok(r.adminDelete >= 1 && r.plainDelete === 0 && r.taylorDelete >= 1, 'Delete shows for admins (Taylor is an admin) and not for a plain tech');
