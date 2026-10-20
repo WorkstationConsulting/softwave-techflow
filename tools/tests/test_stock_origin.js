@@ -24,7 +24,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     for (const u of pile) {
       const o = stockOrigin(u);
       const hay = [(u.tech_notes || ''), (u.check_in_notes || '')].join(' ## ');
-      const earlier = APP.data.service.filter(x => x.request_id !== u.request_id && x.app_sn && x.app_sn === u.app_sn && historyIsLive(x) && x.clinic && !clinicIsTrtStock(x.clinic) && x.status !== 'Merged').map(x => x.clinic);
+      const earlier = APP.data.service.filter(x => x.request_id !== u.request_id && x.app_sn && x.app_sn === u.app_sn && historyIsLive(x) && x.clinic && !clinicIsTrtStock(x.clinic) && x.status !== 'Merged' && String(x.date || '') <= String(u.date || '')).map(x => x.clinic);
       if (o && clinicIsTrtStock(o)) out.bad.push([u.app_sn, 'says TRT Stock', o]);
       if (o) {
         const legit = (u.clinic && !clinicIsTrtStock(u.clinic) && o === u.clinic) || hay.includes(o) || earlier.includes(o);
@@ -35,6 +35,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
         if (earlier.length || /Returned to TRT Stock from|(?:^|\| )Came from /.test(hay)) out.bad.push([u.app_sn, 'blank but recorded', earlier[0] || hay.slice(0, 60)]);
       }
     }
+    // direction: a clinic job that happened AFTER the unit went to stock is where it WENT, never where it came from
+    { const stock = mapServiceRow({ request_id: 'SW-D001', app_sn: 'OP155S99D01', clinic_name: 'TRT Stock', swid: 0, status: 'stocked', checked_in_at: '2026-10-10T13:00:00Z', voided: false }, {}); const later = mapServiceRow({ request_id: 'SW-D002', app_sn: 'OP155S99D01', clinic_name: 'Later Clinic', swid: 5, status: 'shipped', checked_in_at: '2026-10-18T13:00:00Z', voided: false }, {}); const before = mapServiceRow({ request_id: 'SW-D003', app_sn: 'OP155S99D01', clinic_name: 'Earlier Clinic', swid: 6, status: 'shipped', checked_in_at: '2026-10-01T13:00:00Z', voided: false }, {}); const keep = APP.data.service; APP.data.service = [stock, later]; out.dirLater = stockOrigin(stock); APP.data.service = [stock, later, before]; out.dirBoth = stockOrigin(stock); APP.data.service = keep; }
     // a synthetic unit: the three recorded sources, in order
     const mk = (id, extra) => mapServiceRow(Object.assign({ request_id: id, app_sn: 'OP155S99' + id.slice(-3), clinic_name: 'TRT Stock', swid: 0, status: 'stocked', work_done: 'RETURN TO STOCK', app_type: '350 S APP', checked_in_at: '2026-10-20T13:00:00Z', voided: false, priority: '2-Day' }, extra), {});
     const s1 = mk('SW-X001', { tech_notes: "late arrival | Came from O'Dell Chiropractic", check_in_notes: "late arrival | Came from O'Dell Chiropractic" });
@@ -60,6 +62,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await b.close();
   ok(r.pile > 20 && r.bad.length === 0, 'checked ' + r.pile + ' real units in the TRT Stock pile: never "TRT Stock", never invented, blank only when nothing records it ' + JSON.stringify(r.bad.slice(0, 3)));
   console.log('      pile ' + r.pile + ': ' + r.fromOwnName + ' from the unit\'s own clinic name, ' + r.fromNote + ' from a note, ' + r.fromHistory + ' from earlier jobs, ' + r.blank + ' still blank (nothing records where they came from)');
+  ok(r.dirLater === '' && r.dirBoth === 'Earlier Clinic', 'only a job BEFORE the stock entry can be the origin: later-only gives "' + r.dirLater + '", with an earlier one gives "' + r.dirBoth + '"');
   ok(r.synth.came === "O&#39;Dell Chiropractic" && r.synth.ret === 'Acru Health' && r.synth.none === '', 'the "Came from" note and the "Returned to TRT Stock from" note are both read, and a unit with neither is blank: ' + JSON.stringify(r.synth));
   ok(r.tab[0] && r.tab[0].includes('Came from O&#39;Dell Chiropractic') === false && /Came from O.Dell Chiropractic/.test(r.tab[0]) && !/Came from/.test(r.tab[1] || ''), 'the TRT Stock tab prints "Came from <clinic>" only where it is known: ' + JSON.stringify(r.tab));
   ok(/Came from O(&#39;|')Dell Chiropractic/.test(r.held), 'the held-units table prints it too: ' + r.held);

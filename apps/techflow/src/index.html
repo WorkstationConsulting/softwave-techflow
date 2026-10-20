@@ -15048,7 +15048,7 @@ function stockOrigin(r) {
   const mk = /(?:^|\| )Came from ([^|\u00b7]+?)\s*(?:\||$)/;
   const cf = mk.exec(r.tech_notes || '') || mk.exec(r.check_in_notes || '');
   if (cf) return cf[1];
-  const prev = (APP.data.service || []).filter(x => x.request_id !== r.request_id && x.app_sn && x.app_sn === r.app_sn && historyIsLive(x) && x.clinic && !clinicIsTrtStock(x.clinic) && x.status !== 'Merged')
+  const prev = (APP.data.service || []).filter(x => x.request_id !== r.request_id && x.app_sn && x.app_sn === r.app_sn && historyIsLive(x) && x.clinic && !clinicIsTrtStock(x.clinic) && x.status !== 'Merged' && String(x.date || '') <= String(r.date || ''))
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))[0];
   return prev ? prev.clinic : '';
 }
