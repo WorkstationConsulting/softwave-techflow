@@ -2996,6 +2996,20 @@ th,
   </div>
 </div>
 
+<div class="modal-bg" id="creditHoldAdHocModal">
+  <div class="modal-card" style="width:440px;max-width:94vw">
+    <div class="modal-hd"><div class="modal-title">On Credit Hold</div><button class="close-btn" onclick="creditHoldAdHocCancel()">✕</button></div>
+    <div class="modal-body">
+      <div class="alert-strip" id="chAdHocText">This unit is currently on credit hold. Confirm before proceeding.</div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-top:10px"><b>Continue</b> adds it to your Active Jobs. <b>Cancel</b> leaves it on Credit Hold and clears this form.</div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-g" style="margin:0;flex:1" onclick="creditHoldAdHocCancel()">Cancel</button>
+      <button class="btn-p" style="margin:0;flex:1" onclick="creditHoldAdHocContinue()">Continue →</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="noProviderFormModal">
   <div class="modal-card" style="width:420px">
     <div class="modal-hd"><div class="modal-title">No Provider Form Link</div><button class="close-btn" onclick="cancelNoProviderFormConfirm()">✕</button></div>
@@ -3811,6 +3825,7 @@ th,
                   <div class="fg" style="margin:0"><label class="fl">Outgoing Shock Count</label><div class="unit-input"><input class="fi" id="quShockOut" placeholder="e.g. 340,000" oninput="updateShockMatchWarning('quWorkDone','quShock','quShockOut','quShockWarn')"></div>
                     <div id="quShockWarn" style="display:none;margin-top:4px;font-size:11px;color:var(--warning)">⚠ Same as Actual Shock Count — double check this is really what went out on a refurb</div>
                   </div>
+                  <div class="fg" id="quElPosWrap" style="margin:0;display:none"><label class="fl">El_Pos <span style="color:var(--faint);font-weight:400">(Recharge Sheet §12) *</span></label><input class="fi" id="quElPos" placeholder="21000" inputmode="numeric" autocomplete="off" oninput="this.value=this.value.replace(/\D/g,'')"></div>
                   <div class="fg" style="margin:0"><label class="fl">Parts Replaced / Reason</label><div id="quPartsTags"></div></div>
                 </div>
                 <div class="wip-col" id="quCol-outgoing" style="display:none">
@@ -13299,6 +13314,15 @@ function openJobWhere(r) {
     'Credit Hold': 'on Credit Hold', 'Out of Order': 'in Out of Order', 'Failed QC': 'back in Active Jobs after a Final QC fail', 'Checked In': 'in the Ready Queue', 'Backlog': 'in Held Units' };
   return W[r && r.status] || 'already open';
 }
+// The click path to a unit that is sitting somewhere (Isaac 2026-10-20: "held units → credit hold → search sn / clinic → add to active jobs").
+function openJobPath(r) {
+  const P = { 'Credit Hold': 'Held Units → Credit Hold → search SN / clinic → add to Active Jobs', 'Out of Order': 'Held Units → Out of Order → search SN / clinic → add to Active Jobs',
+    'Needs Sorting': 'Held Units → Needs Sorting → sort it to the Ready Queue → Grab it', 'To MTS': 'Held Units → To MTS → scan it in when it is back → add to Active Jobs',
+    'Returned from MTS': 'Held Units → Returned from MTS → search SN / clinic → add to Active Jobs', 'Backlog': 'Held Units → find the row → Ready Queue or Active Jobs',
+    'TRT Stock': 'TRT Stock → search SN → Grab', 'Pending Final QC': 'Final QC → it is waiting for Leithan', 'Waiting for Carts': 'Waiting on Carts → find the row → → Active Jobs',
+    'Failed QC': 'My Active Jobs → it came back after a Final QC fail', 'Checked In': 'Ready Queue → Grab', 'In Progress': 'My Active Jobs (or the tech who has it)' };
+  return P[r && r.status] || '';
+}
 function stockUnitStatusNote(r, rows, ix) {
   if (!r || r.status !== 'Shipped' || r.tracking || r.confirmed_shipped_at || r.priority === 'Pickup' || r.replacement_sn) return null;
   const list = rows || APP.data.service || [];
@@ -17419,7 +17443,10 @@ function setRepairTags(containerId, selectedCsv) {
   document.querySelectorAll('#'+containerId+' .hf-btn').forEach(el => el.classList.toggle('on', selected.has(el.dataset.tag)));
 }
 
+// El_Pos (Recharge Sheet §12) is asked for on a Refurb or Repair+Refurb (Isaac 2026-10-20).
+function syncQuElPos() { const el = document.getElementById('quElPosWrap'); if (!el) return; const w = (document.getElementById('quWorkDone')?.value || '').toUpperCase(); el.style.display = (w === 'REFURB' || w === 'REPAIR-REFURB') ? '' : 'none'; }
 function toggleWorkFields() {
+  syncQuElPos();
   const w = (document.getElementById('quWorkDone')?.value||'').toUpperCase();
   autoFillOutgoingShockPct(w, document.getElementById('ahType')?.value, 'quShockOut');
   updateShockMatchWarning('quWorkDone', 'quShock', 'quShockOut', 'quShockWarn');
@@ -17525,6 +17552,7 @@ function fillAdHocFromMatch(sr) {
   if (clinicEl && !clinicEl.value) clinicEl.value = sr.clinic || '';
   const typeEl = document.getElementById('ahType');
   if (typeEl && !typeEl.value) typeEl.value = sr.app_type || '';
+  const quElPosEl = document.getElementById('quElPos'); if (quElPosEl && sr.el_pos && !quElPosEl.value) quElPosEl.value = exportCellText(sr.el_pos);
   const wdEl = document.getElementById('quWorkDone');
   if (wdEl && sr.work_done && !wdEl.value) {
     wdEl.value = sr.work_done;
@@ -17665,6 +17693,12 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     toast(`This job is already open, ${openJobWhere(sr)}. Update it from there so it is not duplicated.`);
     return;
   }
+  if (!wasNewEntry && sr && sr.status === 'Credit Hold' && creditHoldAdHocOkId !== id) {
+    openCreditHoldAdHocConfirm(sr.app_sn || '', () => { creditHoldAdHocOkId = id; saveQuickUpdate(markDone, skipProviderCheck, waitingForReplacement); });
+    return;
+  }
+  const claimFromCreditHold = !wasNewEntry && !!sr && sr.status === 'Credit Hold' && creditHoldAdHocOkId === id;
+  creditHoldAdHocOkId = null;
   const workDone = document.getElementById('quWorkDone').value;
   const replacementSn = document.getElementById('quReplacementSn')?.value.trim()||'';
   const replacementType = document.getElementById('quReplacementType')?.value||'';
@@ -17740,6 +17774,8 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     }
   }
 
+  const quElPosVal = document.getElementById('quElPos')?.value.trim() || '';
+  if (markDone && ['REFURB','REPAIR-REFURB'].includes(w) && !quElPosVal) { toast('El_Pos is required for a Refurb before it goes to Final QC (it prints on the Recharge Sheet).'); document.getElementById('quElPos')?.focus(); return; }
   const providerLink = document.getElementById('quProviderLink')?.value.trim()||'';
   if (markDone && !providerLink && !skipProviderCheck) {
     openNoProviderFormConfirm(id, sr?.app_sn||'', () => saveQuickUpdate(markDone, true));
@@ -17755,6 +17791,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     parts_replaced: getRepairTags('quPartsTags'),
     tech_notes: document.getElementById('ahNotes').value,
     provider_form_link: providerLink,
+    ...(quElPosVal ? { el_pos: quElPosVal } : {}),
     replacement_sn: replacementSn.toUpperCase(),
     replacement_app_type: replacementType,
     outgoing_service_job_id: findOutgoingServiceJobId(replacementSn.toUpperCase(), id),
@@ -17792,10 +17829,10 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // Not already this tech's active job -- claim it into Active Jobs at the
   // same time as saving the work, instead of leaving it sitting wherever it
   // was (Ready Queue/Backlog/etc.) under the old status.
-  else if (wasNewEntry && (!sr || sr.status !== 'In Progress')) params.status = 'In Progress';
+  else if ((wasNewEntry || claimFromCreditHold) && (!sr || sr.status !== 'In Progress')) params.status = 'In Progress';
   // Save Update only saves what was typed (Isaac 2026-10-09): on an existing job that is not already this person's own active job it neither
   // claims it nor moves it (no status, no technician); the job stays exactly where it was.
-  if (!wasNewEntry && !(sr && sr.status === 'In Progress' && sr.technician === APP.session.name)) { delete params.technician; delete params.technician_id; }
+  if (!wasNewEntry && !claimFromCreditHold && !(sr && sr.status === 'In Progress' && sr.technician === APP.session.name)) { delete params.technician; delete params.technician_id; }
   // SCRAP always overrides -- never goes through Done/Pending Final QC or
   // sits In Progress, straight to Out of Order regardless of which button
   // was clicked (client-requested 2026-08-15).
@@ -18713,8 +18750,10 @@ function doAhLookup() {
     fillAdHocFromMatch(openMatch);
     updateAhSubmitBtnLabel();
     notice.innerHTML = (openMatch.technician && openMatch.technician !== APP.session.name)
-      ? `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} This job is already open, ${openJobWhere(openMatch)} — saving will be blocked so it is not duplicated.</div>`
-      : `<div class="confirm-strip" style="margin:0">Open job found — fields filled in below, saving will update it.</div>`;
+      ? `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} This job is already open, ${openJobWhere(openMatch)} — saving will be blocked so it is not duplicated.${openJobPath(openMatch) ? ' <b>Find it:</b> ' + openJobPath(openMatch) : ''}</div>`
+      : openMatch.status === 'Credit Hold'
+      ? `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} ${sn} is currently <b>on Credit Hold</b> (${openJobPath(openMatch)}). Saving here will ask you to confirm first, then add it to your Active Jobs.</div>`
+      : `<div class="confirm-strip" style="margin:0">Open job found, ${openJobWhere(openMatch)} — fields filled in below. Saving updates what you typed but does not move it.${openJobPath(openMatch) ? ' <b>To move it:</b> ' + openJobPath(openMatch) : ''}</div>`;
     return;
   }
 
@@ -19531,6 +19570,22 @@ async function applyFinalQcSerialTypo(r, reason) {
 // field. onConfirm re-runs the same save with a bypass flag so it doesn't
 // loop back into this same check.
 let pendingNoProviderConfirm = null;
+// Ad-Hoc on a unit that is on Credit Hold: confirm first (Isaac 2026-10-20). Continue claims it into Active Jobs; Cancel leaves it where it is.
+let creditHoldAdHocPending = null, creditHoldAdHocOkId = null;
+function openCreditHoldAdHocConfirm(sn, onContinue) {
+  creditHoldAdHocPending = onContinue;
+  const t = document.getElementById('chAdHocText'); if (t) t.textContent = (sn ? sn + ' is' : 'This unit is') + ' currently on credit hold. Confirm before proceeding.';
+  document.getElementById('creditHoldAdHocModal').classList.add('show');
+}
+function creditHoldAdHocContinue() { const cb = creditHoldAdHocPending; creditHoldAdHocPending = null; closeModal('creditHoldAdHocModal'); if (cb) cb(); }
+function creditHoldAdHocCancel() {
+  creditHoldAdHocPending = null; creditHoldAdHocOkId = null; closeModal('creditHoldAdHocModal');
+  ['ahSn', 'ahClinic', 'ahSwid', 'ahNotes'].forEach(i => { const e = document.getElementById(i); if (e) e.value = ''; });
+  const t = document.getElementById('ahType'); if (t) { t.value = ''; t.disabled = false; }
+  ['quWorkDone', 'quWorkPerformed', 'quOutcome'].forEach(i => { const e = document.getElementById(i); if (e) e.value = ''; });
+  try { doAhLookup(); } catch (e) {}
+  toast('Left on Credit Hold. Nothing was changed.');
+}
 function openNoProviderFormConfirm(requestId, appSn, onConfirm) {
   pendingNoProviderConfirm = { requestId, appSn, onConfirm };
   document.getElementById('noProviderFormModal').classList.add('show');
