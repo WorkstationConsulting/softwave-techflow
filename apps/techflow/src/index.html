@@ -12941,7 +12941,7 @@ function renderScanShipConfirmed() {
     return `<div class="ready-row">
       <div class="rr-body">
         <div class="rr-name"><span class="mono">${shipSerialHtml(r)}</span> \u00b7 ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
-        <div class="rr-meta"><span class="mono">${escapeHtml(r.tracking || 'no tracking #')}</span>${r.confirmed_shipped_by ? ' \u00b7 ' + escapeHtml(r.confirmed_shipped_by) : ''}${at ? ' \u00b7 ' + escapeHtml(at) : ''}</div>
+        <div class="rr-meta"><span class="mono">${escapeHtml(r.priority === 'Pickup' ? (r.tracking ? 'Picked up \u00b7 ' + r.tracking : 'Picked up') : (r.tracking || 'no tracking #'))}</span>${r.confirmed_shipped_by ? ' \u00b7 ' + escapeHtml(r.confirmed_shipped_by) : ''}${at ? ' \u00b7 ' + escapeHtml(at) : ''}</div>
       </div>
     </div>`;
   }, r => r.confirmed_shipped_at, true);
