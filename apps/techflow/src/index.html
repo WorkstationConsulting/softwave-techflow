@@ -25517,15 +25517,17 @@ function returnedUnitBillClinic(r) {
 function exportCellText(v) {
   return String(v == null ? '' : v).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 }
-// Export wording for a unit that was HERE and went to MTS (Isaac 2026-10-21). "Replacement for app not here" is only for a unit that is not in the building at all.
-// Returns the overriding text for 'What was done?' and 'Outcome', or {} when the row is not one of these. Wording only; nothing stored changes.
+// Export wording for units that went to MTS and for replacement records (Isaac 2026-10-21): "replacement for app not here" is only for a unit that is not in the building at all.
+// His five terms, derived from what is already recorded: Replacement for unit here | Replacement for app not here | Sent to MTS waiting for replacement | Sent to MTS replaced | Sent to MTS doesn't need replacement.
+// Returns the overriding text for 'What was done?' and 'Outcome', or {} when the row is none of these (a clinic unit at MTS with no replacement is left as it was). Wording only; nothing stored changes.
 function exportKeptReplacedLabels(r) {
   const o = fulfillmentOriginal(r);
-  if (o) return { work_done: 'REPLACEMENT \u00b7 UNIT KEPT AND REPLACED (original ' + o.app_sn + ')', outcome: 'Unit kept and replaced' };
+  if (o) return { work_done: 'REPLACEMENT FOR UNIT HERE (original ' + o.app_sn + ')', outcome: 'Replacement for unit here' };
   if (/SENT TO MTS/i.test(r.work_done || '')) {
     const rsn = String(r.replacement_sn || '').trim();
-    if (rsn) return { work_done: r.work_done + ' \u00b7 UNIT KEPT AND REPLACED (replacement ' + rsn + ')' };
-    if (['To MTS', 'Waiting for Replacement', 'Backlog'].includes(r.status)) return { work_done: r.work_done + ' \u00b7 UNIT KEPT / NOT REPLACED YET' };
+    if (rsn) return { work_done: r.work_done + ' \u00b7 REPLACED (replacement ' + rsn + ')' };
+    if (r.status === 'Waiting for Replacement' || r.status === 'Backlog') return { work_done: r.work_done + ' \u00b7 WAITING FOR REPLACEMENT' };
+    if (r.status === 'To MTS' && clinicIsTrtStock(r.clinic)) return { work_done: r.work_done + ' \u00b7 DOES NOT NEED REPLACEMENT' };
   }
   return {};
 }
