@@ -14,6 +14,8 @@ global.APP = { data: { service: [] } };
 eval(grab('trtStockWorkFromNotes'));
 eval(grab('replacementJobFor'));
 eval(grab('isStockServiceJob'));
+eval(grab('isFulfillmentRecord'));
+eval(grab('fulfillmentOriginal'));   // techActivityWorkLabel names a replacement's original unit (Isaac 2026-10-21)
 eval(grab('techActivityWorkLabel'));
 
 let fails = 0;

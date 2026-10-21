@@ -13987,7 +13987,8 @@ function buildWorkDoneHtml(r) {
     jiField('Clinic', r.clinic),
   ].join('');
   const workRows = [
-    jiField('Work / Service Type', r.work_done ? workBadge(r.work_done) : ''),
+    jiField('Work / Service Type', r.work_done ? workBadge(fulfillmentOriginal(r) ? 'REPLACEMENT' : r.work_done) : ''),
+    ...(fulfillmentOriginal(r) ? [jiField('Replacing', `<span class="mono">${escapeHtml(fulfillmentOriginal(r).app_sn)}</span> \u00b7 ${fulfillmentOriginal(r).status === 'To MTS' ? 'sent to MTS' : 'was here'}`)] : []),
     jiField('Technician', escapeHtml(r.technician)),
     jiField('Customer-Reported Shock Count', r.shock_reported),
     jiField('Actual Shock Count', r.shock_actual),
@@ -18883,8 +18884,20 @@ function trtStockUsedForText(r) {
   return 'Used for replacement for ' + u.clinic + (u.replacedSn ? ' \u00b7 replaced ' + u.replacedSn : '') + ' \u00b7 ' + u.jobId;
 }
 
+// A replacement fulfillment record (no serial of its own, work type "REPLACEMENT FOR APP NOT HERE") whose clinic's OWN unit is on file: a live job with the same replacement serial for the same clinic.
+// "App not here" is wrong for it (the unit was here and went to MTS), so Tech Activity names the original instead (Isaac 2026-10-21). Display only: the stored work type drives billing and Final QC and is never changed.
+function fulfillmentOriginal(r) {
+  if (!isFulfillmentRecord(r)) return null;
+  const rsn = String(r.replacement_sn || '').trim().toUpperCase();
+  return (APP.data.service || []).filter(x => x && !x.voided && x.request_id !== r.request_id && x.app_sn && String(x.replacement_sn || '').trim().toUpperCase() === rsn && x.clinic === r.clinic && !isFulfillmentRecord(x))
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))[0] || null;
+}
+function replacementForText(r, o) {
+  return 'Replacement for ' + o.app_sn + (o.status === 'To MTS' ? ' \u00b7 original sent to MTS' : ' \u00b7 original was here') + ' \u00b7 replacement sent ' + String(r.replacement_sn || '').trim();
+}
 // What a job should read as on Tech Activity.
 function techActivityWorkLabel(r) {
+  if (fulfillmentOriginal(r)) return 'REPLACEMENT (original was here)';
   const base = r.work_done || 'Not set';
   const stockWork = trtStockWorkFromNotes(r);
   if (stockWork) return base + ' (TRT Stock \u00b7 ' + stockWork + ')';
@@ -18961,7 +18974,8 @@ function showTechActivityDetail(i) {
     ? '<div class="empty-state">Nothing recorded for this technician on that day</div>'
     : list.map(r => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
         <div class="rr-body">
-          <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(isStockServiceJob(r) ? 'TRT Stock' : (r.clinic || 'Unknown clinic'))}</div>
+          <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || (fulfillmentOriginal(r) || {}).app_sn || 'No serial')}</span> \u00b7 ${escapeHtml(isStockServiceJob(r) ? 'TRT Stock' : (r.clinic || 'Unknown clinic'))}</div>
+          ${(() => { const o = fulfillmentOriginal(r); return o ? `<div class="rr-meta" style="color:var(--navy);font-weight:600">${escapeHtml(replacementForText(r, o))}</div>` : ''; })()}
           ${(() => { const t = trtStockUsedForText(r); return t ? `<div class="rr-meta" style="color:var(--navy);font-weight:600">${escapeHtml(t)}</div>` : ''; })()}
           <div class="rr-meta">${escapeHtml(techActivityWorkLabel(r))} \u00b7 ${new Date(r.work_completed_at).toLocaleTimeString(undefined, {timeZone:'America/New_York', hour:'numeric', minute:'2-digit'})} \u00b7 ${r.request_id}</div>
         </div>
