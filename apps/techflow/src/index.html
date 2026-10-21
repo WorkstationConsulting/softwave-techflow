@@ -18895,6 +18895,16 @@ function fulfillmentOriginal(r) {
 function replacementForText(r, o) {
   return 'Replacement for ' + o.app_sn + (o.status === 'To MTS' ? ' \u00b7 original sent to MTS' : ' \u00b7 original was here') + ' \u00b7 replacement sent ' + String(r.replacement_sn || '').trim();
 }
+// A stock unit's own work record that a clinic's replacement went out on is never Leithan's to QC (the outgoing unit is QC'd on the clinic's record), so it sits at "Pending Final QC" for good.
+// Once that replacement has shipped it is done: Tech Activity must not call it "at Final QC" (Isaac 2026-10-21). Display only; nothing stored changes.
+function stockJobReplacementShipped(r) {
+  if (!r || r.status !== 'Pending Final QC' || !isStockServiceJob(r)) return false;
+  const j = replacementJobFor(r);
+  return !!j && j.status === 'Shipped';
+}
+function techActivityStatusBadge(r) {
+  return stockJobReplacementShipped(r) ? '<span class="badge b-shipped">Used for replacement \u00b7 shipped</span>' : statusBadge(r.status, r);
+}
 // What a job should read as on Tech Activity.
 function techActivityWorkLabel(r) {
   if (fulfillmentOriginal(r)) return 'REPLACEMENT (original was here)';
@@ -18930,8 +18940,8 @@ function renderTechActivity() {
   // Only the status is trustworthy here: qc_result lives on Final QC history
   // rows, not on APP.data.service, so testing it would have silently counted
   // nothing and quietly understated the number.
-  const passed = rows.filter(r => r.status === 'Shipped').length;
-  const awaiting = rows.filter(r => r.status === 'Pending Final QC').length;
+  const passed = rows.filter(r => r.status === 'Shipped' || stockJobReplacementShipped(r)).length;
+  const awaiting = rows.filter(r => r.status === 'Pending Final QC' && !stockJobReplacementShipped(r)).length;
   const mini = (cls, val, label) => `<div class="kpi-mini ${cls}"><div class="kpi-mini-v">${val}</div><div class="kpi-mini-l">${label}</div></div>`;
   document.getElementById('techActivityTotals').innerHTML =
     mini('', rows.length, 'Jobs Completed') +
@@ -18979,7 +18989,7 @@ function showTechActivityDetail(i) {
           ${(() => { const t = trtStockUsedForText(r); return t ? `<div class="rr-meta" style="color:var(--navy);font-weight:600">${escapeHtml(t)}</div>` : ''; })()}
           <div class="rr-meta">${escapeHtml(techActivityWorkLabel(r))} \u00b7 ${new Date(r.work_completed_at).toLocaleTimeString(undefined, {timeZone:'America/New_York', hour:'numeric', minute:'2-digit'})} \u00b7 ${r.request_id}</div>
         </div>
-        <div style="flex-shrink:0">${statusBadge(r.status, r)}</div>
+        <div style="flex-shrink:0">${techActivityStatusBadge(r)}</div>
       </div>`).join('');
   document.getElementById('techActivityModal').classList.add('show');
 }
