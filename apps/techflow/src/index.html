@@ -4116,6 +4116,7 @@ th,
               <div class="fg" style="margin:0;grid-column:1/-1;display:none" id="mwCiTrtHint"><div style="border-left:3px solid var(--muted);padding:8px 12px;font-size:11px;color:var(--muted);background:var(--panel);border-radius:var(--r-sm)">TRT Stock unit — Priority/Cartridges/Shock % don't apply and can be left blank.</div></div>
               <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="mwCiMfgDate"></div>
               <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Check-In Notes</label><input class="fi" id="mwCiNotes" placeholder="Any notes at intake…"></div>
+              <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Provider Form Link <span style="color:var(--faint);font-weight:400">(optional, one link per unit)</span></label><input class="fi" id="mwCiProviderLink" placeholder="https://…" autocomplete="off"></div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
               <button class="primary-action" id="mwCiSubmitBtn" onclick="submitCheckInMyWork('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
@@ -4318,6 +4319,7 @@ th,
             <div class="fg" style="margin:0;grid-column:1/-1;display:none" id="ciTrtHint"><div style="border-left:3px solid var(--muted);padding:8px 12px;font-size:11px;color:var(--muted);background:var(--panel);border-radius:var(--r-sm)">TRT Stock unit — Priority/Cartridges/Shock % don't apply and can be left blank.</div></div>
             <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="ciMfgDate"></div>
             <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Check-In Notes</label><input class="fi" id="ciNotes" placeholder="Any notes at intake…"></div>
+            <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Provider Form Link <span style="color:var(--faint);font-weight:400">(optional, one link per unit)</span></label><input class="fi" id="ciProviderLink" placeholder="https://…" autocomplete="off"></div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="primary-action" id="ciSubmitBtn" onclick="submitCheckIn('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
@@ -5501,6 +5503,7 @@ th,
               <div class="fg"><label class="fl">Applicator serial</label><input class="fi" id="ueSn" autocomplete="off" style="text-transform:uppercase"></div>
             </div>
             <div class="fg"><label class="fl">Check-in notes</label><textarea class="fi" id="ueNotes" rows="3" placeholder="For a TRT Stock unit with no origin, add: Came from (clinic name)"></textarea></div>
+            <div class="fg"><label class="fl">Provider Form Link <span style="color:var(--faint);font-weight:400">(one link per unit)</span></label><input class="fi" id="ueProvider" placeholder="https://…" autocomplete="off"></div>
             <div class="fg"><label class="fl">Move to</label><div style="display:flex;gap:8px"><select class="fi" id="ueMoveTo" style="flex:1"><option value="">Leave where it is</option><option value="NEEDS_SORTING">Needs Sorting</option><option value="READY">Ready Queue</option><option value="RTS">TRT Stock</option><option value="CREDIT_HOLD">Credit Hold</option><option value="OOO">Out of Order</option></select><button class="btn-g" type="button" onclick="moveUnitFromPanel()">Move</button></div></div>
             <div style="font-size:11px;color:var(--faint);line-height:1.5">Doctor and email are saved on the clinic's customer record, so they change for every unit of this clinic. A new SWID must already be on file. Every change is written to the Audit Log.</div>
           </div>
@@ -8108,7 +8111,7 @@ async function demoApi(action, p) {
         // copy nothing else ever writes to again -- Client History reads
         // THIS one for the check-in event from now on, so it survives
         // regardless of what a tech later does to tech_notes.
-        customer_reported_shock: p.shock_reported || null, tech_notes: intakeNotes, check_in_notes: intakeNotes,
+        customer_reported_shock: p.shock_reported || null, tech_notes: intakeNotes, check_in_notes: intakeNotes, provider_form_link: p.provider_form_link || null,
         cartridges_received: p.cartridges || null,
         // Client-requested (2026-09-08 call): billing needs to tell an
         // Ad-Hoc row from a normal Check-In row apart. p.ad_hoc already
@@ -13780,9 +13783,9 @@ function renderReadyQueueBody() {
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
             <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}${addedByBadge}</div>
-            ${canTriage ? readyQueueTriageButtons(r.request_id) : ''}${(canEditUnitDetails() && !isIntakeDesk()) ? `<div style="margin-top:6px" onclick="event.stopPropagation()">${unitEditPencil(r.request_id)}</div>` : ''}
+            ${canTriage ? readyQueueTriageButtons(r.request_id) : ''}
           </div>
-          ${isIntakeDesk() ? `<button class="grab-btn" title="Edit this unit, or move it where it belongs" onclick="event.stopPropagation();openUnitEdit('${r.request_id}')">Edit →</button>` : `<button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>`}
+          <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()">${(canEditUnitDetails() && !isIntakeDesk()) ? unitEditPencil(r.request_id) : ''}${isIntakeDesk() ? `<button class="grab-btn" title="Edit this unit, or move it where it belongs" onclick="event.stopPropagation();openUnitEdit('${r.request_id}')">Edit →</button>` : `<button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>`}</div>
         </div>`;
       }).join('');
 }
@@ -13812,6 +13815,12 @@ function readyQueueTriageButtons(requestId) {
 // filter over the same already-loaded APP.data.service, not a new table.
 let jobIntakeModalRequestId = null;
 
+// How a unit was checked in (Isaac 2026-10-21): at intake (Taylor or anyone in the admin panel) or by a technician through Ad-Hoc, with their name.
+function checkedInByText(e) {
+  const who = e && e.checked_in_by ? techIdToName(e.checked_in_by) : '';
+  if (e && e.entry_source === 'ad_hoc') return 'Checked in by technician' + (who ? ' (' + escapeHtml(who) + ')' : '');
+  return 'Checked in at intake';
+}
 function showJobIntakeDetails(id) {
   const r = APP.data.service.find(x => x.request_id === id);
   if (!r) return;
@@ -13893,6 +13902,7 @@ function buildJobIntakeHtml(r) {
     // clinic account -- not a meaningful ID to show in that case.
     jiField('SWID', r.swid && r.swid !== '0' ? escapeHtml(r.swid) : ''),
     jiField('Contact / Doctor', r.doctor),
+    jiField('Checked in', checkedInByText(r)),
   ].join('');
 
   // "Prior replacement/history warning" -- there's no dedicated flag for
@@ -14972,13 +14982,13 @@ function renderBacklogTab() {
     const todayStr = localDateStr();
     const daysIn = r.date ? Math.max(0, Math.round((new Date(todayStr) - new Date(r.date)) / 86400000)) : null;
     const daysInColor = daysIn == null ? 'var(--faint)' : daysIn >= 14 ? 'var(--danger)' : daysIn >= 7 ? 'var(--warn)' : 'var(--muted)';
-    return `<tr>
+    return `<tr style="cursor:pointer" onclick="showJobIntakeDetails('${jsAttr(r.request_id)}')" title="Click for details">
       <td>${r.clinic||'Unknown'}${needsRepl ? ledgerChipSpan('waiting', r) : ''}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td>${r.work_done||''}${needsRepl?' <span class="badge b-pending" style="margin-left:4px">Waiting on replacement</span>':''}</td>
       <td style="color:${daysInColor};font-weight:${daysIn>=7?'700':'400'}">${daysIn == null ? '—' : daysIn+'d'}</td>
-      <td><div style="display:flex;gap:5px;flex-wrap:wrap">
+      <td onclick="event.stopPropagation()"><div style="display:flex;gap:5px;flex-wrap:wrap">
         ${needsRepl
           ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="toggleBacklogReplRow('${r.request_id}')">+ Replacement SN</button>`
           : `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="sortTriageRow('${r.request_id}','READY')">→ Ready Queue</button>`}
@@ -15093,12 +15103,12 @@ function stockPileClinicHtml(r) {
 
 function heldRowsHtml(rows, isMtsBacklog) {
   return rows.length ? rows.map(r => `
-    <tr>
+    <tr style="cursor:pointer" onclick="showJobIntakeDetails('${jsAttr(r.request_id)}')" title="Click for details">
       <td>${r.status === 'TRT Stock' ? stockPileClinicHtml(r) : (r.clinic||'Unknown')}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td>${isMtsBacklog(r) ? statusBadge('To MTS')+' <span style="font-size:11px;color:var(--faint)">(waiting on replacement too)</span>' : statusBadge(r.status, r)}</td>
-      <td><div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+      <td onclick="event.stopPropagation()"><div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
         ${(r.status === 'To MTS' || isMtsBacklog(r)) ? `
         <span style="font-size:11px;color:var(--faint)">Scan it in above once it's back</span>
         ${isIntakeDesk()
@@ -18241,7 +18251,7 @@ function renderMyCheckIns() {
       : (b.checked_in_at||'').localeCompare(a.checked_in_at||''));
   if (countEl) countEl.textContent = rows.length + (rows.length === 1 ? ' check-in' : ' check-ins');
   body.innerHTML = rows.length ? rows.map(r => `
-    <div class="ready-row">
+    <div class="ready-row" style="cursor:pointer" onclick="showJobIntakeDetails('${jsAttr(r.request_id)}')" title="Click for details">
       <div class="rr-body">
         <div class="rr-name">${escapeHtml(r.clinic||'Unknown')} ${statusBadge(r.status, r)}</div>
         <div class="rr-meta">
@@ -18249,6 +18259,7 @@ function renderMyCheckIns() {
           <span style="color:var(--faint)">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined, {timeZone:'America/New_York',month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</span>
         </div>
       </div>
+      <div onclick="event.stopPropagation()">${unitEditPencil(r.request_id)}</div>
     </div>`).join('') : `<div class="empty-state compact">No check-ins by you on ${dateStr}</div>`;
 }
 
@@ -18292,7 +18303,7 @@ function renderCheckedInTriage() {
     <div class="cascade-group">
       <div class="cascade-group-hd">${date}<span class="cascade-count">${dateRows.length} unit${dateRows.length===1?'':'s'}</span></div>
       ${dateRows.map(r => `
-        <div class="cascade-row">
+        <div class="cascade-row" style="cursor:pointer" onclick="showJobIntakeDetails('${jsAttr(r.request_id)}')" title="Click for details">
           <div class="cascade-sn">
             <span class="mono">${r.app_sn||'—'}</span>
             ${r.swid ? `<span class="swid-pill swid-ref">SWID ${r.swid}</span>` : ''}
@@ -18302,8 +18313,8 @@ function renderCheckedInTriage() {
                button removed from this grid. sortTriageRow('UPGRADE TO'),
                the UPG badge, and Backlog's upgrade-replacement handling are
                all untouched -- only this one triage shortcut is gone. -->
-          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
-            ${triageActionButtons(r.request_id, 'NEEDS_SORTING')}
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center" onclick="event.stopPropagation()">
+            ${triageActionButtons(r.request_id, 'NEEDS_SORTING')}${unitEditPencil(r.request_id)}
             <button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="logComplaintFor('${r.request_id}')" title="Log complaint">${ICONS.alertTriangle}</button>
           </div>
         </div>
@@ -18336,12 +18347,12 @@ function renderOutOfOrder() {
   const body = document.getElementById('outOfOrderBody');
   if (!body) return;
   body.innerHTML = rows.length ? rows.map(r => `
-    <tr>
+    <tr style="cursor:pointer" onclick="showJobIntakeDetails('${jsAttr(r.request_id)}')" title="Click for details">
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td style="font-size:11px;color:var(--muted);white-space:nowrap">${r.checked_in_at ? new Date(r.checked_in_at).toLocaleString(undefined, {timeZone:'America/New_York',month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
-      <td>${triageActionButtons(r.request_id, 'OOO')}</td>
+      <td onclick="event.stopPropagation()"><div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">${triageActionButtons(r.request_id, 'OOO')}${unitEditPencil(r.request_id)}</div></td>
     </tr>
   `).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing out of order</td></tr>';
 }
@@ -18363,12 +18374,12 @@ function renderCreditHoldTab() {
   const now = Date.now();
   body.innerHTML = rows.length ? rows.map(r => {
     const daysIn = r.date ? Math.max(0, Math.round((now - new Date(r.date)) / 86400000)) : null;
-    return `<tr>
+    return `<tr style="cursor:pointer" onclick="showJobIntakeDetails('${jsAttr(r.request_id)}')" title="Click for details">
       <td>${r.clinic||'Unknown'}</td>
       <td class="mono">${r.app_sn||'—'}</td>
       <td>${r.swid||''}</td>
       <td>${daysIn == null ? '—' : daysIn + 'd'}</td>
-      <td>${triageActionButtons(r.request_id, 'CREDIT_HOLD')}</td>
+      <td onclick="event.stopPropagation()"><div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">${triageActionButtons(r.request_id, 'CREDIT_HOLD')}${unitEditPencil(r.request_id)}</div></td>
     </tr>`;
   }).join('') : '<tr><td colspan="5" class="empty-state compact">Nothing on Credit Hold</td></tr>';
 }
@@ -19975,6 +19986,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
   // tech-facing check-in) still requires it.
   const appType = document.getElementById('ciType').value;
   const doctor = document.getElementById('ciDoctor').value.trim();
+  { const pl = document.getElementById('ciProviderLink')?.value.trim() || ''; if (pl && !/^https?:\/\/\S+$/i.test(pl)) { toast('Provider Form Link must start with https://'); return; } }
   const email = document.getElementById('ciEmail').value.trim();
   // Client-reported (2026-09-04, Taylor): "you have the email mandatory to
   // fill out" on a TRT Stock check-in -- a TRT Stock unit has no real
@@ -20014,12 +20026,12 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
       cartridges: document.getElementById('ciCartridges').value,
       shock_reported:document.getElementById('ciShock').value,
       manufacturing_date: document.getElementById('ciMfgDate').value || null,
-      notes:document.getElementById('ciNotes').value, created_by:APP.session.name,
+      notes:document.getElementById('ciNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('ciProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
-    ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes'].forEach(i => document.getElementById(i).value='');
+    ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes','ciProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
     delete CHECKIN_AUTOFILL_TRACK.ci;
     const ciSnUnknownEl = document.getElementById('ciSnUnknown');
     if (ciSnUnknownEl) { ciSnUnknownEl.checked = false; syncReplSnUnknown('ciSn','ciSnUnknown'); toggleSnUnknownReason('ciSnUnknownReasonRow','ciSnUnknown'); }
@@ -20492,12 +20504,12 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
       cartridges: document.getElementById('mwCiCartridges').value,
       shock_reported:document.getElementById('mwCiShock').value,
       manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
-      notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name,
+      notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('mwCiProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest});
     if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
-    ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes'].forEach(i => document.getElementById(i).value='');
+    ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes','mwCiProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
     delete CHECKIN_AUTOFILL_TRACK.mwCi;
     const mwCiSnUnknownEl = document.getElementById('mwCiSnUnknown');
     if (mwCiSnUnknownEl) { mwCiSnUnknownEl.checked = false; syncReplSnUnknown('mwCiSn','mwCiSnUnknown'); toggleSnUnknownReason('mwCiSnUnknownReasonRow','mwCiSnUnknown'); }
@@ -21693,6 +21705,7 @@ function renderTimelineEvent(e) {
       <div class="tl-date">${dateDisplay}${e.technician?' · '+e.technician:''}</div>
       ${e.clinic?`<div style="font-size:12px;font-weight:600;color:var(--navy);margin-bottom:1px">${e.clinic}</div>`:''}
       <div class="tl-title">${label}</div>
+      ${isCheckin ? `<div class="tl-sub">${checkedInByText(e)}</div>` : ''}
       ${isCheckin && e.shock_reported && !(isLiveCheckin && e.shock_actual)?`<div class="tl-sub">Reported Shock: ${shockText(e.shock_reported)}</div>`:''}
       ${showWorkFacts && e.shock_actual?`<div class="tl-sub">Shock: ${shockText(e.shock_reported)||'?'} → ${shockText(e.shock_actual)}</div>`:''}
       ${!isCheckin && e.shock_outgoing?`<div class="tl-sub">Sent Out Shock Count: ${shockText(e.shock_outgoing)}</div>`:''}
@@ -25255,11 +25268,11 @@ function openUnitEdit(id) {
   if (!r) { toast('Record not found'); return; }
   if (r.voided || r.status === 'Voided') { toast('This record was voided and can no longer be edited.'); return; }
   const cust = (APP.data.customers || []).find(c => String(c.swid) === String(r.swid));
-  const o = { clinic: exportCellText(r.clinic), doctor: exportCellText(r.doctor || (cust && cust.primary_doctor) || ''), email: exportCellText((cust && cust.email) || ''), swid: (r.swid && String(r.swid) !== '0') ? String(r.swid) : '', sn: r.app_sn || '', notes: exportCellText(r.check_in_notes || '') };
+  const o = { clinic: exportCellText(r.clinic), doctor: exportCellText(r.doctor || (cust && cust.primary_doctor) || ''), email: exportCellText((cust && cust.email) || ''), swid: (r.swid && String(r.swid) !== '0') ? String(r.swid) : '', sn: r.app_sn || '', notes: exportCellText(r.check_in_notes || ''), provider: exportCellText(r.provider_form_link || '') };
   unitEditOrig = Object.assign({ id }, o);
   document.getElementById('ueRequestId').value = id;
   document.getElementById('ueClinic').value = o.clinic; document.getElementById('ueDoctor').value = o.doctor; document.getElementById('ueEmail').value = o.email;
-  document.getElementById('ueSwid').value = o.swid; document.getElementById('ueSn').value = o.sn; document.getElementById('ueNotes').value = o.notes;
+  document.getElementById('ueSwid').value = o.swid; document.getElementById('ueSn').value = o.sn; document.getElementById('ueNotes').value = o.notes; document.getElementById('ueProvider').value = o.provider;
   const mv = document.getElementById('ueMoveTo'); if (mv) mv.value = '';
   document.getElementById('unitEditModal').classList.add('show');
 }
@@ -25275,11 +25288,12 @@ async function saveUnitEdit() {
   const r = (APP.data.service || []).find(x => x.request_id === id);
   if (!r || !o || o.id !== id) { toast('Record not found'); return; }
   const clinic = document.getElementById('ueClinic').value.trim(), doctor = document.getElementById('ueDoctor').value.trim(), email = document.getElementById('ueEmail').value.trim();
-  const swidRaw = document.getElementById('ueSwid').value.trim(), sn = document.getElementById('ueSn').value.trim().toUpperCase(), notes = document.getElementById('ueNotes').value.trim();
+  const swidRaw = document.getElementById('ueSwid').value.trim(), sn = document.getElementById('ueSn').value.trim().toUpperCase(), notes = document.getElementById('ueNotes').value.trim(), provider = document.getElementById('ueProvider').value.trim();
   if (!clinic) { toast('Clinic name required'); return; }
   if (!sn) { toast('Applicator serial required'); return; }
   if (email && !/^\S+@\S+\.\S+$/.test(email)) { toast('That email does not look right.'); return; }
   if (swidRaw && !/^\d+$/.test(swidRaw)) { toast('SWID must be a number.'); return; }
+  if (provider && !/^https?:\/\/\S+$/i.test(provider)) { toast('Provider Form Link must start with https://'); return; }
   if (sn !== o.sn && !appSnLooksValid(sn, r.app_type, r.app_sn)) { toast('That does not look like a real Applicator Serial. Check it starts with a real type prefix (for example OP155S, OE035).'); return; }
   if (btn) { btn.disabled = true; btn.textContent = 'Saving\u2026'; }
   try {
@@ -25292,6 +25306,7 @@ async function saveUnitEdit() {
     if (sn !== o.sn) await sb.from('applicators').upsert({ app_sn: sn, app_type: r.app_type || '(unknown)', status: 'in_service' }, { onConflict: 'app_sn', ignoreDuplicates: true });
     const patch = { clinic_name: clinic, app_sn: sn, doctor_name: doctor || null, check_in_notes: notes || null };
     if (swidNum != null) patch.swid = swidNum;
+    if (provider !== o.provider) patch.provider_form_link = provider || null;
     if (o.notes && exportCellText(r.tech_notes || '') === o.notes) patch.tech_notes = notes || null;   // the check-in copy kept in tech_notes follows
     const { data: updated, error } = await sb.from('service_requests').update(patch).eq('request_id', id).eq('voided', false).select('request_id');
     if (error) { toast(friendlyError(error, 'Edit failed')); return; }
@@ -25303,7 +25318,7 @@ async function saveUnitEdit() {
     if (doctor && doctor !== o.doctor) custPatch.doctor_name = doctor;
     if (effSwid && Object.keys(custPatch).length) { const { error: ce } = await sb.from('customers').update(custPatch).eq('swid', effSwid); if (ce) toast(friendlyError(ce, 'Saved the unit, but the clinic record (doctor/email) did not update')); }
     const changes = [];
-    [['Clinic', o.clinic, clinic], ['Doctor', o.doctor, doctor], ['Email', o.email, email], ['SWID', o.swid, swidNum != null ? String(swidNum) : o.swid], ['Serial', o.sn, sn], ['Notes', o.notes, notes]].forEach(([k, a, b]) => { if (a !== b) changes.push(k + ': "' + a + '" \u2192 "' + b + '"'); });
+    [['Clinic', o.clinic, clinic], ['Doctor', o.doctor, doctor], ['Email', o.email, email], ['SWID', o.swid, swidNum != null ? String(swidNum) : o.swid], ['Serial', o.sn, sn], ['Notes', o.notes, notes], ['Provider form', o.provider, provider]].forEach(([k, a, b]) => { if (a !== b) changes.push(k + ': "' + a + '" \u2192 "' + b + '"'); });
     await logAudit('void', 'Unit details edited', id + ' \u00b7 ' + (changes.join(' \u00b7 ') || 'no change'), id, sn, APP.session.name);
     toast(changes.length ? id + ' updated' : 'Nothing changed');
     closeModal('unitEditModal');
