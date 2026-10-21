@@ -25517,6 +25517,18 @@ function returnedUnitBillClinic(r) {
 function exportCellText(v) {
   return String(v == null ? '' : v).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 }
+// Export wording for a unit that was HERE and went to MTS (Isaac 2026-10-21). "Replacement for app not here" is only for a unit that is not in the building at all.
+// Returns the overriding text for 'What was done?' and 'Outcome', or {} when the row is not one of these. Wording only; nothing stored changes.
+function exportKeptReplacedLabels(r) {
+  const o = fulfillmentOriginal(r);
+  if (o) return { work_done: 'REPLACEMENT \u00b7 UNIT KEPT AND REPLACED (original ' + o.app_sn + ')', outcome: 'Unit kept and replaced' };
+  if (/SENT TO MTS/i.test(r.work_done || '')) {
+    const rsn = String(r.replacement_sn || '').trim();
+    if (rsn) return { work_done: r.work_done + ' \u00b7 UNIT KEPT AND REPLACED (replacement ' + rsn + ')' };
+    if (['To MTS', 'Waiting for Replacement', 'Backlog'].includes(r.status)) return { work_done: r.work_done + ' \u00b7 UNIT KEPT / NOT REPLACED YET' };
+  }
+  return {};
+}
 function accountingRowFields(r) {
   const shockActual = normalizeShockCount(r.shock_actual, r.app_type);
   const shockOutgoing = normalizeShockCount(r.shock_outgoing, r.app_type);
@@ -25543,6 +25555,7 @@ function accountingRowFields(r) {
   const WORK_PERFORMED_LABEL_OVERRIDES = { scrap_eval: 'Scrap Evaluation' };
   const workPerformedLabel = (WORK_PERFORMED_OPTIONS.find(o => o.value === wp.work_performed)||{}).label || WORK_PERFORMED_LABEL_OVERRIDES[wp.work_performed] || (wp.work_performed ? wp.work_performed : '—');
   const outcomeLabel = (OUTCOME_OPTIONS.find(o => o.value === (wp.outcome+'|'+(wp.shipment_context||'')))||{}).label || wp.outcome || '—';
+  const keptReplaced = exportKeptReplacedLabels(r);
   // Client-requested (2026-09-08 call): getAccountingRows now includes
   // every non-voided row, not just QC-passed/shipped ones. isBillable
   // keeps that distinction alive as a visible status instead of an
@@ -25607,9 +25620,9 @@ function accountingRowFields(r) {
     // suspicious," and untouched by this fix.
     shock_actual: shockActual.value, // already "NEEDS CORRECTION" when flagged, see normalizeShockCount
     shock_outgoing: shockOutgoing.value,
-    work_done: r.work_done,
+    work_done: keptReplaced.work_done || r.work_done,
     work_performed: workPerformedLabel,
-    outcome: outcomeLabel,
+    outcome: keptReplaced.outcome || outcomeLabel,
     entry_source: r.entry_source === 'ad_hoc' ? 'Ad-Hoc' : 'Check-In',
     parts_replaced: r.parts_replaced,
     replacement_sn: r.replacement_sn,
