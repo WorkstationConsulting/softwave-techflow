@@ -37,7 +37,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     out.checkedIn.bad = [];
     for (const row of real) {
       const m = mapServiceRow(row, {}); const t = checkedInByText(m); const name = (users.find(u => u.user_id === row.checked_in_by) || {}).name;
-      const expect = row.entry_source === 'ad_hoc' ? 'Checked in by technician' + (name ? ' (' + name + ')' : '') : 'Checked in at intake';
+      const expect = row.entry_source === 'ad_hoc' ? 'Checked in by technician' + (name ? ' (' + name + ')' : '') : 'Checked in at intake' + (name ? ' (' + name + ')' : '');
       if (t.replace(/&#39;/g, "'") !== expect) out.checkedIn.bad.push([row.app_sn, t, expect]);
     }
     out.checkedIn.n = real.length;
@@ -50,16 +50,17 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     out.lists.needsSorting = check('ns', '#triageBody .cascade-row', () => { APP.data.service = [mk('SW-L002', 'needs_sorting')]; renderCheckedInTriage(); });
     out.lists.outOfOrder = check('ooo', '#outOfOrderBody tr', () => { APP.data.service = [mk('SW-L003', 'out_of_order')]; renderOutOfOrder(); });
     out.lists.creditHold = check('ch', '#creditHoldBody tr', () => { APP.data.service = [mk('SW-L004', 'credit_hold')]; renderCreditHoldTab(); });
-    out.lists.myCheckIns = check('mc', '#myCheckInsBody .ready-row', () => { APP.data.service = [mk('SW-L002', 'needs_sorting', { checked_in_by: isaac.user_id })]; document.getElementById('myCheckInsDate').value = localDateStr(); renderMyCheckIns(); });
+    out.lists.myCheckIns = check('mc', '#myCheckInsBody .ready-row', () => { APP.data.service = [mk('SW-L002', 'needs_sorting', { checked_in_by: isaac.user_id })]; document.getElementById('myCheckInsDate').value = nyDateFromTs(new Date().toISOString()); renderMyCheckIns(); });
     // ---- (4) provider link at Check-In
     APP.data.service = [mk('SW-L001', 'checked_in')];
     const realApi = window.api; const calls2 = []; window.api = async (action, p) => { calls2.push({ action, p }); return { request_id: 'SW-NEW' }; };
     window.refreshHistoryCatalogIfLoaded = () => {}; window.renderAdmin = () => {};
+    const ciRts = async () => { await submitCheckIn('rts', true); if (document.getElementById('rtsReplacedModal').classList.contains('show')) { document.getElementById('rtsReplNo').checked = true; rtsReplacedContinue(); await new Promise(r => setTimeout(r, 250)); } };   // the TRT Stock button now asks first (Isaac 2026-10-22)
     const fill = (link) => { document.getElementById('ciSn').value = 'OP155S99111'; document.getElementById('ciType').value = '350 S APP'; document.getElementById('ciClinic').value = 'Acru Health'; document.getElementById('ciProviderLink').value = link; };
-    fill('not a link'); calls2.length = 0; await submitCheckIn('rts', true); out.badLinkCalls = calls2.length; out.badLinkToast = out.lastToast;
-    fill('https://softwavetrt.egnyte.com/navigate/file/abc'); calls2.length = 0; await submitCheckIn('rts', true);
+    fill('not a link'); calls2.length = 0; await ciRts(); out.badLinkCalls = calls2.length; out.badLinkToast = out.lastToast;
+    fill('https://softwavetrt.egnyte.com/navigate/file/abc'); calls2.length = 0; await ciRts();
     const ci = calls2.find(c => c.action === 'check_in'); out.goodLink = ci ? ci.p.provider_form_link : null; out.cleared = document.getElementById('ciProviderLink').value === '';
-    fill(''); calls2.length = 0; await submitCheckIn('rts', true); out.noLink = (calls2.find(c => c.action === 'check_in') || { p: {} }).p.provider_form_link;
+    fill(''); calls2.length = 0; await ciRts(); out.noLink = (calls2.find(c => c.action === 'check_in') || { p: {} }).p.provider_form_link;
     window.api = realApi;   // back to the real api for the server insert
     writes.length = 0; await api('check_in', { app_sn: 'OP155S99222', swid: '', clinic: 'Acru Health', app_type: '350 S APP', doctor: '', email: '', priority: '2-Day', cartridges: '', shock_reported: '', notes: '', created_by: 'Taylor', dest: 'rts', provider_form_link: 'https://softwavetrt.egnyte.com/navigate/file/xyz' });
     const ins = writes.find(w => w.table === 'service_requests' && w.op === 'insert'); const row0 = ins ? (Array.isArray(ins.payload) ? ins.payload[0] : ins.payload) : null; out.serverLink = row0 ? row0.provider_form_link : 'no insert';
@@ -76,7 +77,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await b.close();
   ok(r.rqAdmin.pencil && r.rqAdmin.sameGroupAsGrab && !r.rqAdmin.pencilInBody, 'Ready Queue: the pencil sits in the same group as Grab, not alone under the text ' + JSON.stringify(r.rqAdmin));
   ok(r.rqTaylor.grabLabel.startsWith('Edit') && !r.rqTaylor.pencil, 'the intake desk gets "Edit" and no loose pencil: ' + r.rqTaylor.grabLabel);
-  ok(r.checkedIn.intake === 'Checked in at intake' && r.checkedIn.tech === 'Checked in by technician (' + r.checkedIn.techName + ')', 'wording: "' + r.checkedIn.intake + '" / "' + r.checkedIn.tech + '"');
+  ok(r.checkedIn.intake === 'Checked in at intake (Taylor)' && r.checkedIn.tech === 'Checked in by technician (' + r.checkedIn.techName + ')', 'wording: "' + r.checkedIn.intake + '" / "' + r.checkedIn.tech + '"');
   ok(r.checkedIn.n > 50 && r.checkedIn.bad.length === 0, 'checked ' + r.checkedIn.n + ' real units: intake vs technician and the right name every time ' + JSON.stringify(r.checkedIn.bad.slice(0, 3)));
   ok(/Checked in by technician \(/.test(r.timeline), 'the Client History timeline shows it on the check-in entry');
   ok(/Checked in at intake/.test(r.intakeHtml), 'the intake details show it');
