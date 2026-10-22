@@ -1258,7 +1258,8 @@ body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
 .hs-actions { display: flex; gap: 6px; }
 .hs-actions .tb-btn { padding: 5px 13px; font-size: 12px; font-weight: 600; border: 1px solid var(--border2); border-radius: var(--r-sm); background: var(--surface); }
 .hs-actions .tb-btn:hover { background: var(--panel); }
-.hs-scroll { overflow: auto; height: calc(100vh - 300px); min-height: 160px; }
+.hs-scroll { overflow: scroll; height: calc(100vh - 300px); min-height: 160px; scrollbar-width: auto; scrollbar-color: var(--muted) var(--fill); }
+.hs-scroll::-webkit-scrollbar { height: 14px; width: 14px; } .hs-scroll::-webkit-scrollbar-track { background: var(--fill); } .hs-scroll::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 8px; border: 3px solid var(--fill); }
 /* The drag handle under the table. A thin bar rather than the browser's own
    corner resize, which is a few pixels wide and invisible until you hover it. */
 .hs-grip {
@@ -2996,6 +2997,22 @@ th,
   </div>
 </div>
 
+<div class="modal-bg" id="rtsReplacedModal">
+  <div class="modal-card" style="width:440px;max-width:94vw">
+    <div class="modal-hd"><div class="modal-title">Has it already been replaced?</div><button class="close-btn" onclick="rtsReplacedCancel()">✕</button></div>
+    <div class="modal-body">
+      <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:10px">This unit is going into TRT Stock. If the clinic was already sent a replacement, enter the serial that replaced it. It is only recorded in the Clinic Replaced TRT Stock list.</div>
+      <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="radio" name="rtsRepl" id="rtsReplYes" onchange="document.getElementById('rtsReplSnWrap').style.display=''"> Yes, it was replaced</label>
+      <div id="rtsReplSnWrap" style="display:none;margin:0 0 8px 22px"><input class="fi" id="rtsReplSn" placeholder="Serial that replaced it" autocomplete="off" style="text-transform:uppercase"></div>
+      <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="rtsRepl" id="rtsReplNo" onchange="document.getElementById('rtsReplSnWrap').style.display='none'"> No / N/A</label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-g" style="margin:0;flex:1" onclick="rtsReplacedCancel()">Cancel</button>
+      <button class="btn-p" style="margin:0;flex:1" onclick="rtsReplacedContinue()">Continue →</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="creditHoldAdHocModal">
   <div class="modal-card" style="width:440px;max-width:94vw">
     <div class="modal-hd"><div class="modal-title">On Credit Hold</div><button class="close-btn" onclick="creditHoldAdHocCancel()">✕</button></div>
@@ -3584,6 +3601,7 @@ th,
                Held tab's filter, but she wanted the same standalone visual
                view the other buckets have). Taylor-only, wired in the same
                forEach that hides her other tabs. -->
+          <div class="stab" id="stabReplacedStock" style="display:none" onclick="setSub(this,'sub-replacedstock')">Clinic Replaced TRT Stock</div>
           <div class="stab" id="stabCreditHold" style="display:none" onclick="setSub(this,'sub-credithold')">Credit Hold <span class="stab-badge" id="creditHoldTabCount">0</span></div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
         </div>
@@ -4051,6 +4069,16 @@ th,
                 <tbody id="cartsTabBody"></tbody>
               </table>
             </div>
+          </div>
+        </div>
+
+        <div class="subview" id="sub-replacedstock">
+          <div class="panel">
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Clinic Replaced TRT Stock</span><span class="p-meta">units received back from a clinic that already had a replacement · for cross-reference only</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
+              <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
+            </div>
+            <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
           </div>
         </div>
 
@@ -5504,7 +5532,7 @@ th,
             </div>
             <div class="fg"><label class="fl">Check-in notes</label><textarea class="fi" id="ueNotes" rows="3" placeholder="For a TRT Stock unit with no origin, add: Came from (clinic name)"></textarea></div>
             <div class="fg"><label class="fl">Provider Form Link <span style="color:var(--faint);font-weight:400">(one link per unit)</span></label><input class="fi" id="ueProvider" placeholder="https://…" autocomplete="off"></div>
-            <div class="fg"><label class="fl">Move to</label><div style="display:flex;gap:8px"><select class="fi" id="ueMoveTo" style="flex:1"><option value="">Leave where it is</option><option value="NEEDS_SORTING">Needs Sorting</option><option value="READY">Ready Queue</option><option value="RTS">TRT Stock</option><option value="CREDIT_HOLD">Credit Hold</option><option value="OOO">Out of Order</option></select><button class="btn-g" type="button" onclick="moveUnitFromPanel()">Move</button></div></div>
+            <div class="fg"><label class="fl">Move to</label><div style="display:flex;gap:8px"><select class="fi" id="ueMoveTo" style="flex:1"><option value="">Leave where it is</option><option value="NEEDS_SORTING">Needs Sorting</option><option value="READY">Ready Queue</option><option value="RTS">TRT Stock</option><option value="CREDIT_HOLD">Credit Hold</option><option value="OOO">Out of Order</option></select><button class="btn-p" style="margin:0" type="button" onclick="moveUnitFromPanel()">Move</button></div></div>
             <div style="font-size:11px;color:var(--faint);line-height:1.5">Doctor and email are saved on the clinic's customer record, so they change for every unit of this clinic. A new SWID must already be on file. Every change is written to the Audit Log.</div>
           </div>
           <div class="modal-foot">
@@ -10153,6 +10181,7 @@ function startSession(u, colorIdx=0) {
   // Taylor-only dedicated Credit Hold tab (2026-09-10 pt 2).
   const stabCreditHoldEl = document.getElementById('stabCreditHold');
   if (stabCreditHoldEl) stabCreditHoldEl.style.display = isIntakeDesk(u) ? '' : 'none';
+  const stabRsEl = document.getElementById('stabReplacedStock'); if (stabRsEl) stabRsEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
@@ -11268,8 +11297,27 @@ function workBadge(w) {
   return `<span class="badge b-pending">${w.toUpperCase()}</span>`;
 }
 // Isaac 2026-10-05: a pickup (customer collects it, nothing ships) reads "Picked up", not "Shipped".
+// A record at "Pending Final QC" that Final QC is NOT waiting on, because the replacement that stands for it already shipped (Isaac 2026-10-21).
+// Three ways, all recorded in the data: it is a stock unit's own work record (never Leithan's to QC) whose replacement shipped; it was fulfilled under a shipped replacement ticket; or its replacement unit already left.
+// Returns { job } (the shipped record) or null. Display only: the stored status is never changed.
+function finalQcShippedVia(r) {
+  if (!r || r.voided || r.status !== 'Pending Final QC') return null;
+  const all = APP.data.service || [];
+  if (isStockServiceJob(r, all)) { const j = replacementJobFor(r, all); return (j && j.status === 'Shipped') ? { job: j } : null; }
+  const intoId = fulfilledUnderReplacementIds(all).get(r.request_id);
+  if (intoId) { const j = all.find(x => x && x.request_id === intoId); if (j && j.status === 'Shipped') return { job: j }; }
+  const sh = replacementAlreadyShipped(r, all);
+  return sh ? { job: sh } : null;
+}
+function finalQcShippedLabel(r) {
+  const v = finalQcShippedVia(r); if (!v) return '';
+  const ref = v.job.tracking || v.job.request_id;
+  const back = (APP.data.service || []).some(x => x && !x.voided && x.request_id !== r.request_id && x.app_sn && x.app_sn === r.app_sn && x.status === 'TRT Stock');
+  return 'Shipped (replacement ' + ref + ')' + (back ? ' \u00b7 now in TRT Stock' : '');
+}
 function statusBadge(s, row, skipStockNote) {
   if (s === 'Shipped' && row && row.priority === 'Pickup') return '<span class="badge b-shipped">PICKED UP</span>';
+  if (s === 'Pending Final QC' && row && finalQcShippedVia(row)) return '<span class="badge b-shipped" title="Final QC is not waiting on this record: the replacement already shipped">' + escapeHtml(finalQcShippedLabel(row)).toUpperCase() + '</span>';
   const noShip = (s === 'Shipped' && row && !skipStockNote) ? stockUnitStatusNote(row) : null;
   if (noShip) return '<span class="badge ' + noShip.cls + '">' + noShip.label.toUpperCase() + '</span>';
   if (s === 'Voided') return '<span class="badge b-fail" style="text-decoration:line-through">VOIDED</span>';
@@ -13819,7 +13867,7 @@ let jobIntakeModalRequestId = null;
 function checkedInByText(e) {
   const who = e && e.checked_in_by ? techIdToName(e.checked_in_by) : '';
   if (e && e.entry_source === 'ad_hoc') return 'Checked in by technician' + (who ? ' (' + escapeHtml(who) + ')' : '');
-  return 'Checked in at intake';
+  return 'Checked in at intake' + (who ? ' (' + escapeHtml(who) + ')' : '');
 }
 function showJobIntakeDetails(id) {
   const r = APP.data.service.find(x => x.request_id === id);
@@ -13970,12 +14018,27 @@ function buildJobIntakeHtml(r) {
 // jiSection) as showJobIntakeDetails above, different body builder: this
 // one shows what the TECH entered while working the job, not what Taylor
 // captured at check-in.
+// The Recharge Sheet PDF for this unit, added to the row popup when one was generated (Isaac 2026-10-21); same day as the work if there is one, else the latest.
+let workDoneDetailsId = null;
+async function addRechargeLinkToDetails(r) {
+  if (!r.app_sn) return;
+  try {
+    const { data } = await sb.from('recharge_generations').select('generated_at,pdf_url').eq('app_sn', r.app_sn).eq('status', 'complete').not('pdf_url', 'is', null).order('generated_at', { ascending: false });
+    if (!data || !data.length) return;
+    const day = r.work_completed_at ? nyDateFromTs(r.work_completed_at) : '';
+    const g = data.find(x => nyDateFromTs(x.generated_at) === day) || data[0];
+    const body = document.getElementById('jobIntakeBody');
+    if (!body || workDoneDetailsId !== r.request_id || !/^https?:\/\//i.test(g.pdf_url || '')) return;
+    body.insertAdjacentHTML('beforeend', '<div style="margin-top:10px" id="wdRechargeLink"><a href="' + escapeHtml(g.pdf_url) + '" target="_blank" rel="noopener noreferrer" class="tracking-link">Recharge Record-PDF \u2197</a></div>');
+  } catch (e) { /* the popup works without it */ }
+}
 function showWorkDoneDetails(id) {
   const r = APP.data.service.find(x => x.request_id === id);
   if (!r) return;
   jobIntakeModalRequestId = null; // this modal never grabs a job -- no claim action applies here
   document.getElementById('jobIntakeTitle').textContent = r.clinic || 'Work Done Details';
   document.getElementById('jobIntakeBody').innerHTML = buildWorkDoneHtml(r);
+  workDoneDetailsId = r.request_id; addRechargeLinkToDetails(r);
   const grabBtn = document.getElementById('jobIntakeGrabBtn');
   if (grabBtn) grabBtn.style.display = 'none';
   document.getElementById('jobIntakeModal').classList.add('show');
@@ -14017,6 +14080,7 @@ function buildWorkDoneHtml(r) {
   const shipRows = [
     jiField('Ship Date', escapeHtml(historyShipDate(r) || '')),
     jiField('Tracking #', r.tracking ? `<span class="mono">${escapeHtml(r.tracking)}</span>` : ''),
+    jiField('Provider Form', (r.provider_form_link && /^https?:\/\//i.test(exportCellText(r.provider_form_link))) ? `<a href="${r.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">Open \u2197</a>` : ''),
     jiField('Cartridges sent', escapeHtml(r.cartridges_sent || '')),
     jiField('Where the unit is now', (() => { const a = (APP.data.applicators||[]).find(x => x.app_sn && x.app_sn === r.app_sn); return a ? historyWhereNow(a) : ''; })()),
   ].join('');
@@ -15341,10 +15405,13 @@ function renderMoveFeed() {
   const mine = feed.filter(e => moveFeedInvolvesMe(e) && (!seen || e.created_at > seen));
   const badge = document.getElementById('moveFeedBadge'); if (badge) { badge.style.display = mine.length ? '' : 'none'; badge.textContent = mine.length + ' new'; }
   const bell = document.getElementById('moveFeedBellBadge'); if (bell) { bell.style.display = mine.length ? '' : 'none'; bell.textContent = String(mine.length); }
-  list.innerHTML = feed.length ? feed.slice(0, 25).map(e => {
+  const items = feed.slice(0, 25).map(e => {
     const involves = moveFeedInvolvesMe(e), when = new Date(e.created_at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     return '<div style="padding:6px 8px;border-bottom:1px solid var(--border);' + (involves ? 'background:var(--flag-s);border-left:3px solid var(--danger)' : '') + '"><span style="color:var(--muted)">' + escapeHtml(when) + ' ET</span> \u00b7 <b>' + escapeHtml(techIdToName(e.actor) || 'Someone') + '</b> \u00b7 ' + escapeHtml(e.action) + (e.detail ? '<div style="color:var(--text2)">' + escapeHtml(e.detail) + '</div>' : '') + '</div>';
-  }).join('') : '<div class="empty-state compact">No movement in the last 14 days</div>';
+  });
+  const unreadFlags = feed.slice(0, 25).map(e => moveFeedInvolvesMe(e) && (!seen || e.created_at > seen));
+  const head = items.filter((h, i) => i < 6 || unreadFlags[i]), rest = items.filter((h, i) => !(i < 6 || unreadFlags[i]));
+  list.innerHTML = feed.length ? head.join('') + (rest.length ? '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--muted);font-size:11px;padding:6px 8px">Older messages (' + rest.length + ')</summary>' + rest.join('') + '</details>' : '') : '<div class="empty-state compact">No movement in the last 14 days</div>';
 }
 // The bell: opens the list (unread ones highlighted); closing it, or "Mark all read", clears the count.
 function toggleNotifPanel(ev) {
@@ -18308,7 +18375,7 @@ function renderCheckedInTriage() {
           <div class="cascade-sn">
             <span class="mono">${r.app_sn||'—'}</span>
             ${r.swid ? `<span class="swid-pill swid-ref">SWID ${r.swid}</span>` : ''}
-            <span style="font-size:11px;color:var(--muted)">${r.clinic||'Unknown'}${timeOf(r)?' · '+timeOf(r):''}</span>
+            <span style="font-size:13px;font-weight:600;color:var(--text)">${r.clinic||'Unknown'}</span><span style="font-size:11px;color:var(--muted)">${' \u00b7 ' + checkedInByText(r)}${timeOf(r)?' · '+timeOf(r):''}</span>
           </div>
           <!-- Client-requested (2026-08-19): purple "Upgrade To" quick-sort
                button removed from this grid. sortTriageRow('UPGRADE TO'),
@@ -18897,14 +18964,8 @@ function replacementForText(r, o) {
 }
 // A stock unit's own work record that a clinic's replacement went out on is never Leithan's to QC (the outgoing unit is QC'd on the clinic's record), so it sits at "Pending Final QC" for good.
 // Once that replacement has shipped it is done: Tech Activity must not call it "at Final QC" (Isaac 2026-10-21). Display only; nothing stored changes.
-function stockJobReplacementShipped(r) {
-  if (!r || r.status !== 'Pending Final QC' || !isStockServiceJob(r)) return false;
-  const j = replacementJobFor(r);
-  return !!j && j.status === 'Shipped';
-}
-function techActivityStatusBadge(r) {
-  return stockJobReplacementShipped(r) ? '<span class="badge b-shipped">Used for replacement \u00b7 shipped</span>' : statusBadge(r.status, r);
-}
+function stockJobReplacementShipped(r) { return !!finalQcShippedVia(r); }
+function techActivityStatusBadge(r) { return statusBadge(r.status, r); }
 // What a job should read as on Tech Activity.
 function techActivityWorkLabel(r) {
   if (fulfillmentOriginal(r)) return 'REPLACEMENT (original was here)';
@@ -19990,7 +20051,49 @@ async function confirmClinicMismatch() {
   await pending.onConfirm();
 }
 
+// Taylor's TRT Stock check-in asks if the unit was already replaced (Isaac 2026-10-22). The answer goes to its own table (clinic_replaced_stock); nothing else reads it.
+let rtsReplacedAnswered = false, rtsReplacedInfo = null, rtsReplacedPending = null;
+function openRtsReplacedAsk(onContinue) {
+  rtsReplacedPending = onContinue; rtsReplacedInfo = null;
+  ['rtsReplYes', 'rtsReplNo'].forEach(i => { const e = document.getElementById(i); if (e) e.checked = false; });
+  const w = document.getElementById('rtsReplSnWrap'); if (w) w.style.display = 'none'; const sn = document.getElementById('rtsReplSn'); if (sn) sn.value = '';
+  document.getElementById('rtsReplacedModal').classList.add('show');
+}
+function rtsReplacedCancel() { rtsReplacedPending = null; rtsReplacedInfo = null; closeModal('rtsReplacedModal'); }
+function rtsReplacedContinue() {
+  const yes = document.getElementById('rtsReplYes').checked, no = document.getElementById('rtsReplNo').checked;
+  if (!yes && !no) { toast('Pick Yes or No / N/A first.'); return; }
+  let by = 'N/A';
+  if (yes) { by = document.getElementById('rtsReplSn').value.trim().toUpperCase(); if (!by) { toast('Enter the serial that replaced it.'); return; } if (!appSnLooksValid(by, '', '')) { toast('That does not look like a real serial. Check it starts with a real type prefix (for example OP155S, OE035).'); return; } }
+  rtsReplacedInfo = { by }; rtsReplacedAnswered = true;
+  const cb = rtsReplacedPending; rtsReplacedPending = null; closeModal('rtsReplacedModal'); if (cb) cb();
+}
+// After the check-in succeeds: one row in the separate list. Best effort: if the table is not set up yet the check-in still stands.
+async function logClinicReplacedStock(result, prefix) {
+  const info = rtsReplacedInfo; rtsReplacedInfo = null;
+  if (!info) return;
+  try {
+    const clinic = (document.getElementById(prefix + 'Clinic')?.value || '').trim();
+    const { error } = await sb.from('clinic_replaced_stock').insert({ created_by: APP.session.user_id, received_serial: (document.getElementById(prefix + 'Sn')?.value || '').trim().toUpperCase() || null, received_from_clinic: (clinic && !clinicIsTrtStock(clinic)) ? clinic : null, replaced_by_serial: info.by, request_id: (result && result.request_id) || null });
+    if (error) toast('Checked in. The Clinic Replaced TRT Stock list is not set up yet (needs migration 87), so that answer was not saved.');
+  } catch (e) { /* never break a check-in */ }
+}
+let replacedStockRows = [];
+async function renderReplacedStockTab() {
+  const body = document.getElementById('replacedStockBody'); if (!body) return;
+  const q = (document.getElementById('replacedStockSearch')?.value || '').trim().toLowerCase();
+  const { data, error } = await sb.from('clinic_replaced_stock').select('*').order('created_at', { ascending: false }).limit(1000);
+  const countEl = document.getElementById('replacedStockCount');
+  if (error) { replacedStockRows = []; body.innerHTML = '<tr><td colspan="5" class="empty-state compact">This list needs one database step (migration 87) before it can show anything.</td></tr>'; if (countEl) countEl.textContent = '—'; return; }
+  replacedStockRows = data || [];
+  const rows = replacedStockRows.filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial].some(v => (v || '').toLowerCase().includes(q)));
+  if (countEl) countEl.textContent = String(replacedStockRows.length);
+  body.innerHTML = rows.length ? rows.map(r => '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + escapeHtml(r.received_serial || '—') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="5" class="empty-state compact">Nothing recorded yet</td></tr>';
+}
 async function submitCheckIn(dest, skipClinicConfirm=false) {
+  const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
+  if (dest !== 'rts') rtsReplacedInfo = null;
+  if (dest === 'rts' && !rtsAsked) { openRtsReplacedAsk(() => submitCheckIn(dest, skipClinicConfirm)); return; }
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   // Client-requested (2026-09-03 call): "click here if app sn unknown...
   // so it doesn't make it mandatory when they're checking in" -- same
@@ -20053,7 +20156,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
       notes:document.getElementById('ciNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('ciProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest});
-    if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
+    if (!result) return; await logClinicReplacedStock(result, 'ci'); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes','ciProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
     delete CHECKIN_AUTOFILL_TRACK.ci;
@@ -20487,6 +20590,9 @@ const debouncedSuggestMwCiClinic = debounce(() => suggestClinicNames('mwCiClinic
 const debouncedSuggestQuTrtReplClinic = debounce(() => suggestClinicNames('quTrtReplClinic', 'quTrtReplClinicResults'), 250);
 
 async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
+  const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
+  if (dest !== 'rts') rtsReplacedInfo = null;
+  if (dest === 'rts' && !rtsAsked) { openRtsReplacedAsk(() => submitCheckInMyWork(dest, skipClinicConfirm)); return; }
   const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
   // Client-requested (2026-09-03 call): same "Click here if App SN
   // unknown" bypass as the Admin Check-In copy -- see submitCheckIn.
@@ -20531,7 +20637,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
       notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('mwCiProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest});
-    if (!result) return; // demoApi already toasted the specific error — form stays filled so nothing's lost
+    if (!result) return; await logClinicReplacedStock(result, 'mwCi'); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes','mwCiProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
     delete CHECKIN_AUTOFILL_TRACK.mwCi;
@@ -21354,7 +21460,7 @@ function historyFields(r, all, ix) {
   const via = (usedFor && !r.tracking) ? wentOut.ids.map(id => all.find(x => x.request_id === id)).find(x => x && x.tracking) : null;
   return {
     usedFor,
-    statusLabel: (r.status === 'Shipped' && stockNote) ? stockNote.label : (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status === 'Shipped' && !r.tracking && !r.confirmed_shipped_at) ? 'No tracking on file' : (r.status || ''),
+    statusLabel: (r.status === 'Pending Final QC' && finalQcShippedVia(r)) ? finalQcShippedLabel(r) : (r.status === 'Shipped' && stockNote) ? stockNote.label : (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status === 'Shipped' && !r.tracking && !r.confirmed_shipped_at) ? 'No tracking on file' : (r.status || ''),
     clinic: usedFor ? 'TRT Stock' : (r.clinic || ''), date: r.date || '', appSn: r.app_sn || '',
     shocks,
     // A percentage over 100 cannot be true (17 records have one, e.g. "100000%"). It is
@@ -22605,6 +22711,7 @@ function shockVal(inputId) {
   return v;
 }
 function setSub(el, subId) {
+  if (subId === 'sub-replacedstock') { try { renderReplacedStockTab(); } catch (e) {} }
   { const mv = document.getElementById('view-mywork'); if (mv && mv.classList.contains('mw-summary-mode') && mv.contains(el)) setMwMode('work', true); }
   el.closest('.subtabs').querySelectorAll('.stab').forEach(s => s.classList.remove('on'));
   el.classList.add('on');
