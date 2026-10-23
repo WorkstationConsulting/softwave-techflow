@@ -48,6 +48,9 @@ function loadPlaywright() {
 module.exports = {
   TOOLS_DIR, REPO_ROOT,
   get supabaseToken() { return need('SUPABASE_ACCESS_TOKEN', 'A Supabase personal access token (Account > Access Tokens). It lets the tools read the shared database through the management API.'); },
+  // Optional: a SEPARATE Supabase project for the staging link (so tests there never touch live data). Unset = staging shares the live database.
+  get stagingSupabaseUrl() { return get('STAGING_SUPABASE_URL') || ''; },
+  get stagingSupabaseAnonKey() { return get('STAGING_SUPABASE_ANON_KEY') || ''; },
   get supabaseRef() { return get('SUPABASE_PROJECT_REF') || 'vqgdqjiobsxktkdalsgb'; },
   get vercelToken() { return need('VERCEL_TOKEN', 'A Vercel access token for the team that owns the softwave-techflow project.'); },
   get vercelBypassKey() { return need('VERCEL_BYPASS_KEY', 'The Vercel protection-bypass key for the staging site.'); },

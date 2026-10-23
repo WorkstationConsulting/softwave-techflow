@@ -5918,7 +5918,7 @@ th,
             </div>
             <div style="border:1px solid var(--border);border-radius:var(--r);overflow:hidden;background:var(--surface)">
               <div class="tbl-wrap" style="max-height:420px">
-                <table><thead><tr><th>Timestamp</th><th>App SN</th><th>Voided By</th><th>Reason</th><th>Was</th></tr></thead>
+                <table><thead><tr><th>Timestamp</th><th>App SN</th><th>Clinic</th><th>Voided By</th><th>Reason</th><th>Notes</th><th>Was</th></tr></thead>
                 <tbody id="voidTableBody"></tbody></table>
               </div>
             </div>
@@ -7674,7 +7674,7 @@ async function refreshVoidsData() {
   const svcByReq = {}; APP.data.service.forEach(r => svcByReq[r.request_id]=r);
   APP.data.voids = (voidRows||[]).map(v => {
     const sr = svcByReq[v.entity_id];
-    return { id: v.void_id, date: v.voided_at, order_id: v.entity_id, app_sn: sr?.app_sn||'',
+    return { id: v.void_id, date: v.voided_at, order_id: v.entity_id, app_sn: sr?.app_sn||'', clinic: sr?.clinic||'',
       voided_by: techIdToName(v.voided_by), reason: escapeHtml(v.reason_code), original_status: sr?._rawStatus||'', notes: escapeHtml(v.notes) };
   });
 
@@ -12319,7 +12319,7 @@ function renderFinalQcList() {
   // fields completed + signed off before it can ship -- Final + Bill is
   // disabled until leithanElecComplete has this request_id. Everyone
   // else's Final QC list (Taylor, Terence, billing role) is unaffected.
-  finalQcListEl.innerHTML = finalQcNoticesHtml(finalQcCache) + finalQcHiddenNoticeHtml() + (filtered.length === 0
+  finalQcListEl.innerHTML = finalQcNoticesHtml(finalQcCache) + (filtered.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'No pending Final QC'}</div>`
     : finalQcGroupedHtml(filtered, r => {
         // Client-requested (2026-09-11, Isaac): "make sure everyone who has
@@ -26332,12 +26332,14 @@ async function renderVoids() {
   document.getElementById('correctionCount').textContent = (D.corrections||[]).length + ' corrections';
 
   document.getElementById('voidTableBody').innerHTML = (D.voids||[]).length === 0
-    ? '<tr><td colspan="5" class="empty-state compact">No voided records</td></tr>'
+    ? '<tr><td colspan="7" class="empty-state compact">No voided records</td></tr>'
     : (D.voids||[]).map(v => `<tr>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${new Date(v.date).toLocaleDateString('en-US', {timeZone:'America/New_York'})}</td>
         <td class="sn">${v.app_sn||'—'}</td>
+        <td style="font-size:12px">${v.clinic||'—'}</td>
         <td style="font-size:12px">${v.voided_by}</td>
         <td style="font-size:11px;color:var(--text2)">${v.reason}</td>
+        <td style="font-size:11px;color:var(--text2);white-space:normal;min-width:200px">${v.notes||'—'}</td>
         <td><span class="badge b-pending">${v.original_status}</span></td>
       </tr>`).join('');
 

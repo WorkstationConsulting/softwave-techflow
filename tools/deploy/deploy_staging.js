@@ -9,6 +9,7 @@ const TEAM = 'team_LqzcFNo18i6Yx56ytg42feYA';
 const PROJECT = 'prj_xPYu3hlemwuumQ2TBn1aXO5Z5r9V'; // softwave-techflow
 const SRC = path.join(__dirname, '..', '..', 'apps', 'techflow', 'src');
 
+const stagingDb = (() => { try { const e = require('../lib/env'); return { url: e.stagingSupabaseUrl, key: e.stagingSupabaseAnonKey }; } catch (x) { return {}; } })();
 const FILES = ['index.html', 'vercel.json', 'favicon.ico', 'logo.png', 'recharge_template.pdf'];
 
 (async () => {
@@ -16,7 +17,15 @@ const FILES = ['index.html', 'vercel.json', 'favicon.ico', 'logo.png', 'recharge
   // carry that prefix -- Vercel resolves the root inside what it is given.
   const ROOT = 'apps/techflow/src/';
   const files = FILES.map(f => {
-    const buf = fs.readFileSync(path.join(SRC, f));
+    let buf = fs.readFileSync(path.join(SRC, f));
+    // Staging and production share ONE database unless a separate staging project is configured. With STAGING_SUPABASE_URL and STAGING_SUPABASE_ANON_KEY set
+    // (tools/.env.local), the staging page talks to that project instead, so tests on staging never touch the live data.
+    if (f === 'index.html' && stagingDb.url && stagingDb.key) {
+      let h = buf.toString('utf8'); const swap = (re, v, what) => { if ((h.match(re) || []).length !== 1) throw new Error('could not find ' + what + ' exactly once'); h = h.replace(re, () => v); };
+      swap(/const SUPABASE_URL = '[^']*';/, "const SUPABASE_URL = '" + stagingDb.url + "';", 'SUPABASE_URL');
+      swap(/const SUPABASE_ANON_KEY = '[^']*';/, "const SUPABASE_ANON_KEY = '" + stagingDb.key + "';", 'SUPABASE_ANON_KEY');
+      buf = Buffer.from(h, 'utf8'); console.log('STAGING USES ITS OWN DATABASE: ' + stagingDb.url);
+    } else if (f === 'index.html') console.log('WARNING: no separate staging database configured. Staging shares the LIVE database: anything done on the staging link changes live data.');
     return { file: ROOT + f, data: buf.toString('base64'), encoding: 'base64' };
   });
   console.log('shipping ' + files.length + ' files, index.html = '
