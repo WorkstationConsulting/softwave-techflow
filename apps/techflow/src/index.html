@@ -5552,6 +5552,7 @@ th,
             <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:12px">Both choices void this waiting record. It stays in the database and the Audit Log, and you will be asked for a reason and a note on the next step.</div>
             <button class="btn-g" style="width:100%;margin-bottom:8px;text-align:left;padding:10px 12px" onclick="waitDeleteChoose(false)"><b>Remove from Waiting on Replacements only</b><br><span style="font-size:11px;color:var(--muted)">Anything on the Important Spreadsheet for this serial stays.</span></button>
             <button class="btn-g" style="width:100%;text-align:left;padding:10px 12px" onclick="waitDeleteChoose(true)"><b>Remove and also clear it from the Important Spreadsheet</b><br><span style="font-size:11px;color:var(--muted)">Also marks this serial's open Important Spreadsheet entries as handled.</span></button>
+            <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px" id="wdLinkBox"><div style="font-weight:600;font-size:12px;margin-bottom:6px">Already replaced? Link it instead of voiding</div><select class="fi" id="wdLinkTo" style="width:100%;margin-bottom:6px"></select><button class="btn-p" style="width:100%;margin:0" onclick="waitLinkToReplacement()">Link to the replacement (nothing is voided)</button></div>
           </div>
         </div>
       </div>
@@ -25466,7 +25467,18 @@ function openWaitDelete(id) {
   if (!r) { toast('Record not found'); return; }
   document.getElementById('wdRequestId').value = id;
   document.getElementById('wdDesc').textContent = (r.app_sn || 'No serial') + ' \u00b7 ' + exportCellText(r.clinic);
+  const cands = (APP.data.service || []).filter(x => x && x.request_id !== id && historyIsLive(x) && x.clinic === r.clinic && x.status !== 'Merged' && x.status !== 'Waiting for Replacement').sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))).slice(0, 10);
+  const sel = document.getElementById('wdLinkTo'); sel.innerHTML = cands.map(x => '<option value="' + escapeHtml(x.request_id) + '">' + escapeHtml((x.app_sn || x.replacement_sn || 'no serial') + ' \u00b7 ' + (x.work_done || '') + ' \u00b7 ' + x.status + ' \u00b7 ' + (x.date || '') + ' \u00b7 ' + x.request_id) + '</option>').join('');
+  document.getElementById('wdLinkBox').style.display = cands.length ? '' : 'none';
   document.getElementById('waitDeleteModal').classList.add('show');
+}
+async function waitLinkToReplacement() {
+  const id = document.getElementById('wdRequestId').value, into = document.getElementById('wdLinkTo').value;
+  if (!APP.session || APP.session.role !== 'admin') { toast('Only an admin can link this.'); return; }
+  if (!id || !into) return;
+  closeModal('waitDeleteModal');
+  const ok = await mergeTickets(id, into, 'Already replaced: the waiting record was linked to the replacement record ' + into);
+  if (ok) { try { renderWaitingReplacement(); } catch (e) {} }
 }
 function waitDeleteChoose(alsoAlert) {
   const id = document.getElementById('wdRequestId').value;
