@@ -5557,6 +5557,26 @@ th,
         </div>
       </div>
 
+      <!-- View-only accounts for outside people (Isaac 2026-10-27, migration 88). They sign in with their own email and a password set here; no email link is sent. -->
+      <div class="modal-bg" id="viewersModal">
+        <div class="modal-card" style="width:460px;max-width:94vw">
+          <div class="modal-hd"><div class="modal-title">View-only access</div><button class="close-btn" onclick="closeModal('viewersModal')">✕</button></div>
+          <div class="modal-body">
+            <div style="font-size:12px;color:var(--text2);margin-bottom:10px">For people outside the company (auditors, reviewers). They sign in with their own email and the password you set here. They can look at everything they are given, and change nothing. Billing is not included.</div>
+            <div id="vwList" style="margin-bottom:12px"></div>
+            <div style="font-weight:600;font-size:12px;margin-bottom:6px">Add a viewer</div>
+            <input class="fi" id="vwName" placeholder="Name" style="width:100%;margin-bottom:6px" autocomplete="off">
+            <input class="fi" id="vwEmail" type="email" placeholder="Their email" style="width:100%;margin-bottom:6px" autocomplete="off">
+            <select class="fi" id="vwRole" style="width:100%;margin-bottom:6px"><option value="admin">Sees the screens an admin sees</option><option value="tech">Sees the screens a technician sees</option><option value="billing">Sees the screens billing / Final QC sees</option><option value="cs">Sees the screens customer service sees</option></select>
+            <input class="fi" id="vwPw" type="text" placeholder="Password (8 or more characters)" style="width:100%;margin-bottom:6px" autocomplete="off">
+            <div id="vwStatus" style="font-size:12px;min-height:16px"></div>
+          </div>
+          <div class="modal-foot">
+            <button class="btn-p" style="margin:0;flex:1" onclick="viewerCreate()">Add viewer →</button>
+            <button class="btn-g" onclick="closeModal('viewersModal')">Close</button>
+          </div>
+        </div>
+      </div>
       <!-- Client-reported bug (2026-08-17): "it's not letting me add a new
            user" -- the underlying admin_upsert_user RPC and INSERT tested
            clean directly against the DB, so this wasn't a server-side bug;
@@ -5969,7 +5989,7 @@ th,
       <div class="view" id="view-users">
         <div class="pg-hd">
           <div><div class="pg-title">Team Management</div><div class="pg-sub">Add, edit, or deactivate team members · Manage QC permissions</div></div>
-          <div style="display:flex;gap:8px"><button class="tb-btn" onclick="toggleTabAccessPanel()">Tab access</button><button class="tb-btn dark" onclick="openDrawer(null)">+ Add Team Member</button></div>
+          <div style="display:flex;gap:8px"><button class="tb-btn" onclick="toggleTabAccessPanel()">Tab access</button><button class="tb-btn" onclick="openViewersModal()">View-only access</button><button class="tb-btn dark" onclick="openDrawer(null)">+ Add Team Member</button></div>
         </div>
         <div class="panel" id="tabAccessPanel" style="display:none;margin-bottom:12px"></div>
         <div class="um-layout">
@@ -9876,6 +9896,7 @@ async function showTechPin() {
     await loadUsersFromSupabase(); // handles its own sign-out + message if this session can't actually load data
     if (!APP.data.users.length) return;
   }
+  if (APP.viewerSelf) { startSession(APP.viewerSelf, 0); return; } // view-only account: no name picker, no second password
   document.getElementById('lsSsoView').style.display='none';
   document.getElementById('lsEmailView').style.display='none';
   document.getElementById('lsTechView').style.display='block';
@@ -9977,6 +9998,18 @@ async function submitNewPassword() {
 // @softwavetrt.com check). The PIN screen on top doesn't create a new
 // Supabase session — it just records which tech is acting, for attribution.
 async function loadUsersFromSupabase() {
+  // View-only account for someone outside the company (migration 88): they cannot read the users table (it holds password hashes), so their
+  // name and flags come from viewer_users(). Staff get an empty answer here (or an error before the migration is run) and carry on exactly as before.
+  APP.viewerSelf = null;
+  try {
+    const { data: vu, error: vErr } = await sb.rpc('viewer_users');
+    const me = !vErr && Array.isArray(vu) ? vu.find(x => x && x.is_me) : null;
+    if (me) {
+      APP.data.users = vu.map(x => { const o = Object.assign({}, x); delete o.is_me; return o; });
+      APP.viewerSelf = APP.data.users.find(x => x.user_id === me.user_id) || null;
+      if (APP.viewerSelf) return;
+    }
+  } catch (e) { /* not a viewer / not set up: normal sign-in below */ }
   // Fetches ALL users (active and inactive) — Team Management needs to see
   // deactivated staff to be able to reactivate them. The login screen's tech
   // picker (buildLoginScreen) filters to active-only itself.
@@ -22504,6 +22537,65 @@ async function toggleActive(id) {
   if (error) { toast(friendlyError(error, 'Update failed')); return; }
   toast(u.name+' '+(!u.active?'reactivated':'deactivated'));
   await renderUsers();
+}
+
+// ── View-only accounts for people outside the company (migration 88) ──────────────────────────
+// Each action re-checks the admin's own password on the server (same as Add Team Member). Nothing is deleted; turning an account off blocks sign-in.
+function vwSay(msg, ok) { const el = document.getElementById('vwStatus'); if (el) { el.style.color = ok ? '#047857' : '#B91C1C'; el.textContent = msg; } }
+async function openViewersModal() {
+  vwSay('', true);
+  document.getElementById('viewersModal').classList.add('show');
+  await renderViewersList();
+}
+async function renderViewersList() {
+  const box = document.getElementById('vwList');
+  if (!box) return;
+  const { data, error } = await sb.from('external_viewers').select('email,user_id,active,created_at').order('created_at');
+  if (error) { box.innerHTML = '<div style="font-size:12px;color:var(--text2)">View-only accounts are not switched on in the database yet.</div>'; return; }
+  if (!data.length) { box.innerHTML = '<div style="font-size:12px;color:var(--text2)">No view-only accounts yet.</div>'; return; }
+  const { data: us } = await sb.from('users').select('user_id,name,role').in('user_id', data.map(v => v.user_id));
+  const byId = {}; (us || []).forEach(u => { byId[u.user_id] = u; });
+  box.innerHTML = data.map(v => {
+    const u = byId[v.user_id] || {};
+    return '<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);font-size:12px"><div style="flex:1;min-width:0"><strong>' + escapeHtml(u.name || '') + '</strong>' + (v.active ? '' : ' <span style="color:#B91C1C">· OFF</span>') + '<div style="color:var(--text2);overflow:hidden;text-overflow:ellipsis">' + escapeHtml(v.email) + ' · ' + escapeHtml(u.role || '') + '</div></div>' +
+      '<button class="btn-g" data-email="' + escapeHtml(v.email) + '" onclick="viewerResetPassword(this.dataset.email)">New password</button>' +
+      '<button class="btn-g" data-email="' + escapeHtml(v.email) + '" data-on="' + (v.active ? '0' : '1') + '" onclick="viewerToggle(this.dataset.email, this.dataset.on === \'1\')">' + (v.active ? 'Turn off' : 'Turn on') + '</button></div>';
+  }).join('');
+}
+async function viewerCreate() {
+  const name = document.getElementById('vwName').value.trim(), email = document.getElementById('vwEmail').value.trim();
+  const role = document.getElementById('vwRole').value, pw = document.getElementById('vwPw').value;
+  if (!name || !email || !pw) { vwSay('Name, email and password are all needed.', false); return; }
+  if (pw.length < 8) { vwSay('The password needs 8 or more characters.', false); return; }
+  const adminPin = await confirmAdminPin('Confirm your admin password to add this view-only account:');
+  if (!adminPin) { vwSay('Cancelled. Your admin password is needed.', false); return; }
+  vwSay('Adding…', true);
+  const { error } = await sb.rpc('admin_create_viewer', { p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_email: email, p_name: name, p_role: role, p_password: pw });
+  if (error) { console.error('[admin_create_viewer]', error); vwSay(error.message || 'Could not add the account.', false); return; }
+  await logAudit('system', 'View-only account added: ' + name, email + ' · ' + role, '', '', APP.session?.name || 'admin');
+  ['vwName', 'vwEmail', 'vwPw'].forEach(id => { document.getElementById(id).value = ''; });
+  vwSay('Added. They can sign in now with that email and password.', true);
+  await renderViewersList();
+}
+async function viewerResetPassword(email) {
+  const pw = document.getElementById('vwPw').value;
+  if (pw.length < 8) { vwSay('Type the new password (8 or more characters) in the password box first, then press New password.', false); return; }
+  const adminPin = await confirmAdminPin('Confirm your admin password to change the password for ' + email + ':');
+  if (!adminPin) { vwSay('Cancelled. Your admin password is needed.', false); return; }
+  const { error } = await sb.rpc('admin_set_viewer_password', { p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_email: email, p_password: pw });
+  if (error) { console.error('[admin_set_viewer_password]', error); vwSay(error.message || 'Could not change the password.', false); return; }
+  await logAudit('system', 'View-only password changed', email, '', '', APP.session?.name || 'admin');
+  document.getElementById('vwPw').value = '';
+  vwSay('Password changed for ' + email + '.', true);
+}
+async function viewerToggle(email, on) {
+  const adminPin = await confirmAdminPin('Confirm your admin password to turn ' + email + (on ? ' on:' : ' off:'));
+  if (!adminPin) { vwSay('Cancelled. Your admin password is needed.', false); return; }
+  const { error } = await sb.rpc('admin_set_viewer_active', { p_admin_id: APP.session.user_id, p_admin_pin: adminPin, p_email: email, p_active: !!on });
+  if (error) { console.error('[admin_set_viewer_active]', error); vwSay(error.message || 'Could not change the account.', false); return; }
+  await logAudit('system', 'View-only account ' + (on ? 'turned on' : 'turned off'), email, '', '', APP.session?.name || 'admin');
+  vwSay(email + (on ? ' is on.' : ' is off. They can no longer sign in.'), true);
+  await renderViewersList();
 }
 
 // ══ UTILS ══════════════════════════════════════════════════════════════════
