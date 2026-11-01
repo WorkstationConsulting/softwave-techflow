@@ -271,3 +271,7 @@ fixed by migration 33, restored from the pre-wipe backup. If this
 table (or any other holding sentinel/reference rows alongside real
 data) ever needs wiping again, back up first and restore fixture rows
 immediately rather than assuming a small row count means "test data."
+
+## Which migrations are applied
+
+Migrations are applied by hand and there is no tracking table, so the files alone do not say what is in the live database. The checked status (by whether each migration's objects exist) is kept in [`docs/engineering/ENVIRONMENTS.md`](../../../../docs/engineering/ENVIRONMENTS.md#which-migrations-are-applied). Numbers 83 to 88 on 2026-11-01: 84 is not applied; the rest are.

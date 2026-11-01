@@ -21,6 +21,14 @@ Built and maintained by Workstation Consulting.
 - **Vercel** hosts the single file. Production is `https://techflow.workstationconsulting.com`.
 - **Sentry** watches for errors in the browser.
 
+## Live versus staging
+
+Three things are easy to confuse: the **code in this repository**, the **file that is live** for the staff, and the **file on the staging link**. They are different, and staging and production share one database.
+
+- **What is live right now, and what is built but not live:** [Releases](docs/RELEASES.md).
+- **Addresses, the live file's fingerprint, which database migrations are applied, who can sign in:** [Environments](docs/engineering/ENVIRONMENTS.md).
+- **Asking questions about the code (people or AI assistants such as Cursor):** start with [`AGENTS.md`](AGENTS.md).
+
 ## Get started
 
 1. Clone the repository. To look at the app, open `apps/techflow/src/index.html` in a browser (or serve the folder with any static server). The Supabase address and public key are built into the page.

@@ -4,6 +4,9 @@
 
 | Document | What it answers |
 |---|---|
+| [Environments: live, staging, source](engineering/ENVIRONMENTS.md) | **What is live, what is staging, which migrations are applied, who can sign in.** Start here to tell live from staging |
+| [Releases](RELEASES.md) | Every production release with its tag, and the list of built-but-not-live changes |
+| [`../AGENTS.md`](../AGENTS.md) | Orientation for AI assistants (Cursor, Claude Code) and for a new developer asking questions |
 | [How we work: branches and releases](engineering/BRANCHING_AND_RELEASES.md) | Which branches exist, how a change gets from an idea to `main`, what merging does and does not do |
 | [Deployment](engineering/DEPLOYMENT.md) | How production is patched, the guards, the rollback. **Read before touching production.** |
 | [Testing](engineering/TESTING.md) | The real-data test suite and the whole-site audits |

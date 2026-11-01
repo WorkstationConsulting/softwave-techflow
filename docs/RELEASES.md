@@ -1,0 +1,57 @@
+# Releases: what is live, and what is staging only
+
+Verified 2026-11-01 against the live file (fingerprint `24eacd46458c`, tag `prod-2026-10-28`). How production and staging relate, and how to re-check any of this, is in [Environments](engineering/ENVIRONMENTS.md).
+
+**Merging to `main` is not a release.** A release is a verified patch deployed to production, recorded as a commit on `prod-snapshot` with a `prod-YYYY-MM-DD` tag. Only Tobiloba says when that happens, per push.
+
+## Production releases
+
+Newest first. Each row is one deploy. The tag points at the `prod-snapshot` commit holding the exact live bytes after that deploy; `git show <tag>` shows the commit message. The scripts that made each one are in [`tools/deploy/history/`](../tools/deploy/history/) (the newest, `*_20261028a`, are in [`tools/deploy/`](../tools/deploy/)).
+
+| Tag | Date | What went live |
+|---|---|---|
+| `prod-2026-10-28` | 2026-10-28 | **View-only accounts** for people outside the company (database migration 88): admin adds them under Team, they sign in with their own email and a password, read-only enforced in the database |
+| `prod-2026-10-21` | 2026-10-21 | Tech Activity names the clinic's original unit for a replacement |
+| `prod-2026-10-20c` | 2026-10-20 | Confirmed Shipments says "Picked up" |
+| `prod-2026-10-20b` | 2026-10-20 | TRT Stock units show which clinic they "Came from" |
+| `prod-2026-10-20` | 2026-10-20 | Scan to Ship shows the date the tracking number was added |
+| `prod-2026-10-19d` | 2026-10-19 | Waiting on Replacements (search, My / Other Techs, sidebar, bell and feed, move to Ready Queue) |
+| `prod-2026-10-19c` | 2026-10-19 | Accounting export writes real characters instead of HTML entities |
+| `prod-2026-10-19b` | 2026-10-19 | Billing export shock-count fix |
+| `prod-2026-10-19` | 2026-10-19 | Waiting on Carts: move a job back to Active Jobs |
+| `prod-2026-10-16c` | 2026-10-16 | Cartridges in and out in the detail views |
+| `prod-2026-10-16b` | 2026-10-16 | Cartridges Out column |
+| `prod-2026-10-16` | 2026-10-16 | First deploy that day (see the tag's commit) |
+| `prod-2026-09-26` | 2026-09-26/27 | Earlier baseline: merge, auto-merge, clean stock and MTS billing, Tech Activity, shock-field rules, doctor-name visibility, error monitoring |
+
+## Staging only: built, tested, **not live**
+
+These are in the source and on the staging link but **not** on production. Derived on 2026-11-01 by comparing the live file with a fresh build of the current source: 49 changed and 48 added top-level functions, and nothing that exists on live but not in the source. The grouping below is by function name; confirm in the code before relying on a detail.
+
+| Change | Main functions |
+|---|---|
+| Intake desk role (Taylor's duties as a permission) and the unit edit panel (pencil, "Move to") | `isIntakeDesk`, `canEditUnitDetails`, `unitEditPencil`, `openUnitEdit`, `saveUnitEdit`, `moveUnitFromPanel` |
+| Ad-Hoc Credit Hold prompt, "where it is sitting" message, El_Pos field | `creditHoldAdHoc*`, `syncQuElPos` |
+| Check-in lists and "checked in by"; Provider Form link; recharge and provider links in popups | `checkedInByText`, `addRechargeLinkToDetails`, `openJobPath`, `renderMyCheckIns`, `renderCheckedInTriage` |
+| "Shipped (replacement <tracking>)" shown instead of a stuck Final QC status; Final QC disclaimer removed | `finalQcShippedVia`, `finalQcShippedLabel`, `renderFinalQcList` |
+| Export and Tech Activity wording for replacements (units here / not here, MTS terms) | `exportKeptReplacedLabels`, `techActivityStatusBadge`, `stockJobReplacementShipped` |
+| TRT Stock check-in asks "already replaced?" and a new Clinic Replaced Stock tab (table exists from migration 87, still empty) | `rtsReplaced*`, `renderReplacedStockTab`, `logClinicReplacedStock` |
+| Waiting-for-Replacement: delete box offers "Link to the replacement" (merges, voids nothing) | `openWaitDelete`, `waitLinkToReplacement`, `waitDeleteChoose` |
+| Voids and Corrections screen shows notes and clinic | `renderVoids` |
+| Client History column, density and fit preferences | `historyCols`, `historyPrefGet`, `toggleHistory*` |
+| Recharge sheet shot counts filled from the shock count; compliance button fixes | `rcShotsFromJob`, `rcSetAllCompliance`, `rcApplyPreset` |
+| Staging banner and trace (staging only by design) | `STAGING_TAG`, `isStagingHost`, `installStagingTrace` |
+
+Also staging-only: `feature/ui-redesign-v2` (the visual redesign) and the separate-staging-database tooling ([Environments](engineering/ENVIRONMENTS.md#separate-staging-database-not-done-yet)).
+
+To put any of these on production: build it as its own small patch on the current live bytes, verify the patched file, ask for the go-ahead, deploy ([Deployment](engineering/DEPLOYMENT.md)).
+
+## Infrastructure changes
+
+| Date | Change |
+|---|---|
+| 2026-10-29 | Database compute raised from Nano to Micro (free on the Pro plan). Working days were draining the disk IO budget (about 25 to 40% most days, falling to 14% by midweek, refilling to 100% over weekends). Watch the Disk IO balance at the end of each working day; if it keeps ending under about 30%, move to Small. |
+| 2026-10-28 | Migration 88 applied (external viewers) and deployed to production |
+| 2026-10-22 | Migration 87 applied (clinic replaced stock) |
+
+Known load drivers found while investigating (cumulative since the stats reset 115 days earlier, not a single day): the full working-set reload every 90 seconds on every visible desk; the Replacements view query (about 0.3 s, 58,000 calls); the Audit Log screen's paged reads (every 8 seconds while open); and the realtime change feed. The live push between desks is what keeps every desk current instantly; the 90-second reload is only a safety net.
