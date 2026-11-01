@@ -12,7 +12,7 @@ A fresh build of `apps/techflow/src/index.html` has always differed from what is
 
 What the live file actually is: the readable source with CSS comments stripped, and only the main inline script minified (`terser`, no renaming, no compression). Everything else, including HTML comments, is untouched.
 
-Consequence: **never deploy a fresh build of `main`, and never rely on a merge to deploy.** (Vercel is linked to `main`, but git builds are blocked on the Hobby plan and the project requires verified commits. Do not change those settings without reading this page.)
+Consequence: **never deploy a fresh build of `main`, and never rely on a merge to deploy.** Vercel's git link is **live**: production branch `main`, custom domain auto-assigned. Every git-triggered build so far has been BLOCKED with "the commit author doesn't have permission to create deployments" (64 of 64, checked 2026-11-01), because the commits are authored by a GitHub account that is not a member of the Vercel team (the team is Hobby, one member, the owner). **That block is an accident, not a safeguard: a commit authored by the owner's GitHub account (including merging a pull request on github.com, or editing a file there) would build `main` and replace the live site.** See [Environments](ENVIRONMENTS.md#hazard-a-push-by-the-vercel-team-owner-would-deploy-main-to-production).
 
 ## Environments
 

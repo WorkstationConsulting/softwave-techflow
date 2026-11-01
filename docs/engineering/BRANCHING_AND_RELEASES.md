@@ -31,7 +31,7 @@ Lower case, hyphens, the topic in plain words: `fix/final-qc-replacement-lock`, 
 
 ## What "merged to main" does and does not mean
 
-Merging to `main` makes the source current. **It does not deploy.** Production is patched live bytes and goes out only when Tobiloba says to, for that specific push (see [Deployment](DEPLOYMENT.md)). The Vercel project is linked to `main` for historical reasons; on the current Hobby plan git-triggered builds are blocked, and Vercel is set to require verified commits, so a merge cannot replace the live site. Do not rely on that: never change those settings without reading the deployment guide.
+Merging to `main` makes the source current. **It is not meant to deploy.** Production is patched live bytes and goes out only when Tobiloba says to, for that specific push (see [Deployment](DEPLOYMENT.md)). Vercel's git link is **live**: production branch `main`, custom domain auto-assigned. Every git-triggered build so far has been BLOCKED with "the commit author doesn't have permission to create deployments" (64 of 64, checked 2026-11-01), because the commits are authored by a GitHub account that is not a member of the Vercel team (the team is Hobby, one member, the owner). **That block is an accident, not a safeguard: a commit authored by the owner's GitHub account (including merging a pull request on github.com, or editing a file there) would build `main` and replace the live site.** See [Environments](ENVIRONMENTS.md#hazard-a-push-by-the-vercel-team-owner-would-deploy-main-to-production). Do not rely on the block, and never change the Vercel Git settings without reading the deployment guide.
 
 ## Protecting `main` (one-time GitHub settings)
 

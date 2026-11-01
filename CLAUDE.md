@@ -46,8 +46,7 @@ accounting), **Alexa** (looks clinics up for a living), **Leithan** (does Final 
 2. **Production is not built from any git commit.** It is patched live bytes (section 6).
    **Never push or deploy a fresh build of `main`.**
 3. **Do not push to `origin/main` without asking.** The live Vercel project is git-linked to
-   `main`. On the current plan git builds are blocked, so a push would not deploy, but if that
-   ever changes a push could replace the patched live site with a fresh build.
+   `main`. Git builds are blocked today ONLY because the commit author (Tobiloba) is not a member of the Vercel team. A commit by the team owner (Isaac) would NOT be blocked and would deploy a fresh, unpatched build of `main` to production. See `docs/engineering/ENVIRONMENTS.md` (hazard section). Until Vercel's production branch is changed, never merge or push to `main` with the owner's GitHub account.
 4. **Never change data to make a number look better.** Do not void, merge, edit or delete other
    people's records unless named. Show the problem, hand the list to Isaac, let him decide.
 5. **Nothing that changes the accounting/billing export without Isaac or Amanda signing off.**

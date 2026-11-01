@@ -31,6 +31,19 @@ The short version: **three things are easy to confuse.** The code in this reposi
 
 Production history is in [RELEASES.md](../RELEASES.md). Only Tobiloba says when something goes live, per push ([Deployment](DEPLOYMENT.md)).
 
+## Hazard: a push by the Vercel team owner would deploy `main` to production
+
+Checked read-only against the Vercel project on 2026-11-01:
+
+- The project is linked to GitHub `WorkstationConsulting/softwave-techflow` with **production branch `main`**, root directory `apps/techflow/src`, and **custom domains auto-assigned** to production deployments.
+- All 64 git-triggered deployments so far are **BLOCKED**, 3 of them production attempts from `main`. Vercel's reason: "the commit author doesn't have permission to create deployments for this project". The commits were authored by the developer's GitHub account, which is not on the Vercel team. The team is on the Hobby plan with a single member, the owner, whose linked GitHub login is `WorkstationConsulting`.
+- So the block is **an accident of who wrote the commit**, not a safeguard. A commit authored by the owner's account would not be blocked. That includes pushing to `main`, merging a pull request on github.com, or editing a file on github.com.
+- What it would do: build `main`'s `index.html` and assign the production domain to it. The site would not go down, but it would be a fresh, unpatched build, not the live bytes: it would carry every staging-only change in [RELEASES.md](../RELEASES.md) and lose the hand-fixed differences that production has always carried. Today's `main` is also 45 commits behind, so a push before it is updated would deploy an older version than live.
+- Undo: re-point the production domain at the previous deployment (`node tools/deploy/rollback_prod_<id>.js`; nothing is deleted). It takes under a minute, but the shop would see the wrong version until then.
+- **Do not "fix" the block by adding the developer as a Vercel team member** (it would also mean a paid plan) until the production branch is changed. That would let the developer's own pushes deploy too.
+
+**Recommended fix (Vercel project, Settings, Git):** set **Production Branch** to `prod-snapshot`. That branch always holds the exact live bytes, so an accidental production deploy from git redeploys what is already live, and pushes to `main` only create preview deployments on their own address. Stronger alternative: **Disconnect** the Git repository entirely; every real deploy here goes through the API and does not need the link. (An "Ignored Build Step" of `exit 0` is a third option; not verified whether it also affects API deploys.) Status of this fix: **not done as of 2026-11-01**. Update this paragraph when it is.
+
 ## Staging
 
 - Address `https://softwave-techflow-staging.vercel.app` is a stable alias that is re-pointed at each new staging deployment.
