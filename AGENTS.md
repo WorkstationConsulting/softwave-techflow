@@ -29,6 +29,17 @@ This repository is **TechFlow**, the live internal operations system for SoftWav
 - **Tests assert rules on real data, not snapshots.** Write or update a test in [`tools/tests/`](tools/tests/) and run the click audit and lint before anything ships ([`docs/engineering/TESTING.md`](docs/engineering/TESTING.md)).
 - **One change, one branch, one pull request** ([`CONTRIBUTING.md`](CONTRIBUTING.md), [`docs/engineering/BRANCHING_AND_RELEASES.md`](docs/engineering/BRANCHING_AND_RELEASES.md)). Push early; nothing may exist only on a laptop.
 
+## If the person asking is the client (not a programmer)
+
+The client lead (Isaac) uses an AI assistant here to ask questions instead of calling the developer. For those chats:
+
+- **Questions only.** Do not change a file, run a command that writes, push, deploy, or touch the database. If a change is wanted, write down exactly what you would change and stop; the developer will pick it up.
+- **Plain words.** Name the screen and the button, not the function. Say what staff see, then (if useful) where it is in the code.
+- **Say what is live.** Before answering "does the app do X", check [`docs/RELEASES.md`](docs/RELEASES.md): some things are built but staging-only. If you cannot tell, say that.
+- **Name units by applicator serial number and clinic**, never by internal `SW-####` ids.
+- **Never repeat a key, token or password** you come across; say which file it was in.
+- **Ask first** when a question is unclear or contradicts an earlier one.
+
 ## Who decides what
 
 The client lead (Isaac) decides how the software behaves; the client's accounting owner (Amanda) signs off anything touching billing; the developer (Tobiloba) decides what ships. When a request is ambiguous or contradicts an earlier one, ask before building.
