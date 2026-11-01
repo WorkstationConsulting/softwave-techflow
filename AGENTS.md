@@ -9,7 +9,8 @@ This repository is **TechFlow**, the live internal operations system for SoftWav
 3. **The database** is Supabase (Postgres). Its structure is in [`apps/techflow/supabase/migrations/`](apps/techflow/supabase/migrations/), applied by hand. The migration files are a record, not the truth: **the live database is the truth.**
 4. **"What do the staff actually see?"** Read [`docs/engineering/ENVIRONMENTS.md`](docs/engineering/ENVIRONMENTS.md) and [`docs/RELEASES.md`](docs/RELEASES.md). They list what is live and what is built but staging-only. Do not assume the code on `main` is what is live.
 5. **Business questions** ("what does Final QC mean", "when is a unit billed"): [`CLAUDE.md`](CLAUDE.md) section 8 and [`docs/TECHFLOW_HANDBOOK.md`](docs/TECHFLOW_HANDBOOK.md). If the docs and the code disagree, say so and trust the code. Several older documents are marked out of date in [`docs/README.md`](docs/README.md).
-6. **Say what you have not verified.** You cannot see the live database, the live site or Vercel from here unless the user gives you those tools. Do not guess; name the file and function you read.
+6. **Maps for finding things:** [`docs/engineering/APP_FLOW.md`](docs/engineering/APP_FLOW.md) (sign-in, data loading, the life of a unit from check-in to shipped, which function does what) and [`docs/engineering/CODE_MAP.md`](docs/engineering/CODE_MAP.md) (an index of the one big file: sections and screens with line numbers; regenerate with `node tools/docs/gen_code_map.js`). Where this is heading (push to GitHub deploys automatically, handing the system over): [`docs/engineering/FUTURE_DEPLOYMENT.md`](docs/engineering/FUTURE_DEPLOYMENT.md).
+7. **Say what you have not verified.** You cannot see the live database, the live site or Vercel from here unless the user gives you those tools. Do not guess; name the file and function you read.
 
 ## Three things that are not what they look like
 

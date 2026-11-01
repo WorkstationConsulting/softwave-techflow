@@ -5,6 +5,9 @@
 | Document | What it answers |
 |---|---|
 | [Environments: live, staging, source](engineering/ENVIRONMENTS.md) | **What is live, what is staging, which migrations are applied, who can sign in.** Start here to tell live from staging |
+| [App flow](engineering/APP_FLOW.md) | How the app works: sign-in, data loading, and the life of a unit from check-in to shipped |
+| [Code map](engineering/CODE_MAP.md) | Index of the one big `index.html`: sections and screens (generated) |
+| [Future deployment](engineering/FUTURE_DEPLOYMENT.md) | The plan for "push to GitHub and it goes live", and for handing the system over |
 | [Releases](RELEASES.md) | Every production release with its tag, and the list of built-but-not-live changes |
 | [`../AGENTS.md`](../AGENTS.md) | Orientation for AI assistants (Cursor, Claude Code) and for a new developer asking questions |
 | [How we work: branches and releases](engineering/BRANCHING_AND_RELEASES.md) | Which branches exist, how a change gets from an idea to `main`, what merging does and does not do |
