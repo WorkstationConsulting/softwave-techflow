@@ -3822,7 +3822,6 @@ th,
                   <option value="exchange|REPLACING_APP_HERE">Replacement</option>
                   <option value="exchange|REPLACING_APP_NOT_HERE">Replacement For App Not Here</option>
                   <option value="to_stock|HERE">Return to TRT Stock</option>
-                  <option value="to_mts|HERE">Send to MTS</option>
                   <option value="upgrade|">Upgrade</option>
                   <option value="scrap_ooo|HERE">Scrap</option>
                 </select>
@@ -6293,12 +6292,20 @@ function nyDayRangeUTC(dateStr) {
 // already fixed everywhere else (Billing Diagnostics, the KPI RPCs), just
 // in the opposite direction (varies per viewer instead of being wrong for
 // everyone). EST/EDT resolved automatically, same as nyDayRangeUTC.
+// Speed (2026-11-02): building an Intl.DateTimeFormat is slow and these three helpers run for every row on every screen draw (the Live Room made thousands of calls, 5+ seconds in a profile).
+// Each formatter is now built once, and a result is remembered per timestamp string (kept on the function itself, so a test that pulls the function out of the page still works). Same answers; only the repeated work is gone.
 function nyDateFromTs(iso) {
   if (!iso) return '';
+  const me = nyDateFromTs; if (!me._m) me._m = new Map();
+  const memo = typeof iso === 'string';
+  if (memo) { const hit = me._m.get(iso); if (hit !== undefined) return hit; }
   const d = new Date(iso);
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
+  if (!me._f) me._f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const parts = me._f.formatToParts(d);
   const get = t => parts.find(p => p.type === t).value;
-  return `${get('year')}-${get('month')}-${get('day')}`;
+  const out = `${get('year')}-${get('month')}-${get('day')}`;
+  if (memo) { if (me._m.size > 20000) me._m.clear(); me._m.set(iso, out); }
+  return out;
 }
 // Same fix, other direction: stored timestamptz columns (checked_in_at,
 // sent_out_at, work_completed_at, created_at, updated_at...) come back
@@ -6586,10 +6593,16 @@ function isoNextWorkDay(day) {
 }
 function shopDayFromTs(iso) {
   if (!iso) return '';
+  const me = shopDayFromTs; if (!me._m) me._m = new Map();
+  const memo = typeof iso === 'string';
+  if (memo) { const hit = me._m.get(iso); if (hit !== undefined) return hit; }
   const d = new Date(iso);
-  const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hour12: false }).format(d));
+  if (!me._f) me._f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hour12: false });
+  const hour = Number(me._f.format(d));
   const day = nyDateFromTs(iso);
-  return isoNextWorkDay(hour >= SHOP_DAY_ENDS_HOUR ? isoNextDay(day) : day);
+  const out = isoNextWorkDay(hour >= SHOP_DAY_ENDS_HOUR ? isoNextDay(day) : day);
+  if (memo) { if (me._m.size > 20000) me._m.clear(); me._m.set(iso, out); }
+  return out;
 }
 // The shop day we are currently in, for defaulting the date picker.
 function currentShopDay() {
@@ -7040,7 +7053,7 @@ async function refreshServiceData() {
     fetchAllRows(() => sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false})),
     fetchAllRows(() => sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false})),
   ]);
-  if (activeErr || recentErr) { toast('Load service data failed: '+(activeErr||recentErr).message); return; }
+  if (activeErr || recentErr) { serviceRefreshFailedAt = Date.now(); toast('Load service data failed: '+(activeErr||recentErr).message); return; }
   const rows = [...(activeRows||[]), ...(recentRows||[])];
   // Waiting on carts only works once migration 85 is in the database (the new columns come back with select('*')).
   if (rows.length) APP.cartsReady = ('waiting_carts_at' in rows[0]);
@@ -7185,6 +7198,7 @@ function subscribeServiceRealtime() {
       // getting suspended by the browser) -- postgres_changes has no way
       // to replay what happened while disconnected, so a full fetch is
       // the only way to catch up in either case.
+      serviceRealtimeOk = (status === 'SUBSCRIBED');   // anything else (error, closed, timed out) means the menu goes back to a full refresh on every click
       if (status === 'SUBSCRIBED') refreshServiceData().then(scheduleRealtimeRerender);
     });
   if (!realtimeReconcileInterval) {
@@ -7565,9 +7579,22 @@ async function refreshKnownAppSns(force) {
   knownAppSnsLoaded = true;
 }
 
+// Speed (2026-11-02): every click on the menu used to re-download the whole working set (about 2,000 rows plus QC and billing) even though the live-update channel already keeps it current.
+// While that channel is connected, a click now reuses the data if it was fully refreshed in the last 5 minutes. The 90-second safety refresh, the refresh on reconnect and the refresh when the tab
+// comes back into view are unchanged, and anything that saves still refreshes directly. Two quick clicks share one download instead of starting two.
+var serviceRealtimeOk = false, serviceFreshAt = 0, serviceRefreshFailedAt = 0, serviceRefreshInflight = null;
+const NAV_REFRESH_FRESH_MS = 300000;
+function refreshServiceDataForNav() {
+  if (serviceRealtimeOk && Date.now() - serviceFreshAt < NAV_REFRESH_FRESH_MS) return Promise.resolve();
+  if (!serviceRefreshInflight) {
+    const t0 = Date.now();
+    serviceRefreshInflight = refreshServiceData().then(() => { if (serviceRefreshFailedAt < t0) serviceFreshAt = t0; }).finally(() => { serviceRefreshInflight = null; });
+  }
+  return serviceRefreshInflight;
+}
 async function refreshOperationalData(viewId) {
   if (!APP.deviceAuthed) return;
-  await refreshServiceData();
+  await refreshServiceDataForNav();
   // applicators/customers are the two largest, slowest-changing tables and
   // are only actually used by the History screen's search — re-fetching them
   // on every single navigation (Tickets, Admin, Billing, Users, ...) was pure
@@ -8150,7 +8177,8 @@ async function demoApi(action, p) {
       await Promise.all([customersWork, applicatorsWork]);
       const checkInPatch = {
         app_sn: p.app_sn || null, swid: swid ?? 1, clinic_name: clinicName,
-        doctor_name: isTrtStock ? null : (p.doctor || null),
+        // Isaac 2026-11-02: a unit checked in to TRT Stock keeps the doctor it came from when one is typed, and the billing export shows it (the billing line copies doctor_name).
+        doctor_name: isTrtStock ? ((p.doctor && !/^(rts|n\/a)$/i.test(String(p.doctor).trim())) ? String(p.doctor).trim() : null) : (p.doctor || null),
         app_type: p.app_type || '(unknown)', series: seriesFromSn(p.app_sn),
         priority: PRIORITY_TO_DB[p.priority] || 'regular',
         // Client-requested (2026-09-07, billing export spec): "preserve
@@ -12177,12 +12205,18 @@ function toggleFinalQcDetailRow(requestId) {
 }
 // Item 10. Seconds since Eastern midnight, and the Eastern calendar date.
 function etDateAndSecs(iso) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+  const me = etDateAndSecs; if (!me._m) me._m = new Map();
+  const memo = typeof iso === 'string';
+  if (memo) { const hit = me._m.get(iso); if (hit !== undefined) return { date: hit.date, secs: hit.secs }; }
+  if (!me._f) me._f = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
-  }).formatToParts(new Date(iso)).map(x => [x.type, x.value]));
-  return { date: parts.year + '-' + parts.month + '-' + parts.day,
+  });
+  const parts = Object.fromEntries(me._f.formatToParts(new Date(iso)).map(x => [x.type, x.value]));
+  const out = { date: parts.year + '-' + parts.month + '-' + parts.day,
            secs: (+parts.hour) * 3600 + (+parts.minute) * 60 + (+parts.second) };
+  if (memo) { if (me._m.size > 20000) me._m.clear(); me._m.set(iso, out); }
+  return { date: out.date, secs: out.secs };
 }
 // Days between two timestamps with Saturday and Sunday (Eastern) removed.
 function businessDaysBetweenTs(fromIso, toIso) {
@@ -17473,7 +17507,8 @@ const OUTCOME_OPTIONS = [
 const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['return_to_customer|HERE', 'to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE']);
 const TRT_STOCK_OUTCOME_LABEL_OVERRIDES = { 'return_to_customer|HERE': 'Same as Work Performed' };
 function outcomeOptionsHtml(selectedKey, isTrtStock) {
-  const opts = isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS;
+  // Units are no longer sent back to MTS, they are fixed in house (Isaac 2026-11-02: "Just no more MTS"). The option stays only on a job that already carries it, so an old MTS job can still be opened.
+  const opts = (isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS).filter(o => o.value !== 'to_mts|HERE' || selectedKey === 'to_mts|HERE');
   return opts.map(o => {
     const label = isTrtStock ? (TRT_STOCK_OUTCOME_LABEL_OVERRIDES[o.value] || o.label) : o.label;
     return `<option value="${o.value}" ${selectedKey===o.value?'selected':''}>${label}</option>`;
@@ -22105,7 +22140,7 @@ function renderBillingTable() {
   const billAll = APP.data.service || [], billIx = historyIndex(billAll);
   document.getElementById('billingTableBody').innerHTML = filtered.slice(0,100).map(r => {
     const billHf = historyFields(r, billAll, billIx);
-    const retFrom = returnedUnitBillClinic(r);
+    const retFrom = returnedUnitBillClinic(r) || rtsCheckInOrigin(r);
     const billClinic = retFrom ? retFrom + ' <span style="color:var(--muted);font-size:10.5px">\u00b7 returned to TRT Stock</span>' : billHf.usedFor ? 'TRT Stock <span style="color:var(--muted);font-size:10.5px">· used for replacement for ' + billHf.usedFor.names.join(' / ') + '</span>' : (r.clinic || '—');
     const trk = r.tracking
       ? `<a href="https://www.ups.com/track?tracknum=${r.tracking}" target="_blank" class="tracking-link">${ICONS.truck} ${r.tracking}</a>`
@@ -25880,6 +25915,14 @@ function isOutgoingShockSuspicious(r) {
 // pulls from.
 // A unit returned to TRT Stock is TRT Stock in the system, but its billing line stays under the clinic it came from (Isaac 2026-10-05).
 // Only units returned with Complete service (they carry the "Returned to TRT Stock from" note): older units keep exporting exactly as they always did.
+// A unit Taylor checked in to TRT Stock keeps the clinic it came from in its check-in note ("Came from X"). The billing export and the billing screen show that clinic for it (Isaac 2026-11-02:
+// "the doctor and the clinic it's coming from should both be on the billing export if available"). Returns '' when there is none. Text is already escaped.
+function rtsCheckInOrigin(r) {
+  if (!r || !clinicIsTrtStock(r.clinic) || String(r.work_done || '').toUpperCase() !== 'RETURN TO STOCK') return '';
+  const m = /Came from ([^|]+)/.exec(r.check_in_notes || r.tech_notes || '');
+  const c = m ? m[1].trim() : '';
+  return c && !clinicIsTrtStock(c) ? c : '';
+}
 function returnedUnitBillClinic(r) {
   return (r && clinicIsTrtStock(r.clinic) && r.bill_clinic && !clinicIsTrtStock(r.bill_clinic) && /Returned to TRT Stock from /.test(r.tech_notes || '')) ? r.bill_clinic : '';
 }
@@ -25972,7 +26015,7 @@ function accountingRowFields(r) {
     // exports for reconciliation" (migration 66/67).
     service_display_id: r.service_display_id || '',
     technician: r.technician,
-    clinic: returnedUnitBillClinic(r) || r.clinic,
+    clinic: returnedUnitBillClinic(r) || rtsCheckInOrigin(r) || r.clinic,
     doctor: r.doctor,
     swid: (returnedUnitBillClinic(r) && r.bill_swid) ? r.bill_swid : (r.swid || ''),
     app_type: r.app_type,
