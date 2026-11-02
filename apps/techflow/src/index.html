@@ -3030,13 +3030,25 @@ tbody tr:hover { background: var(--panel); }
   </div>
 </div>
 
+<div class="modal-bg" id="rtsBoxModal">
+  <div class="modal-card" style="width:520px;max-width:94vw">
+    <div class="modal-hd"><div class="modal-title">Return to Stock</div><button class="close-btn" onclick="closeModal('rtsBoxModal')">✕</button></div>
+    <div class="modal-body" id="rtsBoxBody"></div>
+    <div class="modal-foot">
+      <button class="btn-g" style="margin:0;flex:1" onclick="closeModal('rtsBoxModal')">Bill later</button>
+      <button class="btn-g" style="margin:0;flex:1" id="rtsBoxSaveBtn">Save link</button>
+      <button class="btn-p" style="margin:0;flex:1.5" id="rtsBoxBillBtn">Return to stock and bill</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg" id="rtsReplacedModal">
   <div class="modal-card" style="width:440px;max-width:94vw">
     <div class="modal-hd"><div class="modal-title">Has it already been replaced?</div><button class="close-btn" onclick="rtsReplacedCancel()">✕</button></div>
     <div class="modal-body">
       <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:10px">This unit is going into TRT Stock. If the clinic was already sent a replacement, enter the serial that replaced it. It is only recorded in the Clinic Replaced TRT Stock list.</div>
       <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="radio" name="rtsRepl" id="rtsReplYes" onchange="document.getElementById('rtsReplSnWrap').style.display=''"> Yes, it was replaced</label>
-      <div id="rtsReplSnWrap" style="display:none;margin:0 0 8px 22px"><input class="fi" id="rtsReplSn" placeholder="Serial that replaced it" autocomplete="off" style="text-transform:uppercase"><input class="fi" id="rtsReplClinic" placeholder="Clinic that got the replacement (optional)" autocomplete="off" style="margin-top:6px"></div>
+      <div id="rtsReplSnWrap" style="display:none;margin:0 0 8px 22px"><input class="fi" id="rtsReplSn" placeholder="Serial that replaced it" autocomplete="off" style="text-transform:uppercase"><input class="fi" id="rtsReplClinic" placeholder="Clinic name" autocomplete="off" style="margin-top:6px"></div>
       <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="rtsRepl" id="rtsReplNo" onchange="document.getElementById('rtsReplSnWrap').style.display='none'"> No / N/A</label>
     </div>
     <div class="modal-foot">
@@ -3855,7 +3867,6 @@ tbody tr:hover { background: var(--panel); }
                   <option value="return_to_customer|HERE">Return Same Unit</option>
                   <option value="exchange|REPLACING_APP_HERE">Replacement</option>
                   <option value="exchange|REPLACING_APP_NOT_HERE">Replacement For App Not Here</option>
-                  <option value="to_stock|HERE">Return to TRT Stock</option>
                   <option value="upgrade|">Upgrade</option>
                   <option value="scrap_ooo|HERE">Scrap</option>
                 </select>
@@ -13578,12 +13589,12 @@ function serialLifetimeHtml(sn, own, asRepl) {
 }
 
 // Movement history (Isaac 2026-11-02, after Amanda asked how the service history would stand up if the FDA walked in): every step recorded for one serial,
-// oldest first, with who did it. Read from the audit log when the screen opens, so nothing new is stored and the database does not grow.
+// newest first (Isaac 2026-11-02: "have the newest movement at the top"), with who did it. Read from the audit log when the screen opens, so nothing new is stored and the database does not grow.
 function serialMoveHistHtml(sn, own, asRepl) {
   const ids = [].concat(own || [], asRepl || []).map(x => x.request_id);
   const elId = 'smh' + Math.random().toString(36).slice(2, 8);
   setTimeout(() => loadMovementHistory(elId, sn, ids), 0);
-  return '<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px">Movement history · every step, oldest first, and who did it</div>'
+  return '<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px">Movement history · every step, newest first, and who did it</div>'
     + '<div id="' + elId + '" style="font-size:12px;color:var(--muted)">Loading…</div></div>';
 }
 async function loadMovementHistory(elId, sn, ids) {
@@ -13594,7 +13605,7 @@ async function loadMovementHistory(elId, sn, ids) {
   if (!conds.length) { el.textContent = 'Nothing recorded.'; return; }
   let rows = [];
   try {
-    const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).order('created_at', { ascending: true }).limit(400);
+    const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).order('created_at', { ascending: false }).limit(400);
     if (error) throw error;
     rows = data || [];
   } catch (e) { const again = document.getElementById(elId); if (again) again.textContent = 'The movement history could not be loaded just now.'; return; }
@@ -17580,7 +17591,8 @@ const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['return_to_customer|HERE', 'to
 const TRT_STOCK_OUTCOME_LABEL_OVERRIDES = { 'return_to_customer|HERE': 'Same as Work Performed' };
 function outcomeOptionsHtml(selectedKey, isTrtStock) {
   // Units are no longer sent back to MTS, they are fixed in house (Isaac 2026-11-02: "Just no more MTS"). The option stays only on a job that already carries it, so an old MTS job can still be opened.
-  const opts = (isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS).filter(o => o.value !== 'to_mts|HERE' || selectedKey === 'to_mts|HERE');
+  // Return to TRT Stock is no longer an outcome either (Isaac 2026-11-02: Taylor checks a returned unit in to TRT Stock and bills it from the Return to Stock tab). Same rule: kept only on a job that already carries it.
+  const opts = (isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS).filter(o => (o.value !== 'to_mts|HERE' && o.value !== 'to_stock|HERE') || selectedKey === o.value);
   return opts.map(o => {
     const label = isTrtStock ? (TRT_STOCK_OUTCOME_LABEL_OVERRIDES[o.value] || o.label) : o.label;
     return `<option value="${o.value}" ${selectedKey===o.value?'selected':''}>${label}</option>`;
@@ -20253,11 +20265,12 @@ async function confirmClinicMismatch() {
 
 // Taylor's TRT Stock check-in asks if the unit was already replaced (Isaac 2026-10-22). The answer goes to its own table (clinic_replaced_stock); nothing else reads it.
 let rtsReplacedAnswered = false, rtsReplacedInfo = null, rtsReplacedPending = null;
-function openRtsReplacedAsk(onContinue) {
+function openRtsReplacedAsk(onContinue, prefix) {
   rtsReplacedPending = onContinue; rtsReplacedInfo = null;
   ['rtsReplYes', 'rtsReplNo'].forEach(i => { const e = document.getElementById(i); if (e) e.checked = false; });
   const w = document.getElementById('rtsReplSnWrap'); if (w) w.style.display = 'none'; const sn = document.getElementById('rtsReplSn'); if (sn) sn.value = '';
-  const rc = document.getElementById('rtsReplClinic'); if (rc) rc.value = '';
+  // "Clinic name" (Isaac 2026-11-02): filled in with the clinic typed on the check-in form; she can change it.
+  const rc = document.getElementById('rtsReplClinic'); if (rc) { const typed = prefix ? (document.getElementById(prefix + 'Clinic')?.value || '').trim() : ''; rc.value = (typed && !clinicIsTrtStock(typed)) ? typed : ''; }
   document.getElementById('rtsReplacedModal').classList.add('show');
 }
 function rtsReplacedCancel() { rtsReplacedPending = null; rtsReplacedInfo = null; closeModal('rtsReplacedModal'); }
@@ -20278,7 +20291,7 @@ async function logClinicReplacedStock(result, prefix) {
     const row = { created_by: APP.session.user_id, received_serial: (document.getElementById(prefix + 'Sn')?.value || '').trim().toUpperCase() || null, received_from_clinic: (clinic && !clinicIsTrtStock(clinic)) ? clinic : null, replaced_by_serial: info.by, request_id: (result && result.request_id) || null };
     // The clinic that got the replacement (Isaac 2026-11-02) is its own column (migration 90). Until that exists the row is saved without it, so the check-in never fails.
     let { error } = await sb.from('clinic_replaced_stock').insert(info.clinic ? Object.assign({ replaced_clinic: info.clinic }, row) : row);
-    if (error && info.clinic) { ({ error } = await sb.from('clinic_replaced_stock').insert(row)); if (!error) toast('Checked in. The clinic that got the replacement was not saved yet (needs migration 90).'); }
+    if (error && info.clinic) { ({ error } = await sb.from('clinic_replaced_stock').insert(row)); if (!error && !logClinicReplacedStock.told) { logClinicReplacedStock.told = true; toast('Checked in. The clinic name was not saved yet (needs migration 90).'); } }
     if (error) toast('Checked in. The Clinic Replaced TRT Stock list is not set up yet (needs migration 87), so that answer was not saved.');
   } catch (e) { /* never break a check-in */ }
 }
@@ -20292,6 +20305,29 @@ function billingHoldReady() {
 function rtsCameFrom(r) { const m = /Came from ([^|]+)/.exec((r && (r.check_in_notes || r.tech_notes)) || ''); return m ? m[1].trim() : ''; }
 function rtsWaitingRows(billedIds) { return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock' && !(billedIds && billedIds.has(r.request_id))); }
 // Every unit returned to TRT Stock, newest first, with where it stands (Isaac 2026-11-02: "RTS service history"). Click a row for the full popup.
+function rtsReplText(rpRow) {
+  const rp = rpRow ? rpRow.replaced_by_serial : undefined;
+  return rp === undefined ? '<span style="color:var(--muted)">not recorded</span>' : (String(rp).toUpperCase() === 'N/A' ? 'Not replaced (N/A)' : 'Already replaced by <span class="mono">' + escapeHtml(rp) + '</span>' + (rpRow.replaced_clinic ? ' \u00b7 ' + escapeHtml(rpRow.replaced_clinic) : ''));
+}
+// The box Taylor sees right after a TRT Stock check-in (Isaac 2026-11-02): the unit with the clinic it came from, the provider sheet link, and the blue bill button, so nothing has to be hunted for in a tab.
+// Only when the unit is being held for billing (migration 89); otherwise it was billed at check-in as before and there is nothing to add.
+async function openRtsBillBox(requestId) {
+  const r = (APP.data.service || []).find(x => x.request_id === requestId); if (!r || !r.billing_hold) return;
+  let repl = null; try { const { data } = await sb.from('clinic_replaced_stock').select('*').eq('request_id', requestId).limit(1); repl = data && data[0]; } catch (e) {}
+  const row = (k, v) => '<div style="display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12.5px"><div style="width:120px;color:var(--muted);flex-shrink:0">' + k + '</div><div>' + v + '</div></div>';
+  const body = document.getElementById('rtsBoxBody'); if (!body) return;
+  body.innerHTML = '<div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:8px">Waiting for the provider sheet. Add the link, then bill. Nothing is billed until you press the blue button.</div>'
+    + row('Serial', '<span class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</span>')
+    + row('Clinic name', rtsCameFrom(r) || '<span style="color:var(--muted)">no clinic typed</span>')
+    + row('Doctor', r.doctor || '<span style="color:var(--muted)">\u2014</span>')
+    + row('Checked in', escapeHtml(r.date || ''))
+    + row('Replacement', rtsReplText(repl))
+    + '<div style="margin-top:10px"><label class="fl">Provider sheet link</label><input class="fi" id="rtsBoxLink" value="' + (r.provider_form_link || '') + '" placeholder="Paste the link (https://\u2026)" autocomplete="off"></div>';
+  const sv = document.getElementById('rtsBoxSaveBtn'), bl = document.getElementById('rtsBoxBillBtn');
+  if (sv) sv.setAttribute('onclick', "rtsSaveLink('" + jsAttr(requestId) + "','rtsBoxLink')");
+  if (bl) bl.setAttribute('onclick', "rtsBill('" + jsAttr(requestId) + "','rtsBoxLink')");
+  document.getElementById('rtsBoxModal').classList.add('show');
+}
 async function renderRtsHistory() {
   const body = document.getElementById('rtsHistBody'); if (!body) return;
   const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (r.work_done || '').toUpperCase() === 'RETURN TO STOCK' && clinicIsTrtStock(r.clinic))
@@ -20319,7 +20355,7 @@ async function renderRtsBillTab() {
   if (!rows.length) { body.innerHTML = '<tr><td colspan="6" class="empty-state compact">Nothing is waiting to be billed. A unit checked in to TRT Stock appears here until its provider sheet is added and it is billed.</td></tr>'; return; }
   body.innerHTML = rows.map(r => {
     const id = r.request_id, from = rtsCameFrom(r), rpRow = repl[id], rp = rpRow ? rpRow.replaced_by_serial : undefined;
-    const replText = rp === undefined ? '<span style="color:var(--muted)">not recorded</span>' : (String(rp).toUpperCase() === 'N/A' ? 'Not replaced (N/A)' : 'Already replaced by <span class="mono">' + escapeHtml(rp) + '</span>' + (rpRow.replaced_clinic ? ' · went to ' + escapeHtml(rpRow.replaced_clinic) : ''));
+    const replText = rtsReplText(rpRow);
     return '<tr><td><a href="#" class="mono" onclick="showWorkDoneDetails(\'' + jsAttr(id) + '\');return false">' + escapeHtml(r.app_sn || 'No serial') + '</a></td>'
       + '<td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td>'
       + '<td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td>'
@@ -20328,14 +20364,14 @@ async function renderRtsBillTab() {
       + '<td style="white-space:nowrap"><button class="tb-btn" style="padding:4px 9px;font-size:11px" onclick="rtsSaveLink(\'' + jsAttr(id) + '\')">Save link</button> <button class="primary-action" style="margin:0;padding:5px 10px;font-size:11px" onclick="rtsBill(\'' + jsAttr(id) + '\')">Return to stock and bill</button></td></tr>';
   }).join('');
 }
-function rtsLinkValue(id) {
-  const v = (document.getElementById('rtsl-' + id)?.value || '').trim();
+function rtsLinkValue(id, inputId) {
+  const v = (document.getElementById(inputId || ('rtsl-' + id))?.value || '').trim();
   if (v && !/^https?:\/\/\S+$/i.test(v)) { toast('Provider Form Link must start with https://'); return null; }
   return v;
 }
-async function rtsSaveLink(id) {
+async function rtsSaveLink(id, inputId) {
   const r = (APP.data.service || []).find(x => x.request_id === id); if (!r) return;
-  const link = rtsLinkValue(id); if (link === null) return;
+  const link = rtsLinkValue(id, inputId); if (link === null) return;
   if (!link) { toast('Paste the link first.'); return; }
   const { data, error } = await sb.from('service_requests').update({ provider_form_link: link }).eq('request_id', id).eq('voided', false).select('request_id');
   if (error || !data || !data.length) { toast(error ? friendlyError(error, 'Could not save the link') : 'Could not save the link. The unit may have been voided.'); return; }
@@ -20343,10 +20379,11 @@ async function rtsSaveLink(id) {
   toast('Link saved. Press "Return to stock and bill" when ready.');
   await refreshServiceData(); renderRtsBillTab();
 }
-async function rtsBill(id) {
+async function rtsBill(id, inputId) {
   const r = (APP.data.service || []).find(x => x.request_id === id); if (!r || !r.billing_hold) { toast('That unit is no longer waiting.'); renderRtsBillTab(); return; }
-  const link = rtsLinkValue(id); if (link === null) return;
-  if (!link && !confirm('There is no provider sheet link for ' + (r.app_sn || id) + '.\n\nBill it without a provider sheet?')) return;
+  const link = rtsLinkValue(id, inputId); if (link === null) return;
+  // Always ask before billing (Isaac 2026-11-02: the blue button prompts "either there is a provider link or not"). The question says which case it is.
+  if (!confirm(link ? 'Bill ' + (r.app_sn || id) + ' now?\n\nThe provider sheet link is attached.' : 'There is no provider sheet link for ' + (r.app_sn || id) + '.\n\nBill it without a provider sheet?')) return;
   const patch = { billing_hold: false }; if (link) patch.provider_form_link = link;
   const { data, error } = await sb.from('service_requests').update(patch).eq('request_id', id).eq('billing_hold', true).eq('voided', false).select('request_id');
   if (error) { toast(friendlyError(error, 'Could not bill it')); return; }
@@ -20354,6 +20391,7 @@ async function rtsBill(id) {
   const { data: line } = await sb.from('billing_entries').select('request_id').eq('request_id', id).limit(1);
   await logAudit('work', 'Returned to stock and billed', link ? 'Provider sheet attached' : 'Billed WITHOUT a provider sheet (confirmed)', id, r.app_sn || '', APP.session.name);
   toast(line && line.length ? (r.app_sn || id) + ' billed' : 'Released, but no billing line appeared. Tell the developer.');
+  { const bx = document.getElementById('rtsBoxModal'); if (bx && bx.classList) bx.classList.remove('show'); }
   await refreshServiceData(); renderRtsBillTab();
 }
 let replacedStockRows = [];
@@ -20371,7 +20409,7 @@ async function renderReplacedStockTab() {
 async function submitCheckIn(dest, skipClinicConfirm=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
   if (dest !== 'rts') rtsReplacedInfo = null;
-  if (dest === 'rts' && !rtsAsked) { openRtsReplacedAsk(() => submitCheckIn(dest, skipClinicConfirm)); return; }
+  if (dest === 'rts' && !rtsAsked) { openRtsReplacedAsk(() => submitCheckIn(dest, skipClinicConfirm), 'ci'); return; }
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   // Client-requested (2026-09-03 call): "click here if app sn unknown...
   // so it doesn't make it mandatory when they're checking in" -- same
@@ -20434,7 +20472,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
       notes:document.getElementById('ciNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('ciProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest, hold_billing: dest === 'rts' && await billingHoldReady()});
-    if (!result) return; await logClinicReplacedStock(result, 'ci'); // demoApi already toasted the specific error — form stays filled so nothing's lost
+    if (!result) return; await logClinicReplacedStock(result, 'ci'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes','ciProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
     delete CHECKIN_AUTOFILL_TRACK.ci;
@@ -20883,7 +20921,7 @@ const debouncedSuggestQuTrtReplClinic = debounce(() => suggestClinicNames('quTrt
 async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
   if (dest !== 'rts') rtsReplacedInfo = null;
-  if (dest === 'rts' && !rtsAsked) { openRtsReplacedAsk(() => submitCheckInMyWork(dest, skipClinicConfirm)); return; }
+  if (dest === 'rts' && !rtsAsked) { openRtsReplacedAsk(() => submitCheckInMyWork(dest, skipClinicConfirm), 'mwCi'); return; }
   const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
   // Client-requested (2026-09-03 call): same "Click here if App SN
   // unknown" bypass as the Admin Check-In copy -- see submitCheckIn.
@@ -20928,7 +20966,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
       notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('mwCiProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest, hold_billing: dest === 'rts' && await billingHoldReady()});
-    if (!result) return; await logClinicReplacedStock(result, 'mwCi'); // demoApi already toasted the specific error — form stays filled so nothing's lost
+    if (!result) return; await logClinicReplacedStock(result, 'mwCi'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes','mwCiProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
     delete CHECKIN_AUTOFILL_TRACK.mwCi;

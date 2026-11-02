@@ -22,10 +22,10 @@ The short version: **three things are easy to confuse.** The code in this reposi
 |---|---|---|
 | Address | `https://techflow.workstationconsulting.com` | |
 | Vercel project | `softwave-techflow` (`prj_xPYu3hlemwuumQ2TBn1aXO5Z5r9V`), team `team_LqzcFNo18i6Yx56ytg42feYA` | Vercel dashboard |
-| Live file fingerprint (SHA-256) | `24eacd46458c9165e827d84565fc6eb491bf17e6635ada3403cfff729832a45b` **(verify)** | `curl -s https://techflow.workstationconsulting.com/ \| sha256sum` |
-| Live deployment | `dpl_Fn32R5cDTHyu48h1Rb7cHWik7Gmn`, deployed 2026-10-28 **(verify)** | Vercel API, or the deploy script's guard |
-| Previous deployment (rollback target) | `dpl_7XKk56VSJjjsEATN8e8cD2djDfGQ` | `tools/deploy/rollback_prod_20261028a.js` |
-| Exact copy of the live bytes | branch `prod-snapshot`, tag `prod-2026-10-28` | `git show prod-snapshot:apps/techflow/src/index.html` (line endings are normalised by git, so compare ignoring `\r`) |
+| Live file fingerprint (SHA-256) | `739c7db5f98e6b2ec620a2c34d20d65c6b09f4aed1a7ff2af69c12656d34ee99` **(verify)** | `curl -s https://techflow.workstationconsulting.com/ \| sha256sum` |
+| Live deployment | `dpl_GqsTmHTQJxLWgiFewqWRpReCd4qc`, deployed 2026-11-02 **(verify)** | Vercel API, or the deploy script's guard |
+| Previous deployment (rollback target) | `dpl_Fn32R5cDTHyu48h1Rb7cHWik7Gmn` | `tools/deploy/rollback_prod_20261102a.js` |
+| Exact copy of the live bytes | branch `prod-snapshot`, tag `prod-2026-11-02` | `git show prod-snapshot:apps/techflow/src/index.html` (line endings are normalised by git, so compare ignoring `\r`) |
 
 **To find out what is live right now, never trust this page. Fetch the live file and compare its SHA-256 with the latest `prod-snapshot` commit.** If they differ, someone deployed without recording it.
 
