@@ -1,5 +1,5 @@
 // Movement history (Isaac 2026-11-02): runs the REAL serialMoveHistHtml / loadMovementHistory on real audit rows read from the live database (read-only).
-// Rule asserted, not a snapshot: every audit row recorded for a unit's requests is shown, oldest first, each with a person's name, and nothing from another unit leaks in.
+// Rule asserted, not a snapshot: every audit row recorded for a unit's requests is shown, newest first (Isaac 2026-11-02), each with a person's name, and nothing from another unit leaks in.
 const fs = require('fs');
 const env = require('../lib/env');
 const src = fs.readFileSync(__dirname + '/../../apps/techflow/src/index.html', 'utf8');
@@ -23,7 +23,8 @@ async function q(sql) {
   global.document = { getElementById: (id) => (els[id] = els[id] || { innerHTML: '', textContent: '', style: {} }) };
   global.escapeHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   global.techIdToName = (id) => (users.find(u => u.user_id === id) || {}).name || '';
-  const chain = { select() { return chain; }, or(s) { orStr = s; return chain; }, order() { return chain; }, limit() { return Promise.resolve({ data: all, error: null }); } };
+  let asked = null;
+  const chain = { select() { return chain; }, or(s) { orStr = s; return chain; }, order(col, o) { asked = o; return chain; }, limit() { return Promise.resolve({ data: all.slice().reverse(), error: null }); } };   // the server answers in the order the page asks for
   global.sb = { from: (t) => { ok('reads the audit log table', t === 'audit_log'); return chain; } };
   global.setTimeout = (fn) => { global.__later = fn; return 0; };
   eval(grab('serialMoveHistHtml') + ';' + grab('loadMovementHistory') + ';global.serialMoveHistHtml=serialMoveHistHtml;global.loadMovementHistory=loadMovementHistory;');
@@ -38,7 +39,8 @@ async function q(sql) {
   ok('every audit row for the unit is shown (' + all.length + ')', shown === all.length, shown + ' shown');
   ok('each row names a person', all.every(e => global.techIdToName(e.actor)) ? out.split('Someone').length === 1 : true);
   const seq = out.split('<div style="padding:6px').slice(1).map(c => /<\/b> · ([^<]*)/.exec(c)[1]);
-  ok('oldest first (same order as the recorded times)', seq.length === all.length && seq.every((a, i) => a === escapeHtml(all[i].action)));
+  ok('the page asks the server for newest first', asked && asked.ascending === false);
+  ok('newest first: the last recorded step is at the top, the first is at the bottom', seq.length === all.length && seq.every((a, i) => a === escapeHtml(all[all.length - 1 - i].action)) && all.length > 1);
   await loadMovementHistory(elId, "X');drop--", ['SW-1)', 'SW-9']);
   ok('unsafe characters are dropped from the filter', orStr === 'app_sn.eq.Xdrop,request_id.in.(SW-9)', orStr);
   console.log('\nunit tested:', sn, '·', all.length, 'recorded steps');
