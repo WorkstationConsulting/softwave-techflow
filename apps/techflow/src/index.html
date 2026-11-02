@@ -2630,6 +2630,31 @@ th,
   --flag-s:rgba(185,28,28,.24);
  }
 #loginScreen { font-family: 'Inter', system-ui, sans-serif; font-size: 13px; line-height: 1.5; font-variant-numeric: normal; color: var(--text); }
+/* UI polish v2 (staging-only branch feature/ui-polish-staging, 2026-11-02). Patterns taken from the Magic UI component pages Tobiloba pointed to: layered soft shadow on cards, 200-300 ms ease,
+   a small hover lift, tight tabular numerals, a light sweep on the main button. Colour tokens only. No layout, markup or behaviour change. Switched off for people who ask for less motion. */
+.panel, .kpi { box-shadow: 0 0 0 1px rgba(15,23,42,.03), 0 2px 4px rgba(15,23,42,.04), 0 12px 24px rgba(15,23,42,.04); }
+.kpi { transition: transform .2s ease-in-out, box-shadow .25s ease-out; }
+.kpi:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgba(15,23,42,.05), 0 4px 8px rgba(15,23,42,.06), 0 16px 32px rgba(15,23,42,.08); }
+.kpi-val { font-variant-numeric: tabular-nums; letter-spacing: -.035em; font-weight: 600; }
+.stab { border-radius: 8px 8px 0 0; transition: color .2s ease, background .2s ease, border-color .2s ease; }
+.stab:hover { background: var(--navy-s); }
+.stab.on { background: transparent; }
+.tb-btn { transition: background .2s ease, color .2s ease, transform .15s ease, box-shadow .2s ease; }
+.tb-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.tb-btn:active { transform: none; box-shadow: none; }
+.primary-action { position: relative; overflow: hidden; transition: background .2s ease, box-shadow .25s ease, transform .15s ease; }
+.primary-action:not(:disabled):hover { transform: translateY(-1px); }
+.primary-action::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%); transform: translateX(-130%); }
+.primary-action:not(:disabled):hover::after { transform: translateX(130%); transition: transform .9s ease; }
+.view.on { animation: viewIn .12s ease-out; }
+@keyframes viewIn { from { opacity: 0; } to { opacity: 1; } }
+tbody tr { transition: background .12s ease; }
+tbody tr:hover { background: var(--panel); }
+@media (prefers-reduced-motion: reduce) {
+  .kpi, .kpi:hover, .tb-btn, .tb-btn:hover, .primary-action:not(:disabled):hover { transform: none; }
+  .primary-action::after { display: none; }
+  .view.on { animation: none; }
+}
 </style>
 </head>
 <body>
