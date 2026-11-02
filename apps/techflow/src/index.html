@@ -3003,7 +3003,7 @@ th,
     <div class="modal-body">
       <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:10px">This unit is going into TRT Stock. If the clinic was already sent a replacement, enter the serial that replaced it. It is only recorded in the Clinic Replaced TRT Stock list.</div>
       <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="radio" name="rtsRepl" id="rtsReplYes" onchange="document.getElementById('rtsReplSnWrap').style.display=''"> Yes, it was replaced</label>
-      <div id="rtsReplSnWrap" style="display:none;margin:0 0 8px 22px"><input class="fi" id="rtsReplSn" placeholder="Serial that replaced it" autocomplete="off" style="text-transform:uppercase"></div>
+      <div id="rtsReplSnWrap" style="display:none;margin:0 0 8px 22px"><input class="fi" id="rtsReplSn" placeholder="Serial that replaced it" autocomplete="off" style="text-transform:uppercase"><input class="fi" id="rtsReplClinic" placeholder="Clinic that got the replacement (optional)" autocomplete="off" style="margin-top:6px"></div>
       <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="rtsRepl" id="rtsReplNo" onchange="document.getElementById('rtsReplSnWrap').style.display='none'"> No / N/A</label>
     </div>
     <div class="modal-foot">
@@ -3822,6 +3822,7 @@ th,
                   <option value="exchange|REPLACING_APP_HERE">Replacement</option>
                   <option value="exchange|REPLACING_APP_NOT_HERE">Replacement For App Not Here</option>
                   <option value="to_stock|HERE">Return to TRT Stock</option>
+                  <option value="to_mts|HERE">Send to MTS</option>
                   <option value="upgrade|">Upgrade</option>
                   <option value="scrap_ooo|HERE">Scrap</option>
                 </select>
@@ -4079,6 +4080,10 @@ th,
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Replacement</th><th>Provider sheet link</th><th></th></tr></thead><tbody id="rtsBillBody"></tbody></table></div>
           </div>
+          <div class="panel" style="margin-top:14px">
+            <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock history</span><span class="p-meta">the 100 newest · click a row for the details</span></div></div>
+            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th></tr></thead><tbody id="rtsHistBody"></tbody></table></div>
+          </div>
         </div>
 
         <div class="subview" id="sub-replacedstock">
@@ -4087,7 +4092,7 @@ th,
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Clinic Replaced TRT Stock</span><span class="p-meta">units received back from a clinic that already had a replacement · for cross-reference only</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
               <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
             </div>
-            <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
+            <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
           </div>
         </div>
 
@@ -14168,7 +14173,9 @@ function buildWorkDoneHtml(r) {
   const statusRows = [
     jiField('Status', statusBadge(r.status, r)),
     jiField('Service completed', r.waiting_carts_at ? new Date(r.waiting_carts_at).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
-    jiField('Sent to Final QC', finalQcSentAt(r) ? new Date(finalQcSentAt(r)).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
+    // Internal TRT Stock work never goes to Final QC (Isaac 2026-10-05), so its completion time is not a "sent to Final QC" time (Isaac 2026-11-02: OP155S005709 said it was sent to Final QC while in TRT Stock).
+    jiField('Sent to Final QC', (!(r.status === 'TRT Stock' && clinicIsTrtStock(r.clinic) && !r.qc_final) && finalQcSentAt(r)) ? new Date(finalQcSentAt(r)).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
+    jiField('Completed in stock (no Final QC needed)', (r.status === 'TRT Stock' && clinicIsTrtStock(r.clinic) && !r.qc_final && r.work_completed_at) ? new Date(r.work_completed_at).toLocaleString('en-US', {timeZone:'America/New_York'}) : ''),
     jiField('Compliance Items Checked', compliance.length ? compliance.join(', ') : ''),
     jiField('Work Order ID', `<span class="mono">${escapeHtml(r.request_id)}</span>`),
   ].join('');
@@ -17466,8 +17473,7 @@ const OUTCOME_OPTIONS = [
 const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['return_to_customer|HERE', 'to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE']);
 const TRT_STOCK_OUTCOME_LABEL_OVERRIDES = { 'return_to_customer|HERE': 'Same as Work Performed' };
 function outcomeOptionsHtml(selectedKey, isTrtStock) {
-  // Units are no longer sent back to MTS, they are fixed in house (Isaac 2026-11-02). The option stays only on a job that already carries it, so an old MTS job can still be opened.
-  const opts = (isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS).filter(o => o.value !== 'to_mts|HERE' || selectedKey === 'to_mts|HERE');
+  const opts = isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS;
   return opts.map(o => {
     const label = isTrtStock ? (TRT_STOCK_OUTCOME_LABEL_OVERRIDES[o.value] || o.label) : o.label;
     return `<option value="${o.value}" ${selectedKey===o.value?'selected':''}>${label}</option>`;
@@ -20143,6 +20149,7 @@ function openRtsReplacedAsk(onContinue) {
   rtsReplacedPending = onContinue; rtsReplacedInfo = null;
   ['rtsReplYes', 'rtsReplNo'].forEach(i => { const e = document.getElementById(i); if (e) e.checked = false; });
   const w = document.getElementById('rtsReplSnWrap'); if (w) w.style.display = 'none'; const sn = document.getElementById('rtsReplSn'); if (sn) sn.value = '';
+  const rc = document.getElementById('rtsReplClinic'); if (rc) rc.value = '';
   document.getElementById('rtsReplacedModal').classList.add('show');
 }
 function rtsReplacedCancel() { rtsReplacedPending = null; rtsReplacedInfo = null; closeModal('rtsReplacedModal'); }
@@ -20151,7 +20158,7 @@ function rtsReplacedContinue() {
   if (!yes && !no) { toast('Pick Yes or No / N/A first.'); return; }
   let by = 'N/A';
   if (yes) { by = document.getElementById('rtsReplSn').value.trim().toUpperCase(); if (!by) { toast('Enter the serial that replaced it.'); return; } if (!appSnLooksValid(by, '', '')) { toast('That does not look like a real serial. Check it starts with a real type prefix (for example OP155S, OE035).'); return; } }
-  rtsReplacedInfo = { by }; rtsReplacedAnswered = true;
+  rtsReplacedInfo = { by, clinic: yes ? (document.getElementById('rtsReplClinic')?.value || '').trim() : '' }; rtsReplacedAnswered = true;
   const cb = rtsReplacedPending; rtsReplacedPending = null; closeModal('rtsReplacedModal'); if (cb) cb();
 }
 // After the check-in succeeds: one row in the separate list. Best effort: if the table is not set up yet the check-in still stands.
@@ -20160,7 +20167,10 @@ async function logClinicReplacedStock(result, prefix) {
   if (!info) return;
   try {
     const clinic = (document.getElementById(prefix + 'Clinic')?.value || '').trim();
-    const { error } = await sb.from('clinic_replaced_stock').insert({ created_by: APP.session.user_id, received_serial: (document.getElementById(prefix + 'Sn')?.value || '').trim().toUpperCase() || null, received_from_clinic: (clinic && !clinicIsTrtStock(clinic)) ? clinic : null, replaced_by_serial: info.by, request_id: (result && result.request_id) || null });
+    const row = { created_by: APP.session.user_id, received_serial: (document.getElementById(prefix + 'Sn')?.value || '').trim().toUpperCase() || null, received_from_clinic: (clinic && !clinicIsTrtStock(clinic)) ? clinic : null, replaced_by_serial: info.by, request_id: (result && result.request_id) || null };
+    // The clinic that got the replacement (Isaac 2026-11-02) is its own column (migration 90). Until that exists the row is saved without it, so the check-in never fails.
+    let { error } = await sb.from('clinic_replaced_stock').insert(info.clinic ? Object.assign({ replaced_clinic: info.clinic }, row) : row);
+    if (error && info.clinic) { ({ error } = await sb.from('clinic_replaced_stock').insert(row)); if (!error) toast('Checked in. The clinic that got the replacement was not saved yet (needs migration 90).'); }
     if (error) toast('Checked in. The Clinic Replaced TRT Stock list is not set up yet (needs migration 87), so that answer was not saved.');
   } catch (e) { /* never break a check-in */ }
 }
@@ -20173,21 +20183,35 @@ function billingHoldReady() {
 }
 function rtsCameFrom(r) { const m = /Came from ([^|]+)/.exec((r && (r.check_in_notes || r.tech_notes)) || ''); return m ? m[1].trim() : ''; }
 function rtsWaitingRows(billedIds) { return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock' && !(billedIds && billedIds.has(r.request_id))); }
+// Every unit returned to TRT Stock, newest first, with where it stands (Isaac 2026-11-02: "RTS service history"). Click a row for the full popup.
+async function renderRtsHistory() {
+  const body = document.getElementById('rtsHistBody'); if (!body) return;
+  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (r.work_done || '').toUpperCase() === 'RETURN TO STOCK' && clinicIsTrtStock(r.clinic))
+    .sort((a, b) => (b.checked_in_at || b.date || '').localeCompare(a.checked_in_at || a.date || '')).slice(0, 100);
+  const billed = new Set();
+  if (rows.length) { try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id').in('request_id', sl), rows.map(r => r.request_id)); (data || []).forEach(b => billed.add(b.request_id)); } catch (e) {} }
+  body.innerHTML = rows.length ? rows.map(r => {
+    const from = rtsCameFrom(r) || (returnedFromInfo(r) || {}).clinic || '';
+    const state = billed.has(r.request_id) ? 'Billed' : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed');
+    return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td>' + state + '</td></tr>';
+  }).join('') : '<tr><td colspan="4" class="empty-state compact">No units have been returned to stock yet</td></tr>';
+}
 async function renderRtsBillTab() {
+  renderRtsHistory();
   const body = document.getElementById('rtsBillBody'); if (!body) return;
   const countEl = document.getElementById('rtsBillCount'), tabCount = document.getElementById('rtsBillTabCount');
   const held = (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock');
   const ids = held.map(r => r.request_id), billed = new Set(), repl = {};
   if (ids.length) {
     try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id').in('request_id', sl), ids); (data || []).forEach(b => billed.add(b.request_id)); } catch (e) {}
-    try { const { data } = await fetchByIdChunks(sl => sb.from('clinic_replaced_stock').select('request_id,replaced_by_serial').in('request_id', sl), ids); (data || []).forEach(x => { repl[x.request_id] = x.replaced_by_serial; }); } catch (e) {}
+    try { const { data } = await fetchByIdChunks(sl => sb.from('clinic_replaced_stock').select('*').in('request_id', sl), ids); (data || []).forEach(x => { repl[x.request_id] = x; }); } catch (e) {}
   }
   const rows = rtsWaitingRows(billed);
   if (countEl) countEl.textContent = String(rows.length); if (tabCount) tabCount.textContent = String(rows.length);
   if (!rows.length) { body.innerHTML = '<tr><td colspan="6" class="empty-state compact">Nothing is waiting to be billed. A unit checked in to TRT Stock appears here until its provider sheet is added and it is billed.</td></tr>'; return; }
   body.innerHTML = rows.map(r => {
-    const id = r.request_id, from = rtsCameFrom(r), rp = repl[id];
-    const replText = rp === undefined ? '<span style="color:var(--muted)">not recorded</span>' : (String(rp).toUpperCase() === 'N/A' ? 'Not replaced (N/A)' : 'Already replaced by <span class="mono">' + escapeHtml(rp) + '</span>');
+    const id = r.request_id, from = rtsCameFrom(r), rpRow = repl[id], rp = rpRow ? rpRow.replaced_by_serial : undefined;
+    const replText = rp === undefined ? '<span style="color:var(--muted)">not recorded</span>' : (String(rp).toUpperCase() === 'N/A' ? 'Not replaced (N/A)' : 'Already replaced by <span class="mono">' + escapeHtml(rp) + '</span>' + (rpRow.replaced_clinic ? ' · went to ' + escapeHtml(rpRow.replaced_clinic) : ''));
     return '<tr><td><a href="#" class="mono" onclick="showWorkDoneDetails(\'' + jsAttr(id) + '\');return false">' + escapeHtml(r.app_sn || 'No serial') + '</a></td>'
       + '<td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td>'
       + '<td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td>'
@@ -20230,11 +20254,11 @@ async function renderReplacedStockTab() {
   const q = (document.getElementById('replacedStockSearch')?.value || '').trim().toLowerCase();
   const { data, error } = await sb.from('clinic_replaced_stock').select('*').order('created_at', { ascending: false }).limit(1000);
   const countEl = document.getElementById('replacedStockCount');
-  if (error) { replacedStockRows = []; body.innerHTML = '<tr><td colspan="5" class="empty-state compact">This list needs one database step (migration 87) before it can show anything.</td></tr>'; if (countEl) countEl.textContent = '—'; return; }
+  if (error) { replacedStockRows = []; body.innerHTML = '<tr><td colspan="6" class="empty-state compact">This list needs one database step (migration 87) before it can show anything.</td></tr>'; if (countEl) countEl.textContent = '—'; return; }
   replacedStockRows = data || [];
-  const rows = replacedStockRows.filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial].some(v => (v || '').toLowerCase().includes(q)));
+  const rows = replacedStockRows.filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q)));
   if (countEl) countEl.textContent = String(replacedStockRows.length);
-  body.innerHTML = rows.length ? rows.map(r => '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + escapeHtml(r.received_serial || '—') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="5" class="empty-state compact">Nothing recorded yet</td></tr>';
+  body.innerHTML = rows.length ? rows.map(r => '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + escapeHtml(r.received_serial || '—') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
 }
 async function submitCheckIn(dest, skipClinicConfirm=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;

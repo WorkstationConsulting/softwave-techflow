@@ -16,6 +16,8 @@ global.document = { getElementById: el };
 global.escapeHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 global.jsAttr = (s) => String(s).replace(/'/g, "\\'");
 global.historyIsLive = (r) => !r.voided && r.status !== 'Voided';
+global.clinicIsTrtStock = (c) => /^trt stock$/i.test(String(c || '').trim());
+global.returnedFromInfo = () => null;
 global.friendlyError = (e, d) => d;
 const toasts = []; global.toast = (t) => toasts.push(t);
 const audits = []; global.logAudit = async (...a) => { audits.push(a); };
@@ -55,13 +57,13 @@ global.sb = { from: (t) => builder(t) };
 global.confirm = () => confirmAnswer;
 global.billingHoldProbe = null;
 
-const code = ['billingHoldReady', 'rtsCameFrom', 'rtsWaitingRows', 'renderRtsBillTab', 'rtsLinkValue', 'rtsSaveLink', 'rtsBill'].map(grab).join('\n');
-eval('let billingHoldProbe = null;\n' + code + ';global.billingHoldReady=billingHoldReady;global.renderRtsBillTab=renderRtsBillTab;global.rtsSaveLink=rtsSaveLink;global.rtsBill=rtsBill;global.rtsWaitingRows=rtsWaitingRows;');
+const code = ['billingHoldReady', 'rtsCameFrom', 'rtsWaitingRows', 'renderRtsHistory', 'renderRtsBillTab', 'rtsLinkValue', 'rtsSaveLink', 'rtsBill'].map(grab).join('\n');
+eval('let billingHoldProbe = null;\n' + code + ';global.billingHoldReady=billingHoldReady;global.renderRtsBillTab=renderRtsBillTab;global.rtsSaveLink=rtsSaveLink;global.rtsBill=rtsBill;global.rtsWaitingRows=rtsWaitingRows;global.renderRtsHistory=renderRtsHistory;');
 
-const R = (id, o) => Object.assign({ request_id: id, app_sn: 'OP155S9' + id.slice(-5), status: 'TRT Stock', billing_hold: true, voided: false, date: '2026-11-02', check_in_notes: 'Came from Fake Clinic ' + id, provider_form_link: '' }, o);
+const R = (id, o) => Object.assign({ request_id: id, app_sn: 'OP155S9' + id.slice(-5), status: 'TRT Stock', clinic: 'TRT Stock', work_done: 'RETURN TO STOCK', billing_hold: true, voided: false, date: '2026-11-02', check_in_notes: 'Came from Fake Clinic ' + id, provider_form_link: '' }, o);
 function reset() {
   APP.data.service = [R('SW-90001'), R('SW-90002'), R('SW-90003', { billing_hold: false }), R('SW-90004', { voided: true }), R('SW-90005', { status: 'In Progress' })];
-  tables = { billing_entries: [{ request_id: 'SW-90002' }], clinic_replaced_stock: [{ request_id: 'SW-90001', replaced_by_serial: 'OP155S900777' }] };
+  tables = { billing_entries: [{ request_id: 'SW-90002' }], clinic_replaced_stock: [{ request_id: 'SW-90001', replaced_by_serial: 'OP155S900777', replaced_clinic: 'Fake Receiving Clinic' }] };
   updates = []; toasts.length = 0; audits.length = 0; confirmAnswer = true;
   Object.keys(els).forEach(k => delete els[k]);
 }
@@ -75,7 +77,9 @@ function reset() {
   ok('lists the held unit with no billing line', html.includes('OP1' + '55S990001'.slice(0, 0)) || html.includes('SW-90001') || html.includes('990001'));
   ok('does not list a unit that already has a billing line', !html.includes('90002'));
   ok('does not list one that is not held, voided, or out of stock', !html.includes('90003') && !html.includes('90004') && !html.includes('90005'));
-  ok('says where it came from and what replaced it', html.includes('Fake Clinic SW-90001') && html.includes('OP155S900777'));
+  ok('says where it came from, what replaced it, and which clinic got the replacement', html.includes('Fake Clinic SW-90001') && html.includes('OP155S900777') && html.includes('went to Fake Receiving Clinic'));
+  await renderRtsHistory(); const hist = el('rtsHistBody').innerHTML;
+  ok('history lists every live unit returned to stock with its state', /90001[\s\S]*?Waiting for provider sheet/.test(hist) && /90002[\s\S]*?Billed/.test(hist) && /90003[\s\S]*?Not billed/.test(hist) && !hist.includes('90004'));
   ok('a unit with no recorded replacement answer says so', (reset(), APP.data.service = [R('SW-90006')], true));
   await renderRtsBillTab(); ok('...not recorded', el('rtsBillBody').innerHTML.includes('not recorded'));
 
