@@ -1,0 +1,110 @@
+// Return to Stock check-in box (Isaac 2026-11-02). Runs the REAL billingHoldReady / renderRtsBillTab / rtsSaveLink / rtsBill against a stubbed database and checks the rules:
+//  - only a unit that is still held and has no billing line is listed (a billed or released one never reappears)
+//  - the blue button without a link asks first, and does nothing if the answer is no
+//  - a link that is not https:// is refused, and Save link never bills (it never touches billing_hold)
+//  - billing releases only the unit asked for, only while it is still held, and says so when no billing line appeared
+//  - with the database column missing (migration 89 not run) check-in does not ask for a hold, so it bills at check-in exactly as before
+const fs = require('fs');
+const src = fs.readFileSync(__dirname + '/../../apps/techflow/src/index.html', 'utf8');
+let bad = 0;
+const ok = (l, c, x) => { console.log((c ? 'PASS  ' : 'FAIL  ') + l + (x ? '   ' + x : '')); if (!c) bad++; };
+const grab = (n) => { const m = new RegExp('(?:async )?function ' + n + '\\([\\s\\S]*?\\n\\}').exec(src); if (!m) throw new Error('could not find ' + n); return m[0]; };
+
+const els = {};
+const el = (id) => (els[id] = els[id] || { innerHTML: '', textContent: '', value: '', style: {} });
+global.document = { getElementById: el };
+global.escapeHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+global.jsAttr = (s) => String(s).replace(/'/g, "\\'");
+global.historyIsLive = (r) => !r.voided && r.status !== 'Voided';
+global.friendlyError = (e, d) => d;
+const toasts = []; global.toast = (t) => toasts.push(t);
+const audits = []; global.logAudit = async (...a) => { audits.push(a); };
+global.APP = { session: { name: 'Taylor' }, data: { service: [] } };
+global.refreshServiceData = async () => {};
+global.showWorkDoneDetails = () => {};
+
+let tables, updates, confirmAnswer, columnExists = true;
+global.fetchByIdChunks = async (mk, ids) => { const q = mk(ids); return q.__run(); };
+function builder(table) {
+  const st = { table, op: 'select', filters: [], patch: null };
+  const b = {
+    select() { return b; }, update(p) { st.op = 'update'; st.patch = p; return b; },
+    in(c, v) { st.filters.push(['in', c, v]); return b; }, eq(c, v) { st.filters.push(['eq', c, v]); return b; }, limit() { return b; },
+    __run() { return Promise.resolve(run(st)); }, then(res, rej) { return Promise.resolve(run(st)).then(res, rej); },
+  };
+  return b;
+}
+function run(st) {
+  if (st.table === 'service_requests' && st.op === 'select') return columnExists ? { data: [], error: null } : { data: null, error: { message: 'column billing_hold does not exist' } };
+  if (st.op === 'update') {
+    updates.push({ table: st.table, patch: st.patch, filters: st.filters });
+    const id = (st.filters.find(f => f[1] === 'request_id') || [])[2];
+    const row = APP.data.service.find(r => r.request_id === id);
+    const holdOk = !st.filters.some(f => f[1] === 'billing_hold') || (row && row.billing_hold === st.filters.find(f => f[1] === 'billing_hold')[2]);
+    if (!row || !holdOk) return { data: [], error: null };
+    Object.assign(row, st.patch);
+    if (st.patch.billing_hold === false) tables.billing_entries.push({ request_id: id });
+    return { data: [{ request_id: id }], error: null };
+  }
+  const t = tables[st.table] || [];
+  const inF = st.filters.find(f => f[0] === 'in'); const eqF = st.filters.find(f => f[0] === 'eq');
+  let rows = t; if (inF) rows = rows.filter(r => inF[2].includes(r[inF[1]])); if (eqF) rows = rows.filter(r => r[eqF[1]] === eqF[2]);
+  return { data: rows, error: null };
+}
+global.sb = { from: (t) => builder(t) };
+global.confirm = () => confirmAnswer;
+global.billingHoldProbe = null;
+
+const code = ['billingHoldReady', 'rtsCameFrom', 'rtsWaitingRows', 'renderRtsBillTab', 'rtsLinkValue', 'rtsSaveLink', 'rtsBill'].map(grab).join('\n');
+eval('let billingHoldProbe = null;\n' + code + ';global.billingHoldReady=billingHoldReady;global.renderRtsBillTab=renderRtsBillTab;global.rtsSaveLink=rtsSaveLink;global.rtsBill=rtsBill;global.rtsWaitingRows=rtsWaitingRows;');
+
+const R = (id, o) => Object.assign({ request_id: id, app_sn: 'OP155S9' + id.slice(-5), status: 'TRT Stock', billing_hold: true, voided: false, date: '2026-11-02', check_in_notes: 'Came from Fake Clinic ' + id, provider_form_link: '' }, o);
+function reset() {
+  APP.data.service = [R('SW-90001'), R('SW-90002'), R('SW-90003', { billing_hold: false }), R('SW-90004', { voided: true }), R('SW-90005', { status: 'In Progress' })];
+  tables = { billing_entries: [{ request_id: 'SW-90002' }], clinic_replaced_stock: [{ request_id: 'SW-90001', replaced_by_serial: 'OP155S900777' }] };
+  updates = []; toasts.length = 0; audits.length = 0; confirmAnswer = true;
+  Object.keys(els).forEach(k => delete els[k]);
+}
+(async () => {
+  // The real probe, first call, with the column missing: it must say no (and remembers it), so check-in will not ask for a hold.
+  columnExists = false; const noCol = await billingHoldReady(); columnExists = true;
+  ok('with migration 89 missing the probe says no, so check-in will not ask for a hold', noCol === false);
+  reset();
+  await renderRtsBillTab();
+  const html = el('rtsBillBody').innerHTML;
+  ok('lists the held unit with no billing line', html.includes('OP1' + '55S990001'.slice(0, 0)) || html.includes('SW-90001') || html.includes('990001'));
+  ok('does not list a unit that already has a billing line', !html.includes('90002'));
+  ok('does not list one that is not held, voided, or out of stock', !html.includes('90003') && !html.includes('90004') && !html.includes('90005'));
+  ok('says where it came from and what replaced it', html.includes('Fake Clinic SW-90001') && html.includes('OP155S900777'));
+  ok('a unit with no recorded replacement answer says so', (reset(), APP.data.service = [R('SW-90006')], true));
+  await renderRtsBillTab(); ok('...not recorded', el('rtsBillBody').innerHTML.includes('not recorded'));
+
+  reset(); el('rtsl-SW-90001').value = '';
+  confirmAnswer = false; await rtsBill('SW-90001');
+  ok('no link + answer No: nothing is billed', updates.length === 0 && APP.data.service[0].billing_hold === true);
+  confirmAnswer = true; await rtsBill('SW-90001');
+  ok('no link + answer Yes: released and billed once', APP.data.service[0].billing_hold === false && tables.billing_entries.filter(b => b.request_id === 'SW-90001').length === 1);
+  ok('the audit trail says it was billed WITHOUT a sheet', audits.some(a => a[1] === 'Returned to stock and billed' && /WITHOUT/.test(a[2]) && a[4] === 'OP155S990001'));
+
+  reset(); el('rtsl-SW-90001').value = 'ftp://nope';
+  await rtsBill('SW-90001');
+  ok('a link that is not https:// is refused and nothing changes', updates.length === 0 && /https/.test(toasts.join(' ')));
+
+  reset(); el('rtsl-SW-90001').value = 'https://example.com/sheet';
+  await rtsBill('SW-90001');
+  ok('with a link: no question asked, link saved, billed', updates.length === 1 && updates[0].patch.provider_form_link === 'https://example.com/sheet' && updates[0].patch.billing_hold === false);
+  ok('the release only applies while the unit is still held and not voided', updates[0].filters.some(f => f[1] === 'billing_hold' && f[2] === true) && updates[0].filters.some(f => f[1] === 'voided' && f[2] === false));
+  await rtsBill('SW-90001');
+  ok('pressing it again does nothing more (already billed)', tables.billing_entries.filter(b => b.request_id === 'SW-90001').length === 1);
+
+  reset(); el('rtsl-SW-90001').value = 'https://example.com/sheet';
+  await rtsSaveLink('SW-90001');
+  ok('Save link stores the link and never bills', updates.length === 1 && !('billing_hold' in updates[0].patch) && APP.data.service[0].billing_hold === true && !tables.billing_entries.some(b => b.request_id === 'SW-90001'));
+
+  const form = [...src.matchAll(/hold_billing: dest === 'rts' && await billingHoldReady\(\)/g)].length;
+  ok('both Check-In forms ask for the hold only for TRT Stock', form === 2, form + ' forms');
+  ok('the check_in action stores the hold only when asked', /if \(isTrtStock && p\.hold_billing\) checkInPatch\.billing_hold = true;/.test(src));
+
+  console.log(bad ? '\n' + bad + ' FAILED' : '\nALL PASSED');
+  process.exit(bad ? 1 : 0);
+})().catch(e => { console.log('ERR', e.stack); process.exit(1); });

@@ -3602,6 +3602,7 @@ th,
                view the other buckets have). Taylor-only, wired in the same
                forEach that hides her other tabs. -->
           <div class="stab" id="stabReplacedStock" style="display:none" onclick="setSub(this,'sub-replacedstock')">Clinic Replaced TRT Stock</div>
+          <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
           <div class="stab" id="stabCreditHold" style="display:none" onclick="setSub(this,'sub-credithold')">Credit Hold <span class="stab-badge" id="creditHoldTabCount">0</span></div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
         </div>
@@ -3821,7 +3822,6 @@ th,
                   <option value="exchange|REPLACING_APP_HERE">Replacement</option>
                   <option value="exchange|REPLACING_APP_NOT_HERE">Replacement For App Not Here</option>
                   <option value="to_stock|HERE">Return to TRT Stock</option>
-                  <option value="to_mts|HERE">Send to MTS</option>
                   <option value="upgrade|">Upgrade</option>
                   <option value="scrap_ooo|HERE">Scrap</option>
                 </select>
@@ -4069,6 +4069,15 @@ th,
                 <tbody id="cartsTabBody"></tbody>
               </table>
             </div>
+          </div>
+        </div>
+
+        <div class="subview" id="sub-rtsbill">
+          <div class="panel">
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock</span><span class="p-meta">waiting for the provider sheet · add the link, then bill</span><span class="p-meta mono" style="font-size:11px" id="rtsBillCount">0</span></div>
+            </div>
+            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Replacement</th><th>Provider sheet link</th><th></th></tr></thead><tbody id="rtsBillBody"></tbody></table></div>
           </div>
         </div>
 
@@ -6970,6 +6979,7 @@ function mapServiceRow(r, qc) {
     // Client-requested (2026-09-08 call, §5/§6): real FK to the outgoing
     // unit's own service job (migration 65), not a fuzzy serial match.
     outgoing_service_job_id: r.outgoing_service_job_id||'',
+    billing_hold: !!r.billing_hold,
     provider_form_link: escapeHtml(r.provider_form_link), shipping_address: escapeHtml(r.shipping_address),
     qc_room: qc.room||'', qc_final: qc.final||'', qc_final_ever_failed: !!qc.final_ever_failed,
     qc_final_failed_today: !!qc.final_failed_today,
@@ -8184,6 +8194,9 @@ async function demoApi(action, p) {
       // Phase 2 (dual-write) of the Work Done schema split -- see
       // deriveWorkPerformedOutcome's own comment.
       if (isTrtStock) Object.assign(checkInPatch, { work_done: 'RETURN TO STOCK' }, deriveWorkPerformedOutcome('RETURN TO STOCK', checkInPatch.tech_notes));
+      // Isaac 2026-11-02: a TRT Stock check-in is not billed by itself. It waits (billing_hold) for the provider sheet and the blue "Return to stock and bill" button
+      // (Return to Stock tab). Only the two Check-In forms ask for this, and only once migration 89 is in the database; otherwise it bills at check-in exactly as before.
+      if (isTrtStock && p.hold_billing) checkInPatch.billing_hold = true;
       // Date of Arrival -- only override the DEFAULT NOW() when Taylor
       // actually entered one; parseSaneDate rejects nonsense years the same
       // way the sheet-sync/Excel import paths already do.
@@ -10216,6 +10229,7 @@ function startSession(u, colorIdx=0) {
   const stabCreditHoldEl = document.getElementById('stabCreditHold');
   if (stabCreditHoldEl) stabCreditHoldEl.style.display = isIntakeDesk(u) ? '' : 'none';
   const stabRsEl = document.getElementById('stabReplacedStock'); if (stabRsEl) stabRsEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';
+  const stabRbEl = document.getElementById('stabRtsBill'); if (stabRbEl) stabRbEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
@@ -14146,7 +14160,7 @@ function buildWorkDoneHtml(r) {
   const shipRows = [
     jiField('Ship Date', escapeHtml(historyShipDate(r) || '')),
     jiField('Tracking #', r.tracking ? `<span class="mono">${escapeHtml(r.tracking)}</span>` : ''),
-    jiField('Provider Form', (r.provider_form_link && /^https?:\/\//i.test(exportCellText(r.provider_form_link))) ? `<a href="${r.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">Open \u2197</a>` : ''),
+    jiField('Provider Form', (r.provider_form_link && /^https?:\/\//i.test(exportCellText(r.provider_form_link))) ? `<a href="${r.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">Open \u2197</a>` : (r.provider_form_link ? '<span style="color:var(--muted)">' + r.provider_form_link + ' (not a web link)</span>' : '<span style="color:var(--muted)">None added yet</span>')),
     jiField('Cartridges sent', escapeHtml(r.cartridges_sent || '')),
     jiField('Where the unit is now', (() => { const a = (APP.data.applicators||[]).find(x => x.app_sn && x.app_sn === r.app_sn); return a ? historyWhereNow(a) : ''; })()),
   ].join('');
@@ -15464,10 +15478,13 @@ async function loadMovementFeed(force) {
   renderMoveFeed();
 }
 const moveFeedToasted = new Set(); let moveFeedFirstDone = false;
+let moveFeedShowAll = false;
+function toggleMoveFeedAll(ev) { if (ev) ev.stopPropagation(); moveFeedShowAll = !moveFeedShowAll; renderMoveFeed(); }
 setInterval(() => { try { if (APP.session && APP.session.user_id) loadMovementFeed(true); } catch (e) {} }, 60000);
 function renderMoveFeed() {
   const list = document.getElementById('moveFeedList'); if (!list) return;
-  const feed = APP.data.movementFeed || [], seen = moveFeedSeen();
+  // The bell lists only what involves the person looking (Isaac 2026-11-02: he saw other people's S applicator moves and does not work those). An admin can switch to everyone's.
+  const allFeed = APP.data.movementFeed || [], feed = moveFeedShowAll ? allFeed : allFeed.filter(moveFeedInvolvesMe), seen = moveFeedSeen();
   const mine = feed.filter(e => moveFeedInvolvesMe(e) && (!seen || e.created_at > seen));
   const badge = document.getElementById('moveFeedBadge'); if (badge) { badge.style.display = mine.length ? '' : 'none'; badge.textContent = mine.length + ' new'; }
   const bell = document.getElementById('moveFeedBellBadge'); if (bell) { bell.style.display = mine.length ? '' : 'none'; bell.textContent = String(mine.length); }
@@ -15477,7 +15494,8 @@ function renderMoveFeed() {
   });
   const unreadFlags = feed.slice(0, 25).map(e => moveFeedInvolvesMe(e) && (!seen || e.created_at > seen));
   const head = items.filter((h, i) => i < 6 || unreadFlags[i]), rest = items.filter((h, i) => !(i < 6 || unreadFlags[i]));
-  list.innerHTML = feed.length ? head.join('') + (rest.length ? '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--muted);font-size:11px;padding:6px 8px">Older messages (' + rest.length + ')</summary>' + rest.join('') + '</details>' : '') : '<div class="empty-state compact">No movement in the last 14 days</div>';
+  list.innerHTML = feed.length ? head.join('') + (rest.length ? '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--muted);font-size:11px;padding:6px 8px">Older messages (' + rest.length + ')</summary>' + rest.join('') + '</details>' : '') : '<div class="empty-state compact">' + (moveFeedShowAll ? 'No movement in the last 14 days' : 'Nothing has moved from you in the last 14 days') + '</div>';
+  if (APP.session && APP.session.role === 'admin') list.insertAdjacentHTML('afterbegin', '<div style="padding:4px 8px"><a href="#" style="font-size:11px" onclick="toggleMoveFeedAll(event);return false">' + (moveFeedShowAll ? 'Show only mine' : 'Show everyone’s moves') + '</a></div>');
 }
 // The bell: opens the list (unread ones highlighted); closing it, or "Mark all read", clears the count.
 function toggleNotifPanel(ev) {
@@ -17447,7 +17465,8 @@ const OUTCOME_OPTIONS = [
 const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['return_to_customer|HERE', 'to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE']);
 const TRT_STOCK_OUTCOME_LABEL_OVERRIDES = { 'return_to_customer|HERE': 'Same as Work Performed' };
 function outcomeOptionsHtml(selectedKey, isTrtStock) {
-  const opts = isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS;
+  // Units are no longer sent back to MTS, they are fixed in house (Isaac 2026-11-02). The option stays only on a job that already carries it, so an old MTS job can still be opened.
+  const opts = (isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS).filter(o => o.value !== 'to_mts|HERE' || selectedKey === 'to_mts|HERE');
   return opts.map(o => {
     const label = isTrtStock ? (TRT_STOCK_OUTCOME_LABEL_OVERRIDES[o.value] || o.label) : o.label;
     return `<option value="${o.value}" ${selectedKey===o.value?'selected':''}>${label}</option>`;
@@ -20144,6 +20163,66 @@ async function logClinicReplacedStock(result, prefix) {
     if (error) toast('Checked in. The Clinic Replaced TRT Stock list is not set up yet (needs migration 87), so that answer was not saved.');
   } catch (e) { /* never break a check-in */ }
 }
+// Return to Stock: units Taylor checked in to TRT Stock wait here for the provider sheet, then the blue button bills them (Isaac 2026-11-02).
+// The hold itself is a database column (migration 89). Until it exists the probe says no, a check-in bills at once as it always has, and this list stays empty.
+let billingHoldProbe = null;
+function billingHoldReady() {
+  if (!billingHoldProbe) billingHoldProbe = (async () => { try { const { error } = await sb.from('service_requests').select('billing_hold').limit(1); return !error; } catch (e) { return false; } })();
+  return billingHoldProbe;
+}
+function rtsCameFrom(r) { const m = /Came from ([^|]+)/.exec((r && (r.check_in_notes || r.tech_notes)) || ''); return m ? m[1].trim() : ''; }
+function rtsWaitingRows(billedIds) { return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock' && !(billedIds && billedIds.has(r.request_id))); }
+async function renderRtsBillTab() {
+  const body = document.getElementById('rtsBillBody'); if (!body) return;
+  const countEl = document.getElementById('rtsBillCount'), tabCount = document.getElementById('rtsBillTabCount');
+  const held = (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock');
+  const ids = held.map(r => r.request_id), billed = new Set(), repl = {};
+  if (ids.length) {
+    try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id').in('request_id', sl), ids); (data || []).forEach(b => billed.add(b.request_id)); } catch (e) {}
+    try { const { data } = await fetchByIdChunks(sl => sb.from('clinic_replaced_stock').select('request_id,replaced_by_serial').in('request_id', sl), ids); (data || []).forEach(x => { repl[x.request_id] = x.replaced_by_serial; }); } catch (e) {}
+  }
+  const rows = rtsWaitingRows(billed);
+  if (countEl) countEl.textContent = String(rows.length); if (tabCount) tabCount.textContent = String(rows.length);
+  if (!rows.length) { body.innerHTML = '<tr><td colspan="6" class="empty-state compact">Nothing is waiting to be billed. A unit checked in to TRT Stock appears here until its provider sheet is added and it is billed.</td></tr>'; return; }
+  body.innerHTML = rows.map(r => {
+    const id = r.request_id, from = rtsCameFrom(r), rp = repl[id];
+    const replText = rp === undefined ? '<span style="color:var(--muted)">not recorded</span>' : (String(rp).toUpperCase() === 'N/A' ? 'Not replaced (N/A)' : 'Already replaced by <span class="mono">' + escapeHtml(rp) + '</span>');
+    return '<tr><td><a href="#" class="mono" onclick="showWorkDoneDetails(\'' + jsAttr(id) + '\');return false">' + escapeHtml(r.app_sn || 'No serial') + '</a></td>'
+      + '<td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td>'
+      + '<td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td>'
+      + '<td>' + replText + '</td>'
+      + '<td><input class="fi" id="rtsl-' + escapeHtml(id) + '" value="' + (r.provider_form_link || '') + '" placeholder="Paste the provider sheet link (https://…)" style="min-width:220px"></td>'
+      + '<td style="white-space:nowrap"><button class="tb-btn" style="padding:4px 9px;font-size:11px" onclick="rtsSaveLink(\'' + jsAttr(id) + '\')">Save link</button> <button class="primary-action" style="margin:0;padding:5px 10px;font-size:11px" onclick="rtsBill(\'' + jsAttr(id) + '\')">Return to stock and bill</button></td></tr>';
+  }).join('');
+}
+function rtsLinkValue(id) {
+  const v = (document.getElementById('rtsl-' + id)?.value || '').trim();
+  if (v && !/^https?:\/\/\S+$/i.test(v)) { toast('Provider Form Link must start with https://'); return null; }
+  return v;
+}
+async function rtsSaveLink(id) {
+  const r = (APP.data.service || []).find(x => x.request_id === id); if (!r) return;
+  const link = rtsLinkValue(id); if (link === null) return;
+  if (!link) { toast('Paste the link first.'); return; }
+  const { data, error } = await sb.from('service_requests').update({ provider_form_link: link }).eq('request_id', id).eq('voided', false).select('request_id');
+  if (error || !data || !data.length) { toast(error ? friendlyError(error, 'Could not save the link') : 'Could not save the link. The unit may have been voided.'); return; }
+  await logAudit('work', 'Provider sheet link added', 'Return to Stock unit, link saved, not billed yet', id, r.app_sn || '', APP.session.name);
+  toast('Link saved. Press "Return to stock and bill" when ready.');
+  await refreshServiceData(); renderRtsBillTab();
+}
+async function rtsBill(id) {
+  const r = (APP.data.service || []).find(x => x.request_id === id); if (!r || !r.billing_hold) { toast('That unit is no longer waiting.'); renderRtsBillTab(); return; }
+  const link = rtsLinkValue(id); if (link === null) return;
+  if (!link && !confirm('There is no provider sheet link for ' + (r.app_sn || id) + '.\n\nBill it without a provider sheet?')) return;
+  const patch = { billing_hold: false }; if (link) patch.provider_form_link = link;
+  const { data, error } = await sb.from('service_requests').update(patch).eq('request_id', id).eq('billing_hold', true).eq('voided', false).select('request_id');
+  if (error) { toast(friendlyError(error, 'Could not bill it')); return; }
+  if (!data || !data.length) { toast('Already billed or changed by someone else.'); await refreshServiceData(); renderRtsBillTab(); return; }
+  const { data: line } = await sb.from('billing_entries').select('request_id').eq('request_id', id).limit(1);
+  await logAudit('work', 'Returned to stock and billed', link ? 'Provider sheet attached' : 'Billed WITHOUT a provider sheet (confirmed)', id, r.app_sn || '', APP.session.name);
+  toast(line && line.length ? (r.app_sn || id) + ' billed' : 'Released, but no billing line appeared. Tell the developer.');
+  await refreshServiceData(); renderRtsBillTab();
+}
 let replacedStockRows = [];
 async function renderReplacedStockTab() {
   const body = document.getElementById('replacedStockBody'); if (!body) return;
@@ -20221,7 +20300,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
       manufacturing_date: document.getElementById('ciMfgDate').value || null,
       notes:document.getElementById('ciNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('ciProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
-      dest});
+      dest, hold_billing: dest === 'rts' && await billingHoldReady()});
     if (!result) return; await logClinicReplacedStock(result, 'ci'); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes','ciProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
@@ -20702,7 +20781,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
       manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
       notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('mwCiProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
-      dest});
+      dest, hold_billing: dest === 'rts' && await billingHoldReady()});
     if (!result) return; await logClinicReplacedStock(result, 'mwCi'); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes','mwCiProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
@@ -22837,6 +22916,7 @@ function shockVal(inputId) {
 }
 function setSub(el, subId) {
   if (subId === 'sub-replacedstock') { try { renderReplacedStockTab(); } catch (e) {} }
+  if (subId === 'sub-rtsbill') { try { renderRtsBillTab(); } catch (e) {} }
   { const mv = document.getElementById('view-mywork'); if (mv && mv.classList.contains('mw-summary-mode') && mv.contains(el)) setMwMode('work', true); }
   el.closest('.subtabs').querySelectorAll('.stab').forEach(s => s.classList.remove('on'));
   el.classList.add('on');
