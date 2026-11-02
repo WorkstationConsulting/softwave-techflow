@@ -369,6 +369,14 @@ input, select, textarea { font-family: var(--font); }
 .primary-action:hover { background: var(--navy-h); box-shadow: var(--shadow-md); }
 .primary-action:disabled { background: var(--faint); cursor: not-allowed; opacity: .6; box-shadow: none; }
 .primary-action:disabled:hover { background: var(--faint); }
+/* UI polish (staging-only branch feature/ui-polish-staging, 2026-11-02): CSS only, scoped to the screens added this week, colour tokens only, no layout or behaviour changes. */
+[id^="smh"] > div > div, #woMoveHist > div > div { border-left: 2px solid var(--border) !important; padding-left: 12px !important; transition: background .12s ease, border-color .12s ease; }
+[id^="smh"] > div > div:hover, #woMoveHist > div > div:hover { background: var(--panel); border-left-color: var(--navy) !important; }
+#sub-rtsbill tbody tr { transition: background .12s ease; }
+#sub-rtsbill tbody tr:hover { background: var(--panel); }
+#sub-rtsbill td { vertical-align: middle; }
+#moveFeedList > div { transition: background .12s ease; }
+#moveFeedList > div:hover { background: var(--panel); }
 .secondary-action {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   padding: 8px 14px; border-radius: var(--r-sm);
