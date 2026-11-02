@@ -13474,7 +13474,38 @@ function serialLifetimeHtml(sn, own, asRepl) {
         <div class="rr-meta">${meta || (escapeHtml(x.work_done || 'Work type not set') + ' · ' + escapeHtml(x.date || '—') + ' · ' + escapeHtml(x.request_id))}</div>
       </div>
       <div style="flex-shrink:0">${badge || statusBadge(x.status, x)}</div>
-    </div>`).join('')}</div>`;
+    </div>`).join('')}${serialMoveHistHtml(sn, own, asRepl)}</div>`;
+}
+
+// Movement history (Isaac 2026-11-02, after Amanda asked how the service history would stand up if the FDA walked in): every step recorded for one serial,
+// oldest first, with who did it. Read from the audit log when the screen opens, so nothing new is stored and the database does not grow.
+function serialMoveHistHtml(sn, own, asRepl) {
+  const ids = [].concat(own || [], asRepl || []).map(x => x.request_id);
+  const elId = 'smh' + Math.random().toString(36).slice(2, 8);
+  setTimeout(() => loadMovementHistory(elId, sn, ids), 0);
+  return '<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px">Movement history · every step, oldest first, and who did it</div>'
+    + '<div id="' + elId + '" style="font-size:12px;color:var(--muted)">Loading…</div></div>';
+}
+async function loadMovementHistory(elId, sn, ids) {
+  const el = document.getElementById(elId); if (!el) return;
+  const safeSn = String(sn || '').replace(/[^A-Za-z0-9]/g, '');
+  const safeIds = (ids || []).filter(i => /^[A-Za-z0-9-]+$/.test(i || ''));
+  const conds = []; if (safeSn) conds.push('app_sn.eq.' + safeSn); if (safeIds.length) conds.push('request_id.in.(' + safeIds.join(',') + ')');
+  if (!conds.length) { el.textContent = 'Nothing recorded.'; return; }
+  let rows = [];
+  try {
+    const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).order('created_at', { ascending: true }).limit(400);
+    if (error) throw error;
+    rows = data || [];
+  } catch (e) { const again = document.getElementById(elId); if (again) again.textContent = 'The movement history could not be loaded just now.'; return; }
+  const now = document.getElementById(elId); if (!now) return;
+  if (!rows.length) { now.textContent = 'No steps are recorded for this serial.'; return; }
+  now.style.color = '';
+  now.innerHTML = '<div style="max-height:340px;overflow:auto">' + rows.map(e => {
+    const when = new Date(e.created_at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' });
+    return '<div style="padding:6px 8px;border-bottom:1px solid var(--border)"><span style="color:var(--muted)">' + escapeHtml(when) + ' ET</span> · <b>' + escapeHtml(techIdToName(e.actor) || 'Someone') + '</b> · ' + escapeHtml(e.action || '')
+      + (e.detail ? '<div style="color:var(--text2)">' + escapeHtml(e.detail) + '</div>' : '') + '<div class="mono" style="color:var(--faint);font-size:10px">' + escapeHtml(e.request_id || '') + '</div></div>';
+  }).join('') + '</div>';
 }
 
 async function renderAnnouncements() {
@@ -14073,6 +14104,7 @@ function showWorkDoneDetails(id) {
   document.getElementById('jobIntakeTitle').textContent = r.clinic || 'Work Done Details';
   document.getElementById('jobIntakeBody').innerHTML = buildWorkDoneHtml(r);
   workDoneDetailsId = r.request_id; addRechargeLinkToDetails(r);
+  document.getElementById('jobIntakeBody').insertAdjacentHTML('beforeend', jiSection('Movement history', '<div id="woMoveHist" style="font-size:12px;color:var(--muted)">Loading…</div>')); loadMovementHistory('woMoveHist', r.app_sn, [r.request_id]);
   const grabBtn = document.getElementById('jobIntakeGrabBtn');
   if (grabBtn) grabBtn.style.display = 'none';
   document.getElementById('jobIntakeModal').classList.add('show');
