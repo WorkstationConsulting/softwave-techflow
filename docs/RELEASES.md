@@ -1,6 +1,6 @@
 # Releases: what is live, and what is staging only
 
-Verified 2026-11-01 against the live file (fingerprint `24eacd46458c`, tag `prod-2026-10-28`). How production and staging relate, and how to re-check any of this, is in [Environments](engineering/ENVIRONMENTS.md).
+Verified 2026-11-02 against the live file (fingerprint `739c7db5f98e`, tag `prod-2026-11-02`). How production and staging relate, and how to re-check any of this, is in [Environments](engineering/ENVIRONMENTS.md).
 
 **Merging to `main` is not a release.** A release is a verified patch deployed to production, recorded as a commit on `prod-snapshot` with a `prod-YYYY-MM-DD` tag. Only Tobiloba says when that happens, per push.
 
@@ -10,6 +10,7 @@ Newest first. Each row is one deploy. The tag points at the `prod-snapshot` comm
 
 | Tag | Date | What went live |
 |---|---|---|
+| `prod-2026-11-02` | 2026-11-02 | **Where it is + how to find it** (Isaac: "push that live"): when a serial typed in Ad-Hoc Entry is already an open unit, the message now also gives the click path to it (for example Held Units, Credit Hold, search, add to Active Job). One statement changed (`doAhLookup`) and one helper added (`openJobPath`); nothing else. Checked on 470 real serials against the previous live file: 217 messages identical, 214 gained a path, none lost wording. Click audit identical to the previous live file (the same 3 existing Recharge button errors). Rollback: `tools/deploy/rollback_prod_20261102a.js` (previous deployment `dpl_Fn32R5cDTHyu48h1Rb7cHWik7Gmn`) |
 | `prod-2026-10-28` | 2026-10-28 | **View-only accounts** for people outside the company (database migration 88): admin adds them under Team, they sign in with their own email and a password, read-only enforced in the database |
 | `prod-2026-10-21` | 2026-10-21 | Tech Activity names the clinic's original unit for a replacement |
 | `prod-2026-10-20c` | 2026-10-20 | Confirmed Shipments says "Picked up" |
