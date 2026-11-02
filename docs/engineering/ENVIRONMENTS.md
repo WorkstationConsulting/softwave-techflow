@@ -69,6 +69,7 @@ Migrations are applied **by hand** (no tracking table), so "applied" below was v
 | 87 clinic replaced stock | **Yes** | `clinic_replaced_stock` exists (empty); its screen is staging-only |
 | 88 external viewers | **Yes** (2026-10-28) | `external_viewers` exists; its screen is live |
 | 89 Return to Stock billing hold | **Yes** (applied by hand 2026-11-02, checked afterwards: column, trigger rule and ON CONFLICT all present; 0 units held) | adds `service_requests.billing_hold` and changes the migration-79 trigger so a held ticket is not billed until released. Tested on a separate empty copy (`tools/tests/db_test_rts_hold.js`); rollback file included. Needs Amanda's sign-off on billing timing before it is used for real |
+| 90 clinic that got the replacement | **No** (written 2026-11-02) | one optional text column `clinic_replaced_stock.replaced_clinic`. The app works without it (saves the row without the clinic and says so). Tested on a separate empty copy |
 
 Earlier numbers (1 to 82) were applied as they were written; they were not re-checked here.
 
