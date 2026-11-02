@@ -11,7 +11,7 @@ const ok = (l, c, x) => { console.log((c ? 'PASS  ' : 'FAIL  ') + l + (x ? '   '
 const grab = (n) => { const m = new RegExp('(?:async )?function ' + n + '\\([\\s\\S]*?\\n\\}').exec(src); if (!m) throw new Error('could not find ' + n); return m[0]; };
 
 const els = {};
-const el = (id) => (els[id] = els[id] || { innerHTML: '', textContent: '', value: '', style: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, classList: { on: false, add() { this.on = true; }, remove() { this.on = false; } } });
+const el = (id) => (els[id] = els[id] || { innerHTML: '', textContent: '', value: '', style: {}, attrs: {}, offsetParent: {}, scrollIntoView() { this.scrolled = true; }, focus() { this.focused = true; }, setAttribute(k, v) { this.attrs[k] = v; }, classList: { on: false, add() { this.on = true; }, remove() { this.on = false; } } });
 global.document = { getElementById: el };
 global.escapeHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 global.jsAttr = (s) => String(s).replace(/'/g, "\\'");
@@ -57,8 +57,8 @@ global.sb = { from: (t) => builder(t) };
 const confirms = []; global.confirm = (m) => { confirms.push(String(m)); return confirmAnswer; };
 global.billingHoldProbe = null;
 
-const code = ['billingHoldReady', 'rtsCameFrom', 'rtsWaitingRows', 'rtsReplText', 'openRtsBillBox', 'renderRtsHistory', 'renderRtsBillTab', 'rtsLinkValue', 'rtsSaveLink', 'rtsBill'].map(grab).join('\n');
-eval('let billingHoldProbe = null;\n' + code + ';global.billingHoldReady=billingHoldReady;global.renderRtsBillTab=renderRtsBillTab;global.rtsSaveLink=rtsSaveLink;global.rtsBill=rtsBill;global.rtsWaitingRows=rtsWaitingRows;global.renderRtsHistory=renderRtsHistory;global.openRtsBillBox=openRtsBillBox;');
+const code = ['billingHoldReady', 'rtsCameFrom', 'rtsWaitingRows', 'rtsReplText', 'rtsHeldInfo', 'renderRtsInline', 'rtsInlineLater', 'openRtsBillBox', 'renderRtsHistory', 'renderRtsBillTab', 'rtsLinkValue', 'rtsSaveLink', 'rtsBill'].map(grab).join('\n');
+eval('let billingHoldProbe = null; var rtsInlineDismissed = new Set();\n' + code + ';global.rtsInlineDismissed=rtsInlineDismissed;global.renderRtsInline=renderRtsInline;global.rtsInlineLater=rtsInlineLater;global.billingHoldReady=billingHoldReady;global.renderRtsBillTab=renderRtsBillTab;global.rtsSaveLink=rtsSaveLink;global.rtsBill=rtsBill;global.rtsWaitingRows=rtsWaitingRows;global.renderRtsHistory=renderRtsHistory;global.openRtsBillBox=openRtsBillBox;');
 
 const R = (id, o) => Object.assign({ request_id: id, app_sn: 'OP155S9' + id.slice(-5), status: 'TRT Stock', clinic: 'TRT Stock', work_done: 'RETURN TO STOCK', billing_hold: true, voided: false, date: '2026-11-02', check_in_notes: 'Came from Fake Clinic ' + id, provider_form_link: '' }, o);
 function reset() {
@@ -118,20 +118,37 @@ function reset() {
   ok('both Check-In forms ask for the hold only for TRT Stock', form === 2, form + ' forms');
   ok('the check_in action stores the hold only when asked', /if \(isTrtStock && p\.hold_billing\) checkInPatch\.billing_hold = true;/.test(src));
 
-  // ---- the box shown right after a TRT Stock check-in
-  reset(); APP.data.service[0].doctor = 'Dr Fake';
+  // ---- the section directly under the check-in form (Isaac 2026-11-02: not a pop-up)
+  reset(); rtsInlineDismissed.clear(); APP.data.service[0].doctor = 'Dr Fake';
   await openRtsBillBox('SW-90001');
-  ok('the box opens for a held unit, showing serial, clinic name, doctor, check-in date and the replacement answer', els.rtsBoxModal.classList.on && /990001/.test(els.rtsBoxBody.innerHTML) && /Fake Clinic SW-90001/.test(els.rtsBoxBody.innerHTML) && /Dr Fake/.test(els.rtsBoxBody.innerHTML) && /2026-11-02/.test(els.rtsBoxBody.innerHTML) && /OP155S900777/.test(els.rtsBoxBody.innerHTML));
-  ok('it says "Clinic name" (not "clinic that got the replacement") and has a link box', /Clinic name/.test(els.rtsBoxBody.innerHTML) && !/got the replacement/i.test(els.rtsBoxBody.innerHTML) && /id="rtsBoxLink"/.test(els.rtsBoxBody.innerHTML));
-  ok('its two buttons act on this unit and read the box\'s own link field', /rtsSaveLink\('SW-90001','rtsBoxLink'\)/.test(els.rtsBoxSaveBtn.attrs.onclick) && /rtsBill\('SW-90001','rtsBoxLink'\)/.test(els.rtsBoxBillBtn.attrs.onclick));
-  reset(); await openRtsBillBox('SW-90003');
-  ok('it does not open for a unit that is not held (it was billed at check-in as before)', !(els.rtsBoxModal && els.rtsBoxModal.classList.on));
-  reset(); await openRtsBillBox('SW-90001'); el('rtsBoxLink').value = 'https://example.com/sheet';
-  await rtsBill('SW-90001', 'rtsBoxLink');
-  ok('pressing the blue button in the box saves its link, bills the unit once, and closes the box', updates.length === 1 && updates[0].patch.provider_form_link === 'https://example.com/sheet' && APP.data.service[0].billing_hold === false && tables.billing_entries.filter(b => b.request_id === 'SW-90001').length === 1 && !els.rtsBoxModal.classList.on);
-  reset(); await openRtsBillBox('SW-90001'); el('rtsBoxLink').value = ''; confirmAnswer = false;
-  await rtsBill('SW-90001', 'rtsBoxLink');
-  ok('with no link in the box it still asks first, and answering No leaves the box open and nothing billed', updates.length === 0 && els.rtsBoxModal.classList.on);
+  const A = el('rtsInlineAdmin').innerHTML, M = el('rtsInlineMw').innerHTML;
+  ok('the section is drawn under the Admin Panel check-in form AND under Taylor\'s My Work check-in form', A.length > 0 && M.length > 0);
+  ok('it is a section on the page, not a pop-up window', !/modal/i.test(A) && /class="panel"/.test(A));
+  ok('it shows the serial, clinic name, doctor, check-in date and the replacement answer', /990001/.test(A) && /Clinic name/.test(A) && /Fake Clinic SW-90001/.test(A) && /Dr Fake/.test(A) && /2026-11-02/.test(A) && /OP155S900777/.test(A));
+  ok('it says "Clinic name", never "clinic that got the replacement"', !/got the replacement/i.test(A));
+  ok('it keeps the three buttons: Bill later, Save link, Return to stock and bill', ['Bill later', 'Save link', 'Return to stock and bill'].every(b => A.includes('>' + b + '<')) && (A.match(/<button/g) || []).length === 3);
+  ok('each screen\'s buttons read that screen\'s own link field, so the two never clash', /rtsSaveLink\('SW-90001','rtsiA-SW-90001'\)/.test(A) && /rtsBill\('SW-90001','rtsiA-SW-90001'\)/.test(A) && /rtsBill\('SW-90001','rtsiM-SW-90001'\)/.test(M) && /id="rtsiA-SW-90001"/.test(A) && /id="rtsiM-SW-90001"/.test(M));
+  ok('the new unit\'s link box is scrolled into view and focused so she can paste straight away', !!(els['rtsiA-SW-90001'] && els['rtsiA-SW-90001'].scrolled && els['rtsiA-SW-90001'].focused));
+  ok('only held, unbilled units are listed: not a billed one, an un-held one, a voided one or one out of stock', !/90002|90003|90004|90005/.test(A));
+  await rtsInlineLater('SW-90001');
+  ok('Bill later hides the unit from this section...', el('rtsInlineAdmin').innerHTML === '' && el('rtsInlineMw').innerHTML === '');
+  await renderRtsBillTab();
+  ok('...but it is still waiting in the Return to Stock tab, nothing billed', /90001/.test(el('rtsBillBody').innerHTML) && updates.length === 0 && !tables.billing_entries.some(b => b.request_id === 'SW-90001'));
+  await openRtsBillBox('SW-90001');
+  ok('checking the same unit in again brings it back into the section', /990001/.test(el('rtsInlineAdmin').innerHTML));
+  reset(); rtsInlineDismissed.clear(); await openRtsBillBox('SW-90003');
+  ok('a unit that is not held (billed at check-in as before) shows no section', el('rtsInlineAdmin').innerHTML === '');
+  reset(); rtsInlineDismissed.clear(); await openRtsBillBox('SW-90001'); el('rtsiA-SW-90001').value = 'https://example.com/sheet'; confirmAnswer = false; confirms.length = 0;
+  await rtsBill('SW-90001', 'rtsiA-SW-90001');
+  ok('the blue button in the section asks first even with a link (and answering No leaves everything as it was)', confirms.length === 1 && /link is attached/.test(confirms[0]) && updates.length === 0 && /990001/.test(el('rtsInlineAdmin').innerHTML));
+  confirmAnswer = true; await rtsBill('SW-90001', 'rtsiA-SW-90001');
+  ok('answering Yes saves the link, bills the unit once, and the section empties', updates.length === 1 && updates[0].patch.provider_form_link === 'https://example.com/sheet' && tables.billing_entries.filter(b => b.request_id === 'SW-90001').length === 1 && el('rtsInlineAdmin').innerHTML === '');
+  reset(); rtsInlineDismissed.clear(); await openRtsBillBox('SW-90001'); el('rtsiM-SW-90001').value = 'https://example.com/sheet2';
+  await rtsSaveLink('SW-90001', 'rtsiM-SW-90001');
+  ok('Save link in the section saves only the link: held, unbilled, still listed with the link filled in', updates.length === 1 && !('billing_hold' in updates[0].patch) && APP.data.service[0].billing_hold === true && !tables.billing_entries.some(b => b.request_id === 'SW-90001'));
+  reset(); rtsInlineDismissed.clear(); APP.data.service = Array.from({ length: 7 }, (_, i) => R('SW-9100' + i)); tables.billing_entries = [];
+  await renderRtsInline();
+  ok('at most five units are shown, and the rest are counted', (el('rtsInlineAdmin').innerHTML.match(/<button class="primary-action"/g) || []).length === 5 && /2 more are in My Work, Return to Stock/.test(el('rtsInlineAdmin').innerHTML));
   console.log(bad ? '\n' + bad + ' FAILED' : '\nALL PASSED');
   process.exit(bad ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack); process.exit(1); });
