@@ -3621,6 +3621,7 @@ tbody tr:hover { background: var(--panel); }
                setSub target, DB status string) is untouched, same
                display-only rename pattern as RTS -> TRT Stock earlier. -->
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Held Units <span class="stab-badge" id="backlogTabCount">0</span></div>
+          <div class="stab" id="stabScrapped" style="display:none" onclick="setSub(this,'sub-scrapped')">Scrapped <span class="stab-badge" id="scrappedTabCount">0</span></div>
           <div class="stab" id="stabCarts" style="display:none" onclick="setSub(this,'sub-carts')">Waiting on Carts <span class="stab-badge" id="cartsTabCount">0</span></div>
           <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
           <!-- Client-requested (2026-08-17): "add the confirmed shipped
@@ -4007,6 +4008,16 @@ tbody tr:hover { background: var(--panel); }
              rather than living in their own separate My Work tab -- the
              filter sub-tab mechanism itself (setHeldFilter/renderHeldTab)
              is unchanged, just relocated. -->
+        <div class="subview" id="sub-scrapped">
+          <div class="panel">
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Scrapped units</span><span class="p-meta">taken out of service · a replacement, if one was named, went to Final QC for the clinic</span><span class="p-meta mono" style="font-size:11px" id="scrappedCount">0</span></div>
+              <input type="text" id="scrappedSearch" placeholder="Search serial or clinic…" oninput="renderScrappedTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
+            </div>
+            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Clinic</th><th>Scrapped</th><th>By</th><th>Reason</th><th>Replacement</th></tr></thead><tbody id="scrappedBody"></tbody></table></div>
+          </div>
+        </div>
+
         <div class="subview" id="sub-backlog">
           <div class="panel">
             <div class="p-hd">
@@ -10288,6 +10299,8 @@ function startSession(u, colorIdx=0) {
   // parallel admin-only view.
   const stabBacklogEl = document.getElementById('stabBacklog');
   if (stabBacklogEl) stabBacklogEl.style.display = (isIntakeDesk(u) || u.role === 'tech' || u.role === 'admin') ? '' : 'none';
+  const stabScrappedEl = document.getElementById('stabScrapped');
+  if (stabScrappedEl) stabScrappedEl.style.display = (isIntakeDesk(u) || u.role === 'tech' || u.role === 'admin') ? '' : 'none';
   // Check-In in My Work stays Taylor-only -- it's a genuine duplicate of
   // her Admin Panel form, not a general technician tool.
   const stabCheckInEl = document.getElementById('stabCheckIn');
@@ -15158,8 +15171,31 @@ async function releaseSelectedCarts() {
   renderCartsTab(); renderActiveJobs(); renderMyHistory();
 }
 
+// Scrapped units (Isaac 2026-11-02: "under held units there should be a tab for scrapped units"): every live record whose work was SCRAP, newest first, with the replacement that went to the clinic when one was named.
+function scrappedRows() {
+  return (APP.data.service || []).filter(r => r && historyIsLive(r) && String(r.work_done || '').toUpperCase() === 'SCRAP')
+    .sort((a, b) => (b.work_completed_at || b.checked_in_at || b.date || '').localeCompare(a.work_completed_at || a.checked_in_at || a.date || ''));
+}
+function updateScrappedBadge() { const el = document.getElementById('scrappedTabCount'); if (el) el.textContent = String(scrappedRows().length); }
+function renderScrappedTab() {
+  const body = document.getElementById('scrappedBody'); if (!body) return;
+  const all = scrappedRows(), q = (document.getElementById('scrappedSearch')?.value || '').trim().toLowerCase();
+  const rows = (q ? all.filter(r => matchesSnOrClinic(r, q)) : all).slice(0, 200);
+  const badge = document.getElementById('scrappedTabCount'); if (badge) badge.textContent = String(all.length);
+  const countEl = document.getElementById('scrappedCount'); if (countEl) countEl.textContent = q ? rows.length + ' of ' + all.length : String(all.length);
+  const live = APP.data.service || [];
+  body.innerHTML = rows.length ? rows.map(r => {
+    const rn = (r.replacement_sn || '').trim().toUpperCase();
+    const f = rn ? live.find(x => x && historyIsLive(x) && x.request_id !== r.request_id && (x.replacement_sn || '').trim().toUpperCase() === rn && /REPLACEMENT/i.test(x.work_done || '')) : null;
+    const repl = rn ? '<span class="mono">' + escapeHtml(rn) + '</span> ' + (f ? statusBadge(f.status, f) : '<span style="color:var(--muted)">no Final QC record</span>') : '<span style="color:var(--muted)">none</span>';
+    return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (r.clinic || '—') + '</td>'
+      + '<td class="mono" style="font-size:11px">' + escapeHtml(nyDateFromTs(r.work_completed_at) || r.date || '') + '</td><td>' + (r.technician || '—') + '</td>'
+      + '<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="Click the row for the full note">' + (r.tech_notes || '') + '</td><td>' + repl + '</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty-state compact">' + (q ? 'No scrapped unit matches that' : 'No units have been scrapped') + '</td></tr>';
+}
 function renderBacklogTab() {
   try { renderCartsTab(); } catch (e) { /* the tab must never break the Held Units screen */ }
+  try { updateScrappedBadge(); } catch (e) { /* nor must the Scrapped count */ }
   const allBacklog = APP.data.service.filter(r => r.status === 'Backlog');
   // backlogTabCount doubles as this tab's nav badge (see stabBacklog) --
   // always the true total, never the filtered search count.
@@ -17180,6 +17216,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   // used to happen here, paired with the status override just removed
   // above -- now redundant, case 'final_qc' does this same sync itself
   // (confirmed, fixed earlier today) once the job actually passes there.
+  if (markDone && NEEDS_SCRAP.has(wu)) await scrapReplacementFulfillment(id);
   if (markDone && NEEDS_MTS.has(wu)) {
     const sr = APP.data.service.find(r=>r.request_id===id);
     if (sr?.app_sn) await sb.from('applicators').update({status:'at_mts'}).eq('app_sn', sr.app_sn);
@@ -17367,7 +17404,7 @@ const NEEDS_REPLACEMENT_SN = new Set([
 // against the App-Not-Here case, where it stays optional). Real serial
 // required again for plain REPLACEMENT; REPLACEMENT FOR APP NOT HERE and
 // RETURN TO STOCK are unaffected by this reversal.
-const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT FOR APP NOT HERE', 'RETURN TO STOCK']);
+const REPLACEMENT_SN_OPTIONAL = new Set(['REPLACEMENT FOR APP NOT HERE', 'RETURN TO STOCK', 'SCRAP']);
 // Client-requested (2026-09-08, later call): the two work types Isaac
 // actually named for "Don't have it yet" -- Replacement (a real SN is
 // required to save normally, per the reversal above) and Sent to MTS.
@@ -17390,6 +17427,8 @@ const NEEDS_SCRAP = new Set(['SCRAP']);
 function replacementSnApplies(workDone, clinic) {
   const wu = (workDone||'').toUpperCase();
   if (wu === 'REPAIR-SENT TO MTS' && clinicIsTrtStock(clinic)) return false;
+  // Scrapping a clinic's unit can name the replacement that goes to them (Isaac 2026-11-02: "it should work as how a replacement works"). Optional, and not for a TRT Stock unit (no clinic to replace for).
+  if (wu === 'SCRAP') return !clinicIsTrtStock(clinic);
   return NEEDS_REPLACEMENT_SN.has(wu);
 }
 
@@ -18151,6 +18190,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   }
 
   // Auto-log MTS event if REPAIR-SENT TO MTS
+  if (markDone && NEEDS_SCRAP.has(w)) await scrapReplacementFulfillment(id);
   if (markDone && NEEDS_MTS.has(w)) {
     // Migration 81: record WHEN it went, not just that it did. Fire-and-forget
     // and error-swallowing on purpose -- the job has already saved by this
@@ -20643,7 +20683,7 @@ async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, prior
   const stockJob = stockJobId ? rows.find(x => x.request_id === stockJobId) : null;
   let appType = (stockJob && stockJob.app_type) || '';
   if (!appType) { const { data: ap } = await sb.from('applicators').select('app_type').eq('app_sn', rn).maybeSingle(); appType = (ap && ap.app_type) || '(unknown)'; }
-  const notes = 'Tech Marked As Unknown: replacement sent with the ' + (kind === 'mts' ? 'MTS' : 'returned') + ' unit' + (returnedSn ? ' ' + returnedSn : '') + ' (fulfillment only: the clinic\u2019s own row carries the charge)';
+  const notes = 'Tech Marked As Unknown: replacement sent with the ' + (kind === 'mts' ? 'MTS' : kind === 'scrap' ? 'scrapped' : 'returned') + ' unit' + (returnedSn ? ' ' + returnedSn : '') + ' (fulfillment only: the clinic\u2019s own row carries the charge)';
   const nowIso = new Date().toISOString();
   const row = Object.assign({
     swid: swid ?? 1, clinic_name: clinic, doctor_name: doctor || null, app_sn: null, app_type: appType, series: seriesFromSn(rn),
@@ -20678,6 +20718,19 @@ async function mtsReplacementFulfillment(id, waitCarts) {
       priority: raw.priority, since: raw.checked_in_at, replSn: raw.replacement_sn, returnedSn: raw.app_sn, waitCarts: !!waitCarts });
     if (made && made !== 'exists') toast('Replacement ' + String(raw.replacement_sn).toUpperCase() + (waitCarts ? ' is waiting on carts for ' : ' sent to Final QC for ') + (dest || raw.clinic_name));
   } catch (e) { /* the MTS send itself has already saved; a miss here is reported by the leak check */ }
+}
+// Scrap with a replacement (Isaac 2026-11-02): the clinic's unit is scrapped and the replacement goes to them like any replacement. The replacement is sent to Final QC as fulfillment only,
+// with a no-charge line (same as Sent to MTS / Return to Stock), so nothing new is billed by this. Only a clinic's unit with a replacement serial; anything else does nothing.
+async function scrapReplacementFulfillment(id) {
+  try {
+    const { data: raw } = await sb.from('service_requests').select('clinic_name,swid,doctor_name,priority,checked_in_at,replacement_sn,app_sn,destination_clinic_name,destination_swid,destination_doctor').eq('request_id', id).maybeSingle();
+    if (!raw || !(raw.replacement_sn || '').trim() || clinicIsTrtStock(raw.clinic_name)) return null;
+    const dest = raw.destination_clinic_name;
+    const made = await makeReplacementFinalQcEntry({ kind: 'scrap', fromId: id, clinic: dest || raw.clinic_name, swid: dest ? (raw.destination_swid ?? 1) : raw.swid, doctor: dest ? (raw.destination_doctor || null) : raw.doctor_name,
+      priority: raw.priority, since: raw.checked_in_at, replSn: raw.replacement_sn, returnedSn: raw.app_sn });
+    if (made && made !== 'exists') toast('Replacement ' + String(raw.replacement_sn).toUpperCase() + ' sent to Final QC for ' + (dest || raw.clinic_name));
+    return made;
+  } catch (e) { return null; /* the scrap itself has already saved */ }
 }
 function findOutgoingServiceJobId(replSn, excludeRequestId) {
   if (!replSn) return null;
@@ -23022,6 +23075,7 @@ function shockVal(inputId) {
 function setSub(el, subId) {
   if (subId === 'sub-replacedstock') { try { renderReplacedStockTab(); } catch (e) {} }
   if (subId === 'sub-rtsbill') { try { renderRtsBillTab(); } catch (e) {} }
+  if (subId === 'sub-scrapped') { try { renderScrappedTab(); } catch (e) {} }
   { const mv = document.getElementById('view-mywork'); if (mv && mv.classList.contains('mw-summary-mode') && mv.contains(el)) setMwMode('work', true); }
   el.closest('.subtabs').querySelectorAll('.stab').forEach(s => s.classList.remove('on'));
   el.classList.add('on');
