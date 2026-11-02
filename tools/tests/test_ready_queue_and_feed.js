@@ -48,7 +48,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     ];
     try { localStorage.removeItem('tf_movefeed_seen_' + t1.user_id); } catch (e) {}
     as(t1); APP.data.service = []; await loadMovementFeed(true);
-    out.feed = { rows: document.querySelectorAll('#moveFeedList > div').length, badge: document.getElementById('moveFeedBellBadge').textContent, shown: document.getElementById('moveFeedBellBadge').style.display !== 'none', highlighted: document.querySelectorAll('#moveFeedList > div[style*="flag-s"]').length };
+    out.feed = { rows: Array.from(document.querySelectorAll('#moveFeedList > div')).filter(d => !d.querySelector('[onclick*="toggleMoveFeedAll"]')).length, badge: document.getElementById('moveFeedBellBadge').textContent, shown: document.getElementById('moveFeedBellBadge').style.display !== 'none', highlighted: document.querySelectorAll('#moveFeedList > div[style*="flag-s"]').length };
     markMoveFeedSeen();
     out.afterSeen = { shown: document.getElementById('moveFeedBellBadge').style.display !== 'none' };
     as(t2); try { localStorage.removeItem('tf_movefeed_seen_' + t2.user_id); } catch (e) {} renderMoveFeed();
@@ -64,7 +64,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.move.audit.length === 1 && /Moved a waiting replacement to the Ready Queue/.test(r.move.audit[0]), 'it is written to the Audit Log: ' + r.move.audit[0]);
   ok(r.techCalls === 0 && r.staleCalls === 0 && r.declinedCalls === 0, 'a technician cannot, a job that is not waiting cannot, and answering No changes nothing');
   ok(!r.rqErr && JSON.stringify(r.rqOrder) === '["OP155S99000","OP155S99000","OP155S99000"]' ? r.rqOrder[0] === 'OP155S990003' && r.rqOrder[1] === 'OP155S990001' && r.rqOrder[2] === 'OP155S990002' : (!r.rqErr && r.rqOrder[0] === 'OP155S990003' && r.rqOrder[1] === 'OP155S990001' && r.rqOrder[2] === 'OP155S990002'), 'Ready Queue order: the flagged unit first, then Overnight, then 2-Day: ' + JSON.stringify(r.rqOrder) + (r.rqErr || ''));
-  ok(r.feed.rows === 3 && r.feed.shown && r.feed.badge === '1' && r.feed.highlighted === 1, 'the movement feed lists 3 events; only the pick-up FROM me counts as new (' + r.feed.badge + ') and is highlighted');
+  ok(r.feed.rows === 1 && r.feed.shown && r.feed.badge === '1' && r.feed.highlighted === 1, 'of 3 events the bell lists only the 1 that came FROM me (Isaac 2026-11-02); it counts as new (' + r.feed.badge + ') and is highlighted');
   ok(!r.afterSeen.shown, 'opening the section marks them read and the count goes away');
   ok(r.t2 === '2', 'the tech whose jobs were moved or picked up (2 events from them) has 2 new: "' + r.t2 + '"');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));

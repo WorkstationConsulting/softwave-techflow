@@ -4738,6 +4738,7 @@ th,
             <button class="hf-btn" onclick="setHistFilter(this,'needs_replacement')">Needs Replacement</button>
             <button class="hf-btn" onclick="setHistFilter(this,'return_to_stock')">Return to Stock</button>
             <button class="hf-btn" onclick="setHistFilter(this,'checked_in_today')">Checked In Today</button>
+            <select id="histPartFilter" onchange="setHistPart(this.value)" title="Show only units that had this part replaced" style="margin-left:8px;padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--bg);color:var(--text)"><option value="">Any part</option></select>
             <button class="hf-btn" id="histGridToggle" onclick="toggleHistGridView()" style="margin-left:8px">⊞ Grid View</button>
           </div>
         </div>
@@ -14160,7 +14161,7 @@ function buildWorkDoneHtml(r) {
   const shipRows = [
     jiField('Ship Date', escapeHtml(historyShipDate(r) || '')),
     jiField('Tracking #', r.tracking ? `<span class="mono">${escapeHtml(r.tracking)}</span>` : ''),
-    jiField('Provider Form', (r.provider_form_link && /^https?:\/\//i.test(exportCellText(r.provider_form_link))) ? `<a href="${r.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">Open \u2197</a>` : (r.provider_form_link ? '<span style="color:var(--muted)">' + r.provider_form_link + ' (not a web link)</span>' : '<span style="color:var(--muted)">None added yet</span>')),
+    jiField('Provider Form', (r.provider_form_link && /^https?:\/\//i.test(exportCellText(r.provider_form_link))) ? `<a href="${r.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">Open \u2197</a>` : (r.provider_form_link ? '<span style="color:var(--muted)">On file, but not a web link</span>' : '<span style="color:var(--muted)">None added yet</span>')),
     jiField('Cartridges sent', escapeHtml(r.cartridges_sent || '')),
     jiField('Where the unit is now', (() => { const a = (APP.data.applicators||[]).find(x => x.app_sn && x.app_sn === r.app_sn); return a ? historyWhereNow(a) : ''; })()),
   ].join('');
@@ -20800,6 +20801,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
 
 // ══ HISTORY ════════════════════════════════════════════════════════════════
 function renderHistorySearch() {
+  fillHistPartFilter();
   document.getElementById('historyRecordCount').textContent =
     // Isaac, 2026-10-01: the customers count came off ("don't want Amanda questioning
     // that" -- it reads 5 against 1,000+ clinics, because most clinics have no
@@ -20951,6 +20953,14 @@ document.addEventListener('change', (e) => { if (e.target && e.target.id === 'vl
 window.addEventListener('resize', lkSuggestClose);
 document.addEventListener('scroll', (e) => { if (lkSuggestState.input && !(e.target && e.target.id === 'lkSuggestBox')) lkSuggestClose(); }, true);
 
+// Parts filter for Client History. parts_replaced is the tech's free list of parts for that visit (already escaped by mapServiceRow).
+function historyRowHasPart(r, part) { return !part || String((r && r.parts_replaced) || '').toLowerCase().indexOf(escapeHtml(part).toLowerCase()) >= 0; }
+function setHistPart(v) { APP.ui.historyPart = v || ''; searchHistory(); }
+function fillHistPartFilter() {
+  const sel = document.getElementById('histPartFilter'); if (!sel) return;
+  const parts = (APP.data.repairParts || []).slice().sort((a, b) => a.localeCompare(b)), cur = APP.ui.historyPart || '';
+  sel.innerHTML = '<option value="">Any part</option>' + parts.map(p => '<option value="' + escapeHtml(p) + '"' + (p === cur ? ' selected' : '') + '>' + escapeHtml(p) + '</option>').join('');
+}
 function unknownSnReasonFrom(techNotes) {
   const m = /Tech Marked As Unknown(?::\s*(.*?))?(?:\s\|\s|$)/.exec(techNotes||'');
   return m && m[1] ? m[1] : '';
@@ -20978,7 +20988,7 @@ async function searchHistory() {
     ? `${apps.length} applicator${apps.length!==1?'s':''}${customers.length?` · ${customers.length} clinic${customers.length!==1?'s':''}`:''}${unknownCheckins.length?` · ${unknownCheckins.length} unknown SN`:''}`
     : `Recent · ${apps.length} applicator${apps.length!==1?'s':''}${unknownCheckins.length?` · ${unknownCheckins.length} unknown SN`:''}`;
   const todayStr = localDateStr();
-  const filtered = APP.ui.historyFilter==='all' ? apps :
+  const filteredByChip = APP.ui.historyFilter==='all' ? apps :
     apps.filter(a => {
       const f = APP.ui.historyFilter;
       if (f==='mts') return a.at_mts==='True'||a.at_mts===true;
@@ -20997,11 +21007,14 @@ async function searchHistory() {
       }
       return true;
     });
+  // Parts filter (Isaac 2026-11-02, "track how long fixes last"): only units that had the chosen part replaced.
+  const histPart = APP.ui.historyPart || '';
+  const filtered = !histPart ? filteredByChip : filteredByChip.filter(a => APP.data.service.some(r => r.app_sn === a.app_sn && historyIsLive(r) && historyRowHasPart(r, histPart)));
 
   // The sheet is drawn BEFORE the no-matches early return below. A search can
   // match arrivals without matching a single applicator card (a doctor's name,
   // say), and the table used to be skipped in exactly that case.
-  const sheetRows = (result.clinicHistory || []).filter(r => historyRowMatchesFilter(r, APP.ui.historyFilter, todayStr));
+  const sheetRows = (result.clinicHistory || []).filter(r => historyRowMatchesFilter(r, APP.ui.historyFilter, todayStr) && historyRowHasPart(r, histPart));
   const sheetEl = document.getElementById('historySheet');
   // If the safety ceiling cut the list, say so in the header (only when no chip is
   // narrowing it further, since the total then no longer describes what is shown).

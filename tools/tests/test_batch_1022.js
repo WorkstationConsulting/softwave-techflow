@@ -65,9 +65,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const mine = (i, h) => ({ created_at: new Date(Date.now() - i * 3600e3).toISOString(), actor: users[1].user_id, action: 'Picked up a waiting replacement', detail: 'OP155S9' + i + ': from ' + taylor.name + ' to ' + users[1].name });
     APP.data.movementFeed = Array.from({ length: 12 }, (_, i) => mine(i + 1));
     try { localStorage.setItem('tf_movefeed_seen_' + taylor.user_id, new Date(Date.now() + 1000).toISOString()); } catch (e) {}
-    renderMoveFeed(); const det = document.querySelector('#moveFeedList details'); out.E = { folded: !!det, olderText: det ? det.querySelector('summary').textContent.trim() : '', shownOutside: document.querySelectorAll('#moveFeedList > div').length };
+    renderMoveFeed(); const det = document.querySelector('#moveFeedList details'); out.E = { folded: !!det, olderText: det ? det.querySelector('summary').textContent.trim() : '', shownOutside: Array.from(document.querySelectorAll('#moveFeedList > div')).filter(d => !d.querySelector('[onclick*="toggleMoveFeedAll"]')).length };
     try { localStorage.removeItem('tf_movefeed_seen_' + taylor.user_id); } catch (e) {}
-    renderMoveFeed(); out.E.allUnreadVisible = document.querySelectorAll('#moveFeedList > div').length;
+    renderMoveFeed(); out.E.allUnreadVisible = Array.from(document.querySelectorAll('#moveFeedList > div')).filter(d => !d.querySelector('[onclick*="toggleMoveFeedAll"]')).length;
     // ---- F
     const box = document.createElement('div'); box.className = 'hs-scroll'; document.body.appendChild(box); out.F = getComputedStyle(box).overflowX; box.remove();
     // ---- G
