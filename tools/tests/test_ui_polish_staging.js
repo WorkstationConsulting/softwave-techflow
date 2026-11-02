@@ -24,7 +24,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   });
   const box = await pg.locator('#smhtest > div > div').first().boundingBox(); await pg.mouse.move(box.x + 20, box.y + 8); await pg.waitForTimeout(400);
   const hov = await pg.evaluate(() => { const row = document.querySelector('#smhtest > div > div'); return row ? getComputedStyle(row).borderLeftColor : ''; });
-  await pg.screenshot({ path: process.env.SHOT || 'ui_polish_check.png', clip: { x: 0, y: 0, width: 1100, height: 300 } }).catch(() => {});
+  await pg.screenshot({ path: process.env.SHOT || require('os').tmpdir() + '/ui_polish_check.png', clip: { x: 0, y: 0, width: 1100, height: 300 } }).catch(() => {});
   await b.close();
   ok(r.rule.n === 3 && r.rule.w === '2px' && r.rule.pad === '12px', 'movement history rows get the left rule and padding (' + JSON.stringify(r.rule) + ')');
   ok(r.td === 'middle', 'Return to Stock cells are vertically centred');
