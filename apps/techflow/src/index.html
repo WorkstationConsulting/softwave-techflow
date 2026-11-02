@@ -3030,18 +3030,6 @@ tbody tr:hover { background: var(--panel); }
   </div>
 </div>
 
-<div class="modal-bg" id="rtsBoxModal">
-  <div class="modal-card" style="width:520px;max-width:94vw">
-    <div class="modal-hd"><div class="modal-title">Return to Stock</div><button class="close-btn" onclick="closeModal('rtsBoxModal')">✕</button></div>
-    <div class="modal-body" id="rtsBoxBody"></div>
-    <div class="modal-foot">
-      <button class="btn-g" style="margin:0;flex:1" onclick="closeModal('rtsBoxModal')">Bill later</button>
-      <button class="btn-g" style="margin:0;flex:1" id="rtsBoxSaveBtn">Save link</button>
-      <button class="btn-p" style="margin:0;flex:1.5" id="rtsBoxBillBtn">Return to stock and bill</button>
-    </div>
-  </div>
-</div>
-
 <div class="modal-bg" id="rtsReplacedModal">
   <div class="modal-card" style="width:440px;max-width:94vw">
     <div class="modal-hd"><div class="modal-title">Has it already been replaced?</div><button class="close-btn" onclick="rtsReplacedCancel()">✕</button></div>
@@ -4222,6 +4210,7 @@ tbody tr:hover { background: var(--panel); }
               <button class="secondary-action ci-status-btn" id="mwCiBtnCreditHold" onclick="submitCheckInMyWork('credit_hold')">Credit Hold</button>
             </div>
           </div></div>
+          <div id="rtsInlineMw"></div>
         </div>
 
         <div class="subview" id="sub-impspread">
@@ -4427,6 +4416,7 @@ tbody tr:hover { background: var(--panel); }
           </div>
         </div>
 
+        <div id="rtsInlineAdmin"></div>
         <div style="display:grid;grid-template-columns:1fr;gap:11px;margin-bottom:11px" id="adminTriageGrid">
           <!-- Client-requested (2026-09-11, Isaac/Taylor): "how can Taylor
                see what she checked in for the day... add a list of all she
@@ -19651,6 +19641,7 @@ function renderAdminTechViewJobs() {
 }
 
 async function renderAdmin() {
+  try { renderRtsInline(); } catch (e) { /* the Return to Stock section must never break the Admin Panel */ }
   // Team management's per-user "Final QC" toggle (can_final_qc) previously
   // saved to the database but had no effect anywhere -- a tech granted it
   // had no nav path to this screen at all. Now that buildNav() adds a
@@ -20309,24 +20300,53 @@ function rtsReplText(rpRow) {
   const rp = rpRow ? rpRow.replaced_by_serial : undefined;
   return rp === undefined ? '<span style="color:var(--muted)">not recorded</span>' : (String(rp).toUpperCase() === 'N/A' ? 'Not replaced (N/A)' : 'Already replaced by <span class="mono">' + escapeHtml(rp) + '</span>' + (rpRow.replaced_clinic ? ' \u00b7 ' + escapeHtml(rpRow.replaced_clinic) : ''));
 }
-// The box Taylor sees right after a TRT Stock check-in (Isaac 2026-11-02): the unit with the clinic it came from, the provider sheet link, and the blue bill button, so nothing has to be hunted for in a tab.
-// Only when the unit is being held for billing (migration 89); otherwise it was billed at check-in as before and there is nothing to add.
+// The Return to Stock section on the Check-In screen (Isaac 2026-11-02: not a pop-up, "another section directly under" the check-in). It lists the units checked in to TRT Stock that are waiting
+// for their provider sheet: the unit, clinic name, doctor, date, the replacement answer, the link box and three buttons. Only for units held for billing (migration 89); otherwise a unit was billed at check-in as before.
+// "Bill later" hides the unit from this section for the rest of the session; it stays in My Work, Return to Stock.
+var rtsInlineDismissed = new Set();
+async function rtsHeldInfo() {
+  const held = (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock');
+  const ids = held.map(r => r.request_id), billed = new Set(), repl = {};
+  if (ids.length) {
+    try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id').in('request_id', sl), ids); (data || []).forEach(b => billed.add(b.request_id)); } catch (e) {}
+    try { const { data } = await fetchByIdChunks(sl => sb.from('clinic_replaced_stock').select('*').in('request_id', sl), ids); (data || []).forEach(x => { repl[x.request_id] = x; }); } catch (e) {}
+  }
+  return { rows: rtsWaitingRows(billed), repl };
+}
+async function renderRtsInline(focusId) {
+  const boxes = [['rtsInlineAdmin', 'A'], ['rtsInlineMw', 'M']].map(([id, k]) => [document.getElementById(id), k]).filter(([el]) => el);
+  if (!boxes.length) return;
+  const { rows, repl } = await rtsHeldInfo();
+  const show = rows.filter(r => !rtsInlineDismissed.has(r.request_id)).sort((a, b) => (b.checked_in_at || b.date || '').localeCompare(a.checked_in_at || a.date || ''));
+  const cell = (k, v) => '<div style="min-width:130px"><div style="font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">' + k + '</div><div style="font-size:12.5px">' + v + '</div></div>';
+  for (const [el, k] of boxes) {
+    if (!show.length) { el.innerHTML = ''; continue; }
+    el.innerHTML = '<div class="panel" style="margin-bottom:11px;border-left:3px solid var(--navy)">'
+      + '<div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock</span><span class="p-meta">waiting for the provider sheet \u00b7 add the link, then bill \u00b7 nothing is billed until you press the blue button</span><span class="p-meta mono" style="font-size:11px">' + show.length + '</span></div></div>'
+      + show.slice(0, 5).map(r => {
+        const id = r.request_id, inp = 'rtsi' + k + '-' + id;
+        return '<div id="rtsrow' + k + '-' + escapeHtml(id) + '" style="padding:12px 16px;border-top:1px solid var(--border)">'
+          + '<div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:8px">' + cell('Serial', '<span class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</span>') + cell('Clinic name', rtsCameFrom(r) || '<span style="color:var(--muted)">no clinic typed</span>')
+          + cell('Doctor', r.doctor || '<span style="color:var(--muted)">\u2014</span>') + cell('Checked in', escapeHtml(r.date || '')) + cell('Replacement', rtsReplText(repl[id])) + '</div>'
+          + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="fi" id="' + inp + '" value="' + (r.provider_form_link || '') + '" placeholder="Paste the provider sheet link (https://\u2026)" autocomplete="off" style="flex:1;min-width:260px">'
+          + '<button class="tb-btn" style="padding:6px 11px;font-size:12px" onclick="rtsInlineLater(\'' + jsAttr(id) + '\')">Bill later</button>'
+          + '<button class="tb-btn" style="padding:6px 11px;font-size:12px" onclick="rtsSaveLink(\'' + jsAttr(id) + '\',\'' + inp + '\')">Save link</button>'
+          + '<button class="primary-action" style="margin:0;padding:7px 13px;font-size:12px" onclick="rtsBill(\'' + jsAttr(id) + '\',\'' + inp + '\')">Return to stock and bill</button></div></div>';
+      }).join('')
+      + (show.length > 5 ? '<div style="padding:8px 16px;border-top:1px solid var(--border);font-size:11.5px;color:var(--muted)">' + (show.length - 5) + ' more are in My Work, Return to Stock.</div>' : '')
+      + '</div>';
+  }
+  if (focusId) {
+    const inp = boxes.map(([e, k]) => document.getElementById('rtsi' + k + '-' + focusId)).find(i => i && i.offsetParent !== null);
+    if (inp) { inp.scrollIntoView({ block: 'center', behavior: 'smooth' }); inp.focus({ preventScroll: true }); }
+  }
+}
+async function rtsInlineLater(id) { rtsInlineDismissed.add(id); await renderRtsInline(); toast('Bill later: it is waiting in My Work, Return to Stock.'); }
+// Called right after a TRT Stock check-in: shows that unit in the section under the check-in form.
 async function openRtsBillBox(requestId) {
   const r = (APP.data.service || []).find(x => x.request_id === requestId); if (!r || !r.billing_hold) return;
-  let repl = null; try { const { data } = await sb.from('clinic_replaced_stock').select('*').eq('request_id', requestId).limit(1); repl = data && data[0]; } catch (e) {}
-  const row = (k, v) => '<div style="display:flex;gap:10px;padding:5px 0;border-bottom:1px solid var(--border);font-size:12.5px"><div style="width:120px;color:var(--muted);flex-shrink:0">' + k + '</div><div>' + v + '</div></div>';
-  const body = document.getElementById('rtsBoxBody'); if (!body) return;
-  body.innerHTML = '<div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:8px">Waiting for the provider sheet. Add the link, then bill. Nothing is billed until you press the blue button.</div>'
-    + row('Serial', '<span class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</span>')
-    + row('Clinic name', rtsCameFrom(r) || '<span style="color:var(--muted)">no clinic typed</span>')
-    + row('Doctor', r.doctor || '<span style="color:var(--muted)">\u2014</span>')
-    + row('Checked in', escapeHtml(r.date || ''))
-    + row('Replacement', rtsReplText(repl))
-    + '<div style="margin-top:10px"><label class="fl">Provider sheet link</label><input class="fi" id="rtsBoxLink" value="' + (r.provider_form_link || '') + '" placeholder="Paste the link (https://\u2026)" autocomplete="off"></div>';
-  const sv = document.getElementById('rtsBoxSaveBtn'), bl = document.getElementById('rtsBoxBillBtn');
-  if (sv) sv.setAttribute('onclick', "rtsSaveLink('" + jsAttr(requestId) + "','rtsBoxLink')");
-  if (bl) bl.setAttribute('onclick', "rtsBill('" + jsAttr(requestId) + "','rtsBoxLink')");
-  document.getElementById('rtsBoxModal').classList.add('show');
+  rtsInlineDismissed.delete(requestId);
+  await renderRtsInline(requestId);
 }
 async function renderRtsHistory() {
   const body = document.getElementById('rtsHistBody'); if (!body) return;
@@ -20377,22 +20397,21 @@ async function rtsSaveLink(id, inputId) {
   if (error || !data || !data.length) { toast(error ? friendlyError(error, 'Could not save the link') : 'Could not save the link. The unit may have been voided.'); return; }
   await logAudit('work', 'Provider sheet link added', 'Return to Stock unit, link saved, not billed yet', id, r.app_sn || '', APP.session.name);
   toast('Link saved. Press "Return to stock and bill" when ready.');
-  await refreshServiceData(); renderRtsBillTab();
+  await refreshServiceData(); renderRtsBillTab(); await renderRtsInline();
 }
 async function rtsBill(id, inputId) {
-  const r = (APP.data.service || []).find(x => x.request_id === id); if (!r || !r.billing_hold) { toast('That unit is no longer waiting.'); renderRtsBillTab(); return; }
+  const r = (APP.data.service || []).find(x => x.request_id === id); if (!r || !r.billing_hold) { toast('That unit is no longer waiting.'); renderRtsBillTab(); await renderRtsInline(); return; }
   const link = rtsLinkValue(id, inputId); if (link === null) return;
   // Always ask before billing (Isaac 2026-11-02: the blue button prompts "either there is a provider link or not"). The question says which case it is.
   if (!confirm(link ? 'Bill ' + (r.app_sn || id) + ' now?\n\nThe provider sheet link is attached.' : 'There is no provider sheet link for ' + (r.app_sn || id) + '.\n\nBill it without a provider sheet?')) return;
   const patch = { billing_hold: false }; if (link) patch.provider_form_link = link;
   const { data, error } = await sb.from('service_requests').update(patch).eq('request_id', id).eq('billing_hold', true).eq('voided', false).select('request_id');
   if (error) { toast(friendlyError(error, 'Could not bill it')); return; }
-  if (!data || !data.length) { toast('Already billed or changed by someone else.'); await refreshServiceData(); renderRtsBillTab(); return; }
+  if (!data || !data.length) { toast('Already billed or changed by someone else.'); await refreshServiceData(); renderRtsBillTab(); await renderRtsInline(); return; }
   const { data: line } = await sb.from('billing_entries').select('request_id').eq('request_id', id).limit(1);
   await logAudit('work', 'Returned to stock and billed', link ? 'Provider sheet attached' : 'Billed WITHOUT a provider sheet (confirmed)', id, r.app_sn || '', APP.session.name);
   toast(line && line.length ? (r.app_sn || id) + ' billed' : 'Released, but no billing line appeared. Tell the developer.');
-  { const bx = document.getElementById('rtsBoxModal'); if (bx && bx.classList) bx.classList.remove('show'); }
-  await refreshServiceData(); renderRtsBillTab();
+  await refreshServiceData(); renderRtsBillTab(); await renderRtsInline();
 }
 let replacedStockRows = [];
 async function renderReplacedStockTab() {
@@ -23114,6 +23133,7 @@ function setSub(el, subId) {
   if (subId === 'sub-replacedstock') { try { renderReplacedStockTab(); } catch (e) {} }
   if (subId === 'sub-rtsbill') { try { renderRtsBillTab(); } catch (e) {} }
   if (subId === 'sub-scrapped') { try { renderScrappedTab(); } catch (e) {} }
+  if (subId === 'sub-checkin') { try { renderRtsInline(); } catch (e) {} }
   { const mv = document.getElementById('view-mywork'); if (mv && mv.classList.contains('mw-summary-mode') && mv.contains(el)) setMwMode('work', true); }
   el.closest('.subtabs').querySelectorAll('.stab').forEach(s => s.classList.remove('on'));
   el.classList.add('on');
