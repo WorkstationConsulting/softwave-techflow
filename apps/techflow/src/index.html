@@ -14017,6 +14017,26 @@ function showJobIntakeDetails(id) {
   document.getElementById('jobIntakeModal').classList.add('show');
 }
 
+// TRT Stock tab row click (Isaac 2026-11-02): the same details window the Ready Queue opens, with where the unit came from
+// and "Tech who serviced last" (the newest record of this serial that has a technician on it).
+function trtLastServicingTech(r) {
+  const rows = (APP.data.service || []).filter(x => x.app_sn && x.app_sn === r.app_sn && historyIsLive(x) && x.technician && x.status !== 'Merged');
+  rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  return rows.length ? rows[0].technician : '';
+}
+function showTrtStockDetails(id) {
+  const r = APP.data.service.find(x => x.request_id === id);
+  if (!r) return;
+  jobIntakeModalRequestId = null; // read-only here; Grab stays on the row
+  document.getElementById('jobIntakeTitle').textContent = 'TRT Stock · ' + (r.app_sn || 'no SN');
+  const origin = stockOrigin(r);
+  const stockRows = jiField('Came from', origin) + jiField('Tech who serviced last', trtLastServicingTech(r));
+  document.getElementById('jobIntakeBody').innerHTML = jiSection('Where this unit came from', stockRows) + buildJobIntakeHtml(r);
+  const grabBtn = document.getElementById('jobIntakeGrabBtn');
+  if (grabBtn) grabBtn.style.display = 'none';
+  document.getElementById('jobIntakeModal').classList.add('show');
+}
+
 function grabFromIntakeModal() {
   const id = jobIntakeModalRequestId;
   closeModal('jobIntakeModal');
@@ -14930,7 +14950,7 @@ function renderTrtStockTab() {
   // the row is non-destructive/read-only (unlike Grab), so no snapshot-
   // before-acting is needed here -- it can just query live.
   listEl.innerHTML = rows.length ? rows.map(r => `
-    <div class="ready-row" style="cursor:pointer" onclick="showTrtLastActivityModal('${(r.app_sn||'').replace(/'/g,"\\'")}')">
+    <div class="ready-row" style="cursor:pointer" onclick="showTrtStockDetails('${jsAttr(r.request_id)}')">
       <div class="rr-body">
         <div class="rr-name">${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${r.date})</span>`:''}</div>
