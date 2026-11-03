@@ -14029,10 +14029,30 @@ function showJobIntakeDetails(id) {
 
 // TRT Stock tab row click (Isaac 2026-11-02): the same details window the Ready Queue opens, with where the unit came from
 // and "Tech who serviced last" (the newest record of this serial that has a technician on it).
-function trtLastServicingTech(r) {
+function trtLastServicingRecord(r) {
   const rows = (APP.data.service || []).filter(x => x.app_sn && x.app_sn === r.app_sn && historyIsLive(x) && x.technician && x.status !== 'Merged');
   rows.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  return rows.length ? rows[0].technician : '';
+  return rows[0] || null;
+}
+function trtLastServicingTech(r) { const x = trtLastServicingRecord(r); return x ? x.technician : ''; }
+// The small Details button on a TRT Stock row: what the last tech did on this unit and any notes they left about work it still needs.
+function showTrtLastWork(id) {
+  const r = APP.data.service.find(x => x.request_id === id);
+  if (!r) return;
+  jobIntakeModalRequestId = null;
+  const last = trtLastServicingRecord(r);
+  const cond = (APP.data.stockState[r.app_sn] || {}).condition;
+  const condLabel = { ready: 'Ready', needs_work: 'Needs Work' }[cond] || '';
+  const n = last ? splitTicketNotes(last) : null;
+  const note = n ? noteHtml(n.legacy ? n.tech : n.tech) : '';
+  const rowsHtml = last
+    ? jiField('Condition', condLabel) + jiField('Tech who serviced last', last.technician) + jiField('What they did', escapeHtml(last.work_done || '')) + jiField('Date', last.work_completed_at ? nyDateFromTs(last.work_completed_at) : escapeHtml(last.date || '')) + jiField('Parts replaced', escapeHtml(last.parts_replaced || '')) + jiField('Notes the tech left', note || '<span style="color:var(--muted)">No notes were left.</span>')
+    : jiField('Condition', condLabel) + '<div style="color:var(--muted)">No technician has worked on this unit yet, so there is no work or notes to show.</div>';
+  document.getElementById('jobIntakeTitle').textContent = 'Last work · ' + (r.app_sn || 'no SN');
+  document.getElementById('jobIntakeBody').innerHTML = jiSection('What was last done', rowsHtml);
+  const grabBtn = document.getElementById('jobIntakeGrabBtn');
+  if (grabBtn) grabBtn.style.display = 'none';
+  document.getElementById('jobIntakeModal').classList.add('show');
 }
 function showTrtStockDetails(id) {
   const r = APP.data.service.find(x => x.request_id === id);
@@ -14959,7 +14979,7 @@ function renderTrtStockTab() {
   // anything to it" case), same modal, same real audit_log data. Clicking
   // the row is non-destructive/read-only (unlike Grab), so no snapshot-
   // before-acting is needed here -- it can just query live.
-  listEl.innerHTML = rows.length ? rows.map(r => `
+  const rowHtml = r => `
     <div class="ready-row" style="cursor:pointer" onclick="showTrtStockDetails('${jsAttr(r.request_id)}')">
       <div class="rr-body">
         <div class="rr-name">${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
@@ -14967,8 +14987,18 @@ function renderTrtStockTab() {
         ${stockOrigin(r) ? `<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ${stockOrigin(r)}</div>` : ''}
         <div onclick="event.stopPropagation()">${trtStockShockEditHtml(r)}</div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()">${unitEditPencil(r.request_id)}<button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button></div>
-    </div>`).join('') : '<div class="empty-state">Nothing in TRT Stock right now</div>';
+      <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()"><button type="button" class="icon-btn" style="font-size:11px;padding:3px 8px" title="What the last tech did and any notes they left" onclick="event.stopPropagation();showTrtLastWork('${jsAttr(r.request_id)}')">Details</button>${unitEditPencil(r.request_id)}<button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button></div>
+    </div>`;
+  // Ready vs Needs Work (Isaac 2026-11-03, since stock no longer goes to MTS). The condition comes from the unit's stock record; a unit
+  // with no record, or on hold / allocated, is listed last rather than guessed into one of the two.
+  const condOf = r => (APP.data.stockState[r.app_sn] || {}).condition || '';
+  const groups = [
+    ['Ready', 'Checked and ready to be used', rows.filter(r => condOf(r) === 'ready')],
+    ['Needs Work', 'Needs service before it can be used', rows.filter(r => condOf(r) === 'needs_work')],
+    ['Not sorted yet / other', 'No condition recorded yet, or on hold, allocated or set aside', rows.filter(r => condOf(r) !== 'ready' && condOf(r) !== 'needs_work')],
+  ];
+  listEl.innerHTML = rows.length ? groups.filter(g => g[2].length).map(g => `<div style="margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border)"><span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> <span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(rowHtml).join('')).join('')
+    : '<div class="empty-state">Nothing in TRT Stock right now</div>';
 }
 // Client-reported (2026-09-10, Taylor via email): "trying to go back and
 // add remaining shock count on RTS/TRT stock applicators." This tab never
