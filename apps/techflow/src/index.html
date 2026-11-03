@@ -22228,7 +22228,7 @@ function renderTimelineEvent(e) {
   return `<div class="tl-item">
     <div class="tl-dot" style="background:${dc}"></div>
     <div class="tl-body">
-      <div class="tl-date">${dateDisplay}${(() => { const who = isCheckin ? (e.checked_in_by ? techIdToName(e.checked_in_by) : '') : e.technician; return who ? (isCheckin ? ' · checked in by ' : ' · ') + who : ''; })()}</div>
+      <div class="tl-date">${dateDisplay}${(() => { if (!isCheckin) return e.technician ? ' · ' + e.technician : ''; const ci = e.checked_in_by ? techIdToName(e.checked_in_by) : ''; return (ci ? ' · checked in by ' + ci : '') + (e.technician ? ' · technician ' + e.technician : ''); })()}</div>
       ${e.clinic?`<div style="font-size:12px;font-weight:600;color:var(--navy);margin-bottom:1px">${e.clinic}</div>`:''}
       <div class="tl-title">${label}</div>
       ${isCheckin ? `<div class="tl-sub">${checkedInByText(e)}</div>` : ''}
