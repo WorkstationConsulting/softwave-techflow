@@ -4101,7 +4101,7 @@ th,
           </div>
           <div class="panel" style="margin-top:14px">
             <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock history</span><span class="p-meta">the 100 newest · click a row for the details</span></div></div>
-            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th></tr></thead><tbody id="rtsHistBody"></tbody></table></div>
+            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th><th>Provider sheet</th></tr></thead><tbody id="rtsHistBody"></tbody></table></div>
           </div>
         </div>
 
@@ -8226,7 +8226,10 @@ async function demoApi(action, p) {
         // copy nothing else ever writes to again -- Client History reads
         // THIS one for the check-in event from now on, so it survives
         // regardless of what a tech later does to tech_notes.
-        customer_reported_shock: p.shock_reported || null, tech_notes: intakeNotes, check_in_notes: intakeNotes, provider_form_link: p.provider_form_link || null,
+        customer_reported_shock: p.shock_reported || null,
+        // Isaac 2026-11-04 call: the check-in note must NOT fill the tech notes box. It lives only in check_in_notes now (Job Intake Details, Client History and the billing export read that column).
+        // A technician's own Ad-Hoc check-in keeps the old copy: there the note IS their work note.
+        tech_notes: p.ad_hoc ? intakeNotes : null, check_in_notes: intakeNotes, provider_form_link: p.provider_form_link || null,
         cartridges_received: p.cartridges || null,
         // Client-requested (2026-09-08 call): billing needs to tell an
         // Ad-Hoc row from a normal Check-In row apart. p.ad_hoc already
@@ -8249,7 +8252,7 @@ async function demoApi(action, p) {
       // the same status, so a TRT Stock unit reads the same everywhere.
       // Phase 2 (dual-write) of the Work Done schema split -- see
       // deriveWorkPerformedOutcome's own comment.
-      if (isTrtStock) Object.assign(checkInPatch, { work_done: 'RETURN TO STOCK' }, deriveWorkPerformedOutcome('RETURN TO STOCK', checkInPatch.tech_notes));
+      if (isTrtStock) Object.assign(checkInPatch, { work_done: 'RETURN TO STOCK' }, deriveWorkPerformedOutcome('RETURN TO STOCK', intakeNotes));
       // Isaac 2026-11-02: a TRT Stock check-in is not billed by itself. It waits (billing_hold) for the provider sheet and the blue "Return to stock and bill" button
       // (Return to Stock tab). Only the two Check-In forms ask for this, and only once migration 89 is in the database; otherwise it bills at check-in exactly as before.
       if (isTrtStock && p.hold_billing) checkInPatch.billing_hold = true;
@@ -13930,8 +13933,25 @@ function renderMyWork() {
 }
 
 let readyQueueCache = [];
+// Isaac 2026-11-04: say who put a unit back in the Ready Queue (next to Grab and in the details), not only who checked it in. The "Put back" button writes an audit entry with the person; the latest one wins.
+var putBackByMap = {};
+async function loadPutBackBy(ids) {
+  try {
+    if (!ids || !ids.length) { putBackByMap = {}; return; }
+    const { data } = await fetchByIdChunks(sl => sb.from('audit_log').select('request_id,actor,created_at,detail').eq('action', 'Put back').in('request_id', sl), ids);
+    const m = {};
+    (data || []).filter(x => /checked_in/.test(x.detail || '')).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).forEach(x => { m[x.request_id] = { name: (x.actor ? techIdToName(x.actor) : '') || '', at: x.created_at }; });
+    putBackByMap = m;
+  } catch (e) { putBackByMap = {}; }
+}
+function putBackByText(id) {
+  const p = putBackByMap[id]; if (!p || !p.name) return '';
+  const d = p.at ? nyDateFromTs(p.at) : '';
+  return 'put back by ' + escapeHtml(p.name) + (d ? ' on ' + escapeHtml(d) : '');
+}
 async function renderReadyQueue() {
   readyQueueCache = await api('list_ready_queue');
+  await loadPutBackBy((readyQueueCache || []).map(r => r.request_id));
   document.getElementById('readyCount').textContent = readyQueueCache.length;
   renderMyWorkSummary();
   renderReadyQueueBody();
@@ -13973,7 +13993,7 @@ function renderReadyQueueBody() {
           <span class="dot ${dc}"></span>
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
-            <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}${addedByBadge}</div>
+            <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}${addedByBadge}${putBackByText(r.request_id) ? `<span style="margin-left:6px;font-size:11px;color:var(--muted)">${putBackByText(r.request_id)}</span>` : ''}</div>
             ${canTriage ? readyQueueTriageButtons(r.request_id) : ''}
           </div>
           <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()">${(canEditUnitDetails() && !isIntakeDesk()) ? unitEditPencil(r.request_id) : ''}${isIntakeDesk() ? `<button class="grab-btn" title="Edit this unit, or move it where it belongs" onclick="event.stopPropagation();openUnitEdit('${r.request_id}')">Edit →</button>` : `<button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>`}</div>
@@ -14134,6 +14154,7 @@ function buildJobIntakeHtml(r) {
     jiField('SWID', r.swid && r.swid !== '0' ? escapeHtml(r.swid) : ''),
     jiField('Contact / Doctor', r.doctor),
     jiField('Checked in', checkedInByText(r)),
+    putBackByText(r.request_id) ? jiField('Put back', putBackByText(r.request_id)) : '',
   ].join('');
 
   // "Prior replacement/history warning" -- there's no dedicated flag for
@@ -14997,8 +15018,14 @@ function renderTrtStockTab() {
     ['Needs Work', 'Needs service before it can be used', rows.filter(r => condOf(r) === 'needs_work')],
     ['Not sorted yet / other', 'No condition recorded yet, or on hold, allocated or set aside', rows.filter(r => condOf(r) !== 'ready' && condOf(r) !== 'needs_work')],
   ];
-  listEl.innerHTML = rows.length ? groups.filter(g => g[2].length).map(g => `<div style="margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border)"><span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> <span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(rowHtml).join('')).join('')
+  // Isaac 2026-11-04: Needs Work / Ready / All as tabs instead of one long scroll. "All" keeps the three groups.
+  const subTab = trtStockSubTab;
+  const shownGroups = subTab === 'ready' ? [groups[0]] : subTab === 'needs' ? [groups[1]] : groups;
+  const subBtn = (k, label, n) => `<button type="button" class="tb-btn" style="padding:5px 12px;font-size:12px;${subTab === k ? 'background:var(--navy);color:#fff;border-color:var(--navy)' : ''}" onclick="trtStockSetSub('${k}')">${label} · ${n}</button>`;
+  const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px">${subBtn('needs', 'Needs Work', groups[1][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
+  const bodyHtml = rows.length ? shownGroups.filter(g => g[2].length).map(g => `<div style="margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border)"><span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> <span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(rowHtml).join('')).join('')
     : '<div class="empty-state">Nothing in TRT Stock right now</div>';
+  listEl.innerHTML = tabBar + (bodyHtml || '<div class="empty-state">Nothing under this tab right now</div>');
 }
 // Client-reported (2026-09-10, Taylor via email): "trying to go back and
 // add remaining shock count on RTS/TRT stock applicators." This tab never
@@ -15008,6 +15035,8 @@ function renderTrtStockTab() {
 // swaps to the same inline input+Save affordance saveTracking already
 // uses (Billing Log/Awaiting Shipping) when there's nothing yet or
 // someone clicks Edit.
+var trtStockSubTab = 'all';
+function trtStockSetSub(k) { trtStockSubTab = (k === 'ready' || k === 'needs') ? k : 'all'; renderTrtStockTab(); }
 function trtStockShockEditHtml(r) {
   const has = r.shock_outgoing && r.shock_outgoing !== 'NEEDS REVIEW' && r.shock_outgoing !== 'NEEDS CORRECTION';
   if (has) {
@@ -20321,7 +20350,9 @@ function billingHoldReady() {
   return billingHoldProbe;
 }
 function rtsCameFrom(r) { const m = /Came from ([^|]+)/.exec((r && (r.check_in_notes || r.tech_notes)) || ''); return m ? m[1].trim() : ''; }
-function rtsWaitingRows(billedIds) { return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock' && !(billedIds && billedIds.has(r.request_id))); }
+function rtsWaitingRows(billedIds) { return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock'); }
+// Isaac 2026-11-04: Taylor could not add the provider link to a unit that already had a billing line (Point Performance 7819: still on hold, billed with no link or shock count). A held unit now stays in this list
+// even when a billing line exists, so the link and the shock count can still be added; the row says the line already exists.
 // Every unit returned to TRT Stock, newest first, with where it stands (Isaac 2026-11-02: "RTS service history"). Click a row for the full popup.
 function rtsReplText(rpRow) {
   const rp = rpRow ? rpRow.replaced_by_serial : undefined;
@@ -20395,6 +20426,14 @@ async function openRtsBillBox(requestId) {
   rtsInlineDismissed.delete(requestId); rtsInlineDate = '';
   await renderRtsInline(requestId);
 }
+// Isaac 2026-11-04: from the return-to-stock list she can add (or open) the provider sheet link on any returned unit, like the Ready Queue, without opening anything else.
+function rtsHistLinkCell(r) {
+  const link = String(r.provider_form_link || '').trim();
+  if (/^https?:\/\/\S+$/i.test(link)) return '<a href="' + escapeHtml(link) + '" target="_blank" rel="noopener">Open sheet</a>';
+  const id = r.request_id, inp = 'rtsLH-' + escapeHtml(id);
+  return '<div style="display:flex;gap:5px;align-items:center"><input class="fi" id="' + inp + '" placeholder="Paste the link (https://…)" autocomplete="off" style="min-width:170px">'
+    + '<button class="tb-btn" style="padding:4px 9px;font-size:11px" onclick="rtsSaveLink(\'' + jsAttr(id) + '\',\'' + inp + '\')">Save link</button></div>';
+}
 async function renderRtsHistory() {
   const body = document.getElementById('rtsHistBody'); if (!body) return;
   const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (r.work_done || '').toUpperCase() === 'RETURN TO STOCK' && clinicIsTrtStock(r.clinic))
@@ -20404,8 +20443,8 @@ async function renderRtsHistory() {
   body.innerHTML = rows.length ? rows.map(r => {
     const from = rtsCameFrom(r) || (returnedFromInfo(r) || {}).clinic || '';
     const state = billed.has(r.request_id) ? 'Billed' : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed');
-    return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td>' + state + '</td></tr>';
-  }).join('') : '<tr><td colspan="4" class="empty-state compact">No units have been returned to stock yet</td></tr>';
+    return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td>' + state + '</td><td onclick="event.stopPropagation()">' + rtsHistLinkCell(r) + '</td></tr>';
+  }).join('') : '<tr><td colspan="5" class="empty-state compact">No units have been returned to stock yet</td></tr>';
 }
 async function renderRtsBillTab() {
   renderRtsHistory();
@@ -20423,8 +20462,8 @@ async function renderRtsBillTab() {
   body.innerHTML = rows.map(r => {
     const id = r.request_id, from = rtsCameFrom(r), rpRow = repl[id], rp = rpRow ? rpRow.replaced_by_serial : undefined;
     const replText = rtsReplText(rpRow);
-    return '<tr><td><a href="#" class="mono" onclick="showWorkDoneDetails(\'' + jsAttr(id) + '\');return false">' + escapeHtml(r.app_sn || 'No serial') + '</a></td>'
-      + '<td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td>'
+    return '<tr><td><a href="#" class="mono" onclick="showWorkDoneDetails(\'' + jsAttr(id) + '\');return false">' + escapeHtml(r.app_sn || 'No serial') + '</a>' + (billed.has(id) ? '<div style="font-size:10.5px;color:var(--muted)">billing line already exists</div>' : '') + '</td>'
+      + '<td>' + (from ||'<span style="color:var(--muted)">no clinic typed</span>') + '</td>'
       + '<td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td>'
       + '<td>' + replText + '</td>'
       + '<td><input class="fi" id="rtsq-' + escapeHtml(id) + '" value="' + (r.shock_reported || '') + '" placeholder="optional" inputmode="numeric" autocomplete="off" style="width:105px"></td>'

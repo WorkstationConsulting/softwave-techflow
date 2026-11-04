@@ -68,9 +68,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(/Came from O(&#39;|')Dell Chiropractic/.test(r.held), 'the held-units table prints it too: ' + r.held);
   ok(r.billSame === '' || r.billSame === false || r.billSame === 'n/a', 'billing is untouched: the export clinic rule ignores the new note (' + JSON.stringify(r.billSame) + ')');
   const ci = r.ci;
-  ok(ci.a && ci.a.clinic === 'TRT Stock' && ci.a.swid === 0 && ci.a.tech === 'please check motor | Came from Acru Health La Mesa' && ci.a.ci === ci.a.tech, 'Check-In to TRT Stock with a clinic typed: the unit is still "TRT Stock" and the notes keep the clinic: ' + JSON.stringify(ci.a));
-  ok(ci.c && ci.c.tech === 'Came from Acru Health La Mesa' && ci.c.ci === 'Came from Acru Health La Mesa', 'with no other note the note is just "Came from <clinic>"');
-  ok(ci.d && ci.d.tech === 'just a note' && ci.e && ci.e.tech === null && ci.f && ci.f.tech === null, 'no clinic, "TRT Stock" or "Unknown" typed: nothing is added to the notes (' + JSON.stringify([ci.d && ci.d.tech, ci.e && ci.e.tech, ci.f && ci.f.tech]) + ')');
+  ok(ci.a && ci.a.clinic === 'TRT Stock' && ci.a.swid === 0 && ci.a.tech === null && ci.a.ci === 'please check motor | Came from Acru Health La Mesa', 'Check-In to TRT Stock with a clinic typed: the unit is still "TRT Stock", the check-in note keeps the clinic, and the tech notes stay empty (Isaac 2026-11-04): ' + JSON.stringify(ci.a));
+  ok(ci.c && ci.c.tech === null && ci.c.ci === 'Came from Acru Health La Mesa', 'with no other note the check-in note is just "Came from <clinic>" and the tech notes stay empty');
+  ok(ci.d && ci.d.ci === 'just a note' && ci.d.tech === null && ci.e && ci.e.ci === null && ci.e.tech === null && ci.f && ci.f.ci === null && ci.f.tech === null, 'no clinic, "TRT Stock" or "Unknown" typed: nothing is added to the check-in note, and the tech notes are always empty (' + JSON.stringify([ci.d && ci.d.ci, ci.e && ci.e.ci, ci.f && ci.f.ci]) + ')');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

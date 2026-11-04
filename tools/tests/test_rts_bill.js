@@ -58,7 +58,7 @@ global.sb = { from: (t) => builder(t) };
 const confirms = []; global.confirm = (m) => { confirms.push(String(m)); return confirmAnswer; };
 global.billingHoldProbe = null;
 
-const code = ['billingHoldReady', 'rtsCameFrom', 'rtsWaitingRows', 'rtsReplText', 'rtsHeldInfo', 'renderRtsInline', 'rtsInlineSetDate', 'rtsInlineToggleHidden', 'rtsInlineLater', 'rtsShockValue', 'rtsReportedValue', 'openRtsBillBox', 'renderRtsHistory', 'renderRtsBillTab', 'rtsLinkValue', 'rtsSaveLink', 'rtsBill'].map(grab).join('\n');
+const code = ['billingHoldReady', 'rtsCameFrom', 'rtsWaitingRows', 'rtsReplText', 'rtsHeldInfo', 'renderRtsInline', 'rtsInlineSetDate', 'rtsInlineToggleHidden', 'rtsInlineLater', 'rtsShockValue', 'rtsReportedValue', 'openRtsBillBox', 'rtsHistLinkCell', 'renderRtsHistory', 'renderRtsBillTab', 'rtsLinkValue', 'rtsSaveLink', 'rtsBill'].map(grab).join('\n');
 eval('let billingHoldProbe = null; var rtsInlineDismissed = new Set(), rtsInlineDate = \'\', rtsInlineShowHidden = false;\n' + code + ';global.rtsInlineDismissed=rtsInlineDismissed;global.renderRtsInline=renderRtsInline;global.rtsInlineLater=rtsInlineLater;global.rtsInlineSetDate=rtsInlineSetDate;global.rtsInlineToggleHidden=rtsInlineToggleHidden;global.__resetInline=()=>{rtsInlineDate=\'\';rtsInlineShowHidden=false;rtsInlineDismissed.clear();};global.billingHoldReady=billingHoldReady;global.renderRtsBillTab=renderRtsBillTab;global.rtsSaveLink=rtsSaveLink;global.rtsBill=rtsBill;global.rtsWaitingRows=rtsWaitingRows;global.renderRtsHistory=renderRtsHistory;global.openRtsBillBox=openRtsBillBox;');
 
 const R = (id, o) => Object.assign({ request_id: id, app_sn: 'OP155S9' + id.slice(-5), status: 'TRT Stock', clinic: 'TRT Stock', work_done: 'RETURN TO STOCK', billing_hold: true, voided: false, date: '2026-11-02', check_in_notes: 'Came from Fake Clinic ' + id, provider_form_link: '' }, o);
@@ -77,7 +77,7 @@ function reset() {
   await renderRtsBillTab();
   const html = el('rtsBillBody').innerHTML;
   ok('lists the held unit with no billing line', html.includes('OP1' + '55S990001'.slice(0, 0)) || html.includes('SW-90001') || html.includes('990001'));
-  ok('does not list a unit that already has a billing line', !html.includes('90002'));
+  ok('a held unit that already has a billing line is still listed (so its link and shock count can be added), and says the line exists (Isaac 2026-11-04)', html.includes('90002') && html.includes('billing line already exists'));
   ok('does not list one that is not held, voided, or out of stock', !html.includes('90003') && !html.includes('90004') && !html.includes('90005'));
   ok('says where it came from, what replaced it, and which clinic got the replacement', html.includes('Fake Clinic SW-90001') && html.includes('OP155S900777') && html.includes('Fake Receiving Clinic'));
   await renderRtsHistory(); const hist = el('rtsHistBody').innerHTML;
@@ -128,10 +128,10 @@ function reset() {
   ok('it is a section on the page, not a pop-up window', !/modal/i.test(A) && /class="panel"/.test(A));
   ok('it shows the serial, clinic name, doctor, check-in date and the replacement answer', /990001/.test(A) && /Clinic name/.test(A) && /Fake Clinic SW-90001/.test(A) && /Dr Fake/.test(A) && /2026-11-02/.test(A) && /OP155S900777/.test(A));
   ok('it says "Clinic name", never "clinic that got the replacement"', !/got the replacement/i.test(A));
-  ok('it keeps the three buttons: Bill later, Save link, Return to stock and bill', ['Bill later', 'Save link', 'Return to stock and bill'].every(b => A.includes('>' + b + '<')) && (A.match(/<button/g) || []).length === 3);
+  ok('it keeps the three buttons: Bill later, Save link, Return to stock and bill', ['Bill later', 'Save link', 'Return to stock and bill'].every(b => A.includes('>' + b + '<')) && (A.match(/<button/g) || []).length > 0 && (A.match(/<button/g) || []).length % 3 === 0);
   ok('each screen\'s buttons read that screen\'s own link field, so the two never clash', /rtsSaveLink\('SW-90001','rtsiA-SW-90001','rtssA-SW-90001','rtsqA-SW-90001'\)/.test(A) && /rtsBill\('SW-90001','rtsiA-SW-90001','rtssA-SW-90001','rtsqA-SW-90001'\)/.test(A) && /rtsBill\('SW-90001','rtsiM-SW-90001','rtssM-SW-90001','rtsqM-SW-90001'\)/.test(M) && /id="rtsiA-SW-90001"/.test(A) && /id="rtsiM-SW-90001"/.test(M));
   ok('the new unit\'s link box is scrolled into view and focused so she can paste straight away', !!(els['rtsiA-SW-90001'] && els['rtsiA-SW-90001'].scrolled && els['rtsiA-SW-90001'].focused));
-  ok('only held, unbilled units are listed: not a billed one, an un-held one, a voided one or one out of stock', !/90002|90003|90004|90005/.test(A));
+  ok('only held units are listed (a held one that already has a line stays, Isaac 2026-11-04): not an un-held one, a voided one or one out of stock', /90002/.test(A) && !/90003|90004|90005/.test(A));
   await rtsInlineLater('SW-90001');
   ok('Bill later (after the question is answered Yes) hides the unit from this section...', !/990001/.test(el('rtsInlineAdmin').innerHTML) && !/990001/.test(el('rtsInlineMw').innerHTML));
   await renderRtsBillTab();
@@ -144,7 +144,7 @@ function reset() {
   await rtsBill('SW-90001', 'rtsiA-SW-90001');
   ok('the blue button in the section asks first even with a link (and answering No leaves everything as it was)', confirms.length === 1 && /link is attached/.test(confirms[0]) && updates.length === 0 && /990001/.test(el('rtsInlineAdmin').innerHTML));
   confirmAnswer = true; await rtsBill('SW-90001', 'rtsiA-SW-90001');
-  ok('answering Yes saves the link, bills the unit once, and the section empties', updates.length === 1 && updates[0].patch.provider_form_link === 'https://example.com/sheet' && tables.billing_entries.filter(b => b.request_id === 'SW-90001').length === 1 && /Nothing is waiting/.test(el('rtsInlineAdmin').innerHTML));
+  ok('answering Yes saves the link, bills the unit once, and the section empties', updates.length === 1 && updates[0].patch.provider_form_link === 'https://example.com/sheet' && tables.billing_entries.filter(b => b.request_id === 'SW-90001').length === 1 && !el('rtsInlineAdmin').innerHTML.includes('rtsrowA-SW-90001'));
   reset(); rtsInlineDismissed.clear(); await openRtsBillBox('SW-90001'); el('rtsiM-SW-90001').value = 'https://example.com/sheet2';
   await rtsSaveLink('SW-90001', 'rtsiM-SW-90001');
   ok('Save link in the section saves only the link: held, unbilled, still listed with the link filled in', updates.length === 1 && !('billing_hold' in updates[0].patch) && APP.data.service[0].billing_hold === true && !tables.billing_entries.some(b => b.request_id === 'SW-90001'));
