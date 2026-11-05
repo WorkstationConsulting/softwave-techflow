@@ -4817,6 +4817,7 @@ th,
             </select>
             <button class="btn-g" onclick="exportAccountingSheet()">↓ Accounting Export</button>
             <button class="btn-g" onclick="exportTodayDraft()" title="One click: today, by Final QC Pass, Ready only. Best after 5 pm.">↓ Today's export (QC pass, Ready)</button>
+            <label style="font-size:11px;color:var(--muted);display:inline-flex;gap:4px;align-items:center" title="Shows a download banner at 5 pm on weekdays, on this computer only"><input type="checkbox" id="exportBannerOn" autocomplete="off" onchange="exportBannerToggle(this.checked)"> 5 pm export banner on this computer</label>
             <button class="btn-g" onclick="exportBillingCSV()">↓ Full CSV</button>
           </div>
         </div>
@@ -26402,19 +26403,45 @@ function getAccountingRows(from, to, basis) {
 // "Today" is the New York calendar date, the same date the QC-pass column uses. Staging only until Isaac and Amanda sign off.
 async function exportTodayDraft() {
   const today = nyDateFromTs(new Date().toISOString());
-  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
-  set('acctExportDateBasis', 'qc'); set('acctExportFrom', today); set('acctExportTo', today); set('acctExportStatusFilter', 'READY');
-  await exportAccountingSheet();
+  await exportAccountingSheet({ from: today, to: today, basis: 'qc', status: 'READY' });
 }
+// Isaac 2026-11-05: at 5 pm New York time on a weekday, a banner with a download button appears on the screens that switched it on
+// (a per-computer setting, set once on Amanda's workstation; no names are checked). Once downloaded or dismissed, it stays away until the next workday.
+const EXPORT_BANNER_KEY = 'tf_export_banner_on', EXPORT_BANNER_DONE = 'tf_export_banner_done';
+function exportBannerWanted() {
+  try { if (localStorage.getItem(EXPORT_BANNER_KEY) !== '1') return false; } catch (e) { return false; }
+  if (!APP.session || APP.session.view_only) return false;
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', hour12: false }).formatToParts(new Date());
+  const get = (t) => (p.find(x => x.type === t) || {}).value;
+  if (get('weekday') === 'Sat' || get('weekday') === 'Sun') return false;
+  if ((Number(get('hour')) % 24) < SHOP_DAY_ENDS_HOUR) return false;
+  try { if (localStorage.getItem(EXPORT_BANNER_DONE) === nyDateFromTs(new Date().toISOString())) return false; } catch (e) {}
+  return true;
+}
+function exportBannerTick() {
+  const cb = document.getElementById('exportBannerOn'); if (cb) { try { cb.checked = localStorage.getItem(EXPORT_BANNER_KEY) === '1'; } catch (e) {} }
+  const old = document.getElementById('exportBanner'), want = exportBannerWanted();
+  if (!want) { if (old) old.remove(); return; }
+  if (old) return;
+  const d = document.createElement('div'); d.id = 'exportBanner';
+  d.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9999;background:var(--panel);border:1px solid var(--border);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);padding:12px 16px;display:flex;gap:12px;align-items:center;font-size:13px';
+  d.innerHTML = '<span>Today\'s accounting export is ready (Final QC Pass, Ready only).</span><button class="btn-g" onclick="exportBannerDownload()">↓ Download</button><button class="btn-g" onclick="exportBannerDismiss()">Not now</button>';
+  document.body.appendChild(d);
+}
+function exportBannerDismiss() { try { localStorage.setItem(EXPORT_BANNER_DONE, nyDateFromTs(new Date().toISOString())); } catch (e) {} exportBannerTick(); }
+async function exportBannerDownload() { await exportTodayDraft(); exportBannerDismiss(); }
+function exportBannerToggle(on) { try { localStorage.setItem(EXPORT_BANNER_KEY, on ? '1' : '0'); localStorage.removeItem(EXPORT_BANNER_DONE); } catch (e) {} exportBannerTick(); }
+setInterval(exportBannerTick, 60000); setTimeout(exportBannerTick, 3000);
 
-async function exportAccountingSheet() {
-  const from = document.getElementById('acctExportFrom').value;
-  const to = document.getElementById('acctExportTo').value;
-  const basis = document.getElementById('acctExportDateBasis')?.value || 'qc';
+async function exportAccountingSheet(opts) {
+  // opts (optional): settings passed in directly, so the 5 pm banner works even when the Billing screen has not been opened.
+  const from = opts ? opts.from : document.getElementById('acctExportFrom').value;
+  const to = opts ? opts.to : document.getElementById('acctExportTo').value;
+  const basis = opts ? opts.basis : (document.getElementById('acctExportDateBasis')?.value || 'qc');
   let rows = getAccountingRows(from, to, basis);
   // Billing Status filter -- only READY vs IN PROGRESS now (Needs Review
   // removed per Isaac, 2026-09-10).
-  const statusFilter = document.getElementById('acctExportStatusFilter')?.value;
+  const statusFilter = opts ? opts.status : document.getElementById('acctExportStatusFilter')?.value;
   if (statusFilter === 'CONFIRMED') rows = rows.filter(r => r._confirmedShipped);
   else if (statusFilter) rows = rows.filter(r => r.billing_status === statusFilter);
   if (!rows.length) { toast('No records match that date range/status filter'); return; }
