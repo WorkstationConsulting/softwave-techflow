@@ -4816,8 +4816,8 @@ th,
               <option value="CONFIRMED">Confirmed shipped only</option>
             </select>
             <button class="btn-g" onclick="exportAccountingSheet()">↓ Accounting Export</button>
-            <button class="btn-g" onclick="exportTodayDraft()" title="One click: today, by Final QC Pass, Ready only. Best after 5 pm.">↓ Today's export (QC pass, Ready)</button>
-            <label style="font-size:11px;color:var(--muted);display:inline-flex;gap:4px;align-items:center" title="Shows a download banner at 5 pm on weekdays, on this computer only"><input type="checkbox" id="exportBannerOn" autocomplete="off" onchange="exportBannerToggle(this.checked)"> 5 pm export banner on this computer</label>
+            <button class="btn-g" id="todayExportBtn" onclick="exportTodayDraft()" title="One click: today, by Final QC Pass, Ready only. Best after 5 pm.">↓ Today's export (QC pass, Ready)</button>
+            <label style="font-size:11px;color:var(--muted);display:inline-flex;gap:5px;align-items:center;white-space:nowrap" title="Shows a download banner at 5 pm on weekdays, on this computer only"><input type="checkbox" id="exportBannerOn" autocomplete="off" onchange="exportBannerToggle(this.checked)" style="margin:0;flex:none"> 5 pm banner (this computer)</label>
             <button class="btn-g" onclick="exportBillingCSV()">↓ Full CSV</button>
           </div>
         </div>
@@ -15025,7 +15025,7 @@ function renderTrtStockTab() {
   const shownGroups = subTab === 'ready' ? [groups[0]] : subTab === 'needs' ? [groups[1]] : groups;
   const subBtn = (k, label, n) => `<button type="button" class="tb-btn" style="padding:5px 12px;font-size:12px;${subTab === k ? 'background:var(--navy);color:#fff;border-color:var(--navy)' : ''}" onclick="trtStockSetSub('${k}')">${label} · ${n}</button>`;
   const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px">${subBtn('needs', 'Needs Work', groups[1][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
-  const bodyHtml = rows.length ? shownGroups.filter(g => g[2].length).map(g => `<div style="margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border)"><span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> <span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(rowHtml).join('')).join('')
+  const bodyHtml = rows.length ? shownGroups.filter(g => g[2].length).map(g => `<div style="margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">${subTab === 'all' ? `<span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> ` : ''}<span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(rowHtml).join('')).join('')
     : '<div class="empty-state">Nothing in TRT Stock right now</div>';
   listEl.innerHTML = tabBar + (bodyHtml || '<div class="empty-state">Nothing under this tab right now</div>');
 }
@@ -26403,22 +26403,33 @@ function getAccountingRows(from, to, basis) {
 // "Today" is the New York calendar date, the same date the QC-pass column uses. Staging only until Isaac and Amanda sign off.
 async function exportTodayDraft() {
   const today = nyDateFromTs(new Date().toISOString());
+  // Isaac 2026-11-05: before 5 pm the day is not finished, so the export has to be confirmed by typing the word.
+  if (!exportAfterFive()) {
+    const a = prompt('It is before 5 pm, so today\'s lines may not be complete. Type confirm to export anyway.');
+    if (String(a || '').trim().toLowerCase() !== 'confirm') { toast('Export cancelled'); return; }
+  }
   await exportAccountingSheet({ from: today, to: today, basis: 'qc', status: 'READY' });
 }
 // Isaac 2026-11-05: at 5 pm New York time on a weekday, a banner with a download button appears on the screens that switched it on
 // (a per-computer setting, set once on Amanda's workstation; no names are checked). Once downloaded or dismissed, it stays away until the next workday.
 const EXPORT_BANNER_KEY = 'tf_export_banner_on', EXPORT_BANNER_DONE = 'tf_export_banner_done';
-function exportBannerWanted() {
-  try { if (localStorage.getItem(EXPORT_BANNER_KEY) !== '1') return false; } catch (e) { return false; }
-  if (!APP.session || APP.session.view_only) return false;
+function exportAfterFive() {
   const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', hour12: false }).formatToParts(new Date());
   const get = (t) => (p.find(x => x.type === t) || {}).value;
   if (get('weekday') === 'Sat' || get('weekday') === 'Sun') return false;
-  if ((Number(get('hour')) % 24) < SHOP_DAY_ENDS_HOUR) return false;
+  return (Number(get('hour')) % 24) >= SHOP_DAY_ENDS_HOUR;
+}
+function exportBannerWanted() {
+  try { if (localStorage.getItem(EXPORT_BANNER_KEY) !== '1') return false; } catch (e) { return false; }
+  if (!APP.session || APP.session.view_only) return false;
+  if (!exportAfterFive()) return false;
   try { if (localStorage.getItem(EXPORT_BANNER_DONE) === nyDateFromTs(new Date().toISOString())) return false; } catch (e) {}
   return true;
 }
 function exportBannerTick() {
+  // the Today's export button turns green once the day is over (5 pm New York time on a weekday)
+  const tb = document.getElementById('todayExportBtn');
+  if (tb) { const g = exportAfterFive(); tb.style.background = g ? '#1f8a4c' : ''; tb.style.color = g ? '#fff' : ''; tb.style.borderColor = g ? '#1f8a4c' : ''; }
   const cb = document.getElementById('exportBannerOn'); if (cb) { try { cb.checked = localStorage.getItem(EXPORT_BANNER_KEY) === '1'; } catch (e) {} }
   const old = document.getElementById('exportBanner'), want = exportBannerWanted();
   if (!want) { if (old) old.remove(); return; }
