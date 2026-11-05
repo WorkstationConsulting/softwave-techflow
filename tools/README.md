@@ -12,6 +12,8 @@ tools/
   deploy/             the production patch pipeline: build, verify, deploy, rollback
     history/          every patch / deploy / rollback script ever used, kept as worked examples to copy from
   backup-check.js     is everything on GitHub?
+  billing-export-diagnostic.js
+                      read-only billing and service-record check (SELECT only)
   .env.example        the settings you need (copy to .env.local)
 ```
 
@@ -36,6 +38,7 @@ Playwright finds its browser automatically in `%LOCALAPPDATA%\ms-playwright`; if
 | Test a different build of the page | `node tests/run_suite.js path/to/index.html` |
 | Click every button as two roles | `node audit/audit_clicks.js` |
 | Check the database is healthy (read only) | `node audit/audit_data.js` |
+| Billing export and record diagnosis (SELECT only) | `node billing-export-diagnostic.js` |
 | See whether everything is backed up | `node backup-check.js` |
 | Push my branch safely | `node backup-check.js --push` |
 
