@@ -4816,6 +4816,7 @@ th,
               <option value="CONFIRMED">Confirmed shipped only</option>
             </select>
             <button class="btn-g" onclick="exportAccountingSheet()">↓ Accounting Export</button>
+            <button class="btn-g" onclick="exportTodayDraft()" title="One click: today, by Final QC Pass, Ready only. Best after 5 pm.">↓ Today's export (QC pass, Ready)</button>
             <button class="btn-g" onclick="exportBillingCSV()">↓ Full CSV</button>
           </div>
         </div>
@@ -26397,6 +26398,15 @@ function getAccountingRows(from, to, basis) {
     });
 }
 
+// Isaac 2026-11-05 call: one click for the end-of-day file, with the settings that were agreed (Final QC Pass, Ready only), so nobody has to pick them.
+// "Today" is the New York calendar date, the same date the QC-pass column uses. Staging only until Isaac and Amanda sign off.
+async function exportTodayDraft() {
+  const today = nyDateFromTs(new Date().toISOString());
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  set('acctExportDateBasis', 'qc'); set('acctExportFrom', today); set('acctExportTo', today); set('acctExportStatusFilter', 'READY');
+  await exportAccountingSheet();
+}
+
 async function exportAccountingSheet() {
   const from = document.getElementById('acctExportFrom').value;
   const to = document.getElementById('acctExportTo').value;
@@ -26435,7 +26445,8 @@ async function exportAccountingSheet() {
   const blob = new Blob(['﻿' + csv], {type:'text/csv;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const rangeSuffix = from||to ? `_${from||'start'}_to_${to||'today'}` : '';
+  // Isaac/Amanda 2026-11-05: the date setting goes in the file name, so two files for the same day can never look alike.
+  const rangeSuffix = (from||to ? `_${from||'start'}_to_${to||'today'}` : '') + (basis === 'qc' ? '_by-QC-pass' : '_by-work-completed') + (statusFilter === 'READY' ? '_ready-only' : '');
   a.href=url; a.download=`SoftWave_Accounting_${localDateStr()}${rangeSuffix}.csv`; a.click();
   URL.revokeObjectURL(url);
   toast('Accounting export downloaded');
