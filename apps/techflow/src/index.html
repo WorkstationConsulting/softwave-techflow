@@ -26325,8 +26325,9 @@ function accountingRowFields(r) {
     // the ship-time field got filled.
     cartridges_sent: r.cartridges_sent || '',
     cartridges_received: r.cartridges_received || '',
-    shipping_type: r.priority || '',
-    requested_priority: r.requested_priority || '',
+    // Isaac 2026-11-06: every TRT Stock line says N/A for shipping. "2-Day" on stock work confused the accountant (stock does not ship to a customer).
+    shipping_type: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic)) ? 'N/A' : (r.priority || ''),
+    requested_priority: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic)) ? 'N/A' : (r.requested_priority || ''),
     tracking: r.tracking || '',
     backup_sheets: r.provider_form_link || '',
     billing_status: isBillable ? 'READY' : 'IN PROGRESS',
