@@ -860,6 +860,16 @@ input, select, textarea { font-family: var(--font); }
 .pg-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ── KPI ROW — borderless metric strip ──────────────────────────── */
+/* Layout fixes 2026-11-07 (measured by tools/redesign/layout_audit.js): every button is at least 28px high (WCAG 2.2 minimum target is 24px; Apple asks for more),
+   buttons in one row share a height, and toolbars wrap instead of running off the screen. Looks only; no behaviour changes. */
+.tb-btn, .btn-g { box-sizing: border-box; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn-g { min-height: 36px; }
+.gs-tag + .btn-g, .gs-tag + .tb-btn, .gs-tag + button { margin-left: 8px; }
+.audit-filter-btn { box-sizing: border-box; min-height: 28px; display: inline-flex; align-items: center; }
+#view-billing > div[style*="display:flex"], #view-billing div[style*="display:flex;gap:8px;align-items:center"] { flex-wrap: wrap; row-gap: 8px; }
+/* Isaac 2026-11-06: "Don't Have It Yet" is teal so it cannot be mistaken for the normal save buttons. */
+.tb-btn.btn-teal { background: #0f766e; border-color: #0f766e; color: #fff; }
+.tb-btn.btn-teal:hover { background: #115e59; border-color: #115e59; }
 .kpi-row {
   display: grid; grid-template-columns: repeat(4,1fr);
   gap: 14px; margin-bottom: 32px;
@@ -3876,7 +3886,7 @@ th,
                          two work types Isaac actually named (see
                          NEEDS_WAITING_REPLACEMENT_OPTION) -- not a general
                          bypass of every SN requirement in this form. -->
-                    <button type="button" class="tb-btn" id="quWaitingReplBtn" style="display:none;margin-top:4px" onclick="saveQuickUpdate(false,false,true)">Don't Have It Yet →</button>
+                    <button type="button" class="tb-btn btn-teal" id="quWaitingReplBtn" style="display:none;margin-top:4px" onclick="saveQuickUpdate(false,false,true)">Don't Have It Yet →</button>
                   </div>
                   <!-- Client-requested (2026-08-24): using a TRT Stock unit to
                        fulfill a Replacement/Replacement For App Not Here --
@@ -16314,7 +16324,7 @@ async function renderActiveJobs() {
                    a real Replacement SN, or Don't Have It Yet below (which
                    already existed) -- no third "unknown" placeholder that
                    silently looked identical to a real one. -->
-              ${!isUpgrade ? `<button type="button" class="tb-btn" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't Have It Yet →</button>` : ''}
+              ${!isUpgrade ? `<button type="button" class="tb-btn btn-teal" style="margin-top:8px" onclick="sendJobToBacklogWaitingReplacement('${r.request_id}')">Don't Have It Yet →</button>` : ''}
             </div>
             <!-- Client-requested (2026-08-24): using a TRT Stock unit to fulfill
                  a Replacement/Replacement For App Not Here -- same fields as
