@@ -2632,43 +2632,6 @@ th,
   --flag-s:rgba(185,28,28,.24);
  }
 #loginScreen { font-family: 'Inter', system-ui, sans-serif; font-size: 13px; line-height: 1.5; font-variant-numeric: normal; color: var(--text); }
-/* ===== Redesign layer 2026-11 (staging only). One block, last in the cascade; delete it to go back. =====
-   Direction: a flat instrument panel. Hairline borders instead of shadows, tighter radii, ink-coloured numbers
-   with colour kept for state only, outline secondary buttons, a quiet sidebar with a single accent bar. */
-:root { --r-lg: 10px; --r-md: 8px; --r-sm: 6px; --shadow-sm: none; }
-:root:not([data-theme="dark"]):not([data-theme="gray"]) { --bg: #eceef2; --surface: #ffffff; --border: rgba(15,23,42,.12); --divider: rgba(15,23,42,.07); }
-body { font-feature-settings: "tnum" 1, "cv11" 1; }
-/* surfaces: hairline, flat */
-.panel, .mws-card { box-shadow: none !important; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
-.kpi, .mws-kpi { box-shadow: none !important; border-radius: 0; }
-.mws-kpi-v { color: var(--text) !important; font-size: 32px; font-weight: 650; }
-.mws-kpi-l { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ph); }
-.panel { overflow: hidden; }
-.kpi { padding: 16px 18px; gap: 4px; border: 0; }
-/* numbers read as ink; colour stays on the small status dot only */
-.kpi .kpi-val, .kpi [class*="val"], .kpi .kpi-num { color: var(--text) !important; font-size: 30px !important; font-weight: 650; letter-spacing: -.02em; line-height: 1.05; }
-.kpi .kpi-lbl, .kpi [class*="lbl"], .kpi [class*="label"] { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ph) !important; }
-.kpi [class*="sub"] { font-size: 12px; color: var(--ph); }
-/* buttons: primary = navy fill, secondary = outline */
-.btn-g, .tb-btn { background: var(--surface); border: 1px solid var(--border2); color: var(--text); border-radius: var(--r-sm); box-shadow: none; transition: background .12s, border-color .12s; }
-.btn-g:hover, .tb-btn:hover { background: var(--navy-s); border-color: var(--navy); }
-.btn-g:focus-visible, .tb-btn:focus-visible, .nav-item:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-input, select, textarea { border-radius: var(--r-sm); }
-#liveKpis .kpi .kpi-val, .kpi-row .kpi .kpi-val { color: var(--text) !important; font-size: 30px; font-weight: 650; letter-spacing: -.02em; }
-#liveKpis .kpi .kpi-lbl, .kpi-row .kpi .kpi-lbl { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; }
-/* tables */
-.panel table th { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ph); background: transparent; border-bottom: 1px solid var(--border2); }
-.panel table td { border-bottom: 1px solid var(--divider); }
-.panel table tbody tr:hover td { background: var(--navy-s); }
-/* sidebar: flat, one accent bar for the current page */
-.sidebar { background: #0f1729; background-image: none; border-right: 1px solid rgba(255,255,255,.06); }
-.nav-item { border-radius: var(--r-sm); position: relative; }
-.nav-item.on { background: rgba(255,255,255,.08); box-shadow: none; }
-.nav-item.on::before { content: ""; position: absolute; left: -8px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: #6e96ff; }
-/* page header: calmer, one weight, a thin rule under it */
-.page-title, h1.page-title { letter-spacing: -.02em; }
-/* long toolbars wrap instead of running off the screen */
-#view-billing div[style*="display:flex"][style*="gap:8px"] { flex-wrap: wrap; row-gap: 8px; }
 </style>
 </head>
 <body>
