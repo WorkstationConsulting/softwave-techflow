@@ -33,9 +33,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const hiddenBefore = await pg.evaluate(() => { const e = document.getElementById('jcarts-SW-ZZ1'); return !e || e.style.display === 'none'; });
   ok(hiddenBefore, 'before migration 85 the new button is not shown (nothing changes for staff)');
   await pg.evaluate(() => { APP.cartsReady = true; renderActiveJobs(); });
-  const shown = await pg.evaluate(() => { const e = document.getElementById('jcarts-SW-ZZ1'), d = document.getElementById('jdone-SW-ZZ1'); return { vis: !!e && e.style.display !== 'none', txt: e && e.textContent.trim(), below: !!(e && d && (d.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)), done: d && d.textContent.trim() }; });
+  const shown = await pg.evaluate(() => { const e = document.getElementById('jcarts-SW-ZZ1'), d = document.getElementById('jdone-SW-ZZ1'); return { vis: !!e && e.style.display !== 'none', txt: e && e.textContent.trim(), below: !!(e && d && (d.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)), above: !!(e && d && (e.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING)), done: d && d.textContent.trim() }; });
   ok(shown.vis && shown.txt === 'Service completed: waiting on carts', 'button reads "Service completed: waiting on carts" (got: ' + shown.txt + ', transfer button: ' + shown.done + ')');
-  ok(shown.below, 'it sits below the Transfer to Final QC button');
+  ok(shown.above && !shown.below, 'it sits ABOVE the Transfer to Final QC button (Isaac 2026-11-06: waiting on top in green, Final QC transfer below in red)');
 
   // 2. confirm modal: Cancel does nothing, OK saves with the new status
   const fill = () => pg.evaluate(() => { window.__calls.length = 0; window.__toasts.length = 0; window.api = async (name, p) => { window.__calls.push([name, JSON.parse(JSON.stringify(p || {}))]); return name === 'list_ready_queue' ? [] : { status: 'ok', request_id: p && p.request_id }; };

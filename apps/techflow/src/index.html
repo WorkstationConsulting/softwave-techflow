@@ -9337,7 +9337,8 @@ async function demoApi(action, p) {
       // succeeded and must not be rolled back over a billing hiccup.
       // the stock trigger (migration 79) normally creates this line the moment the status becomes 'stocked'; a duplicate here is expected, not an error
       if (billErr && billErr.code !== '23505' && !/duplicate|already exists|unique/i.test(billErr.message || '')) toast(friendlyError(billErr, 'Completed, but saving the billing entry failed'));
-      advanceStockCondition(locked[0].app_sn, 'ready');
+      // Isaac 2026-11-06: only 100% finished work makes a unit Ready; 'Waiting on parts' puts it under Needs Work.
+      advanceStockCondition(locked[0].app_sn, p.waiting_parts ? 'needs_work' : 'ready');
       sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', locked[0].app_sn).then(()=>{});
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Internal TRT Stock service complete (auto-billed, no Final QC required)', request_id:p.request_id,
@@ -9394,7 +9395,8 @@ async function demoApi(action, p) {
         rsRepl = await makeReplacementFinalQcEntry({ fromId: p.request_id, clinic: rawRs.destination_clinic_name || fromClinic, swid: rawRs.destination_clinic_name ? (rawRs.destination_swid ?? 1) : rawRs.swid, doctor: rawRs.destination_clinic_name ? (rawRs.destination_doctor || null) : rawRs.doctor_name, priority: rawRs.priority, since: rawRs.checked_in_at, replSn: rawRs.replacement_sn, returnedSn: rawRs.app_sn, kind: 'returned', waitCarts: !!p.wait_carts });
         if (rsRepl && rsRepl !== 'exists') toast('Replacement ' + String(rawRs.replacement_sn).toUpperCase() + (p.wait_carts ? ' is waiting on carts for ' : ' sent to Final QC for ') + (rawRs.destination_clinic_name || fromClinic));
       }
-      advanceStockCondition(rsLocked[0].app_sn, 'ready');
+      // Isaac 2026-11-06: a unit that came back from a clinic is NOT ready (it is why it came back); it waits under Needs Work until someone checks and cleans it at 100%.
+      advanceStockCondition(rsLocked[0].app_sn, 'needs_work');
       sb.from('applicators').update({status:'trt_stock', current_customer_swid:0}).eq('app_sn', rsLocked[0].app_sn).then(()=>{});
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Returned to TRT Stock via Complete service (billed, no Final QC)', detail: noteAdd, request_id:p.request_id,
@@ -15028,13 +15030,14 @@ function renderTrtStockTab() {
   const groups = [
     ['Ready', 'Checked and ready to be used', rows.filter(r => condOf(r) === 'ready')],
     ['Needs Work', 'Needs service before it can be used', rows.filter(r => condOf(r) === 'needs_work')],
-    ['Not sorted yet / other', 'No condition recorded yet, or on hold, allocated or set aside', rows.filter(r => condOf(r) !== 'ready' && condOf(r) !== 'needs_work')],
+    ['Scrap', 'Retired units, not to be used', rows.filter(r => condOf(r) === 'scrapped')],
+    ['Not sorted yet / other', 'No condition recorded yet, or on hold, allocated or set aside', rows.filter(r => !['ready', 'needs_work', 'scrapped'].includes(condOf(r)))],
   ];
   // Isaac 2026-11-04: Needs Work / Ready / All as tabs instead of one long scroll. "All" keeps the three groups.
   const subTab = trtStockSubTab;
-  const shownGroups = subTab === 'ready' ? [groups[0]] : subTab === 'needs' ? [groups[1]] : groups;
+  const shownGroups = subTab === 'ready' ? [groups[0]] : subTab === 'needs' ? [groups[1]] : subTab === 'scrap' ? [groups[2]] : groups;
   const subBtn = (k, label, n) => `<button type="button" class="tb-btn" style="padding:5px 12px;font-size:12px;${subTab === k ? 'background:var(--navy);color:#fff;border-color:var(--navy)' : ''}" onclick="trtStockSetSub('${k}')">${label} · ${n}</button>`;
-  const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px">${subBtn('needs', 'Needs Work', groups[1][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
+  const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px">${subBtn('needs', 'Needs Work', groups[1][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('scrap', 'Scrap', groups[2][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
   const bodyHtml = rows.length ? shownGroups.filter(g => g[2].length).map(g => `<div style="margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">${subTab === 'all' ? `<span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> ` : ''}<span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(rowHtml).join('')).join('')
     : '<div class="empty-state">Nothing in TRT Stock right now</div>';
   listEl.innerHTML = tabBar + (bodyHtml || '<div class="empty-state">Nothing under this tab right now</div>');
@@ -15048,7 +15051,7 @@ function renderTrtStockTab() {
 // uses (Billing Log/Awaiting Shipping) when there's nothing yet or
 // someone clicks Edit.
 var trtStockSubTab = 'all';
-function trtStockSetSub(k) { trtStockSubTab = (k === 'ready' || k === 'needs') ? k : 'all'; renderTrtStockTab(); }
+function trtStockSetSub(k) { trtStockSubTab = (k === 'ready' || k === 'needs' || k === 'scrap') ? k : 'all'; renderTrtStockTab(); }
 function trtStockShockEditHtml(r) {
   const has = r.shock_outgoing && r.shock_outgoing !== 'NEEDS REVIEW' && r.shock_outgoing !== 'NEEDS CORRECTION';
   if (has) {
@@ -16468,9 +16471,15 @@ async function renderActiveJobs() {
               const labelText = isRtsComplete ? (isMtsBound ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow && isMtsBound ? 'Sends to MTS' : isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
               const btnClick = isInternalComplete ? `checkRechargeSheetThenComplete('${r.request_id}')` : `saveInlineUpdate('${r.request_id}',true)`;
               const showCarts = cartsReady() && (btnText === 'Transfer to Final QC →' || (isRtsComplete && !!String(r.replacement_sn || '').trim()));
-              return `<button class="inline-done" id="jdone-${r.request_id}" onclick="${btnClick}">${btnText}</button>
-            <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>
-            <button type="button" class="inline-done inline-carts" id="jcarts-${r.request_id}" style="${showCarts ? '' : 'display:none;'}margin-top:8px;background:var(--panel);color:var(--navy);border:1px solid var(--navy)" onclick="confirmWaitingOnCarts('${r.request_id}')">Service completed: waiting on carts</button>`;
+              // Isaac 2026-11-06: the waiting button sits on top in green, the Final QC transfer below it in red. A TRT Stock unit going out to a clinic can only be transferred to Final QC when its priority is Overnight.
+              // a TRT Stock unit going out to a clinic (isReplacementOut) is the one stock job that really goes through Final QC
+              const isFinalQcBtn = btnText === 'Transfer to Final QC →' || (isTrtStockRow && isReplacementOut && !isInternalComplete && !isRtsComplete && !toBacklog);
+              const overnightOnly = isFinalQcBtn && isTrtStockRow && !/overnight/i.test(String(r.priority || ''));
+              const waitParts = isInternalComplete ? `<button type="button" class="inline-done" id="jparts-${r.request_id}" style="background:#1f8a4c;border-color:#1f8a4c;color:#fff;margin-bottom:8px" onclick="completeInternalStock('${r.request_id}', true)">Waiting on parts → Needs Work</button>` : '';
+              const cartsBtn = `<button type="button" class="inline-done inline-carts" id="jcarts-${r.request_id}" style="${showCarts ? '' : 'display:none;'}margin-bottom:8px;background:#1f8a4c;color:#fff;border:1px solid #1f8a4c" onclick="confirmWaitingOnCarts('${r.request_id}')">Service completed: waiting on carts</button>`;
+              const doneStyle = isFinalQcBtn ? ' style="background:#c0392b;border-color:#c0392b;color:#fff"' : '';
+              return `${waitParts}${cartsBtn}<button class="inline-done" id="jdone-${r.request_id}"${doneStyle}${overnightOnly ? ' disabled title="A TRT Stock unit can only go to Final QC when its priority is Overnight"' : ''} onclick="${btnClick}">${btnText}</button>
+            <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${overnightOnly ? 'Only Overnight units can go to Final QC from TRT Stock' : labelText}</div>`;
             })()}
           </div>
           <!-- Client-requested (2026-09-13 call, in-person): "Add a put
@@ -16921,7 +16930,7 @@ async function sendJobToBacklogWaitingReplacement(id) {
 async function checkRechargeSheetThenComplete(id) {
   await completeInternalStock(id);
 }
-async function completeInternalStock(id) {
+async function completeInternalStock(id, waitingParts) {
   const appType = document.getElementById('jt-'+id)?.value || '';
   if (!appType) { toast('App Type required'); return; }
   const w = (document.getElementById('jw-'+id)?.value||'').toUpperCase();
@@ -16938,7 +16947,7 @@ async function completeInternalStock(id) {
   // physical readings the tech has in hand right now, satisfied either
   // by typing them here directly or by having already filled them out
   // on the Recharge Sheet screen instead (hasRechargeSheet below).
-  if (['REFURB','REPAIR-REFURB'].includes(w)) {
+  if (!waitingParts && ['REFURB','REPAIR-REFURB'].includes(w)) {
     const r = APP.data.service.find(x => x.request_id === id);
     const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', r?.app_sn || '').limit(1);
     const hasRechargeSheet = !!(rrExisting && rrExisting.length);
@@ -16960,6 +16969,7 @@ async function completeInternalStock(id) {
       ref_drive_110: ref110Val, ref_drive_1116: ref1116Val,
       parts_replaced: getRepairTags('jp-'+id),
       tech_notes: document.getElementById('jn-'+id)?.value||'',
+      waiting_parts: !!waitingParts,
       user: APP.session.name,
     });
     if (!result) return; // case already toasted the real error
@@ -18245,6 +18255,8 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   if (waitingForReplacement) params.status = 'Waiting for Replacement';
 
   await api('update_status', params);
+  // Isaac 2026-11-06: an Ad-Hoc replacement for an app that is not here, with the clinic's serial unknown, goes on the Clinic Replaced TRT Stock list with the received serial blank (Taylor adds it later).
+  if (markDone && w === 'REPLACEMENT FOR APP NOT HERE' && sr && !sr.app_sn && replacementSn) logUnknownReplacement(id, sr.clinic, replacementSn);
   // REMOVED (2026-09-08): redundant now, case 'final_qc' does this same
   // applicators sync itself once RETURN TO STOCK actually reaches it.
   // Client-requested (2026-09-26, Isaac): both of these used to fire the
@@ -20522,6 +20534,25 @@ async function rtsBill(id, inputId, shockId, reportedId) {
   await refreshServiceData(); renderRtsBillTab(); await renderRtsInline();
 }
 let replacedStockRows = [];
+// A replacement went out for an app that is not here and the clinic's serial is unknown: one list row, received serial blank, linked to the replacement job. Never breaks the save.
+async function logUnknownReplacement(requestId, clinic, replacementSn) {
+  try {
+    const { data: have } = await sb.from('clinic_replaced_stock').select('id').eq('request_id', requestId).limit(1);
+    if (have && have.length) return;
+    const row = { created_by: APP.session.user_id, received_serial: null, received_from_clinic: (clinic && !clinicIsTrtStock(clinic)) ? clinic : null, replaced_by_serial: String(replacementSn).toUpperCase(), request_id: requestId };
+    let { error } = await sb.from('clinic_replaced_stock').insert(Object.assign({ replaced_clinic: clinic || null }, row));
+    if (error) ({ error } = await sb.from('clinic_replaced_stock').insert(row));
+  } catch (e) { /* never break a save */ }
+}
+// Taylor adds the serial of the unit that came back, later (Isaac 2026-11-06).
+async function saveReplacedSerial(rowId) {
+  const el = document.getElementById('rpsn-' + rowId); const v = (el && el.value || '').trim().toUpperCase();
+  if (!v) { toast('Type the serial first'); return; }
+  if (!appSnLooksValid(v, '')) { toast('That does not look like a real Applicator Serial'); return; }
+  const { error } = await sb.from('clinic_replaced_stock').update({ received_serial: v }).eq('id', rowId).is('received_serial', null);
+  if (error) { toast(friendlyError(error, 'Could not save the serial')); return; }
+  toast('Serial saved'); renderReplacedStockTab();
+}
 async function renderReplacedStockTab() {
   const body = document.getElementById('replacedStockBody'); if (!body) return;
   const q = (document.getElementById('replacedStockSearch')?.value || '').trim().toLowerCase();
@@ -20531,7 +20562,7 @@ async function renderReplacedStockTab() {
   replacedStockRows = data || [];
   const rows = replacedStockRows.filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q)));
   if (countEl) countEl.textContent = String(replacedStockRows.length);
-  body.innerHTML = rows.length ? rows.map(r => '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + escapeHtml(r.received_serial || '—') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
+  body.innerHTML = rows.length ? rows.map(r => '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
 }
 async function submitCheckIn(dest, skipClinicConfirm=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
