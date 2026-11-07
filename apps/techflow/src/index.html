@@ -4118,7 +4118,7 @@ th,
         <div class="subview" id="sub-replacedstock">
           <div class="panel">
             <div class="p-hd">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Clinic Replaced TRT Stock</span><span class="p-meta">units received back from a clinic that already had a replacement · for cross-reference only</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Clinic Replaced TRT Stock</span><span class="p-meta">units received back from a clinic that already had a replacement · for cross-reference only</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
               <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
@@ -20360,6 +20360,12 @@ async function logClinicReplacedStock(result, prefix) {
   try {
     const clinic = (document.getElementById(prefix + 'Clinic')?.value || '').trim();
     const row = { created_by: APP.session.user_id, received_serial: (document.getElementById(prefix + 'Sn')?.value || '').trim().toUpperCase() || null, received_from_clinic: (clinic && !clinicIsTrtStock(clinic)) ? clinic : null, replaced_by_serial: info.by, request_id: (result && result.request_id) || null };
+    // Isaac 2026-11-06: if a replacement already went out for this clinic with the received serial unknown (blank row, same replaced-by serial), checking the returned unit in FILLS that row
+    // (serial, check-in job, clinic) instead of adding a second one. The check-in itself carries the shock counts, the provider sheet and the billing (blue button), exactly as for any return to stock.
+    if (row.replaced_by_serial && row.received_serial) {
+      const { data: blank } = await sb.from('clinic_replaced_stock').select('id,received_from_clinic').eq('replaced_by_serial', row.replaced_by_serial).is('received_serial', null).order('created_at', { ascending: true }).limit(1);
+      if (blank && blank.length) { const upd = { received_serial: row.received_serial, request_id: row.request_id }; if (row.received_from_clinic) upd.received_from_clinic = row.received_from_clinic; const { error: mergeErr } = await sb.from('clinic_replaced_stock').update(upd).eq('id', blank[0].id); if (!mergeErr) return; }
+    }
     // The clinic that got the replacement (Isaac 2026-11-02) is its own column (migration 90). Until that exists the row is saved without it, so the check-in never fails.
     let { error } = await sb.from('clinic_replaced_stock').insert(info.clinic ? Object.assign({ replaced_clinic: info.clinic }, row) : row);
     if (error && info.clinic) { ({ error } = await sb.from('clinic_replaced_stock').insert(row)); if (!error && !logClinicReplacedStock.told) { logClinicReplacedStock.told = true; toast('Checked in. The clinic name was not saved yet (needs migration 90).'); } }
