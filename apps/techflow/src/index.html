@@ -866,8 +866,15 @@ input, select, textarea { font-family: var(--font); }
 .btn-g { min-height: 36px; }
 /* UI polish 2026-11-08 (Isaac's circled screens). Looks only. */
 /* Held Units / triage rows: the destination buttons and the edit / delete icons stay on ONE line, right-aligned, instead of wrapping into two uneven rows */
-td:has(button[onclick*="sortTriageRow"]) { white-space: nowrap; text-align: right; }
-td:has(button[onclick*="sortTriageRow"]) > div:has(> button[onclick*="sortTriageRow"]) { display: inline-flex !important; flex-wrap: nowrap !important; vertical-align: middle; margin-right: 6px; }
+td:has(button[onclick*="sortTriageRow"]) { white-space: nowrap; text-align: right; width: 1%; }
+table:has(button[onclick*="sortTriageRow"]) { table-layout: auto; width: 100%; }
+table:has(button[onclick*="sortTriageRow"]) th:first-child, table:has(button[onclick*="sortTriageRow"]) td:first-child { width: 18% !important; word-break: break-word; }
+table:has(button[onclick*="sortTriageRow"]) th:last-child { width: 1% !important; }
+table:has(#heldTabBody) { table-layout: fixed; width: 100%; }
+table:has(#heldTabBody) th:nth-child(1) { width: 25% !important; } table:has(#heldTabBody) th:nth-child(2) { width: 15% !important; } table:has(#heldTabBody) th:nth-child(3) { width: 6% !important; } table:has(#heldTabBody) th:nth-child(4) { width: 14% !important; } table:has(#heldTabBody) th:nth-child(5) { width: 40% !important; }
+table:has(#heldTabBody) td:last-child { text-align: right; }
+td div:has(button[onclick*="sortTriageRow"]) { flex-wrap: nowrap !important; }
+td:has(button[onclick*="sortTriageRow"]) > div { display: inline-flex !important; vertical-align: middle; margin-right: 6px; }
 td:has(button[onclick*="sortTriageRow"]) .tb-btn, td:has(button[onclick*="sortTriageRow"]) .icon-btn { vertical-align: middle; }
 /* My History: the title, search and filter chips sit on clean rows with equal gaps */
 #sub-history .p-hd { flex-wrap: wrap; row-gap: 10px; }
@@ -4134,12 +4141,9 @@ th,
             <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock history</span><span class="p-meta">the 100 newest · click a row for the details</span></div></div>
             <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th><th>Provider sheet</th></tr></thead><tbody id="rtsHistBody"></tbody></table></div>
           </div>
-        </div>
-
-        <div class="subview" id="sub-replacedstock">
-          <div class="panel">
+          <div class="panel" style="margin-top:14px" id="replacedStockPanel">
             <div class="p-hd">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Clinic Replaced TRT Stock</span><span class="p-meta">units received back from a clinic that already had a replacement · for cross-reference only</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Clinic Replaced TRT Stock</span><span class="p-meta">clinics that already got a replacement · the unit we expect back, and what came back</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
               <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
@@ -10327,7 +10331,7 @@ function startSession(u, colorIdx=0) {
   // Taylor-only dedicated Credit Hold tab (2026-09-10 pt 2).
   const stabCreditHoldEl = document.getElementById('stabCreditHold');
   if (stabCreditHoldEl) stabCreditHoldEl.style.display = isIntakeDesk(u) ? '' : 'none';
-  const stabRsEl = document.getElementById('stabReplacedStock'); if (stabRsEl) stabRsEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';
+  const stabRsEl = document.getElementById('stabReplacedStock'); if (stabRsEl) stabRsEl.style.display = 'none'; // merged into Return to Stock (Isaac 2026-11-06)
   const stabRbEl = document.getElementById('stabRtsBill'); if (stabRbEl) stabRbEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
@@ -20389,10 +20393,10 @@ async function logClinicReplacedStock(result, prefix) {
     const row = { created_by: APP.session.user_id, received_serial: (document.getElementById(prefix + 'Sn')?.value || '').trim().toUpperCase() || null, received_from_clinic: (clinic && !clinicIsTrtStock(clinic)) ? clinic : null, replaced_by_serial: info.by, request_id: (result && result.request_id) || null };
     // Isaac 2026-11-06: if a replacement already went out for this clinic with the received serial unknown (blank row, same replaced-by serial), checking the returned unit in FILLS that row
     // (serial, check-in job, clinic) instead of adding a second one. The check-in itself carries the shock counts, the provider sheet and the billing (blue button), exactly as for any return to stock.
-    if (row.replaced_by_serial && row.received_serial) {
+    if (row.replaced_by_serial && row.received_serial) try {
       const { data: blank } = await sb.from('clinic_replaced_stock').select('id,received_from_clinic').eq('replaced_by_serial', row.replaced_by_serial).is('received_serial', null).order('created_at', { ascending: true }).limit(1);
       if (blank && blank.length) { const upd = { received_serial: row.received_serial, request_id: row.request_id }; if (row.received_from_clinic) upd.received_from_clinic = row.received_from_clinic; const { error: mergeErr } = await sb.from('clinic_replaced_stock').update(upd).eq('id', blank[0].id); if (!mergeErr) return; }
-    }
+    } catch (mergeThrown) { /* a failed look-up must never stop the normal insert below */ }
     // The clinic that got the replacement (Isaac 2026-11-02) is its own column (migration 90). Until that exists the row is saved without it, so the check-in never fails.
     let { error } = await sb.from('clinic_replaced_stock').insert(info.clinic ? Object.assign({ replaced_clinic: info.clinic }, row) : row);
     if (error && info.clinic) { ({ error } = await sb.from('clinic_replaced_stock').insert(row)); if (!error && !logClinicReplacedStock.told) { logClinicReplacedStock.told = true; toast('Checked in. The clinic name was not saved yet (needs migration 90).'); } }
@@ -20492,6 +20496,7 @@ function rtsHistLinkCell(r) {
     + '<button class="tb-btn" style="padding:4px 9px;font-size:11px" onclick="rtsSaveLink(\'' + jsAttr(id) + '\',\'' + inp + '\')">Save link</button></div>';
 }
 async function renderRtsHistory() {
+  try { renderReplacedStockTab(); } catch (e) { /* the merged replaced list never breaks Return to Stock */ }
   const body = document.getElementById('rtsHistBody'); if (!body) return;
   const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (r.work_done || '').toUpperCase() === 'RETURN TO STOCK' && clinicIsTrtStock(r.clinic))
     .sort((a, b) => (b.checked_in_at || b.date || '').localeCompare(a.checked_in_at || a.date || '')).slice(0, 100);
