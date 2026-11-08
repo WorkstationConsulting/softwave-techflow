@@ -864,6 +864,27 @@ input, select, textarea { font-family: var(--font); }
    buttons in one row share a height, and toolbars wrap instead of running off the screen. Looks only; no behaviour changes. */
 .tb-btn, .btn-g { box-sizing: border-box; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .btn-g { min-height: 36px; }
+/* UI polish 2026-11-08 (Isaac's circled screens). Looks only. */
+/* Held Units / triage rows: the destination buttons and the edit / delete icons stay on ONE line, right-aligned, instead of wrapping into two uneven rows */
+td:has(button[onclick*="sortTriageRow"]) { white-space: nowrap; text-align: right; }
+td:has(button[onclick*="sortTriageRow"]) > div:has(> button[onclick*="sortTriageRow"]) { display: inline-flex !important; flex-wrap: nowrap !important; vertical-align: middle; margin-right: 6px; }
+td:has(button[onclick*="sortTriageRow"]) .tb-btn, td:has(button[onclick*="sortTriageRow"]) .icon-btn { vertical-align: middle; }
+/* My History: the title, search and filter chips sit on clean rows with equal gaps */
+#sub-history .p-hd { flex-wrap: wrap; row-gap: 10px; }
+#sub-history .history-filters { flex: 1 1 100%; margin-left: 0 !important; display: flex; flex-wrap: wrap; gap: 6px; }
+.hf-btn { min-height: 28px; display: inline-flex; align-items: center; }
+/* Tickets (and Audit) filter chips: same height, icon and label centred, equal gaps, air below */
+.audit-filter-btn { gap: 5px; padding: 4px 11px; line-height: 1.2; }
+div:has(> .audit-filter-btn) { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 14px; }
+/* Billing toolbar: every control the same height so the two rows line up */
+#view-billing .gs-tag { min-height: 28px; display: inline-flex; align-items: center; }
+#view-billing select, #view-billing input[type="date"] { min-height: 36px; box-sizing: border-box; }
+#view-billing .btn-g { min-height: 36px; }
+/* Voids: the rules read as one card, headings in plain type */
+.void-rules { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px 18px; }
+.void-rules > div > div:first-child { font-family: var(--font) !important; text-transform: none !important; letter-spacing: 0 !important; font-size: 12px !important; font-weight: 650 !important; color: var(--text) !important; }
+/* stacked panels on Admin and My Work keep a gap between them */
+#view-admin .panel, #view-mywork .subview > .panel { margin-bottom: 16px; }
 .gs-tag + .btn-g, .gs-tag + .tb-btn, .gs-tag + button { margin-left: 8px; }
 .audit-filter-btn { box-sizing: border-box; min-height: 28px; display: inline-flex; align-items: center; }
 #view-billing > div[style*="display:flex"], #view-billing div[style*="display:flex;gap:8px;align-items:center"] { flex-wrap: wrap; row-gap: 8px; }
@@ -4825,6 +4846,7 @@ th,
               <option value="IN PROGRESS">In Progress only</option>
               <option value="CONFIRMED">Confirmed shipped only</option>
             </select>
+            <div style="flex-basis:100%;height:0" aria-hidden="true"></div>
             <button class="btn-g" onclick="exportAccountingSheet()">↓ Accounting Export</button>
             <button class="btn-g" id="todayExportBtn" onclick="exportTodayDraft()" title="One click: today, by Final QC Pass, Ready only. Best after 5 pm.">↓ Today's export (QC pass, Ready)</button>
             <label style="font-size:11px;color:var(--muted);display:inline-flex;gap:5px;align-items:center;white-space:nowrap" title="Shows a download banner at 5 pm on weekdays, on this computer only"><input type="checkbox" id="exportBannerOn" autocomplete="off" onchange="exportBannerToggle(this.checked)" style="margin:0;flex:none"> 5 pm banner (this computer)</label>
@@ -5957,7 +5979,7 @@ th,
         </div>
 
         <!-- Rules — flat text with divider, no cards -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px;padding-bottom:20px;border-bottom:1px solid var(--border)">
+        <div class="void-rules" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px">
           <div>
             <div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;font-family:var(--mono)">Void Authorization Rules</div>
             <div style="font-size:12px;line-height:1.8;color:var(--text2)">
@@ -8308,6 +8330,8 @@ async function demoApi(action, p) {
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action: p.ad_hoc ? 'Ad-hoc entry created' : 'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
         entity_type:'service_request'}).then(()=>{});
+      // Isaac 2026-11-06: every unit Taylor checks in to TRT Stock (Return to Stock) lands under Needs Work. It only becomes Ready after someone checks and cleans it at 100%.
+      if (isTrtStock && !p.ad_hoc && (data.app_sn || checkInPatch.app_sn)) advanceStockCondition(data.app_sn || checkInPatch.app_sn, 'needs_work');
       const newRow = mapServiceRow(data, {});
       D.service.unshift(newRow);
       refreshServiceData();
@@ -15027,18 +15051,21 @@ function renderTrtStockTab() {
   // Ready vs Needs Work (Isaac 2026-11-03, since stock no longer goes to MTS). The condition comes from the unit's stock record; a unit
   // with no record, or on hold / allocated, is listed last rather than guessed into one of the two.
   const condOf = r => (APP.data.stockState[r.app_sn] || {}).condition || '';
+  // Isaac 2026-11-06: TRT Stock shows Needs Work, Ready and Scrap. A scrapped unit is no longer in stock, so Scrap lists the Scrapped units as well as any stock unit marked scrapped.
+  const scrapSeen = new Set(); const scrapRows = [...rows.filter(r => condOf(r) === 'scrapped'), ...scrappedRows().filter(r => !trtQ || matchesSnOrClinic(r, trtQ))].filter(r => { if (scrapSeen.has(r.request_id)) return false; scrapSeen.add(r.request_id); return true; });
+  const scrapRowHtml = r => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')"><div class="rr-body"><div class="rr-name">${r.app_type||'Unknown type'} <span style="font-size:11px;font-weight:600;color:var(--muted)">Scrapped</span></div><div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span> <span style="color:var(--faint)">(${nyDateFromTs(r.work_completed_at) || r.date || ''})</span>${r.clinic ? ' · ' + r.clinic : ''}</div></div></div>`;
   const groups = [
     ['Ready', 'Checked and ready to be used', rows.filter(r => condOf(r) === 'ready')],
     ['Needs Work', 'Needs service before it can be used', rows.filter(r => condOf(r) === 'needs_work')],
-    ['Scrap', 'Retired units, not to be used', rows.filter(r => condOf(r) === 'scrapped')],
+    ['Scrap', 'Retired units, not to be used (the same units as the Scrapped list)', scrapRows],
     ['Not sorted yet / other', 'No condition recorded yet, or on hold, allocated or set aside', rows.filter(r => !['ready', 'needs_work', 'scrapped'].includes(condOf(r)))],
   ];
   // Isaac 2026-11-04: Needs Work / Ready / All as tabs instead of one long scroll. "All" keeps the three groups.
   const subTab = trtStockSubTab;
   const shownGroups = subTab === 'ready' ? [groups[0]] : subTab === 'needs' ? [groups[1]] : subTab === 'scrap' ? [groups[2]] : groups;
   const subBtn = (k, label, n) => `<button type="button" class="tb-btn" style="padding:5px 12px;font-size:12px;${subTab === k ? 'background:var(--navy);color:#fff;border-color:var(--navy)' : ''}" onclick="trtStockSetSub('${k}')">${label} · ${n}</button>`;
-  const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 4px">${subBtn('needs', 'Needs Work', groups[1][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('scrap', 'Scrap', groups[2][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
-  const bodyHtml = rows.length ? shownGroups.filter(g => g[2].length).map(g => `<div style="margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">${subTab === 'all' ? `<span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> ` : ''}<span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(rowHtml).join('')).join('')
+  const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 18px 4px">${subBtn('needs', 'Needs Work', groups[1][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('scrap', 'Scrap', groups[2][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
+  const bodyHtml = (rows.length || scrapRows.length) ? shownGroups.filter(g => g[2].length).map(g => `<div style="margin:14px 18px 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">${subTab === 'all' ? `<span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> ` : ''}<span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(g[0] === 'Scrap' ? scrapRowHtml : rowHtml).join('')).join('')
     : '<div class="empty-state">Nothing in TRT Stock right now</div>';
   listEl.innerHTML = tabBar + (bodyHtml || '<div class="empty-state">Nothing under this tab right now</div>');
 }
@@ -16475,7 +16502,7 @@ async function renderActiveJobs() {
               // a TRT Stock unit going out to a clinic (isReplacementOut) is the one stock job that really goes through Final QC
               const isFinalQcBtn = btnText === 'Transfer to Final QC →' || (isTrtStockRow && isReplacementOut && !isInternalComplete && !isRtsComplete && !toBacklog);
               const overnightOnly = isFinalQcBtn && isTrtStockRow && !/overnight/i.test(String(r.priority || ''));
-              const waitParts = isInternalComplete ? `<button type="button" class="inline-done" id="jparts-${r.request_id}" style="background:#1f8a4c;border-color:#1f8a4c;color:#fff;margin-bottom:8px" onclick="completeInternalStock('${r.request_id}', true)">Waiting on parts → Needs Work</button>` : '';
+              const waitParts = isInternalComplete ? `<button type="button" class="inline-done" id="jparts-${r.request_id}" style="background:#2563eb;border-color:#2563eb;color:#fff;margin-bottom:8px" onclick="completeInternalStock('${r.request_id}', true)">Waiting on parts → Needs Work</button>` : '';
               const cartsBtn = `<button type="button" class="inline-done inline-carts" id="jcarts-${r.request_id}" style="${showCarts ? '' : 'display:none;'}margin-bottom:8px;background:#1f8a4c;color:#fff;border:1px solid #1f8a4c" onclick="confirmWaitingOnCarts('${r.request_id}')">Service completed: waiting on carts</button>`;
               const doneStyle = isFinalQcBtn ? ' style="background:#c0392b;border-color:#c0392b;color:#fff"' : '';
               return `${waitParts}${cartsBtn}<button class="inline-done" id="jdone-${r.request_id}"${doneStyle}${overnightOnly ? ' disabled title="A TRT Stock unit can only go to Final QC when its priority is Overnight"' : ''} onclick="${btnClick}">${btnText}</button>

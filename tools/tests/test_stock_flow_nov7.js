@@ -42,7 +42,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   }, [users, raw]);
   await b.close();
   ok(r.stockParts && r.clinicNoParts, 'a TRT Stock job has the "Waiting on parts" button; a clinic job does not');
-  ok(/rgb\(31, 138, 76\)/.test(r.stockPartsGreen || ''), 'the waiting button is green: ' + r.stockPartsGreen);
+  ok(/rgb\(37, 99, 235\)/.test(r.stockPartsGreen || ''), 'the Waiting on parts button is blue (Isaac 2026-11-08): ' + r.stockPartsGreen);
   ok(r.cartsAbove && /rgb\(31, 138, 76\)/.test(r.clinicCartsGreen || '') && /rgb\(192, 57, 43\)/.test(r.clinicRed || ''), 'waiting on carts sits above in green, Transfer to Final QC below in red: ' + JSON.stringify([r.cartsAbove, r.clinicCartsGreen, r.clinicRed]));
   ok(r.gate2day === true && r.gateOver === false && /rgb\(192, 57, 43\)/.test(r.overRed || ''), 'a TRT Stock unit going out can reach Final QC only when priority is Overnight (2-Day disabled: ' + r.gate2day + ', Overnight enabled: ' + (r.gateOver === false) + ')');
   ok(r.waitCall && r.waitCall.p.waiting_parts === true && r.normalCall && r.normalCall.p.waiting_parts === false, 'the waiting button sends waiting_parts=true; the normal complete sends false ' + JSON.stringify([r.jtVal, r.jwVal]));
