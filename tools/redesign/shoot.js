@@ -4,7 +4,7 @@ const env = require('../lib/env'); const { chromium } = env.playwright;
 const out = path.resolve(process.argv[2] || 'shots'); const theme = process.argv[3] || 'light';
 const file = process.argv[4] ? path.resolve(process.argv[4]) : path.resolve(__dirname, '../../apps/techflow/src/index.html');
 const q = async (sql) => (await fetch('https://api.supabase.com/v1/projects/' + env.supabaseRef + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + env.supabaseToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) })).json();
-const VIEWS = ['mywork', 'admin', 'billing', 'tickets', 'voids'];
+const VIEWS = ['recharge', 'voids'];
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   const users = await q("select user_id, name, initials, role, active, can_room_qc, can_final_qc, can_stage_ship, can_triage_ready_queue, color_index, view_only from users");

@@ -26,6 +26,7 @@ const VIEWS = ['live', 'mywork', 'admin', 'kpihistory', 'kpidash', 'history', 'b
     await pg.evaluate((v) => { try { goTo(v); } catch (e) {} }, v); await pg.waitForTimeout(500);
     all[v] = await pg.evaluate((v) => {
       const root = document.getElementById('view-' + v); if (!root || getComputedStyle(root).display === 'none') return { hidden: true };
+      const clipped = (e) => { const r = e.getBoundingClientRect(); for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const o = getComputedStyle(p); if (o.overflowX !== 'visible' || o.overflowY !== 'visible') { const pr = p.getBoundingClientRect(); const ix = Math.min(r.right, pr.right) - Math.max(r.left, pr.left), iy = Math.min(r.bottom, pr.bottom) - Math.max(r.top, pr.top); if (ix < 2 || iy < 2) return true; } } return false; };
       const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
       const label = (e) => ((e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' "' + (e.innerText || e.value || e.title || '').trim().slice(0, 28).replace(/\s+/g, ' ') + '"');
       const issues = []; const add = (t, e, x) => issues.push({ t, l: label(e), x: x || '' });
@@ -43,7 +44,8 @@ const VIEWS = ['live', 'mywork', 'admin', 'kpihistory', 'kpidash', 'history', 'b
       for (const [p, list] of rows) { const rowSet = {}; for (const { e, r } of list) { const y = Math.round(r.top / 6); (rowSet[y] = rowSet[y] || []).push({ e, r }); }
         for (const y in rowSet) { const g = rowSet[y]; if (g.length < 2) continue; const hs = g.map(x => x.r.height); const mx = Math.max(...hs), mn = Math.min(...hs); if (mx - mn > 3 && mx < 80) add('buttons/controls in one row have different heights', g[0].e, 'min ' + Math.round(mn) + ' max ' + Math.round(mx) + ' (' + g.length + ' items)'); } }
       // overlapping controls
-      for (let i = 0; i < ctrls.length; i++) for (let j = i + 1; j < ctrls.length; j++) { const a = ctrls[i], c = ctrls[j]; if (a.contains(c) || c.contains(a)) continue; const ra = a.getBoundingClientRect(), rc = c.getBoundingClientRect();
+      const shown = ctrls.filter(e => !clipped(e)); // collapsed sections keep their controls in the page but clipped out of view: not an overlap the user can see
+      for (let i = 0; i < shown.length; i++) for (let j = i + 1; j < shown.length; j++) { const a = shown[i], c = shown[j]; if (a.contains(c) || c.contains(a)) continue; const ra = a.getBoundingClientRect(), rc = c.getBoundingClientRect();
         const ox = Math.min(ra.right, rc.right) - Math.max(ra.left, rc.left), oy = Math.min(ra.bottom, rc.bottom) - Math.max(ra.top, rc.top); if (ox > 4 && oy > 4) { add('two controls overlap', a, 'with ' + label(c)); if (issues.length > 40) break; } }
       return { n: ctrls.length, issues: issues.slice(0, 60) };
     }, v);
