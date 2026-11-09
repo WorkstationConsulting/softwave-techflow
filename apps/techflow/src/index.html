@@ -17012,7 +17012,7 @@ async function completeInternalStock(id, waitingParts) {
       el_pos: elPosVal, electrode_serial: document.getElementById('jelecsn-'+id)?.value.trim() || 'N/A',
       ref_drive_110: ref110Val, ref_drive_1116: ref1116Val,
       parts_replaced: getRepairTags('jp-'+id),
-      tech_notes: document.getElementById('jn-'+id)?.value||'',
+      tech_notes: (document.getElementById('jn-'+id)?.value||'') + (waitingParts ? ((document.getElementById('jn-'+id)?.value||'').trim() ? ' · ' : '') + WAITING_PARTS_NOTE : ''),
       waiting_parts: !!waitingParts,
       user: APP.session.name,
     });
@@ -26292,6 +26292,10 @@ function exportKeptReplacedLabels(r) {
   }
   return {};
 }
+// Isaac 2026-11-09: a TRT Stock job saved as 'Waiting on parts' keeps its (valid) billing line, and the accounting export says it is not finished.
+const WAITING_PARTS_NOTE = 'Waiting on parts - service not complete';
+const WAITING_PARTS_EXPORT_LABEL = 'TRT Stock - waiting for parts to complete service';
+function isWaitingPartsRow(r) { return String((r && r.tech_notes) || '').indexOf(WAITING_PARTS_NOTE) !== -1; }
 function accountingRowFields(r) {
   const shockActual = normalizeShockCount(r.shock_actual, r.app_type);
   const shockOutgoing = normalizeShockCount(r.shock_outgoing, r.app_type);
@@ -26385,7 +26389,7 @@ function accountingRowFields(r) {
     shock_outgoing: shockOutgoing.value,
     work_done: keptReplaced.work_done || r.work_done,
     work_performed: workPerformedLabel,
-    outcome: keptReplaced.outcome || outcomeLabel,
+    outcome: isWaitingPartsRow(r) ? WAITING_PARTS_EXPORT_LABEL : (keptReplaced.outcome || outcomeLabel),
     entry_source: r.entry_source === 'ad_hoc' ? 'Ad-Hoc' : 'Check-In',
     parts_replaced: r.parts_replaced,
     replacement_sn: r.replacement_sn,

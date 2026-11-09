@@ -40,6 +40,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const pickOpt = (e, want) => { if (!e) return; const o = Array.from(e.options || []).find(x => want ? x.value === want : x.value); if (o) e.value = o.value; }; pickOpt(el('jt-SW-ZZ01')); pickOpt(el('jw-SW-ZZ01'), 'CHECKED/CLEANED'); out.jtVal = (el('jt-SW-ZZ01') || {}).value; out.jwVal = (el('jw-SW-ZZ01') || {}).value;
     await completeInternalStock('SW-ZZ01', true); out.waitCall = calls.find(x => x.action === 'complete_internal_stock') || null;
     calls.length = 0; renderActiveJobs(); pickOpt(el('jt-SW-ZZ01')); pickOpt(el('jw-SW-ZZ01'), 'CHECKED/CLEANED'); await completeInternalStock('SW-ZZ01'); out.normalCall = calls.find(x => x.action === 'complete_internal_stock') || null;
+    const exp = (notes) => accountingRowFields(mapServiceRow({ request_id: 'SW-ZZ05', app_sn: 'OP155S990005', clinic_name: 'TRT Stock', swid: 0, status: 'stocked', work_done: 'REPAIR', app_type: 'OP155S', checked_in_at: new Date().toISOString(), voided: false, parts_replaced: 'Cartridge', tech_notes: notes }, {}));
+    out.expWait = exp(out.waitCall ? out.waitCall.p.tech_notes : '').outcome; out.expNormal = exp(out.normalCall ? out.normalCall.p.tech_notes : '').outcome; out.expParts = exp('x').parts_replaced;
     // scrap section
     APP.data.stockState = { OP155S990001: { condition: 'scrapped' }, OP155S990002: { condition: 'ready' } };
     APP.data.service = [mk('SW-ZZ91', 'TRT Stock', 'RETURN TO STOCK', 'regular'), mk('SW-ZZ92', 'TRT Stock', 'RETURN TO STOCK', 'regular')].map((x, i) => Object.assign(x, { status: 'TRT Stock', app_sn: 'OP155S99000' + (i + 1) }));
@@ -55,6 +57,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.gate2day === true && r.gateOver === false && /rgb\(192, 57, 43\)/.test(r.overRed || ''), 'a TRT Stock unit going out can reach Final QC only when priority is Overnight (2-Day disabled: ' + r.gate2day + ', Overnight enabled: ' + (r.gateOver === false) + ')');
   ok(r.waitCall && r.waitCall.p.waiting_parts === true && r.normalCall && r.normalCall.p.waiting_parts === false, 'the waiting button sends waiting_parts=true; the normal complete sends false ' + JSON.stringify([r.jtVal, r.jwVal]));
   ok(r.tabs.some(t => /^Scrap/.test(t)) && /OP155S990001/.test(r.scrapList) && !/OP155S990002/.test(r.scrapList), 'TRT Stock has a Scrap tab that lists only scrapped units: ' + JSON.stringify(r.tabs));
+  ok(r.expWait === 'TRT Stock - waiting for parts to complete service' && r.expNormal !== r.expWait && /Cartridge/.test(r.expParts || ''), 'the accounting export says "TRT Stock - waiting for parts to complete service" for a waiting job (and keeps its parts), not for finished work: ' + JSON.stringify([r.expWait, r.expNormal, r.expParts]));
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });
