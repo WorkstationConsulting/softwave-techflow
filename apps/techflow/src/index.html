@@ -15998,10 +15998,25 @@ function trtStockSerialSet() {
   Object.keys(APP.data.stockState || {}).forEach(sn => { const c = APP.data.stockState[sn]?.condition; if (c === 'ready') set.add(sn.toUpperCase()); });
   return set;
 }
+// Isaac 2026-11-09 (serial OP155S005483, Magen): only a unit that is READY in TRT Stock can be used as a replacement. A returned or half-finished unit has to be
+// grabbed from TRT Stock and inspected first; using it straight away used to open a new job under the clinic it was meant to replace.
+// Ready = the stock condition says ready; a unit with no stock record yet counts as ready only if its stock job has a completed service.
+function trtStockReadySet() {
+  const set = new Set(); const st = APP.data.stockState || {};
+  (APP.data.service || []).forEach(r => { const sn = (r.app_sn || '').trim().toUpperCase(); if (r.status !== 'TRT Stock' || r.voided || !sn) return; const c = (st[sn] || st[r.app_sn] || {}).condition; if (c ? c === 'ready' : !!r.work_completed_at) set.add(sn); });
+  Object.keys(st).forEach(sn => { if (st[sn]?.condition === 'ready') set.add(sn.toUpperCase()); });
+  return set;
+}
+function replacementStockMessage(sn) {
+  const u = String(sn || '').trim().toUpperCase(); if (!u) return '';
+  if (!trtStockSerialSet().has(u)) return u + ' is not in TRT Stock. Add it as a service and log it into TRT Stock first, then use it as the replacement. If you don\'t have one yet, press Don\'t Have It Yet.';
+  if (!trtStockReadySet().has(u)) return u + ' is in TRT Stock but is not Ready. Grab it from TRT Stock and inspect it first, mark it Ready, then use it as the replacement.';
+  return '';
+}
 function fillTrtStockDatalist() {
   let dl = document.getElementById('trtStockSerials');
   if (!dl) { dl = document.createElement('datalist'); dl.id = 'trtStockSerials'; document.body.appendChild(dl); }
-  dl.innerHTML = [...trtStockSerialSet()].sort().map(sn => '<option value="' + sn + '"></option>').join('');
+  dl.innerHTML = [...trtStockReadySet()].sort().map(sn => '<option value="' + sn + '"></option>').join('');
 }
 
 async function renderActiveJobs() {
@@ -17100,10 +17115,8 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   }
   if (replSn && wu !== 'UPGRADE TO' && !clinicIsTrtStock(APP.data.service.find(r=>r.request_id===id)?.clinic)) {
     // Isaac 2026-10-04: a replacement can only be a unit that is in TRT Stock (log it into stock first, or use Don't Have It Yet).
-    const stockSet = trtStockSerialSet();
-    if (replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() && !stockSet.has(replSn.toUpperCase())) {
-      toast(replSn.toUpperCase() + ' is not in TRT Stock. Add it as a service and log it into TRT Stock first, then use it as the replacement. If you don\'t have one yet, press Don\'t Have It Yet.'); return;
-    }
+    const stockMsg = replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() ? replacementStockMessage(replSn) : '';
+    if (stockMsg) { toast(stockMsg); return; }
   }
   if (replApplies && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replType) {
     toast(wu === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + w); return;
@@ -17702,11 +17715,13 @@ const OUTCOME_OPTIONS = [
 // customer, but the underlying meaning (this unit, unchanged identity,
 // just serviced) is identical.
 const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['return_to_customer|HERE', 'to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE', 'waiting_parts|HERE']);
-const TRT_STOCK_OUTCOME_LABEL_OVERRIDES = { 'return_to_customer|HERE': 'Same as Work Performed' };
+// Isaac 2026-11-09: the four outcomes on a TRT Stock job.
+const TRT_STOCK_OUTCOME_LABEL_OVERRIDES = { 'return_to_customer|HERE': 'Service complete - Back to Stock', 'waiting_parts|HERE': 'Waiting on Parts from MTS - Back to Stock' };
 function outcomeOptionsHtml(selectedKey, isTrtStock) {
   // Units are no longer sent back to MTS, they are fixed in house (Isaac 2026-11-02: "Just no more MTS"). The option stays only on a job that already carries it, so an old MTS job can still be opened.
   // Return to TRT Stock is no longer an outcome either (Isaac 2026-11-02: Taylor checks a returned unit in to TRT Stock and bills it from the Return to Stock tab). Same rule: kept only on a job that already carries it.
   const opts = (isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS.filter(o => o.value !== 'waiting_parts|HERE')).filter(o => (o.value !== 'to_mts|HERE' && o.value !== 'to_stock|HERE') || selectedKey === o.value);
+  if (isTrtStock) { const ord = ['return_to_customer|HERE', 'waiting_parts|HERE', 'upgrade|', 'scrap_ooo|HERE']; opts.sort((x, y) => (ord.indexOf(x.value) + 1 || 99) - (ord.indexOf(y.value) + 1 || 99)); }
   return opts.map(o => {
     const label = isTrtStock ? (TRT_STOCK_OUTCOME_LABEL_OVERRIDES[o.value] || o.label) : o.label;
     return `<option value="${o.value}" ${selectedKey===o.value?'selected':''}>${label}</option>`;
@@ -18136,6 +18151,10 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     toast('That doesn\'t look like a real Replacement SN — check it starts with a real type prefix and isn\'t just a fragment.');
     document.getElementById('quReplacementSn')?.focus();
     return;
+  }
+  if (w !== 'UPGRADE TO' && replacementSn && !clinicIsTrtStock(sr?.clinic) && replacementSn.toUpperCase() !== String(sr?.replacement_sn || '').toUpperCase()) {
+    const stockMsgQu = replacementStockMessage(replacementSn);
+    if (stockMsgQu) { toast(stockMsgQu); document.getElementById('quReplacementSn')?.focus(); return; }
   }
   // Bug fix (2026-09-08, caught via live-code execution, not just review):
   // "Don't Have It Yet" only bypassed the Replacement SN check above --
