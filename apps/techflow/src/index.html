@@ -3674,6 +3674,7 @@ th,
               <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="setDateFilterToday('readyQueueDateFilter','renderReadyQueueBody')">Today</button>
               <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="clearDateFilter('readyQueueDateFilter','renderReadyQueueBody')">Clear</button>
             </div>
+            <div id="readyTypeChips" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 18px 4px"></div>
             <div id="readyList"></div>
           </div>
         </div>
@@ -14007,12 +14008,25 @@ async function renderReadyQueue() {
   renderMyWorkSummary();
   renderReadyQueueBody();
 }
+var readyTypeFilter = 'all';
+function readyTypeSet(k) { readyTypeFilter = k || 'all'; renderReadyQueueBody(); }
 function renderReadyQueueBody() {
   const q = (document.getElementById('readyQueueSearch')?.value||'').trim().toLowerCase();
   // Client-requested (2026-09-25 call, Isaac): search by clinic name as well as serial. clinic is
   // stored HTML-escaped, so &amp; is undone before comparing or a search for 'A & B' would miss.
   let ready = q ? readyQueueCache.filter(r => (r.app_sn||'').toLowerCase().includes(q) || (r.clinic||'').replace(/&amp;/g,'&').toLowerCase().includes(q) || (r.doctor||'').toLowerCase().includes(q)) : readyQueueCache.slice();
   ready = ready.filter(r => matchesDateFilter(r, 'readyQueueDateFilter'));
+  // Isaac 2026-11-09: filter chips by App Type under the Ready Queue (All, 100 APP, 350 S APP...), each with how many are waiting. The counts follow the search box and date filter; the chip then narrows the list.
+  {
+    const typeOf = (r) => String(r.app_type || '').trim() || 'No type';
+    const known = ['100 APP', '100 S APP', '200 S APP', '350 S APP', '500 S APP', '1 MIL S APP'];
+    const counts = new Map(); ready.forEach(r => counts.set(typeOf(r), (counts.get(typeOf(r)) || 0) + 1));
+    const types = [...known.filter(t => counts.has(t)), ...[...counts.keys()].filter(t => !known.includes(t) && t !== 'No type'), ...(counts.has('No type') ? ['No type'] : [])];
+    if (readyTypeFilter !== 'all' && !counts.has(readyTypeFilter)) readyTypeFilter = 'all';
+    const chip = (k, label, n) => `<button type="button" class="tb-btn" style="padding:5px 12px;font-size:12px;${readyTypeFilter === k ? 'background:var(--navy);color:#fff;border-color:var(--navy)' : ''}" onclick="readyTypeSet('${jsAttr(k)}')">${escapeHtml(label)} · ${n}</button>`;
+    const chipsEl = document.getElementById('readyTypeChips'); if (chipsEl) chipsEl.innerHTML = chip('all', 'All', ready.length) + types.map(t => chip(t, t, counts.get(t))).join('');
+    if (readyTypeFilter !== 'all') ready = ready.filter(r => typeOf(r) === readyTypeFilter);
+  }
   const order = {'Overnight':0,'Early AM Overnight':0,'Next Day Air Saver':0,'2-Day':1,'3 Day Select':1,'Saturday Delivery':1,'Pickup':2,'Regular':3,'Ground':3,'UPS Ground':3};
   // A unit with an open Flag Priority entry (for example a waiting replacement an admin moved here) goes first, then by shipping priority.
   const _flagSet = new Set((APP.data.priorityAlerts||[]).map(a => (a.app_sn||'').toUpperCase()).filter(Boolean));
@@ -15065,7 +15079,7 @@ function renderTrtStockTab() {
   // with no record, or on hold / allocated, is listed last rather than guessed into one of the two.
   const condOf = r => (APP.data.stockState[r.app_sn] || {}).condition || '';
   // Isaac 2026-11-06: TRT Stock shows Needs Work, Ready and Scrap. A scrapped unit is no longer in stock, so Scrap lists the Scrapped units as well as any stock unit marked scrapped.
-  const scrapSeen = new Set(); const scrapRows = [...rows.filter(r => condOf(r) === 'scrapped'), ...scrappedRows().filter(r => !trtQ || matchesSnOrClinic(r, trtQ))].filter(r => { if (scrapSeen.has(r.request_id)) return false; scrapSeen.add(r.request_id); return true; });
+  const scrapSeen = new Set(); const scrapRows = [...rows.filter(r => condOf(r) === 'scrapped'), ...scrappedRows().filter(r => !scrapNeedsApproval(r) && (!trtQ || matchesSnOrClinic(r, trtQ)))].filter(r => { if (scrapSeen.has(r.request_id)) return false; scrapSeen.add(r.request_id); return true; });
   const scrapRowHtml = r => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')"><div class="rr-body"><div class="rr-name">${r.app_type||'Unknown type'} <span style="font-size:11px;font-weight:600;color:var(--muted)">Scrapped</span></div><div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span> <span style="color:var(--faint)">(${nyDateFromTs(r.work_completed_at) || r.date || ''})</span>${r.clinic ? ' · ' + r.clinic : ''}</div></div></div>`;
   const groups = [
     ['Ready', 'Checked and ready to be used', rows.filter(r => condOf(r) === 'ready')],
