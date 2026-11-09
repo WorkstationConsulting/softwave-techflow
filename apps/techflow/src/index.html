@@ -4035,7 +4035,7 @@ th,
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Scrapped units</span><span class="p-meta">taken out of service · a replacement, if one was named, went to Final QC for the clinic</span><span class="p-meta mono" style="font-size:11px" id="scrappedCount">0</span></div>
               <input type="text" id="scrappedSearch" placeholder="Search serial or clinic…" oninput="renderScrappedTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
             </div>
-            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Clinic</th><th>Scrapped</th><th>By</th><th>Reason</th><th>Replacement</th></tr></thead><tbody id="scrappedBody"></tbody></table></div>
+            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Clinic</th><th>Scrapped</th><th>By</th><th>Reason</th><th>Replacement</th><th>Approval</th></tr></thead><tbody id="scrappedBody"></tbody></table></div>
           </div>
         </div>
 
@@ -15286,7 +15286,43 @@ function scrappedRows() {
   return (APP.data.service || []).filter(r => r && historyIsLive(r) && String(r.work_done || '').toUpperCase() === 'SCRAP')
     .sort((a, b) => (b.work_completed_at || b.checked_in_at || b.date || '').localeCompare(a.work_completed_at || a.checked_in_at || a.date || ''));
 }
-function updateScrappedBadge() { const el = document.getElementById('scrappedTabCount'); if (el) el.textContent = String(scrappedRows().length); }
+// Scrap approval (Isaac 2026-11-09 call): a scrapped applicator goes to the admin (Terrance) to confirm. The record of an approval is an audit_log row ('Scrap approved', one per request), so nothing in the database changes and the trail names who approved.
+// Scraps finished before the cut-over date are treated as already approved, so the old ones do not all appear as waiting.
+const SCRAP_APPROVAL_FROM = '2026-11-10', SCRAP_APPROVED_ACTION = 'Scrap approved';
+function scrapNeedsApproval(r) { const t = nyDateFromTs(r.work_completed_at || r.checked_in_at) || r.date || ''; return t >= SCRAP_APPROVAL_FROM && !(APP.data.scrapApprovals && APP.data.scrapApprovals.has(r.request_id)); }
+function scrapsAwaitingApproval() { return scrappedRows().filter(scrapNeedsApproval); }
+function canApproveScrap() { return !!APP.session && APP.session.role === 'admin' && !APP.session.view_only; }
+let scrapToastedCount = 0;
+async function loadScrapApprovals() {
+  try {
+    const { data, error } = await fetchAllRows(() => sb.from('audit_log').select('request_id,actor,created_at').eq('action', SCRAP_APPROVED_ACTION).order('created_at', { ascending: false }));
+    if (error) throw error;
+    APP.data.scrapApprovals = new Map((data || []).map(x => [x.request_id, x]));
+  } catch (e) { if (!APP.data.scrapApprovals) APP.data.scrapApprovals = new Map(); }
+  const n = scrapsAwaitingApproval().length;
+  // The admin gets a pop-up when a new scrap is waiting (and once on sign-in if some already are).
+  if (canApproveScrap() && n > scrapToastedCount) toast(n + ' scrapped unit' + (n === 1 ? ' is' : 's are') + ' waiting for your approval. Open the bell or Held Units → Scrapped.');
+  scrapToastedCount = n;
+  try { renderMoveFeed(); renderScrappedTab(); updateScrappedBadge(); } catch (e) {}
+}
+setInterval(() => { try { if (APP.session && APP.session.user_id) loadScrapApprovals(); } catch (e) {} }, 60000);
+async function approveScrap(id, ev) {
+  if (ev) ev.stopPropagation();
+  if (!canApproveScrap()) { toast('Only an admin can approve a scrap.'); return; }
+  const r = (APP.data.service || []).find(x => x.request_id === id); if (!r) return;
+  if (!scrapNeedsApproval(r)) { toast('That scrap is already approved.'); return; }
+  if (!confirm('Approve scrapping ' + (r.app_sn || id) + (r.clinic ? ' (' + r.clinic + ')' : '') + '?')) return;
+  const { error } = await sb.from('audit_log').insert({ actor: APP.session.user_id, role_at_time: APP.session.role, category: 'work', action: SCRAP_APPROVED_ACTION,
+    detail: (r.app_sn || id) + ': scrap approved by ' + APP.session.name, request_id: id, app_sn: r.app_sn || '', entity_type: 'service_request' });
+  if (error) { toast(friendlyError(error, 'Could not record the approval')); return; }
+  toast((r.app_sn || id) + ' scrap approved');
+  await loadScrapApprovals();
+}
+function scrapApprovalCellHtml(r) {
+  if (!scrapNeedsApproval(r)) { const a = APP.data.scrapApprovals && APP.data.scrapApprovals.get(r.request_id); return a ? '<span style="color:var(--success,#1f8a4c)">Approved by ' + (techIdToName(a.actor) || 'admin') + '</span>' : '<span style="color:var(--muted)">Approved</span>'; }
+  return canApproveScrap() ? '<button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px" onclick="approveScrap(\'' + jsAttr(r.request_id) + '\', event)">Approve scrap</button>' : '<span style="color:var(--warn,#b45309)">Waiting for approval</span>';
+}
+function updateScrappedBadge() { const el = document.getElementById('scrappedTabCount'); if (el) el.textContent = String(scrappedRows().length) + (scrapsAwaitingApproval().length ? ' · ' + scrapsAwaitingApproval().length + ' to approve' : ''); }
 function renderScrappedTab() {
   const body = document.getElementById('scrappedBody'); if (!body) return;
   const all = scrappedRows(), q = (document.getElementById('scrappedSearch')?.value || '').trim().toLowerCase();
@@ -15300,8 +15336,8 @@ function renderScrappedTab() {
     const repl = rn ? '<span class="mono">' + escapeHtml(rn) + '</span> ' + (f ? statusBadge(f.status, f) : '<span style="color:var(--muted)">no Final QC record</span>') : '<span style="color:var(--muted)">none</span>';
     return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (r.clinic || '—') + '</td>'
       + '<td class="mono" style="font-size:11px">' + escapeHtml(nyDateFromTs(r.work_completed_at) || r.date || '') + '</td><td>' + (r.technician || '—') + '</td>'
-      + '<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="Click the row for the full note">' + (r.tech_notes || '') + '</td><td>' + repl + '</td></tr>';
-  }).join('') : '<tr><td colspan="6" class="empty-state compact">' + (q ? 'No scrapped unit matches that' : 'No units have been scrapped') + '</td></tr>';
+      + '<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="Click the row for the full note">' + (r.tech_notes || '') + '</td><td>' + repl + '</td><td>' + scrapApprovalCellHtml(r) + '</td></tr>';
+  }).join('') : '<tr><td colspan="7" class="empty-state compact">' + (q ? 'No scrapped unit matches that' : 'No units have been scrapped') + '</td></tr>';
 }
 function renderBacklogTab() {
   try { renderCartsTab(); } catch (e) { /* the tab must never break the Held Units screen */ }
@@ -15696,6 +15732,7 @@ async function loadMovementFeed(force) {
     if (!moveFeedToasted.has(key)) { moveFeedToasted.add(key); if (moveFeedFirstDone) toast((techIdToName(e.actor) || 'Someone') + ': ' + e.action.toLowerCase() + (e.detail ? ' \u00b7 ' + e.detail : '')); }
   });
   moveFeedFirstDone = true;
+  if (!APP.data.scrapApprovals) loadScrapApprovals();
   renderMoveFeed();
 }
 const moveFeedToasted = new Set(); let moveFeedFirstDone = false;
@@ -15708,7 +15745,8 @@ function renderMoveFeed() {
   const allFeed = APP.data.movementFeed || [], feed = moveFeedShowAll ? allFeed : allFeed.filter(moveFeedInvolvesMe), seen = moveFeedSeen();
   const mine = feed.filter(e => moveFeedInvolvesMe(e) && (!seen || e.created_at > seen));
   const badge = document.getElementById('moveFeedBadge'); if (badge) { badge.style.display = mine.length ? '' : 'none'; badge.textContent = mine.length + ' new'; }
-  const bell = document.getElementById('moveFeedBellBadge'); if (bell) { bell.style.display = mine.length ? '' : 'none'; bell.textContent = String(mine.length); }
+  const scrapWait = canApproveScrap() ? scrapsAwaitingApproval() : [];
+  const bell = document.getElementById('moveFeedBellBadge'); if (bell) { bell.style.display = (mine.length + scrapWait.length) ? '' : 'none'; bell.textContent = String(mine.length + scrapWait.length); }
   const items = feed.slice(0, 25).map(e => {
     const involves = moveFeedInvolvesMe(e), when = new Date(e.created_at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     return '<div style="padding:6px 8px;border-bottom:1px solid var(--border);' + (involves ? 'background:var(--flag-s);border-left:3px solid var(--danger)' : '') + '"><span style="color:var(--muted)">' + escapeHtml(when) + ' ET</span> \u00b7 <b>' + escapeHtml(techIdToName(e.actor) || 'Someone') + '</b> \u00b7 ' + escapeHtml(e.action) + (e.detail ? '<div style="color:var(--text2)">' + escapeHtml(e.detail) + '</div>' : '') + '</div>';
@@ -15716,6 +15754,7 @@ function renderMoveFeed() {
   const unreadFlags = feed.slice(0, 25).map(e => moveFeedInvolvesMe(e) && (!seen || e.created_at > seen));
   const head = items.filter((h, i) => i < 6 || unreadFlags[i]), rest = items.filter((h, i) => !(i < 6 || unreadFlags[i]));
   list.innerHTML = feed.length ? head.join('') + (rest.length ? '<details style="margin-top:4px"><summary style="cursor:pointer;color:var(--muted);font-size:11px;padding:6px 8px">Older messages (' + rest.length + ')</summary>' + rest.join('') + '</details>' : '') : '<div class="empty-state compact">' + (moveFeedShowAll ? 'No movement in the last 14 days' : 'Nothing has moved from you in the last 14 days') + '</div>';
+  if (scrapWait.length) list.insertAdjacentHTML('afterbegin', '<div style="padding:8px;border-bottom:2px solid var(--border);background:var(--flag-s)"><b>Scrap waiting for your approval (' + scrapWait.length + ')</b>' + scrapWait.slice(0, 10).map(r => '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 0"><span><span class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</span> · ' + (r.clinic || '') + '<br><span style="color:var(--muted);font-size:11px">' + String(r.tech_notes || '').replace(/<[^>]*>/g, '').slice(0, 70) + '</span></span><button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px;flex:none" onclick="approveScrap(\'' + jsAttr(r.request_id) + '\', event)">Approve</button></div>').join('') + (scrapWait.length > 10 ? '<div style="color:var(--muted);font-size:11px">and ' + (scrapWait.length - 10) + ' more in Held Units → Scrapped</div>' : '') + '</div>');
   if (APP.session && APP.session.role === 'admin') list.insertAdjacentHTML('afterbegin', '<div style="padding:4px 8px"><a href="#" style="font-size:11px" onclick="toggleMoveFeedAll(event);return false">' + (moveFeedShowAll ? 'Show only mine' : 'Show everyone’s moves') + '</a></div>');
 }
 // The bell: opens the list (unread ones highlighted); closing it, or "Mark all read", clears the count.
@@ -23354,7 +23393,7 @@ function shockVal(inputId) {
 function setSub(el, subId) {
   if (subId === 'sub-replacedstock') { try { renderReplacedStockTab(); } catch (e) {} }
   if (subId === 'sub-rtsbill') { try { renderRtsBillTab(); } catch (e) {} }
-  if (subId === 'sub-scrapped') { try { renderScrappedTab(); } catch (e) {} }
+  if (subId === 'sub-scrapped') { try { renderScrappedTab(); loadScrapApprovals(); } catch (e) {} }
   if (subId === 'sub-checkin') { try { renderRtsInline(); } catch (e) {} }
   { const mv = document.getElementById('view-mywork'); if (mv && mv.classList.contains('mw-summary-mode') && mv.contains(el)) setMwMode('work', true); }
   el.closest('.subtabs').querySelectorAll('.stab').forEach(s => s.classList.remove('on'));
