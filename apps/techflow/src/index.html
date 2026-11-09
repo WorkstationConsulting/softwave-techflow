@@ -20813,7 +20813,7 @@ async function doAutoLookupSwidMyWork() {
 function updateTrtStockFieldHints(prefix) {
   const clinicVal = document.getElementById(prefix+'Clinic')?.value || '';
   const isTrt = clinicIsTrtStock(clinicVal);
-  { const pr = document.getElementById(prefix+'Prio'); if (isTrt && pr && Array.from(pr.options).some(o => o.text === 'N/A')) pr.value = 'N/A'; } // Isaac 2026-11-09: every TRT Stock unit is N/A for shipping priority, set automatically.
+  { const pr = document.getElementById(prefix+'Prio'); if (pr) { if (isTrt && Array.from(pr.options).some(o => o.text === 'N/A')) { if (pr.value !== 'N/A') pr.dataset.beforeNa = pr.value; pr.value = 'N/A'; } else if (!isTrt && pr.dataset.beforeNa !== undefined) { pr.value = pr.dataset.beforeNa; delete pr.dataset.beforeNa; } } } // Isaac 2026-11-09: a unit that is IN TRT Stock is N/A for shipping priority, set automatically; switch it to a real clinic and the real priority comes back (it is never stuck on N/A).
   ['Prio','Cartridges','Shock'].forEach(suffix => {
     const wrap = document.getElementById(prefix+suffix+'Wrap');
     if (wrap) wrap.style.opacity = isTrt ? '0.45' : '1';
@@ -26486,8 +26486,8 @@ function accountingRowFields(r) {
     cartridges_sent: r.cartridges_sent || '',
     cartridges_received: r.cartridges_received || '',
     // Isaac 2026-11-06: every TRT Stock line says N/A for shipping. "2-Day" on stock work confused the accountant (stock does not ship to a customer).
-    shipping_type: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.priority || ''),
-    requested_priority: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.requested_priority || ''),
+    shipping_type: (clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.priority || ''),
+    requested_priority: (clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.requested_priority || ''),
     tracking: r.tracking || '',
     backup_sheets: r.provider_form_link || '',
     billing_status: isBillable ? 'READY' : 'IN PROGRESS',

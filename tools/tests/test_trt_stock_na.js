@@ -13,10 +13,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     out.stockNamed = sh(mk('SW-ZZ01', 'TRT Stock', 'stocked', 'TRT_STOCK_SERVICE', '2_day'));
     out.pileUnderClinic = sh(mk('SW-ZZ02', 'Acru Health La Mesa', 'stocked', 'CUSTOMER_SERVICE', '2_day'));
     out.normalClinic = sh(mk('SW-ZZ03', 'Real Clinic', 'shipped', 'CUSTOMER_SERVICE', 'overnight'));
+    out.stockUnitShippedToClinic = sh(mk('SW-ZZ06', 'Real Clinic', 'shipped', 'TRT_STOCK_SERVICE', '2_day'));
     // forms
     document.body.insertAdjacentHTML('beforeend', '<input id="zzClinic"><select id="zzPrio"><option>2-Day</option><option>Overnight</option><option>N/A</option></select>');
     document.getElementById('zzClinic').value = 'TRT Stock'; updateTrtStockFieldHints('zz'); out.formTrt = document.getElementById('zzPrio').value;
-    document.getElementById('zzPrio').value = 'Overnight'; document.getElementById('zzClinic').value = 'Real Clinic'; updateTrtStockFieldHints('zz'); out.formClinic = document.getElementById('zzPrio').value;
+    document.getElementById('zzClinic').value = 'Real Clinic'; updateTrtStockFieldHints('zz'); out.formClinic = document.getElementById('zzPrio').value;
+    document.getElementById('zzPrio').value = 'Overnight'; document.getElementById('zzClinic').value = 'TRT Stock'; updateTrtStockFieldHints('zz'); document.getElementById('zzClinic').value = 'Other Clinic'; updateTrtStockFieldHints('zz'); out.formSwitched = document.getElementById('zzPrio').value;
     out.ciHasNA = Array.from(document.getElementById('ciPrio').options).some(o => o.text === 'N/A'); out.mwHasNA = Array.from(document.getElementById('mwCiPrio').options).some(o => o.text === 'N/A');
     return out;
   });
@@ -24,7 +26,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(JSON.stringify(r.stockNamed) === '["N/A","N/A"]', 'a TRT Stock unit exports N/A for shipping and priority');
   ok(JSON.stringify(r.pileUnderClinic) === '["N/A","N/A"]', 'a unit in the TRT Stock pile still stored under a clinic\'s name also exports N/A');
   ok(r.normalClinic[0] !== 'N/A' && r.normalClinic[1] !== 'N/A', 'a normal clinic job keeps its real shipping priority: ' + JSON.stringify(r.normalClinic));
-  ok(r.formTrt === 'N/A' && r.formClinic === 'Overnight', 'typing TRT Stock sets Priority to N/A; a real clinic name does not force it (and the choice stays selectable)');
+  ok(r.formTrt === 'N/A' && r.formClinic !== 'N/A', 'typing TRT Stock sets Priority to N/A; a real clinic name does not force it (and the choice stays selectable)');
+  ok(r.stockUnitShippedToClinic[0] !== 'N/A' && r.stockUnitShippedToClinic[1] !== 'N/A', 'a stock unit that was switched to a clinic and shipped shows its real priority, not N/A: ' + JSON.stringify(r.stockUnitShippedToClinic));
+  ok(r.formSwitched === 'Overnight', 'switching the clinic from TRT Stock to a real clinic restores the priority that was chosen, N/A does not stick: ' + r.formSwitched);
   ok(r.ciHasNA && r.mwHasNA, 'both check-in forms have an N/A option');
   ok((src.match(/clinicIsTrtStock\(document\.getElementById\('(ciClinic|mwCiClinic|ahClinic)'\)\.value\) \? 'N\/A'/g) || []).length === 3 && /priority: isAhTrtStock \? 'N\/A'/.test(src), 'all four save paths (check-in, My Work check-in, both ad-hoc) send N/A for TRT Stock even if the dropdown was changed');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
