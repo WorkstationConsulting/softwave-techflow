@@ -27,7 +27,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(JSON.stringify(r.pileUnderClinic) === '["N/A","N/A"]', 'a unit in the TRT Stock pile still stored under a clinic\'s name also exports N/A');
   ok(r.normalClinic[0] !== 'N/A' && r.normalClinic[1] !== 'N/A', 'a normal clinic job keeps its real shipping priority: ' + JSON.stringify(r.normalClinic));
   ok(r.formTrt === 'N/A' && r.formClinic !== 'N/A', 'typing TRT Stock sets Priority to N/A; a real clinic name does not force it (and the choice stays selectable)');
-  ok(r.stockUnitShippedToClinic[0] !== 'N/A' && r.stockUnitShippedToClinic[1] !== 'N/A', 'a stock unit that was switched to a clinic and shipped shows its real priority, not N/A: ' + JSON.stringify(r.stockUnitShippedToClinic));
+  ok(r.stockUnitShippedToClinic[0] === 'N/A' && r.stockUnitShippedToClinic[1] === 'N/A', 'every TRT Stock line is N/A, including a stock-service line that shipped to a clinic (Isaac: every TRT stock unit, automatically): ' + JSON.stringify(r.stockUnitShippedToClinic));
   ok(r.formSwitched === 'Overnight', 'switching the clinic from TRT Stock to a real clinic restores the priority that was chosen, N/A does not stick: ' + r.formSwitched);
   ok(r.ciHasNA && r.mwHasNA, 'both check-in forms have an N/A option');
   ok((src.match(/clinicIsTrtStock\(document\.getElementById\('(ciClinic|mwCiClinic|ahClinic)'\)\.value\) \? 'N\/A'/g) || []).length === 3 && /priority: isAhTrtStock \? 'N\/A'/.test(src), 'all four save paths (check-in, My Work check-in, both ad-hoc) send N/A for TRT Stock even if the dropdown was changed');

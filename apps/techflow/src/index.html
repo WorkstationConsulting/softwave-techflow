@@ -26486,8 +26486,8 @@ function accountingRowFields(r) {
     cartridges_sent: r.cartridges_sent || '',
     cartridges_received: r.cartridges_received || '',
     // Isaac 2026-11-06: every TRT Stock line says N/A for shipping. "2-Day" on stock work confused the accountant (stock does not ship to a customer).
-    shipping_type: (clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.priority || ''),
-    requested_priority: (clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.requested_priority || ''),
+    shipping_type: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.priority || ''),
+    requested_priority: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.requested_priority || ''),
     tracking: r.tracking || '',
     backup_sheets: r.provider_form_link || '',
     billing_status: isBillable ? 'READY' : 'IN PROGRESS',
