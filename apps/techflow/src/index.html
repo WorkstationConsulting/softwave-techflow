@@ -13230,6 +13230,8 @@ function trackingAddedText(r) {
 function renderScanShipQueue() {
   renderScanShipConfirmed();
   const queue = APP.data.service.filter(r => r.status === 'Shipped' && !r.confirmed_shipped_at && !shipRowIsReplacementShadow(r));
+  // Isaac 2026-11-09 (1293 "did not populate"): it was there but 140 rows down, because the list followed check-in order. Newest tracking entry first; rows with no time go last.
+  queue.sort((a, b) => String(b.sent_out_at_raw || '').localeCompare(String(a.sent_out_at_raw || '')));
   [...shipSel].forEach(id => { if (!queue.some(r => r.request_id === id)) shipSel.delete(id); });
   const countEl = document.getElementById('scanShipCount');
   if (countEl) countEl.textContent = queue.length + ' awaiting confirmation';
