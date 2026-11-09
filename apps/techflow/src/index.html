@@ -16763,6 +16763,12 @@ function onInlineWorkChange(id) {
     doneBtn.textContent = rtsC ? 'Complete service →' : toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
     if (doneLabelEl) doneLabelEl.textContent = rtsC ? (NEEDS_MTS.has(w) ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
     doneBtn.setAttribute('onclick', isInternalComplete ? `checkRechargeSheetThenComplete('${id}')` : `saveInlineUpdate('${id}',true)`);
+    // Outcome 'Waiting on parts' on a TRT Stock job: the same action as the blue shortcut button -- saved as unfinished, the unit goes back to TRT Stock under Needs Work.
+    if (isTrtStockRow && (document.getElementById('jout-'+id)?.value || '') === 'waiting_parts|HERE') {
+      doneBtn.textContent = 'Waiting on parts → Needs Work →';
+      if (doneLabelEl) doneLabelEl.textContent = 'Goes back to TRT Stock under Needs Work · not ready until finished at 100%';
+      doneBtn.setAttribute('onclick', `completeInternalStock('${id}', true)`);
+    }
     { const cartsBtn = document.getElementById('jcarts-'+id); if (cartsBtn) cartsBtn.style.display = (cartsReady() && (rtsC ? !!liveReplSn : (!toBacklog && !isInternalComplete && !isTrtStockRow))) ? '' : 'none'; }
     // Client-requested (2026-09-17, Isaac): "when they have replacement
     // selected or sent to MTS gray out the transfer to final qc button
@@ -17674,6 +17680,8 @@ const OUTCOME_OPTIONS = [
   {value:'to_mts|HERE', label:'Send to MTS'},
   {value:'upgrade|', label:'Upgrade'},
   {value:'scrap_ooo|HERE', label:'Scrap'},
+  // Isaac 2026-11-06/09: TRT Stock jobs only. Work could not be finished at 100% (short, missing part): the unit goes back to TRT Stock under Needs Work.
+  {value:'waiting_parts|HERE', label:'Waiting on parts'},
 ];
 // Client-requested (2026-09-08 call, Isaac screen-share): an internal TRT
 // Stock unit has no customer to return-same-unit/replace/return-to-stock
@@ -17693,12 +17701,12 @@ const OUTCOME_OPTIONS = [
 // value; "Return Same Unit" doesn't read right for a job with no
 // customer, but the underlying meaning (this unit, unchanged identity,
 // just serviced) is identical.
-const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['return_to_customer|HERE', 'to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE']);
+const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['return_to_customer|HERE', 'to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE', 'waiting_parts|HERE']);
 const TRT_STOCK_OUTCOME_LABEL_OVERRIDES = { 'return_to_customer|HERE': 'Same as Work Performed' };
 function outcomeOptionsHtml(selectedKey, isTrtStock) {
   // Units are no longer sent back to MTS, they are fixed in house (Isaac 2026-11-02: "Just no more MTS"). The option stays only on a job that already carries it, so an old MTS job can still be opened.
   // Return to TRT Stock is no longer an outcome either (Isaac 2026-11-02: Taylor checks a returned unit in to TRT Stock and bills it from the Return to Stock tab). Same rule: kept only on a job that already carries it.
-  const opts = (isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS).filter(o => (o.value !== 'to_mts|HERE' && o.value !== 'to_stock|HERE') || selectedKey === o.value);
+  const opts = (isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS.filter(o => o.value !== 'waiting_parts|HERE')).filter(o => (o.value !== 'to_mts|HERE' && o.value !== 'to_stock|HERE') || selectedKey === o.value);
   return opts.map(o => {
     const label = isTrtStock ? (TRT_STOCK_OUTCOME_LABEL_OVERRIDES[o.value] || o.label) : o.label;
     return `<option value="${o.value}" ${selectedKey===o.value?'selected':''}>${label}</option>`;

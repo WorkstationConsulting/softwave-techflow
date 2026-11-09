@@ -29,6 +29,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     out.gateOver = el('jdone-SW-ZZ03') ? el('jdone-SW-ZZ03').disabled : null; out.overRed = bg(el('jdone-SW-ZZ03'));
     out.clinicRed = bg(el('jdone-SW-ZZ04')); out.clinicCartsGreen = bg(el('jcarts-SW-ZZ04'));
     const c = el('jcarts-SW-ZZ04'), d = el('jdone-SW-ZZ04'); out.cartsAbove = !!(c && d && (c.compareDocumentPosition(d) & Node.DOCUMENT_POSITION_FOLLOWING));
+    // 'Waiting on parts' is also an Outcome choice (TRT Stock jobs only); choosing it turns the main button into the Needs Work button
+    const joutS = el('jout-SW-ZZ01'), joutC = el('jout-SW-ZZ04');
+    out.outcomeStock = !!joutS && Array.from(joutS.options).some(o => o.value === 'waiting_parts|HERE' && /Waiting on parts/.test(o.textContent));
+    out.outcomeClinic = !!joutC && Array.from(joutC.options).some(o => o.value === 'waiting_parts|HERE');
+    if (joutS) { joutS.value = 'waiting_parts|HERE'; joutS.dispatchEvent(new Event('change', { bubbles: true })); }
+    out.btnText = (el('jdone-SW-ZZ01') || {}).textContent || ''; out.btnClick = (el('jdone-SW-ZZ01') || { getAttribute: () => '' }).getAttribute('onclick') || '';
     // the waiting button sends waiting_parts to the server
     const calls = []; window.api = async (action, p) => { calls.push({ action, p }); return { status: 'stocked' }; };
     const pickOpt = (e, want) => { if (!e) return; const o = Array.from(e.options || []).find(x => want ? x.value === want : x.value); if (o) e.value = o.value; }; pickOpt(el('jt-SW-ZZ01')); pickOpt(el('jw-SW-ZZ01'), 'CHECKED/CLEANED'); out.jtVal = (el('jt-SW-ZZ01') || {}).value; out.jwVal = (el('jw-SW-ZZ01') || {}).value;
@@ -41,6 +47,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     return out;
   }, [users, raw]);
   await b.close();
+  ok(r.outcomeStock && !r.outcomeClinic, 'the Outcome list on a TRT Stock job has "Waiting on parts"; on a clinic job it does not (stock: ' + r.outcomeStock + ', clinic: ' + r.outcomeClinic + ')');
+  ok(/Waiting on parts/.test(r.btnText) && r.btnClick.includes("completeInternalStock('SW-ZZ01', true)"), 'choosing that outcome turns the main button into "Waiting on parts → Needs Work": ' + JSON.stringify([r.btnText, r.btnClick]));
   ok(r.stockParts && r.clinicNoParts, 'a TRT Stock job has the "Waiting on parts" button; a clinic job does not');
   ok(/rgb\(37, 99, 235\)/.test(r.stockPartsGreen || ''), 'the Waiting on parts button is blue (Isaac 2026-11-08): ' + r.stockPartsGreen);
   ok(r.cartsAbove && /rgb\(31, 138, 76\)/.test(r.clinicCartsGreen || '') && /rgb\(192, 57, 43\)/.test(r.clinicRed || ''), 'waiting on carts sits above in green, Transfer to Final QC below in red: ' + JSON.stringify([r.cartsAbove, r.clinicCartsGreen, r.clinicRed]));
