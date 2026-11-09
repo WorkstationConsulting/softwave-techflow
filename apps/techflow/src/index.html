@@ -18116,7 +18116,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
       clinic: isAhTrtStock ? 'TRT Stock' : (document.getElementById('ahClinic')?.value.trim() || ''),
       app_type: appType,
       doctor: resolveDoctorField('ah'),
-      priority: document.getElementById('ahPrio')?.value || 'Regular',
+      priority: isAhTrtStock ? 'N/A' : (document.getElementById('ahPrio')?.value || 'Regular'), // Isaac 2026-11-09: every TRT Stock unit is N/A for shipping priority, set automatically.
       shock_reported: document.getElementById('ahShock')?.value || '',
       notes: document.getElementById('ahNotes')?.value || '',
       created_by: APP.session.name,
@@ -19499,7 +19499,7 @@ async function submitAdHocTrtStock(sn) {
     const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ahSwid').value.trim(),
       clinic:document.getElementById('ahClinic').value.trim(),
       app_type: appType,
-      priority:document.getElementById('ahPrio').value,
+      priority: clinicIsTrtStock(document.getElementById('ahClinic').value) ? 'N/A' : document.getElementById('ahPrio').value, // Isaac 2026-11-09: every TRT Stock unit is N/A for shipping priority, set automatically.
       shock_reported:document.getElementById('ahShock').value,
       notes:document.getElementById('ahNotes').value, created_by:APP.session.name,
       sn_unknown: document.getElementById('ahSnUnknown')?.checked || false,
@@ -20729,7 +20729,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
       clinic:document.getElementById('ciClinic').value.trim(),
       app_type: appType,
       doctor, email,
-      priority:document.getElementById('ciPrio').value,
+      priority: clinicIsTrtStock(document.getElementById('ciClinic').value) ? 'N/A' : document.getElementById('ciPrio').value, // Isaac 2026-11-09: every TRT Stock unit is N/A for shipping priority, set automatically.
       date_arrival: document.getElementById('ciDateArrival').value || null,
       cartridges: document.getElementById('ciCartridges').value,
       shock_reported:document.getElementById('ciShock').value,
@@ -20813,6 +20813,7 @@ async function doAutoLookupSwidMyWork() {
 function updateTrtStockFieldHints(prefix) {
   const clinicVal = document.getElementById(prefix+'Clinic')?.value || '';
   const isTrt = clinicIsTrtStock(clinicVal);
+  { const pr = document.getElementById(prefix+'Prio'); if (isTrt && pr && Array.from(pr.options).some(o => o.text === 'N/A')) pr.value = 'N/A'; } // Isaac 2026-11-09: every TRT Stock unit is N/A for shipping priority, set automatically.
   ['Prio','Cartridges','Shock'].forEach(suffix => {
     const wrap = document.getElementById(prefix+suffix+'Wrap');
     if (wrap) wrap.style.opacity = isTrt ? '0.45' : '1';
@@ -21230,7 +21231,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
       clinic:document.getElementById('mwCiClinic').value.trim(),
       app_type: appType,
       doctor, email,
-      priority:document.getElementById('mwCiPrio').value,
+      priority: clinicIsTrtStock(document.getElementById('mwCiClinic').value) ? 'N/A' : document.getElementById('mwCiPrio').value, // Isaac 2026-11-09: every TRT Stock unit is N/A for shipping priority, set automatically.
       date_arrival: document.getElementById('mwCiDateArrival').value || null,
       cartridges: document.getElementById('mwCiCartridges').value,
       shock_reported:document.getElementById('mwCiShock').value,
@@ -26485,8 +26486,8 @@ function accountingRowFields(r) {
     cartridges_sent: r.cartridges_sent || '',
     cartridges_received: r.cartridges_received || '',
     // Isaac 2026-11-06: every TRT Stock line says N/A for shipping. "2-Day" on stock work confused the accountant (stock does not ship to a customer).
-    shipping_type: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic)) ? 'N/A' : (r.priority || ''),
-    requested_priority: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic)) ? 'N/A' : (r.requested_priority || ''),
+    shipping_type: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.priority || ''),
+    requested_priority: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.requested_priority || ''),
     tracking: r.tracking || '',
     backup_sheets: r.provider_form_link || '',
     billing_status: isBillable ? 'READY' : 'IN PROGRESS',
