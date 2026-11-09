@@ -16528,10 +16528,10 @@ async function renderActiveJobs() {
               // a TRT Stock unit going out to a clinic (isReplacementOut) is the one stock job that really goes through Final QC
               const isFinalQcBtn = btnText === 'Transfer to Final QC →' || (isTrtStockRow && isReplacementOut && !isInternalComplete && !isRtsComplete && !toBacklog);
               // Isaac 2026-11-09: the 'Overnight only' rule is removed; a TRT Stock unit going out can be sent to Final QC at any priority.
-              const waitParts = isInternalComplete ? `<button type="button" class="inline-done" id="jparts-${r.request_id}" style="background:#2563eb;border-color:#2563eb;color:#fff;margin-bottom:8px" onclick="completeInternalStock('${r.request_id}', true)">Waiting on parts → Needs Work</button>` : '';
+              // Isaac 2026-11-09 (call): TRT Stock jobs get ONE button. The Outcome picks what it does (Waiting on Parts from MTS turns it into the Needs Work button, see onInlineWorkChange), so the separate blue shortcut is gone.
               const cartsBtn = `<button type="button" class="inline-done inline-carts" id="jcarts-${r.request_id}" style="${showCarts ? '' : 'display:none;'}margin-bottom:8px;background:#1f8a4c;color:#fff;border:1px solid #1f8a4c" onclick="confirmWaitingOnCarts('${r.request_id}')">Service completed: waiting on carts</button>`;
               const doneStyle = isFinalQcBtn ? ' style="background:#c0392b;border-color:#c0392b;color:#fff"' : '';
-              return `${waitParts}${cartsBtn}<button class="inline-done" id="jdone-${r.request_id}"${doneStyle} onclick="${btnClick}">${btnText}</button>
+              return `${cartsBtn}<button class="inline-done" id="jdone-${r.request_id}"${doneStyle} onclick="${btnClick}">${btnText}</button>
             <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>`;
             })()}
           </div>
