@@ -8884,6 +8884,8 @@ async function demoApi(action, p) {
         action: p.status === 'Done' ? 'Sent to Final QC' : p.status === 'Waiting for Carts' ? 'Service completed: waiting on carts' : 'Work saved',
         detail: p.work_done || '', request_id:p.request_id, app_sn:updated[0].app_sn,
         entity_type:'service_request'}).then(()=>{});
+      // Isaac 2026-11-09: the replacement unit is out of TRT Stock as soon as it is named on the clinic's job (it still goes through Final QC for the clinic).
+      if (p.replacement_sn && String(p.replacement_sn).trim().toUpperCase() !== String(updated[0].app_sn || '').trim().toUpperCase()) closeStockRecordForReplacement(p.replacement_sn);
       // The billing line carries the replacement serial too. When it is changed here, change it there as well, but only a line that still holds the OLD one (the cache still has the row as it was before this save).
       if (p.replacement_sn) {
         const oldRepl = String((D.service.find(r => r.request_id === p.request_id) || {}).replacement_sn || '').trim();
@@ -20977,6 +20979,12 @@ function suggestClinicNames(inputId, resultsId) {
 // The replacement a clinic is getting, as its own record in Final QC under the replacement serial. Same shape as the ad-hoc "Replacement for app not here"
 // record staff make by hand (Detroit Lions, Skraitz). Never creates a second one: if a record for this serial was already made after the returned unit
 // came in (by hand, or by an earlier click), it does nothing. Returns the record, 'exists', or null when it could not be made (the caller says so).
+// A unit used as a replacement leaves TRT Stock (Isaac 2026-11-09, OP155004113: it shipped to a clinic on 21 Oct but its stock record stayed open as Ready for 19 days). Closes the unit's open stock record; no-op when there is none.
+// Migration 89 does the same inside the database for every path; this is the app-side half so it also works before that migration is applied.
+function closeStockRecordForReplacement(sn) {
+  const s = String(sn || '').trim(); if (!s) return;
+  try { sb.from('stock_records').update({ exited_at: new Date().toISOString() }).eq('app_sn', s).is('exited_at', null).then(() => {}, () => {}); } catch (e) { /* best effort, the trigger is the backstop */ }
+}
 async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, priority, since, replSn, returnedSn, kind, waitCarts }) {
   const rn = String(replSn || '').trim().toUpperCase();
   if (!rn) return null;
@@ -21001,6 +21009,7 @@ async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, prior
   }, (waitCarts && cartsReady()) ? { waiting_carts_at: nowIso, waiting_carts_by: APP.session.user_id } : {}, deriveWorkPerformedOutcome('REPLACEMENT FOR APP NOT HERE', notes));
   const { data, error } = await withRetry(() => sb.from('service_requests').insert(row).select().single(), {label:'Replacement to Final QC'});
   if (error || !data) { toast(friendlyError(error, 'The replacement could not be sent to Final QC. Add it by hand: ad-hoc entry, Replacement for app not here, serial ' + rn)); return null; }
+  closeStockRecordForReplacement(rn);
   // Fulfillment is not a second charge (Isaac 2026-10-07). The billing line is made now, as "waiting", so the pass trigger (ON CONFLICT DO NOTHING) cannot add a READY customer charge.
   // It still holds the tracking and the scan confirmation, which is what Scan to Ship reads. billing_status is not READY, so it is not billable in the export.
   const { error: bErr } = await withRetry(() => sb.from('billing_entries').insert({
