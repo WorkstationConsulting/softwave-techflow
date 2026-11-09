@@ -55,12 +55,20 @@ const nyDate = (ts) => ts ? new Date(ts).toLocaleDateString('en-CA', { timeZone:
     const shippedEarlier = mk({ request_id: 'SW-T1', app_sn: 'OP155S000T01', status: 'Shipped', tracking: '1Z', sent_out_at_raw: '2026-10-02T19:00:00Z', checked_in_at: '2026-10-01T20:00:00Z', clinic: 'Hutchison' });
     const newer = mk({ request_id: 'SW-T2', replacement_sn: 'OP155S000T01', status: 'Pending Final QC', work_done: 'REPLACEMENT FOR APP NOT HERE', checked_in_at: '2026-10-05T15:18:47Z', clinic: 'Saints' });
     const shippedLater = mk({ request_id: 'SW-T3', app_sn: 'OP155S000T01', status: 'Shipped', tracking: '1Z', sent_out_at_raw: '2026-10-06T19:00:00Z', checked_in_at: '2026-10-05T20:00:00Z', clinic: 'Saints' });
-    return { queue: list.length, silent, older, r3_visible: replacementAlreadyShipped(newer, [shippedEarlier, newer]) === null, r3_legit_hidden: !!replacementAlreadyShipped(newer, [shippedLater, newer]) };
+    // R4 (Thrive OP155001293, 2026-11-09): linked to its own outgoing job -> another CLINIC's shipment of the same serial is not proof; a same-clinic shipment still is
+    const t4 = mk({ request_id: 'SW-T4', app_sn: 'OP155S000T04', replacement_sn: 'OP155S000T05', status: 'Pending Final QC', work_done: 'REPAIR-REPLACEMENT', checked_in_at: '2026-09-30T16:00:00Z', clinic: 'Thrive', outgoing_service_job_id: 'SW-T5' });
+    const own = mk({ request_id: 'SW-T5', app_sn: 'OP155S000T05', status: 'Shipped', clinic: 'Thrive', checked_in_at: '2026-11-06T20:00:00Z' });
+    const otherClinic = mk({ request_id: 'SW-T6', app_sn: 'OP155S000T05', status: 'Shipped', tracking: '1Z', sent_out_at_raw: '2026-10-14T19:00:00Z', checked_in_at: '2026-10-13T20:00:00Z', clinic: 'Revivo' });
+    const sameClinic = mk({ request_id: 'SW-T7', app_sn: 'OP155S000T05', status: 'Shipped', tracking: '1Z', sent_out_at_raw: '2026-11-07T19:00:00Z', checked_in_at: '2026-11-06T21:00:00Z', clinic: 'Thrive' });
+    const ownShipped = Object.assign({}, own, { tracking: '1Z', sent_out_at_raw: '2026-11-07T19:00:00Z' });
+    const r4 = { otherClinicNotProof: replacementAlreadyShipped(t4, [t4, own, otherClinic]) === null, ownJobProves: !!replacementAlreadyShipped(t4, [t4, ownShipped]), sameClinicProves: !!replacementAlreadyShipped(t4, [t4, own, sameClinic]) };
+    return { queue: list.length, silent, older, r4, r3_visible: replacementAlreadyShipped(newer, [shippedEarlier, newer]) === null, r3_legit_hidden: !!replacementAlreadyShipped(newer, [shippedLater, newer]) };
   });
   console.log('queue', check.queue, '| silently hidden:', JSON.stringify(check.silent), '| hidden by an OLDER shipment:', JSON.stringify(check.older));
   let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) bad++; };
   ok(check.silent.length === 0, 'R1 no Pending Final QC ticket is hidden without being listed in the visible notice');
   ok(check.older.length === 0, 'R2 no ticket is hidden by a shipment that happened before it existed');
+  ok(check.r4.otherClinicNotProof && check.r4.ownJobProves && check.r4.sameClinicProves, 'R4 a ticket linked to its own outgoing job is not hidden by another clinic shipment of the same serial (Thrive/Revivo OP155001804); its own job, or a same-clinic shipment, still hides it: ' + JSON.stringify(check.r4));
   ok(check.r3_visible, 'R3 the Saints case (serial shipped 10/2, replacement ticket made 10/5) is visible in Final QC');
   ok(check.r3_legit_hidden, 'R3b a replacement that really shipped AFTER the ticket was made is still hidden (and reported)');
   await b.close(); console.log(bad ? bad + ' FAILED' : 'ALL PASS'); process.exit(bad ? 1 : 0);

@@ -81,7 +81,7 @@ const STATUS = { checked_in: 'Checked In', in_progress: 'In Progress', pending_f
       s.status === 'Shipped' && !s.tracking && !s.confirmed_shipped_at && replacementAlreadyShipped(j, rows) === null);
   }
   const withProof = live.filter(x => x.status === 'Pending Final QC' && x.replacement_sn).filter(x => {
-    const s = rows.find(y => !y.voided && y.request_id !== x.request_id && (y.app_sn || '').toUpperCase() === x.replacement_sn.toUpperCase() && y.status === 'Shipped');
+    const s = rows.find(y => !y.voided && y.request_id !== x.request_id && (y.app_sn || '').toUpperCase() === x.replacement_sn.toUpperCase() && y.status === 'Shipped' && (!x.outgoing_service_job_id || String(y.clinic || '').trim().toLowerCase() === String(x.clinic || '').trim().toLowerCase()));
     return s && (s.tracking || s.confirmed_shipped_at);
   });
   console.log('        jobs whose replacement really shipped (tracking or scan): ' + withProof.length);
