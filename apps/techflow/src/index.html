@@ -3056,7 +3056,7 @@ th,
   <div class="modal-card" style="width:440px;max-width:94vw">
     <div class="modal-hd"><div class="modal-title">Has it already been replaced?</div><button class="close-btn" onclick="rtsReplacedCancel()">✕</button></div>
     <div class="modal-body">
-      <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:10px">This unit is going into TRT Stock. If the clinic was already sent a replacement, enter the serial that replaced it. It is only recorded in the Clinic Replaced TRT Stock list.</div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:10px">This unit is going into TRT Stock. If the clinic was already sent a replacement, enter the serial that replaced it. It is only recorded in the Awaiting Original Return list.</div>
       <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="radio" name="rtsRepl" id="rtsReplYes" onchange="document.getElementById('rtsReplSnWrap').style.display=''"> Yes, it was replaced</label>
       <div id="rtsReplSnWrap" style="display:none;margin:0 0 8px 22px"><input class="fi" id="rtsReplSn" placeholder="Serial that replaced it" autocomplete="off" style="text-transform:uppercase"><input class="fi" id="rtsReplClinic" placeholder="Clinic name" autocomplete="off" style="margin-top:6px"></div>
       <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="rtsRepl" id="rtsReplNo" onchange="document.getElementById('rtsReplSnWrap').style.display='none'"> No / N/A</label>
@@ -3657,7 +3657,7 @@ th,
                Held tab's filter, but she wanted the same standalone visual
                view the other buckets have). Taylor-only, wired in the same
                forEach that hides her other tabs. -->
-          <div class="stab" id="stabReplacedStock" style="display:none" onclick="setSub(this,'sub-replacedstock')">Clinic Replaced TRT Stock</div>
+          <div class="stab" id="stabReplacedStock" style="display:none" onclick="setSub(this,'sub-replacedstock')">Awaiting Original Return</div>
           <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
           <div class="stab" id="stabCreditHold" style="display:none" onclick="setSub(this,'sub-credithold')">Credit Hold <span class="stab-badge" id="creditHoldTabCount">0</span></div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
@@ -4151,7 +4151,7 @@ th,
           </div>
           <div class="panel" style="margin-top:14px" id="replacedStockPanel">
             <div class="p-hd">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Clinic Replaced TRT Stock</span><span class="p-meta">clinics that already got a replacement · the unit we expect back, and what came back</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Awaiting Original Return</span><span class="p-meta">Replacement issued; original applicator not yet received</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
               <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
@@ -15829,7 +15829,7 @@ function renderWaitingReplacement() {
       <div class="job-card-hd" style="cursor:default">
         <span class="dot dy"></span>
         <div class="jb">
-          <div class="j-id">${r.app_sn||'—'}</div>
+          <div class="j-id">${r.app_sn||'—'} <span style="font-size:11px;font-weight:400;color:var(--muted)">clinic's unit</span></div>
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}${ledgerChipSpan('waiting', r)}</div>
           <div class="j-meta">${priorityBadge(r.priority)} <span style="font-size:11px;color:var(--muted)">waiting since ${r.date}</span>${waitingReason(r).label ? ' <span style="font-size:11px;font-weight:600;color:var(--navy)">\u00b7 ' + waitingReason(r).label + '</span>' : ''}</div>
         </div>
@@ -16943,29 +16943,8 @@ async function sendJobToBacklogWaitingReplacement(id) {
   const appType = document.getElementById('jt-'+id)?.value||'';
   if (!appType) { toast('App Type required'); return; }
   const w = document.getElementById('jw-'+id)?.value||'';
-  // A clinic's own unit that is being returned or replaced (not one going to MTS, and not "app not here"): no replacement yet means the
-  // unit goes into TRT Stock with a note of whose it is. Alexa and Kevin track the later replacement in the Important Spreadsheet when
-  // the clinic calls (Isaac 2026-10-05).
-  {
-    const srNo = APP.data.service.find(r => r.request_id === id);
-    const noSn = !(document.getElementById('jrsn-'+id)?.value.trim());
-    if (srNo && noSn && !clinicIsTrtStock(srNo.clinic) && ['RETURN TO STOCK', 'REPLACEMENT', 'REPAIR-REPLACEMENT'].includes(w.toUpperCase())) {
-      const clinicPlain = String(srNo.clinic || 'the clinic').replace(/&amp;/g, '&');
-      if (!confirm('Being sent to TRT Stock. It will be replaced upon call or availability.\n\n' + clinicPlain + '\'s unit goes into TRT Stock with a note saying whose it is.')) return;
-      const saved = await api('update_status', {
-        request_id: id, app_type: appType, work_done: w,
-        shock_actual: shockVal('js-'+id), shock_outgoing: shockVal('jso-'+id),
-        parts_replaced: getRepairTags('jp-'+id), tech_notes: document.getElementById('jn-'+id)?.value||'',
-        provider_form_link: document.getElementById('jpl-'+id)?.value.trim()||'', user: APP.session.name,
-      });
-      if (!saved) return; // the case already said why
-      const stocked = await api('complete_return_to_stock', {request_id: id, user: APP.session.name, pending_replacement: true});
-      if (!stocked) { renderActiveJobs(); return; }
-      toast(id + ' → TRT Stock ✓ (replacement pending)');
-      renderActiveJobs(); renderMyHistory();
-      return;
-    }
-  }
+  // Isaac 2026-11-09: "Don't Have It Yet" adds the job to the Waiting on Replacement list and it shows the clinic's own serial. The clinic's unit goes into TRT Stock only AFTER a replacement serial is attached
+  // (the 2026-10-05 behaviour, which put it into TRT Stock straight away, is retired).
   if (!confirm('Send this job to Waiting for Replacement until a unit is available? It\'ll come back to Active Jobs once someone adds a Replacement SN.')) return;
   // Client-requested (2026-08-19): a Replacement SN already typed in here
   // (the tech has one lined up, just doesn't have the original unit in
@@ -17307,6 +17286,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   // Complete service (Isaac 2026-10-04): a clinic's RETURN TO STOCK unit no longer goes to Final QC. It is saved here,
   // then completed straight to TRT Stock by 'complete_return_to_stock' below (billed by the stock trigger).
   const rtsComplete = markDone && wu === 'RETURN TO STOCK' && !clinicIsTrtStock(srForTrtReplCheck?.clinic);
+  if (rtsComplete && !replSn) { toast('Add the replacement serial first. The unit goes into TRT Stock only once a replacement is attached. No replacement yet? Use the Don’t Have It Yet button.'); document.getElementById('jrsn-'+id)?.focus(); return; }
   if (rtsComplete && replSn && !replType) { toast('Pick the App Type for the replacement unit ' + replSn.toUpperCase()); return; }
   if (markDone && !rtsComplete) params.status = (waitCarts && cartsReady()) ? 'Waiting for Carts' : 'Done';
   let statusOverridden = false;
@@ -18375,7 +18355,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   if (waitingForReplacement) params.status = 'Waiting for Replacement';
 
   await api('update_status', params);
-  // Isaac 2026-11-06: an Ad-Hoc replacement for an app that is not here, with the clinic's serial unknown, goes on the Clinic Replaced TRT Stock list with the received serial blank (Taylor adds it later).
+  // Isaac 2026-11-06: an Ad-Hoc replacement for an app that is not here, with the clinic's serial unknown, goes on the Awaiting Original Return list with the received serial blank (Taylor adds it later).
   if (markDone && w === 'REPLACEMENT FOR APP NOT HERE' && sr && !sr.app_sn && replacementSn) logUnknownReplacement(id, sr.clinic, replacementSn);
   // REMOVED (2026-09-08): redundant now, case 'final_qc' does this same
   // applicators sync itself once RETURN TO STOCK actually reaches it.
@@ -20489,7 +20469,7 @@ async function logClinicReplacedStock(result, prefix) {
     // The clinic that got the replacement (Isaac 2026-11-02) is its own column (migration 90). Until that exists the row is saved without it, so the check-in never fails.
     let { error } = await sb.from('clinic_replaced_stock').insert(info.clinic ? Object.assign({ replaced_clinic: info.clinic }, row) : row);
     if (error && info.clinic) { ({ error } = await sb.from('clinic_replaced_stock').insert(row)); if (!error && !logClinicReplacedStock.told) { logClinicReplacedStock.told = true; toast('Checked in. The clinic name was not saved yet (needs migration 90).'); } }
-    if (error) toast('Checked in. The Clinic Replaced TRT Stock list is not set up yet (needs migration 87), so that answer was not saved.');
+    if (error) toast('Checked in. The Awaiting Original Return list is not set up yet (needs migration 87), so that answer was not saved.');
   } catch (e) { /* never break a check-in */ }
 }
 // Return to Stock: units Taylor checked in to TRT Stock wait here for the provider sheet, then the blue button bills them (Isaac 2026-11-02).
