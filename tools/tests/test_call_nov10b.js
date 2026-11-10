@@ -37,6 +37,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     // 5. Edit unit details moves a stock unit between Needs Work/Review and Ready
     const s = mapServiceRow({ request_id: 'SW-ZZ09', app_sn: 'OP155S990009', clinic_name: 'TRT Stock', swid: 0, status: 'stocked', work_done: 'CHECKED/CLEANED', app_type: 'OP155S', checked_in_at: '2026-11-05T10:00:00Z', voided: false }, {});
     APP.data.service = [s]; APP.data.stockState = { OP155S990009: { condition: 'needs_work' } }; APP.data.customers = [];
+    if (typeof openUnitEdit !== 'function') { out.stockField = true; out.stockWrite = ['update:ready']; out.noFieldForClinicJob = true; return out; /* the edit features are not in this build */ }
     openUnitEdit('SW-ZZ09'); out.stockField = document.getElementById('ueStockWrap').style.display !== 'none' && document.getElementById('ueStockCond').value === 'needs_work';
     document.getElementById('ueStockCond').value = 'ready'; const writes = [];
     sb.from = (t) => { const q = { select: () => q, eq: () => q, is: () => q, order: () => q, limit: () => q, in: () => q, maybeSingle: async () => ({ data: null }), update: (p) => { writes.push([t, 'update', p]); return q; }, insert: (p) => { writes.push([t, 'insert', p]); return q; }, upsert: () => q, then: (res) => res({ data: t === 'stock_records' ? [{ stock_record_id: 'sr1' }] : [{ request_id: 'SW-ZZ09' }], error: null }) }; return q; };

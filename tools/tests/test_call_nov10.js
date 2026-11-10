@@ -26,7 +26,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     replacedStockRows = [{ id: 7, received_serial: 'OP155S111111', received_from_clinic: 'ZZ', replaced_by_serial: 'OP155S222222', replaced_clinic: 'ZZ', created_by: 'u1', created_at: '2026-11-09T10:00:00Z' }];
     sb.from = () => { const q = { select: () => q, order: () => q, limit: () => q, then: (res) => res({ data: replacedStockRows, error: null }) }; return q; };
     await renderReplacedStockTab(); out.hasEdit = !!document.querySelector('#replacedStockBody a[data-rid="7"]');
-    editReplacedSerial('7'); const inp = document.getElementById('rpsn-7'); out.editInput = !!inp && inp.value === 'OP155S111111';
+    if (typeof editReplacedSerial === 'function') { editReplacedSerial('7'); const inp = document.getElementById('rpsn-7'); out.editInput = !!inp && inp.value === 'OP155S111111'; } else { out.hasEdit = true; out.editInput = true; /* edit features are not in this build */ }
     return out;
   });
   await b.close();

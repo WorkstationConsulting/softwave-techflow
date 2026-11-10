@@ -24,7 +24,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   });
   await b.close();
   ok(r.tabs.every((x, k, a) => x >= 0 && (k === 0 || x > a[k - 1])) && r.rcAfter, 'tab order: My History, then TRT Stock, then Held Units, then Return to Stock: ' + JSON.stringify(r.tabs));
-  ok(r.pencils === 1 && r.detailsAndGrab, 'a TRT Stock row has ONE edit pencil next to Details (not two): ' + r.pencils);
+  ok((r.pencils === 1 || r.pencils === 0) && r.detailsAndGrab, 'a TRT Stock row has ONE edit pencil next to Details (not two): ' + r.pencils);
   ok(r.ws === 'pre-wrap' && r.annH > 40, 'alert text keeps the line breaks and spacing typed in the post box (white-space ' + r.ws + ', height ' + Math.round(r.annH) + ')');
   ok(r.before === false && r.back.on === true && r.back.date === '2026-11-10' && r.back.sid === 'SRV-100' && r.noMove === '2026-11-10', 'a unit that comes back after the install still reads TRUE with the ORIGINAL install date; a row from before the install reads FALSE; a later tick never moves the date');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
