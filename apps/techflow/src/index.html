@@ -4147,6 +4147,7 @@ th,
           <div class="panel">
             <div class="p-hd">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock</span><span class="p-meta">waiting for the provider sheet · add the link, then bill</span><span class="p-meta mono" style="font-size:11px" id="rtsBillCount">0</span></div>
+              <input type="text" id="rtsSearch" placeholder="Search serial, clinic or replacement…" autocomplete="off" oninput="renderRtsBillTab()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:210px">
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Replacement</th><th>Reported shock</th><th>Actual shock *</th><th>Provider sheet link</th><th></th></tr></thead><tbody id="rtsBillBody"></tbody></table></div>
           </div>
@@ -20548,7 +20549,10 @@ function billingHoldReady() {
   return billingHoldProbe;
 }
 function rtsCameFrom(r) { const m = /Came from ([^|]+)/.exec((r && (r.check_in_notes || r.tech_notes)) || ''); return m ? m[1].trim() : ''; }
-function rtsWaitingRows(billedIds) { return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock'); }
+// Isaac 2026-11-10: a quick search on the Return to Stock tab. Matches the serial, the clinic it came from, and the replacement serial, in the waiting list, the history and Awaiting Original Return.
+function rtsSearchQ() { return (document.getElementById('rtsSearch')?.value || '').trim().toLowerCase(); }
+function rtsMatchesSearch(r, q) { if (!q) return true; q = String(q).toLowerCase().replace(/&amp;/g, '&'); return [r && r.app_sn, r && r.replacement_sn, r && r.clinic, rtsCameFrom(r)].some(v => String(v || '').toLowerCase().replace(/&amp;/g, '&').includes(q)); }
+function rtsWaitingRows(billedIds) { const q = rtsSearchQ(); return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock' && rtsMatchesSearch(r, q)); }
 // Isaac 2026-11-04: Taylor could not add the provider link to a unit that already had a billing line (Point Performance 7819: still on hold, billed with no link or shock count). A held unit now stays in this list
 // even when a billing line exists, so the link and the shock count can still be added; the row says the line already exists.
 // Every unit returned to TRT Stock, newest first, with where it stands (Isaac 2026-11-02: "RTS service history"). Click a row for the full popup.
@@ -20636,6 +20640,7 @@ async function renderRtsHistory() {
   try { renderReplacedStockTab(); } catch (e) { /* the merged replaced list never breaks Return to Stock */ }
   const body = document.getElementById('rtsHistBody'); if (!body) return;
   const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (r.work_done || '').toUpperCase() === 'RETURN TO STOCK' && clinicIsTrtStock(r.clinic))
+    .filter(r => rtsMatchesSearch(r, rtsSearchQ()))
     .sort((a, b) => (b.checked_in_at || b.date || '').localeCompare(a.checked_in_at || a.date || '')).slice(0, 100);
   const billed = new Set(), billedOn = {};
   // Isaac 2026-11-10: the accounting export dates a line by the day it was BILLED, not the day Taylor checked the unit in, so the history shows both and they can be matched.
@@ -20748,7 +20753,8 @@ async function renderReplacedStockTab() {
   const countEl = document.getElementById('replacedStockCount');
   if (error) { replacedStockRows = []; body.innerHTML = '<tr><td colspan="6" class="empty-state compact">This list needs one database step (migration 87) before it can show anything.</td></tr>'; if (countEl) countEl.textContent = '—'; return; }
   replacedStockRows = data || [];
-  const rows = replacedStockRows.filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q)));
+  const rq = rtsSearchQ();
+  const rows = replacedStockRows.filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q))).filter(r => !rq || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => String(v || '').toLowerCase().includes(rq)));
   if (countEl) countEl.textContent = String(replacedStockRows.length);
   body.innerHTML = rows.length ? rows.map(r => '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) + ' <a href="#" data-rid="' + escapeHtml(String(r.id)) + '" style="font-size:11px" onclick="editReplacedSerial(&quot;' + jsAttr(String(r.id)) + '&quot;);return false">Edit</a>' : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
 }
