@@ -2237,10 +2237,8 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .hf-btn { border: 0; background: var(--fill); color: var(--text2); border-radius: var(--r-pill); padding: 6px 13px; font-size: 12.5px; transition: background .15s var(--ease); }
 .hf-btn:hover { background: var(--fill-2); color: var(--text); }
 .hf-btn.on { background: var(--navy); color: var(--on-tint); }
-/* Isaac 2026-11-10: a part with a colour is filled with it in the job screen too; a chosen one gets a tick and a ring. */
-.hf-btn.hf-colored { background: var(--pc); border-color: var(--pc); color: #fff; }
-.hf-btn.hf-colored:hover { background: var(--pc); color: #fff; filter: brightness(1.08); }
-.hf-btn.hf-colored.on { background: var(--pc); border-color: var(--pc); color: #fff; box-shadow: 0 0 0 3px rgba(15,23,42,.55); font-weight: 700; }
+/* Isaac 2026-11-10: a part shows its colour only once it is clicked (chosen); the chosen one has a pure black outline (same 3px stroke), a tick, and its colour as fill. */
+.hf-btn.hf-colored.on { background: var(--pc); border-color: #000; color: #fff; box-shadow: 0 0 0 3px #000; font-weight: 700; }
 .hf-btn.hf-colored.on::before { content: "\2713"; margin-right: 4px; }
 .hs-stat { border: 0; background: var(--fill); font-size: 12.5px; padding: 4px 12px; }
 .search-input-wrap input { background: var(--fill); border: 1px solid transparent; transition: background .15s var(--ease), border-color .15s, box-shadow .15s; }
