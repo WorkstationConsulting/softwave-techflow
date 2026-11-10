@@ -5614,6 +5614,7 @@ th,
             </div>
             <div class="fg"><label class="fl">Check-in notes</label><textarea class="fi" id="ueNotes" rows="3" placeholder="For a TRT Stock unit with no origin, add: Came from (clinic name)"></textarea></div>
             <div class="fg"><label class="fl">Provider Form Link <span style="color:var(--faint);font-weight:400">(one link per unit)</span></label><input class="fi" id="ueProvider" placeholder="https://…" autocomplete="off"></div>
+            <div class="fg" id="ueStockWrap" style="display:none"><label class="fl">TRT Stock status <span style="color:var(--faint);font-weight:400">(Ready only once it has been checked)</span></label><select class="fi" id="ueStockCond"><option value="needs_work">Needs Work/Review</option><option value="ready">Ready</option></select></div>
             <div class="fg"><label class="fl">Move to</label><div style="display:flex;gap:8px"><select class="fi" id="ueMoveTo" style="flex:1"><option value="">Leave where it is</option><option value="NEEDS_SORTING">Needs Sorting</option><option value="READY">Ready Queue</option><option value="RTS">TRT Stock</option><option value="CREDIT_HOLD">Credit Hold</option><option value="OOO">Out of Order</option></select><button class="btn-p" style="margin:0" type="button" onclick="moveUnitFromPanel()">Move</button></div></div>
             <div style="font-size:11px;color:var(--faint);line-height:1.5">Doctor and email are saved on the clinic's customer record, so they change for every unit of this clinic. A new SWID must already be on file. Every change is written to the Audit Log.</div>
           </div>
@@ -6140,6 +6141,7 @@ th,
             <div class="p-hd"><span class="p-title">Parts Replaced / Reason</span><span class="p-meta" id="repairPartsCount">—</span></div>
             <div style="padding:12px;display:flex;gap:8px">
               <input class="fi" id="newRepairPartInput" placeholder="e.g. new-part-name" style="flex:1">
+              <select class="fi" id="newRepairPartGroup" title="Group (you can also drag it later)" style="width:auto"><option value="">Group: automatic</option><option>Motor</option><option>Push-Button</option><option>Pressure Sensor</option><option>Housing / Structural</option><option>Electrode / Other</option></select>
               <button class="tb-btn dark" onclick="addRepairPartUi()">+ Add</button>
             </div>
             <div id="repairPartsList" style="padding:0 12px 12px;display:flex;flex-wrap:wrap;gap:6px"></div>
@@ -10420,12 +10422,15 @@ function recordAuditExport(rangeStart, rangeEnd, exportType='audit_log') {
 // session here (they change rarely, unlike service_requests) and
 // re-fetched after an admin adds/deactivates one from Team Management.
 async function refreshWorkTypesAndParts() {
-  const [{ data: types }, { data: parts }] = await Promise.all([
+  const [{ data: types }, partsRes] = await Promise.all([
     sb.from('work_types').select('name').eq('active', true).order('name'),
-    sb.from('repair_parts').select('name').eq('active', true).order('name'),
+    sb.from('repair_parts').select('name,part_group,color').eq('active', true).order('name'),
   ]);
+  let parts = partsRes.data;
+  if (partsRes.error) { const plain = await sb.from('repair_parts').select('name').eq('active', true).order('name'); parts = plain.data; }   // part_group/color do not exist yet (migration 92)
   APP.data.workTypes = (types||[]).map(t=>t.name);
   APP.data.repairParts = (parts||[]).map(p=>p.name);
+  APP.data.partMeta = {}; (parts||[]).forEach(p => { APP.data.partMeta[p.name] = { group: p.part_group || '', color: p.color || '' }; });
   renderWorkDoneSelects();
 }
 // Both Quick Update's and every Active Jobs card's Work Done <select> get
@@ -15050,11 +15055,11 @@ async function advanceStockCondition(appSn, condition, close) {
   const nowIso = new Date().toISOString();
   if (open && open.length) {
     const patch = { condition }; if (close) patch.exited_at = nowIso;
-    sb.from('stock_records').update(patch).eq('stock_record_id', open[0].stock_record_id).then(()=>{});
+    await sb.from('stock_records').update(patch).eq('stock_record_id', open[0].stock_record_id);   // awaited, so a screen that refreshes straight after sees the new condition
   } else {
     const row = { app_sn:appSn, condition, source:'manual', entered_by:APP.session.user_id };
     if (close) row.exited_at = nowIso;
-    sb.from('stock_records').insert(row).then(()=>{});
+    await sb.from('stock_records').insert(row);
   }
 }
 // Phase 2 (2026-09-08, Workflow Refactor): condition label/badge for a
@@ -15111,7 +15116,7 @@ function renderTrtStockTab() {
         ${stockReviewNoteHtml(r)}
         <div onclick="event.stopPropagation()">${trtStockShockEditHtml(r)}</div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()"><button type="button" style="width:auto;height:auto;min-width:0;white-space:nowrap;display:inline-flex;align-items:center;font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border:1px solid var(--navy);border-radius:var(--r-sm);color:var(--navy);background:var(--panel);cursor:pointer" title="What the last tech did and any notes they left" onclick="event.stopPropagation();showTrtLastWork('${jsAttr(r.request_id)}')">Details</button>${unitEditPencil(r.request_id)}<button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button></div>
+      <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()">${canEditUnitDetails() ? unitEditPencil(r.request_id) : ''}<button type="button" style="width:auto;height:auto;min-width:0;white-space:nowrap;display:inline-flex;align-items:center;font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border:1px solid var(--navy);border-radius:var(--r-sm);color:var(--navy);background:var(--panel);cursor:pointer" title="What the last tech did and any notes they left" onclick="event.stopPropagation();showTrtLastWork('${jsAttr(r.request_id)}')">Details</button>${unitEditPencil(r.request_id)}<button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button></div>
     </div>`;
   // Ready vs Needs Work (Isaac 2026-11-03, since stock no longer goes to MTS). The condition comes from the unit's stock record; a unit
   // with no record, or on hold / allocated, is listed last rather than guessed into one of the two.
@@ -16010,7 +16015,9 @@ async function hydrateDesignUpdateBoxes(jobs) {
 // Read the ticks BEFORE the save round trip: the card re-renders (or is removed
 // entirely on Transfer) as soon as the save lands, taking the checkboxes with it.
 // null = no editable boxes on screen, so there is nothing to record.
-function collectDesignUpdateChoices(id) {
+// Isaac 2026-11-10: choosing the "pressure sensor w/ oil" part counts as the pressure-sensor-with-oil install: it is recorded on the serial (TRUE, with the service completed date) when the service is completed, the same record the checkbox makes.
+const OIL_SENSOR_TAG = /pressure[\s_-]*sensor[^,]*oil|oil[^,]*pressure[\s_-]*sensor/i;
+function collectDesignUpdateChoices(id, complete) {
   const out = {};
   let any = false;
   for (const p of DESIGN_UPDATE_PARTS) {
@@ -16019,6 +16026,7 @@ function collectDesignUpdateChoices(id) {
     out[p.key] = !!el.checked;
     any = true;
   }
+  if (complete && designUpdatesAvailable === true && OIL_SENSOR_TAG.test(getRepairTags('jp-' + id))) { out.pressure_sensor_oil = true; any = true; }
   return any ? out : null;
 }
 // Called after a save has succeeded. A failure here must never undo or block
@@ -16254,7 +16262,7 @@ async function renderActiveJobs() {
     // El_Pos (Recharge Sheet §12) captured here for REFURB work, carried
     // through automatically when this job's Recharge Draft gets filled
     // (see rcFillFromDraft) instead of needing to be re-typed there.
-    const needsElPos = currentWork === 'REFURB' || currentWork === 'REPAIR-REFURB';
+    const needsElPos = refurbWorkFor(currentWork, r.work_performed);
     // Client-requested (2026-09-02 call): the 100% quick-fill only makes
     // sense for 100-series (non-S) app types -- same distinction
     // autoFillOutgoingShockPct already draws for Outgoing Shock Count
@@ -16918,7 +16926,7 @@ function onInlineWorkChange(id) {
   if (outgoingCol) outgoingCol.style.display = showOutgoingCol ? 'block' : 'none';
   if (colsWrap) colsWrap.classList.toggle('single-col', !showOutgoingCol);
   const elPosWrap = document.getElementById('jelpos-wrap-'+id);
-  const needsElPosNow = (w === 'REFURB' || w === 'REPAIR-REFURB');
+  const needsElPosNow = refurbWorkFor(w, document.getElementById('jwp-'+id)?.value);
   if (elPosWrap) elPosWrap.style.display = needsElPosNow ? 'block' : 'none';
   const recharge2Wrap = document.getElementById('jrecharge2-wrap-'+id);
   if (recharge2Wrap) recharge2Wrap.style.display = needsElPosNow ? 'grid' : 'none';
@@ -17078,7 +17086,7 @@ async function completeInternalStock(id, waitingParts) {
   // physical readings the tech has in hand right now, satisfied either
   // by typing them here directly or by having already filled them out
   // on the Recharge Sheet screen instead (hasRechargeSheet below).
-  if (!waitingParts && ['REFURB','REPAIR-REFURB'].includes(w)) {
+  if (!waitingParts && refurbWorkFor(w, document.getElementById('jwp-'+id)?.value)) {
     const r = APP.data.service.find(x => x.request_id === id);
     const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', r?.app_sn || '').limit(1);
     const hasRechargeSheet = !!(rrExisting && rrExisting.length);
@@ -17091,7 +17099,7 @@ async function completeInternalStock(id, waitingParts) {
   if (btn?.disabled) return;
   const origText = btn?.textContent;
   if (btn) { btn.disabled = true; btn.textContent = 'Completing…'; }
-  const designChoices = collectDesignUpdateChoices(id);
+  const designChoices = collectDesignUpdateChoices(id, !waitingParts);
   try {
     const result = await api('complete_internal_stock', {
       request_id: id, app_type: appType, work_done: w,
@@ -17222,7 +17230,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   const electrodeSnVal = document.getElementById('jelecsn-'+id)?.value.trim() || '';
   const ref110Val = document.getElementById('jref110-'+id)?.value.trim() || '';
   const ref1116Val = document.getElementById('jref1116-'+id)?.value.trim() || '';
-  if (markDone && ['REFURB','REPAIR-REFURB'].includes(wu)) {
+  if (markDone && refurbWorkFor(wu, document.getElementById('jwp-'+id)?.value)) {
     // Actual Shock Count added 2026-09-29 (Isaac: "make all the other fields
     // mandatory like the el POS") -- it was the one recharge figure on this
     // card with no guard, and the one sitting empty in his screenshot.
@@ -17405,7 +17413,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   if (inlineSaveBtn) { inlineSaveBtn.disabled = true; inlineSaveBtn.dataset.origText = inlineSaveBtn.textContent; inlineSaveBtn.textContent = markDone ? 'Sending…' : 'Saving…'; }
   // Isaac 2026-09-28: read the design-update ticks now -- the card re-renders
   // (or disappears on Transfer) as soon as the save lands.
-  const designChoices = collectDesignUpdateChoices(id);
+  const designChoices = collectDesignUpdateChoices(id, !!markDone);
   const result = await api('update_status', params);
   if (!result) {
     // No re-render on this path (nothing changed), so the disabled state
@@ -17444,7 +17452,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   // required-field validation above for where these values came from.
   // Skips if one's already sitting there for this exact serial (avoids a
   // duplicate if the tech saves/transfers more than once).
-  if (markDone && ['REFURB','REPAIR-REFURB'].includes(wu)) {
+  if (markDone && refurbWorkFor(wu, document.getElementById('jwp-'+id)?.value)) {
     const rrSr = APP.data.service.find(r => r.request_id === id);
     const { type: rrType, serial: rrSerial } = rcParseAppSn(rrSr?.app_sn);
     const { data: rrExisting } = await sb.from('recharge_generations').select('id').eq('app_sn', rrSr?.app_sn || '').eq('status', 'pending_electrical_safety').limit(1);
@@ -17721,6 +17729,12 @@ function deriveWorkPerformedOutcome(workDone, techNotes) {
 // work_done label so every existing screen/badge/KPI/export that still
 // reads work_done keeps working completely unchanged. Exact mapping from
 // the refactor spec's own §5/§6 tables.
+// Isaac 2026-11-10: an Upgrade with Refurb work selected is a refurbishment too, so it asks for El_Pos, the reference drives and the shock count, and its Recharge Sheet is drafted like any refurb (the Recharge Sheet section 4 shots take the actual shock count).
+// wp is the Work Performed picker value (refurb / repair_refurb). A plain Refurb or Repair-Refurb is unchanged.
+function refurbWorkFor(w, wp) {
+  const u = String(w || '').toUpperCase();
+  return u === 'REFURB' || u === 'REPAIR-REFURB' || (u === 'UPGRADE TO' && (wp === 'refurb' || wp === 'repair_refurb'));
+}
 function legacyWorkDoneFromParts(workPerformed, outcome, shipmentContext) {
   const isRealWork = workPerformed === 'refurb' || workPerformed === 'repair' || workPerformed === 'repair_refurb';
   if (outcome === 'to_mts') return 'REPAIR-SENT TO MTS';
@@ -17867,14 +17881,14 @@ function applyReplacementTypeOptions(selectEl, workDone) {
 // silently drop any tag an admin adds later into no group at all.
 const REPAIR_TAG_GROUPS = [
   { label: 'Motor', match: /motor/i },
-  { label: 'Push-Button', match: /push-?button/i },
-  { label: 'Pressure Sensor', match: /pressure-?sensor/i },
+  { label: 'Push-Button', match: /push[\s_-]*button/i },
+  { label: 'Pressure Sensor', match: /pressure[\s_-]*sensor/i },
   { label: 'Housing / Structural', match: /housing|reflector|strain-relief|water-hose|hyplug/i },
   { label: 'Electrode / Other', match: /.*/ }, // catch-all -- must stay last
 ];
 function repairTagChipsHtml(selectedCsv, containerId) {
   const selected = new Set((selectedCsv||'').split(',').map(s=>s.trim()).filter(Boolean));
-  const chip = tag => `<button type="button" class="hf-btn ${selected.has(tag)?'on':''}" data-tag="${tag}" onclick="toggleRepairTagChip(this,'${containerId}')" style="margin:0 4px 4px 0">${tag}</button>`;
+  const chip = tag => `<button type="button" class="hf-btn ${selected.has(tag)?'on':''}" data-tag="${tag}" onclick="toggleRepairTagChip(this,'${containerId}')" style="margin:0 4px 4px 0${partColorOf(tag) ? ';border-left:5px solid ' + partColorOf(tag) : ''}">${tag}</button>`;
   const allTags = APP.data.repairParts||[];
   // "no problem found" is conceptually different from every real part tag
   // (it's the "nothing was wrong" flag this app already treats as
@@ -17884,8 +17898,8 @@ function repairTagChipsHtml(selectedCsv, containerId) {
   const groupable = allTags.filter(t => t !== 'no-problem-found');
   const groups = REPAIR_TAG_GROUPS.map(g => ({ label: g.label, tags: [] }));
   groupable.forEach(tag => {
-    const group = groups.find((g, i) => REPAIR_TAG_GROUPS[i].match.test(tag));
-    (group || groups[groups.length-1]).tags.push(tag);
+    const gi = REPAIR_TAG_GROUPS.findIndex(g => g.label === partGroupOf(tag));
+    groups[gi < 0 ? groups.length - 1 : gi].tags.push(tag);
   });
   const groupsHtml = groups.filter(g => g.tags.length).map(g =>
     `<div style="margin-bottom:4px"><div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin:6px 0 3px">${g.label}</div>${g.tags.map(chip).join('')}</div>`
@@ -17925,6 +17939,7 @@ function toggleRepairTagChip(el, containerId) {
     }
   }
   el.classList.toggle('on');
+  if (OIL_SENSOR_TAG.test(el.dataset.tag || '')) { const jid = containerId.replace(/^jp-/, ''); const cb = document.getElementById('jdu-pressure_sensor_oil-' + jid); if (cb && !cb.disabled) { cb.checked = el.classList.contains('on'); try { onDesignUpdateChange(jid); } catch (e) {} } }
 }
 function getRepairTags(containerId) {
   return [...document.querySelectorAll('#'+containerId+' .hf-btn.on')].map(el => el.dataset.tag).join(', ');
@@ -22952,8 +22967,35 @@ function renderWorkTypesAndPartsAdmin() {
   if (rpEl) {
     const parts = APP.data.repairParts||[];
     if (rpCountEl) rpCountEl.textContent = parts.length+' active';
-    rpEl.innerHTML = parts.map(t => `<span class="hf-btn on" style="display:inline-flex;align-items:center;gap:6px">${t}<button type="button" title="Remove" onclick="removeRepairPartUi('${t.replace(/'/g,"\\'")}')" style="background:none;border:none;color:inherit;cursor:pointer;font-weight:700;padding:0;font-size:13px">✕</button></span>`).join('') || '<span style="color:var(--faint);font-size:11px">None active</span>';
+    rpEl.innerHTML = parts.length ? REPAIR_TAG_GROUPS.map(g => { const inGroup = parts.filter(x => partGroupOf(x) === g.label); return `<div data-group="${escapeHtml(g.label)}" ondragover="event.preventDefault()" ondrop="partDrop(event, this.dataset.group)" style="flex:1 1 100%;border:1px dashed var(--border);border-radius:8px;padding:6px 8px;margin-bottom:2px"><div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin-bottom:4px">${escapeHtml(g.label)} · ${inGroup.length}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${inGroup.map(partChipAdminHtml).join('') || '<span style="color:var(--faint);font-size:11px">Drag a part here</span>'}</div></div>`; }).join('') : '<span style="color:var(--faint);font-size:11px">None active</span>';
   }
+}
+// Parts: group and colour (Isaac 2026-11-10 call). The group a part sits in, and its colour, are saved on repair_parts (part_group, color; migration 92). Until that is run the keyword grouping is used and the Team screen says so.
+const PART_COLORS = ['#1f8a4c', '#2563eb', '#d97706', '#c0392b', '#7c3aed'];
+function partGroupOf(tag) {
+  const meta = (APP.data.partMeta || {})[tag] || {};
+  if (meta.group && REPAIR_TAG_GROUPS.some(g => g.label === meta.group)) return meta.group;
+  const g = REPAIR_TAG_GROUPS.find(x => x.match.test(tag));
+  return g ? g.label : REPAIR_TAG_GROUPS[REPAIR_TAG_GROUPS.length - 1].label;
+}
+function partColorOf(tag) { const c = ((APP.data.partMeta || {})[tag] || {}).color || ''; return PART_COLORS.includes(c) ? c : ''; }
+async function savePartMeta(name, patch) {
+  const { error } = await sb.from('repair_parts').update(patch).eq('name', name);
+  if (error) { toast((error.code === '42703' || /part_group|color/.test(error.message || '')) ? 'Groups and colours need one database step first (migration 92). Nothing was changed.' : friendlyError(error, 'Could not save')); return false; }
+  APP.data.partMeta = APP.data.partMeta || {}; const m = APP.data.partMeta[name] = APP.data.partMeta[name] || {};
+  if (patch.part_group !== undefined) m.group = patch.part_group || ''; if (patch.color !== undefined) m.color = patch.color || '';
+  return true;
+}
+async function setPartGroup(name, group) { if (!REPAIR_TAG_GROUPS.some(g => g.label === group)) return; if (await savePartMeta(name, { part_group: group })) { toast(name + ' moved to ' + group); renderWorkTypesAndPartsAdmin(); } }
+async function setPartColor(name, color) { partPickerFor = null; if (await savePartMeta(name, { color: color || null })) renderWorkTypesAndPartsAdmin(); else renderWorkTypesAndPartsAdmin(); }
+let partPickerFor = null;
+function togglePartColorPicker(name) { partPickerFor = partPickerFor === name ? null : name; renderWorkTypesAndPartsAdmin(); }
+function partDragStart(ev, name) { try { ev.dataTransfer.setData('text/plain', name); ev.dataTransfer.effectAllowed = 'move'; } catch (e) {} }
+function partDrop(ev, group) { ev.preventDefault(); let name = ''; try { name = ev.dataTransfer.getData('text/plain'); } catch (e) {} if (name) setPartGroup(name, group); }
+function partChipAdminHtml(t) {
+  const col = partColorOf(t), n = escapeHtml(t);
+  const picker = partPickerFor === t ? '<span style="display:inline-flex;gap:4px;margin-left:2px">' + PART_COLORS.map(c => '<button type="button" title="Use this colour" data-name="' + n + '" data-color="' + c + '" onclick="setPartColor(this.dataset.name, this.dataset.color)" style="width:16px;height:16px;border-radius:50%;background:' + c + ';border:1px solid #0003;padding:0;cursor:pointer"></button>').join('') + '<button type="button" data-name="' + n + '" data-color="" onclick="setPartColor(this.dataset.name, this.dataset.color)" style="font-size:10px;padding:0 4px;border:1px solid currentColor;border-radius:8px;background:none;color:inherit;cursor:pointer">none</button></span>' : '';
+  return '<span class="hf-btn on" draggable="true" data-name="' + n + '" ondragstart="partDragStart(event, this.dataset.name)" style="display:inline-flex;align-items:center;gap:6px;cursor:grab;' + (col ? 'border-left:5px solid ' + col + ';' : '') + '">' + n + '<button type="button" title="Pick a colour" data-name="' + n + '" onclick="togglePartColorPicker(this.dataset.name)" style="width:14px;height:14px;border-radius:50%;border:1px solid currentColor;background:' + (col || 'transparent') + ';padding:0;cursor:pointer"></button><button type="button" title="Remove" data-name="' + n + '" onclick="removeRepairPartUi(this.dataset.name)" style="background:none;border:none;color:inherit;cursor:pointer;font-weight:700;padding:0;font-size:13px">✕</button>' + picker + '</span>';
 }
 async function addWorkTypeUi() {
   const input = document.getElementById('newWorkTypeInput');
@@ -22976,7 +23018,9 @@ async function addRepairPartUi() {
   const input = document.getElementById('newRepairPartInput');
   const name = input.value.trim();
   if (!name) { toast('Enter a part name'); return; }
-  const result = await api('add_repair_part', {name});
+  const grp = document.getElementById('newRepairPartGroup')?.value || '';
+  const result = await api('add_repair_part', {name, part_group: grp});
+  if (result && grp && !((APP.data.partMeta || {})[name] || {}).group) await savePartMeta(name, { part_group: grp });
   if (!result) return;
   input.value = '';
   toast(`${name} added`);
@@ -26146,6 +26190,10 @@ function openUnitEdit(id) {
   document.getElementById('ueClinic').value = o.clinic; document.getElementById('ueDoctor').value = o.doctor; document.getElementById('ueEmail').value = o.email;
   document.getElementById('ueSwid').value = o.swid; document.getElementById('ueSn').value = o.sn; document.getElementById('ueNotes').value = o.notes; document.getElementById('ueProvider').value = o.provider;
   const mv = document.getElementById('ueMoveTo'); if (mv) mv.value = '';
+  // Isaac 2026-11-10: a unit in TRT Stock can be moved between Needs Work/Review and Ready from here.
+  const stockWrap = document.getElementById('ueStockWrap'), stockSel = document.getElementById('ueStockCond');
+  const inStock = r.status === 'TRT Stock'; if (stockWrap) stockWrap.style.display = inStock ? '' : 'none';
+  const curCond = ((APP.data.stockState || {})[r.app_sn] || {}).condition || ''; unitEditOrig.stockCond = inStock ? (curCond === 'ready' ? 'ready' : 'needs_work') : ''; if (stockSel && inStock) stockSel.value = unitEditOrig.stockCond;
   document.getElementById('unitEditModal').classList.add('show');
 }
 async function moveUnitFromPanel() {
@@ -26191,6 +26239,8 @@ async function saveUnitEdit() {
     if (effSwid && Object.keys(custPatch).length) { const { error: ce } = await sb.from('customers').update(custPatch).eq('swid', effSwid); if (ce) toast(friendlyError(ce, 'Saved the unit, but the clinic record (doctor/email) did not update')); }
     const changes = [];
     [['Clinic', o.clinic, clinic], ['Doctor', o.doctor, doctor], ['Email', o.email, email], ['SWID', o.swid, swidNum != null ? String(swidNum) : o.swid], ['Serial', o.sn, sn], ['Notes', o.notes, notes], ['Provider form', o.provider, provider]].forEach(([k, a, b]) => { if (a !== b) changes.push(k + ': "' + a + '" \u2192 "' + b + '"'); });
+    const stockNow = (document.getElementById('ueStockWrap') && document.getElementById('ueStockWrap').style.display !== 'none') ? document.getElementById('ueStockCond').value : '';
+    if (stockNow && stockNow !== o.stockCond) { await advanceStockCondition(sn, stockNow); changes.push('TRT Stock status ' + (o.stockCond === 'ready' ? 'Ready' : 'Needs Work/Review') + ' \u2192 ' + (stockNow === 'ready' ? 'Ready' : 'Needs Work/Review')); }
     await logAudit('void', 'Unit details edited', id + ' \u00b7 ' + (changes.join(' \u00b7 ') || 'no change'), id, sn, APP.session.name);
     toast(changes.length ? id + ' updated' : 'Nothing changed');
     closeModal('unitEditModal');
