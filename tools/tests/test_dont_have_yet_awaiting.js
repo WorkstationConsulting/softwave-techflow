@@ -27,7 +27,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const w = mapServiceRow({ request_id: 'SW-ZZ2', app_sn: 'OP155S990002', clinic_name: 'ZZ Clinic', swid: 99999, status: 'waiting_replacement', technician: 'u-1', work_done: 'RETURN TO STOCK', app_type: '350 S APP', checked_in_at: new Date().toISOString(), voided: false, priority: 'regular' }, {});
     w.technician = 'Tech One'; APP.data.service.push(w); renderWaitingReplacement();
     out.waitCard = (document.getElementById('waitingReplacementList') || document.body).innerHTML.includes('OP155S990002') && document.body.innerHTML.includes("clinic's unit");
-    out.tabLabel = document.getElementById('stabReplacedStock').textContent.trim(); out.panel = document.body.innerHTML;
+    out.tabLabel = document.getElementById('stabReplacedStock') ? document.getElementById('stabReplacedStock').textContent.trim() : (document.querySelector('#replacedStockPanel .p-title') || {}).textContent.trim(); // the list lives inside Return to Stock now out.panel = document.body.innerHTML;
     return out;
   });
   await b.close();
