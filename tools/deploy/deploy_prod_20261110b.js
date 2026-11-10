@@ -3,7 +3,7 @@ const TOKEN = require(path.resolve(__dirname, '../../tools/lib/env')).vercelToke
 const TEAM = 'team_LqzcFNo18i6Yx56ytg42feYA', PROJECT = 'prj_xPYu3hlemwuumQ2TBn1aXO5Z5r9V';
 const HOST = 'techflow.workstationconsulting.com';
 const EXPECT_LIVE = 'dd583f0aa1deefd1e00fe90053b60ff5bdaa8ee96fe4894d7b3d865561e26bf0';
-const EXPECT_PATCH = '960864b7275abe590b46f68ad5c477fd069cf28f7e44d364753e90c9b4564587';
+const EXPECT_PATCH = '997489d452f371343988b7014f2e8ea08d3ee854330d21913c570cf0979086e2';
 const PREVIOUS = 'dpl_CAjKyJGKQeZydqK3ULSXo4aoXBbr';
 const DRY = process.argv.includes('--dry');
 const H = { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' };
@@ -20,7 +20,7 @@ const live = async () => Buffer.from(await (await fetch('https://' + HOST + '/?x
   const body = { name: 'softwave-techflow', project: PROJECT, target: 'production',
     files: [{ file: 'apps/techflow/src/index.html', data: patch.toString('base64'), encoding: 'base64' }],
     projectSettings: { framework: null, buildCommand: null, installCommand: null, outputDirectory: null, devCommand: null },
-    meta: { note: 'production patch 2026-11-10b alert formatting and 3000 character limit' } };
+    meta: { note: 'production patch 2026-11-10b alert formatting and 500 word limit' } };
   const r = await fetch(`https://api.vercel.com/v13/deployments?teamId=${TEAM}&forceNew=1&skipAutoDetectionConfirmation=1`, { method: 'POST', headers: H, body: JSON.stringify(body) });
   const j = await r.json();
   if (!r.ok) { console.log('FAILED', r.status, JSON.stringify(j).slice(0, 500)); process.exit(1); }

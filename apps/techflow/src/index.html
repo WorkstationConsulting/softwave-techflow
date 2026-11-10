@@ -3365,7 +3365,7 @@ th,
         </div>
       </div>
       <div class="fg"><label class="fl">Title *</label><input class="fi" id="annTitle" placeholder="e.g. AC repair tomorrow 2pm — side door access only" maxlength="120"></div>
-      <div class="fg"><label class="fl">Details (optional)</label><textarea class="note-area" id="annBody" placeholder="Any extra context techs should know... (use **bold**, start a line with - for a bullet)" maxlength="3000"></textarea></div>
+      <div class="fg"><label class="fl">Details (optional)</label><textarea class="note-area" id="annBody" placeholder="Any extra context techs should know... (use **bold**, start a line with - for a bullet)" maxlength="6000" oninput="annBodyWordLimit(this)"></textarea><div id="annBodyCount" style="font-size:11px;color:var(--muted);text-align:right;margin-top:3px">0 / 500 words</div></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div class="fg" style="margin:0"><label class="fl">Stays up for</label>
           <select class="fi" id="annDuration">
@@ -13687,6 +13687,12 @@ async function loadMovementHistory(elId, sn, ids) {
 }
 
 // Isaac 2026-11-10: a posted alert keeps what was typed. Line breaks and spacing are kept by the .ann-body style; **text** is bold; a line that starts with "- " or "* " becomes a bullet. Everything else is escaped as before.
+// Isaac 2026-11-10: the Details box stops at 500 words (it used to stop at 500 characters). It keeps the text as typed and shows how many words are left.
+const ANN_MAX_WORDS = 500;
+function annBodyWordLimit(el) {
+  if (!el) return; const re = /\S+/g; let m, n = 0, end = -1; while ((m = re.exec(el.value))) { n++; if (n === ANN_MAX_WORDS) end = m.index + m[0].length; if (n > ANN_MAX_WORDS) { el.value = el.value.slice(0, end); n = ANN_MAX_WORDS; break; } }
+  const c = document.getElementById("annBodyCount"); if (c) { c.textContent = n + " / " + ANN_MAX_WORDS + " words"; c.style.color = n >= ANN_MAX_WORDS ? "var(--danger)" : "var(--muted)"; }
+}
 function annFormatBody(s) { let t = escapeHtml(String(s || "")); t = t.replace(/^(\s*)[-*] /gm, "$1• "); t = t.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>"); return t; }
 async function renderAnnouncements() {
   // Show "+ Post" button only to admin role
@@ -13851,7 +13857,7 @@ function relTime(ts) {
 
 function openAnnounceModal() {
   document.getElementById('annTitle').value = '';
-  document.getElementById('annBody').value = '';
+  document.getElementById('annBody').value = ''; annBodyWordLimit(document.getElementById('annBody'));
   document.getElementById('annDuration').value = '24';
   document.getElementById('annPin').checked = false;
   document.querySelector('input[name="annType"][value="info"]').checked = true;
