@@ -3703,7 +3703,7 @@ th,
                inline banner here now. -->
           <div class="sh" style="margin-top:0">Stats · Today</div>
           <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:18px" id="myStats"></div>
-          <div class="p-title" style="margin:22px 0 10px;display:flex;align-items:center;gap:8px">Active Jobs <button type="button" class="tb-btn" id="faqBtn" title="What do the TRT Stock outcomes and buttons do?" aria-label="Help: how outcomes work" onclick="document.getElementById('faqModal').classList.add('show')" style="width:22px;height:22px;padding:0;border-radius:50%;font-size:12px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center">?</button></div>
+          <div class="p-title" style="margin:22px 0 10px;display:flex;align-items:center;gap:8px">Active Jobs <button type="button" class="tb-btn" id="faqBtn" title="What do the outcomes and buttons do?" aria-label="FAQ: how outcomes work" onclick="document.getElementById('faqModal').classList.add('show')" style="height:24px;padding:0 10px 0 4px;border-radius:12px;font-size:12px;font-weight:600;line-height:1;display:inline-flex;align-items:center;gap:6px"><span style="width:16px;height:16px;border-radius:50%;background:var(--navy);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">?</span>FAQ</button></div>
           <div id="activeJobs"></div>
           <!-- Isaac 2026-10-19: my own waiting replacements, then a drop-down of what the other techs are waiting on, any tech can pick one up. Under Active Jobs, as before. The sidebar item "Replacements" scrolls here. -->
           <div id="waitSearchRow" style="display:none;justify-content:flex-end;margin-top:14px"><input class="fi" id="waitSearch" type="search" autocomplete="off" placeholder="Search serial or clinic" aria-label="Search the waiting replacements by serial or clinic" oninput="setWaitSearch(this.value)"></div>
@@ -5635,15 +5635,22 @@ th,
         <div class="modal-card" style="width:620px;max-width:94vw">
           <div class="modal-hd"><div class="modal-title">TechFlow FAQ</div><button class="close-btn" onclick="closeModal('faqModal')">✕</button></div>
           <div class="modal-body" style="max-height:70vh;overflow:auto;font-size:13px;line-height:1.55">
-            <div style="font-weight:700;color:var(--navy);margin:2px 0 6px">TRT Stock outcomes</div>
-            <div style="margin-bottom:10px"><b>Service Complete - Back to Stock</b><br>Select when an app has no issues and is complete to 100%, ready to go back to our stock for use as a replacement.</div>
-            <div style="margin-bottom:10px"><b>Waiting for Parts from MTS - Back to Stock</b><br>Select when the app is faulty, not at 100%, or can't be fixed due to no parts or a repeated issue. It goes to Needs Work/Review, and the note you leave shows in red for the next person.</div>
-            <div style="margin-bottom:10px"><b>Upgrade</b> and <b>Scrap</b><br>Upgrade works like Service Complete. Scrap is for an app that is not repairable. It is put under Scrap after approval from the service manager (Terrence).</div>
-            <div style="margin-bottom:14px"><b>Don't Have It Yet button</b><br>Select when you don't have a replacement SN for the current job. The clinic is added to the Waiting on Replacements list below your active jobs, showing the clinic's own serial. The clinic's unit goes into TRT Stock only after a replacement SN is attached.</div>
-            <div style="font-weight:700;color:var(--navy);margin:2px 0 6px">Clinic job outcomes</div>
-            <div style="margin-bottom:10px"><b>Replacement</b><br>You can only add a serial that is in TRT Stock and marked Ready. Before adding one, check it is under Ready in the TRT Stock list. If it is not, grab it, inspect or service it and complete it first, then use it as the replacement.</div>
-            <div style="margin-bottom:10px"><b>Replacement for App not here</b><br>Use when replacing a clinic whose app is not here and we are waiting on their app back. It goes under Awaiting Original Return (Replacement issued; original applicator not yet received) until the original arrives, when Taylor adds or corrects the serial and returns the unit to stock.</div>
-            <div style="margin-bottom:4px"><b>Scrap</b><br>Use when the app is not repairable. You can add a replacement SN for the clinic. It goes under Scrap after approval from the service manager (Terrence).</div>
+            <div style="font-weight:700;color:var(--navy);margin:2px 0 6px">Service Completion</div>
+            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Waiting on Carts:</b> Use for regular completed service jobs. Place the applicator on the Waiting on Carts rack for the person responsible for adding carts.</div>
+            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Transfer to Final:</b> Use for important service jobs only. The technician must personally place the completed applicator on the Final QC rack.</div>
+            <div style="font-weight:700;color:var(--navy);margin:14px 0 6px">TRT Stock Outcomes</div>
+            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Service Complete &ndash; Back to Stock:</b> Select when the applicator is fully serviced, has no issues, and is 100% ready for replacement use.</div>
+            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Waiting for Parts from MTS &ndash; Back to Stock:</b> Select when the applicator is faulty, incomplete, or cannot be repaired due to missing parts or recurring issues. It moves to Needs Work/Review, and your technician notes appear in red for visibility.</div>
+            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Upgrade:</b> Follows the same process as Service Complete.</div>
+            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Scrap:</b> Select for nonrepairable applicators, only after approval from Terrence (Service Manager).</div>
+            <div style="font-weight:700;color:var(--navy);margin:14px 0 6px">Don't Have It Yet Button</div>
+            <div style="margin-bottom:8px">Use when you don't have a replacement serial number for the current job. The clinic will appear under Waiting on Replacements, below Active Jobs, with its original serial number.</div>
+            <div style="margin-bottom:8px">The clinic's applicator moves into TRT Stock only after a replacement serial number is attached.</div>
+            <div style="font-weight:700;color:var(--navy);margin:14px 0 6px">Clinic Job Outcomes</div>
+            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Replacement:</b> Only select an applicator from TRT Stock marked Ready. If it isn't Ready, inspect/service and complete it before assigning it as a replacement.</div>
+            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Replacement for App Not Here:</b> Use when a replacement is issued but the clinic's original applicator hasn't arrived. The job moves to Awaiting Original Return until Taylor receives the original, updates/corrects the serial number, and returns it to stock.</div>
+            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Scrap:</b> Use for nonrepairable clinic applicators. A replacement serial number may be assigned, but scrapping requires Terrence's approval.</div>
+            <div style="margin-top:14px;padding:10px 12px;border-radius:8px;background:var(--fill,rgba(127,127,127,.12));font-weight:600">Reminder: Always verify applicator status, select the correct outcome, and document any issues clearly in TechFlow.</div>
           </div>
         </div>
       </div>
