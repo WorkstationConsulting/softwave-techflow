@@ -3698,7 +3698,7 @@ th,
                inline banner here now. -->
           <div class="sh" style="margin-top:0">Stats · Today</div>
           <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:18px" id="myStats"></div>
-          <div class="p-title" style="margin:22px 0 10px">Active Jobs</div>
+          <div class="p-title" style="margin:22px 0 10px;display:flex;align-items:center;gap:8px">Active Jobs <button type="button" class="tb-btn" id="faqBtn" title="What do the TRT Stock outcomes and buttons do?" aria-label="Help: how outcomes work" onclick="document.getElementById('faqModal').classList.add('show')" style="width:22px;height:22px;padding:0;border-radius:50%;font-size:12px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center">?</button></div>
           <div id="activeJobs"></div>
           <!-- Isaac 2026-10-19: my own waiting replacements, then a drop-down of what the other techs are waiting on, any tech can pick one up. Under Active Jobs, as before. The sidebar item "Replacements" scrolls here. -->
           <div id="waitSearchRow" style="display:none;justify-content:flex-end;margin-top:14px"><input class="fi" id="waitSearch" type="search" autocomplete="off" placeholder="Search serial or clinic" aria-label="Search the waiting replacements by serial or clinic" oninput="setWaitSearch(this.value)"></div>
@@ -4306,7 +4306,7 @@ th,
               <input type="text" id="trtStockSearch" placeholder="Search TRT stock — serial or clinic…" oninput="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:140px">
               <select id="trtStockConditionFilter" onchange="renderTrtStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
                 <option value="">All conditions</option>
-                <option value="needs_work">Needs Work</option>
+                <option value="needs_work">Needs Work/Review</option>
                 <option value="ready">Ready</option>
                 <option value="allocated">Allocated</option>
                 <option value="hold">Hold</option>
@@ -5620,6 +5620,24 @@ th,
           <div class="modal-foot">
             <button class="btn-p" style="margin:0;flex:1" id="ueSaveBtn" onclick="saveUnitEdit()">Save →</button>
             <button class="btn-g" onclick="closeModal('unitEditModal')">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Isaac 2026-11-10 call: a small question mark next to Active Jobs opens the FAQ (text written by Isaac, kept in sync with what the buttons do). -->
+      <div class="modal-bg" id="faqModal">
+        <div class="modal-card" style="width:620px;max-width:94vw">
+          <div class="modal-hd"><div class="modal-title">TechFlow FAQ</div><button class="close-btn" onclick="closeModal('faqModal')">✕</button></div>
+          <div class="modal-body" style="max-height:70vh;overflow:auto;font-size:13px;line-height:1.55">
+            <div style="font-weight:700;color:var(--navy);margin:2px 0 6px">TRT Stock outcomes</div>
+            <div style="margin-bottom:10px"><b>Service Complete - Back to Stock</b><br>Select when an app has no issues and is complete to 100%, ready to go back to our stock for use as a replacement.</div>
+            <div style="margin-bottom:10px"><b>Waiting for Parts from MTS - Back to Stock</b><br>Select when the app is faulty, not at 100%, or can't be fixed due to no parts or a repeated issue. It goes to Needs Work/Review, and the note you leave shows in red for the next person.</div>
+            <div style="margin-bottom:10px"><b>Upgrade</b> and <b>Scrap</b><br>Upgrade works like Service Complete. Scrap is for an app that is not repairable. It is put under Scrap after approval from the service manager (Terrence).</div>
+            <div style="margin-bottom:14px"><b>Don't Have It Yet button</b><br>Select when you don't have a replacement SN for the current job. The clinic is added to the Waiting on Replacements list below your active jobs, showing the clinic's own serial. The clinic's unit goes into TRT Stock only after a replacement SN is attached.</div>
+            <div style="font-weight:700;color:var(--navy);margin:2px 0 6px">Clinic job outcomes</div>
+            <div style="margin-bottom:10px"><b>Replacement</b><br>You can only add a serial that is in TRT Stock and marked Ready. Before adding one, check it is under Ready in the TRT Stock list. If it is not, grab it, inspect or service it and complete it first, then use it as the replacement.</div>
+            <div style="margin-bottom:10px"><b>Replacement for App not here</b><br>Use when replacing a clinic whose app is not here and we are waiting on their app back. It goes under Awaiting Original Return (Replacement issued; original applicator not yet received) until the original arrives, when Taylor adds or corrects the serial and returns the unit to stock.</div>
+            <div style="margin-bottom:4px"><b>Scrap</b><br>Use when the app is not repairable. You can add a replacement SN for the clinic. It goes under Scrap after approval from the service manager (Terrence).</div>
           </div>
         </div>
       </div>
@@ -8423,7 +8441,7 @@ async function demoApi(action, p) {
         .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
       const renamed = !!wasClinic && !clinicIsTrtStock(wasClinic);
       const { data: claimed, error } = await withRetry(() => sb.from('service_requests')
-        .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'stocked', clinic_name:'TRT Stock', swid:0})
+        .update({technician:techId, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'stocked', clinic_name:'TRT Stock', swid:0, priority:'n_a'}) // Isaac 2026-11-10: grabbing a TRT Stock unit sets the shipper to N/A (still editable, so a different clinic can be picked)
         .eq('request_id', p.request_id).eq('status', 'stocked')
         .select(), {label:'Claim from stock'});
       if (error) { toast(friendlyError(error, 'Claim failed')); return null; }
@@ -14148,13 +14166,23 @@ function showTrtLastWork(id) {
   if (grabBtn) grabBtn.style.display = 'none';
   document.getElementById('jobIntakeModal').classList.add('show');
 }
+// Isaac 2026-11-10: when a tech puts a unit back as Waiting on Parts (or otherwise not ready), the note they left is shown in red under Needs Work/Review, in the list and in Details, so the next person knows what is wrong with it.
+// Only units that are NOT Ready show it. The check-in text (Taylor's) is left out; the tech's own words are what count here. Text is already escaped by mapServiceRow.
+function stockReviewNote(r) {
+  const cond = (APP.data.stockState[r.app_sn] || {}).condition || '';
+  if (cond === 'ready' || cond === 'scrapped') return '';
+  const t = splitTicketNotes(r).tech || '';
+  return String(t).replace(/(^|\s*[|·]\s*)Returned to TRT Stock from [^|·]*/g, '').trim();
+}
+function stockReviewNoteHtml(r) { const n = stockReviewNote(r); return n ? `<div class="rr-meta" style="color:var(--danger);font-weight:600;font-size:11px;margin-top:2px">Note: ${noteHtml(n.length > 160 ? n.slice(0, 157) + '…' : n)}</div>` : ''; }
 function showTrtStockDetails(id) {
   const r = APP.data.service.find(x => x.request_id === id);
   if (!r) return;
   jobIntakeModalRequestId = null; // read-only here; Grab stays on the row
   document.getElementById('jobIntakeTitle').textContent = 'TRT Stock · ' + (r.app_sn || 'no SN');
   const origin = stockOrigin(r);
-  const stockRows = jiField('Came from', origin) + jiField('Tech who serviced last', trtLastServicingTech(r));
+  const reviewNote = stockReviewNote(r);
+  const stockRows = (reviewNote ? jiField('Note from the tech (read before using this unit)', '<span style="color:var(--danger);font-weight:600">' + noteHtml(reviewNote) + '</span>') : '') + jiField('Came from', origin) + jiField('Tech who serviced last', trtLastServicingTech(r));
   document.getElementById('jobIntakeBody').innerHTML = jiSection('Where this unit came from', stockRows) + buildJobIntakeHtml(r);
   const grabBtn = document.getElementById('jobIntakeGrabBtn');
   if (grabBtn) grabBtn.style.display = 'none';
@@ -15037,7 +15065,7 @@ async function advanceStockCondition(appSn, condition, close) {
 // yet, and that's expected, not an error state.
 function stockConditionBadge(appSn) {
   const s = APP.data.stockState[appSn];
-  const LABELS = { needs_work:['Needs Work','b-repair'], ready:['Ready','b-pass'], allocated:['Allocated','b-final'], hold:['Hold','b-hold'], quarantine:['Quarantine','b-fail'], scrapped:['Scrapped','b-mts'], shipped:['Shipped','b-shipped'] };
+  const LABELS = { needs_work:['Needs Work/Review','b-repair'], ready:['Ready','b-pass'], allocated:['Allocated','b-final'], hold:['Hold','b-hold'], quarantine:['Quarantine','b-fail'], scrapped:['Scrapped','b-mts'], shipped:['Shipped','b-shipped'] };
   const [label, cls] = (s && LABELS[s.condition]) || ['Unrecorded', 'b-pending'];
   return `<span class="badge ${cls}">${label}</span>`;
 }
@@ -15080,6 +15108,7 @@ function renderTrtStockTab() {
         <div class="rr-name">${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${r.date})</span>`:''}</div>
         ${stockOrigin(r) ? `<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ${stockOrigin(r)}</div>` : ''}
+        ${stockReviewNoteHtml(r)}
         <div onclick="event.stopPropagation()">${trtStockShockEditHtml(r)}</div>
       </div>
       <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()"><button type="button" style="width:auto;height:auto;min-width:0;white-space:nowrap;display:inline-flex;align-items:center;font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border:1px solid var(--navy);border-radius:var(--r-sm);color:var(--navy);background:var(--panel);cursor:pointer" title="What the last tech did and any notes they left" onclick="event.stopPropagation();showTrtLastWork('${jsAttr(r.request_id)}')">Details</button>${unitEditPencil(r.request_id)}<button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button></div>
@@ -15092,15 +15121,15 @@ function renderTrtStockTab() {
   const scrapRowHtml = r => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')"><div class="rr-body"><div class="rr-name">${r.app_type||'Unknown type'} <span style="font-size:11px;font-weight:600;color:var(--muted)">Scrapped</span></div><div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span> <span style="color:var(--faint)">(${nyDateFromTs(r.work_completed_at) || r.date || ''})</span>${r.clinic ? ' · ' + r.clinic : ''}</div></div></div>`;
   const groups = [
     ['Ready', 'Checked and ready to be used', rows.filter(r => condOf(r) === 'ready')],
-    ['Needs Work', 'Needs service before it can be used', rows.filter(r => condOf(r) === 'needs_work')],
+    // Isaac 2026-11-10: everything that is not marked Ready is Needs Work/Review (no separate "not sorted yet" group): units with no condition recorded yet (Taylor's check-ins), on hold, allocated or set aside, as well as Needs Work.
+    ['Needs Work/Review', 'Needs checking or service before it can be used as a replacement (grab it first)', rows.filter(r => !['ready', 'scrapped'].includes(condOf(r)))],
     ['Scrap', 'Retired units, not to be used (the same units as the Scrapped list)', scrapRows],
-    ['Not sorted yet / other', 'No condition recorded yet, or on hold, allocated or set aside', rows.filter(r => !['ready', 'needs_work', 'scrapped'].includes(condOf(r)))],
   ];
   // Isaac 2026-11-04: Needs Work / Ready / All as tabs instead of one long scroll. "All" keeps the three groups.
   const subTab = trtStockSubTab;
   const shownGroups = subTab === 'ready' ? [groups[0]] : subTab === 'needs' ? [groups[1]] : subTab === 'scrap' ? [groups[2]] : groups;
   const subBtn = (k, label, n) => `<button type="button" class="tb-btn" style="padding:5px 12px;font-size:12px;${subTab === k ? 'background:var(--navy);color:#fff;border-color:var(--navy)' : ''}" onclick="trtStockSetSub('${k}')">${label} · ${n}</button>`;
-  const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 18px 4px">${subBtn('needs', 'Needs Work', groups[1][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('scrap', 'Scrap', groups[2][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
+  const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 18px 4px">${subBtn('needs', 'Needs Work/Review', groups[1][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('scrap', 'Scrap', groups[2][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
   const bodyHtml = (rows.length || scrapRows.length) ? shownGroups.filter(g => g[2].length).map(g => `<div style="margin:14px 18px 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">${subTab === 'all' ? `<span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> ` : ''}<span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(g[0] === 'Scrap' ? scrapRowHtml : rowHtml).join('')).join('')
     : '<div class="empty-state">Nothing in TRT Stock right now</div>';
   listEl.innerHTML = tabBar + (bodyHtml || '<div class="empty-state">Nothing under this tab right now</div>');
@@ -18365,7 +18394,10 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
 
   await api('update_status', params);
   // Isaac 2026-11-06: an Ad-Hoc replacement for an app that is not here, with the clinic's serial unknown, goes on the Awaiting Original Return list with the received serial blank (Taylor adds it later).
-  if (markDone && w === 'REPLACEMENT FOR APP NOT HERE' && sr && !sr.app_sn && replacementSn) logUnknownReplacement(id, sr.clinic, replacementSn);
+  if (markDone && w === 'REPLACEMENT FOR APP NOT HERE' && sr && replacementSn) {
+    if (!sr.app_sn) logUnknownReplacement(id, sr.clinic, replacementSn);
+    else if (String(sr.app_sn).trim().toUpperCase() !== String(replacementSn).trim().toUpperCase()) logUnknownReplacement(id, sr.clinic, replacementSn, sr.app_sn);
+  }
   // REMOVED (2026-09-08): redundant now, case 'final_qc' does this same
   // applicators sync itself once RETURN TO STOCK actually reaches it.
   // Client-requested (2026-09-26, Isaac): both of these used to fire the
@@ -20652,21 +20684,33 @@ async function rtsBill(id, inputId, shockId, reportedId) {
 }
 let replacedStockRows = [];
 // A replacement went out for an app that is not here and the clinic's serial is unknown: one list row, received serial blank, linked to the replacement job. Never breaks the save.
-async function logUnknownReplacement(requestId, clinic, replacementSn) {
+async function logUnknownReplacement(requestId, clinic, replacementSn, expectedSerial) {
   try {
     const { data: have } = await sb.from('clinic_replaced_stock').select('id').eq('request_id', requestId).limit(1);
     if (have && have.length) return;
-    const row = { created_by: APP.session.user_id, received_serial: null, received_from_clinic: (clinic && !clinicIsTrtStock(clinic)) ? clinic : null, replaced_by_serial: String(replacementSn).toUpperCase(), request_id: requestId };
+    // expectedSerial (Isaac 2026-11-10): when the clinic's serial IS known it is put on the row too; Taylor can correct it when the unit arrives if it is not the one expected.
+    const row = { created_by: APP.session.user_id, received_serial: expectedSerial ? String(expectedSerial).trim().toUpperCase() : null, received_from_clinic: (clinic && !clinicIsTrtStock(clinic)) ? clinic : null, replaced_by_serial: String(replacementSn).toUpperCase(), request_id: requestId };
     let { error } = await sb.from('clinic_replaced_stock').insert(Object.assign({ replaced_clinic: clinic || null }, row));
     if (error) ({ error } = await sb.from('clinic_replaced_stock').insert(row));
   } catch (e) { /* never break a save */ }
+}
+// Edit a serial that is already there: swaps it for the same input + Save used for a blank one.
+function editReplacedSerial(rowId) {
+  const row = (replacedStockRows || []).find(x => String(x.id) === String(rowId)); if (!row) return;
+  replacedStockRows = replacedStockRows.map(x => String(x.id) === String(rowId) ? Object.assign({}, x, { received_serial: null, __edit: x.received_serial }) : x);
+  renderReplacedStockLocal(rowId, row.received_serial);
+}
+function renderReplacedStockLocal(rowId, current) {
+  const link = Array.from(document.querySelectorAll('#replacedStockBody a[data-rid]')).find(x => x.getAttribute('data-rid') === String(rowId)); const cell = link && link.closest('tr'); if (!cell) return;
+  const td = cell.children[1]; td.innerHTML = '<input class="fi" id="rpsn-' + escapeHtml(String(rowId)) + '" value="' + escapeHtml(current || '') + '" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(&quot;' + jsAttr(String(rowId)) + '&quot;)">Save</button>';
+  const inp = document.getElementById('rpsn-' + rowId); if (inp) inp.focus();
 }
 // Taylor adds the serial of the unit that came back, later (Isaac 2026-11-06).
 async function saveReplacedSerial(rowId) {
   const el = document.getElementById('rpsn-' + rowId); const v = (el && el.value || '').trim().toUpperCase();
   if (!v) { toast('Type the serial first'); return; }
   if (!appSnLooksValid(v, '')) { toast('That does not look like a real Applicator Serial'); return; }
-  const { error } = await sb.from('clinic_replaced_stock').update({ received_serial: v }).eq('id', rowId).is('received_serial', null);
+  const { error } = await sb.from('clinic_replaced_stock').update({ received_serial: v }).eq('id', rowId); // no 'still blank' guard: Taylor can also correct a serial that was filled in from the job (Isaac 2026-11-10)
   if (error) { toast(friendlyError(error, 'Could not save the serial')); return; }
   toast('Serial saved'); renderReplacedStockTab();
 }
@@ -20679,7 +20723,7 @@ async function renderReplacedStockTab() {
   replacedStockRows = data || [];
   const rows = replacedStockRows.filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q)));
   if (countEl) countEl.textContent = String(replacedStockRows.length);
-  body.innerHTML = rows.length ? rows.map(r => '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
+  body.innerHTML = rows.length ? rows.map(r => '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) + ' <a href="#" data-rid="' + escapeHtml(String(r.id)) + '" style="font-size:11px" onclick="editReplacedSerial(&quot;' + jsAttr(String(r.id)) + '&quot;);return false">Edit</a>' : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
 }
 async function submitCheckIn(dest, skipClinicConfirm=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
