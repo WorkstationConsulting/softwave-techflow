@@ -33,6 +33,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     renderWorkTypesAndPartsAdmin(); out.zones = Array.from(document.querySelectorAll('#repairPartsList [data-group]')).map(z => z.getAttribute('data-group')); out.draggable = document.querySelectorAll('#repairPartsList [draggable="true"]').length;
     await setPartGroup('strange-part', 'Housing / Structural'); out.saved = JSON.stringify(calls[calls.length - 1]); out.groupNow = partGroupOf('strange-part');
     await setPartColor('strange-part', '#c0392b'); out.colorNow = partColorOf('strange-part');
+    { const dot = document.querySelector('#repairPartsList [title="Pick a colour"]'); togglePartColorPicker(dot.dataset.name, dot); out.popup = Array.from(document.querySelectorAll('#partColorPop button')).map(x => x.textContent.trim()); closePartColorPopup(); out.popupClosed = !document.getElementById('partColorPop'); }
     // 5. Edit unit details moves a stock unit between Needs Work/Review and Ready
     const s = mapServiceRow({ request_id: 'SW-ZZ09', app_sn: 'OP155S990009', clinic_name: 'TRT Stock', swid: 0, status: 'stocked', work_done: 'CHECKED/CLEANED', app_type: 'OP155S', checked_in_at: '2026-11-05T10:00:00Z', voided: false }, {});
     APP.data.service = [s]; APP.data.stockState = { OP155S990009: { condition: 'needs_work' } }; APP.data.customers = [];
@@ -51,6 +52,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.oilTag && r.chipOn && r.collectDone && r.collectDone.pressure_sensor_oil === true && !(r.collectSaveOnly && r.collectSaveOnly.pressure_sensor_oil), 'choosing "pressure sensor w/ oil" records the install (TRUE) only when the service is completed, not on a plain save: ' + JSON.stringify(r.collectDone));
   ok(JSON.stringify(r.groups) === JSON.stringify(['Pressure Sensor', 'Motor', 'Push-Button', 'Motor']) && r.color === '#2563eb' && r.chipColor, '"pressure sensor w/ oil" now sits under Pressure Sensor (it fell into Other); a saved group wins over the name; the colour shows on the chip: ' + JSON.stringify(r.groups));
   ok(r.zones.length === 5 && r.draggable === 4 && /part_group/.test(r.saved) && r.groupNow === 'Housing / Structural' && r.colorNow === '#c0392b', 'Team screen: five group zones, parts draggable; moving a part saves its group, picking a colour saves the colour');
+  ok(JSON.stringify(r.popup) === JSON.stringify(['Green', 'Blue', 'Orange', 'Red', 'Purple', 'No colour']) && r.popupClosed, 'the colour dot opens a popup listing each colour by name (and No colour), not swatches squeezed in the part: ' + JSON.stringify(r.popup));
   ok(r.stockField && r.stockWrite.some(x => x === 'update:ready' || x === 'insert:ready') && r.noFieldForClinicJob, 'Edit unit details shows a TRT Stock status for a unit in stock and saves Needs Work/Review -> Ready; a clinic job has no such field: ' + JSON.stringify(r.stockWrite));
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
