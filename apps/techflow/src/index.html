@@ -6139,10 +6139,10 @@ th,
           </div>
           <div class="panel">
             <div class="p-hd"><span class="p-title">Parts Replaced / Reason</span><span class="p-meta" id="repairPartsCount">—</span></div>
-            <div style="padding:12px;display:flex;gap:8px">
-              <input class="fi" id="newRepairPartInput" placeholder="e.g. new-part-name" style="flex:1">
-              <select class="fi" id="newRepairPartGroup" title="Group (you can also drag it later)" style="width:auto"><option value="">Group: automatic</option><option>Motor</option><option>Push-Button</option><option>Pressure Sensor</option><option>Housing / Structural</option><option>Electrode / Other</option></select>
-              <button class="tb-btn dark" onclick="addRepairPartUi()">+ Add</button>
+            <div style="padding:12px;display:flex;flex-wrap:wrap;gap:8px">
+              <input class="fi" id="newRepairPartInput" placeholder="e.g. new-part-name" style="flex:1 1 100%;min-width:0">
+              <select class="fi" id="newRepairPartGroup" title="Group (you can also drag it later)" style="flex:1 1 140px;min-width:0;width:auto"><option value="">Group: automatic</option><option>Motor</option><option>Push-Button</option><option>Pressure Sensor</option><option>Housing / Structural</option><option>Electrode / Other</option></select>
+              <button class="tb-btn dark" onclick="addRepairPartUi()" style="flex:0 0 auto">+ Add</button>
             </div>
             <div id="repairPartsList" style="padding:0 12px 12px;display:flex;flex-wrap:wrap;gap:6px"></div>
           </div>
