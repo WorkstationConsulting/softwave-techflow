@@ -3365,7 +3365,7 @@ th,
         </div>
       </div>
       <div class="fg"><label class="fl">Title *</label><input class="fi" id="annTitle" placeholder="e.g. AC repair tomorrow 2pm — side door access only" maxlength="120"></div>
-      <div class="fg"><label class="fl">Details (optional)</label><textarea class="note-area" id="annBody" placeholder="Any extra context techs should know..." maxlength="500"></textarea></div>
+      <div class="fg"><label class="fl">Details (optional)</label><textarea class="note-area" id="annBody" placeholder="Any extra context techs should know... (use **bold**, start a line with - for a bullet)" maxlength="3000"></textarea></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div class="fg" style="margin:0"><label class="fl">Stays up for</label>
           <select class="fi" id="annDuration">
@@ -13686,6 +13686,8 @@ async function loadMovementHistory(elId, sn, ids) {
   }).join('') + '</div>';
 }
 
+// Isaac 2026-11-10: a posted alert keeps what was typed. Line breaks and spacing are kept by the .ann-body style; **text** is bold; a line that starts with "- " or "* " becomes a bullet. Everything else is escaped as before.
+function annFormatBody(s) { let t = escapeHtml(String(s || "")); t = t.replace(/^(\s*)[-*] /gm, "$1• "); t = t.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>"); return t; }
 async function renderAnnouncements() {
   // Show "+ Post" button only to admin role
   const postBtn = document.getElementById('postAnnounceBtn');
@@ -13727,7 +13729,7 @@ async function renderAnnouncements() {
           ${a.pinned ? '<span class="ann-pin-badge">PINNED</span>' : ''}
           ${dismissBtn}
         </div>
-        ${a.body ? `<div class="ann-body">${escapeHtml(a.body)}</div>` : ''}
+        ${a.body ? `<div class="ann-body">${annFormatBody(a.body)}</div>` : ''}
         <div class="ann-meta">
           <span class="ann-by">${a.posted_by}</span>
           <span class="ann-time">${timeAgo}</span>
@@ -13777,7 +13779,7 @@ function renderActiveJobsAnnouncements() {
           <span class="ann-title">${escapeHtml(a.title)}</span>
           ${a.pinned ? '<span class="ann-pin-badge">PINNED</span>' : ''}
         </div>
-        ${a.body ? `<div class="ann-body">${escapeHtml(a.body)}</div>` : ''}
+        ${a.body ? `<div class="ann-body">${annFormatBody(a.body)}</div>` : ''}
         <div class="ann-meta">
           <span class="ann-by">${a.posted_by}</span>
           <span class="ann-time">${relTime(a.timestamp)}</span>
