@@ -27,7 +27,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     // 4. parts groups + colours
     APP.data.repairParts = ['pressure sensor w/ oil', 'motor-replaced', 'push button board', 'strange-part']; APP.data.partMeta = { 'strange-part': { group: 'Motor', color: '#2563eb' } };
     out.groups = APP.data.repairParts.map(partGroupOf); out.color = partColorOf('strange-part');
-    const html = repairTagChipsHtml('', 'zz'); out.chipColor = /data-tag="strange-part"[^>]*border-left:5px solid #2563eb/.test(html);
+    const html = repairTagChipsHtml('', 'zz'); out.chipColor = /hf-colored[^>]*data-tag="strange-part"[^>]*--pc:#2563eb/.test(html);
     const calls = []; sb.from = (t) => { const q = { update: (p) => { calls.push([t, p]); return q; }, eq: () => q, then: (res) => res({ error: null }) }; return q; };
     document.body.insertAdjacentHTML('beforeend', '<div id="repairPartsList"></div><span id="repairPartsCount"></span>');
     renderWorkTypesAndPartsAdmin(); out.zones = Array.from(document.querySelectorAll('#repairPartsList [data-group]')).map(z => z.getAttribute('data-group')); out.draggable = document.querySelectorAll('#repairPartsList [draggable="true"]').length;

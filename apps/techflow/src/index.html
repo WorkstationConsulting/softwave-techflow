@@ -2237,6 +2237,11 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .hf-btn { border: 0; background: var(--fill); color: var(--text2); border-radius: var(--r-pill); padding: 6px 13px; font-size: 12.5px; transition: background .15s var(--ease); }
 .hf-btn:hover { background: var(--fill-2); color: var(--text); }
 .hf-btn.on { background: var(--navy); color: var(--on-tint); }
+/* Isaac 2026-11-10: a part with a colour is filled with it in the job screen too; a chosen one gets a tick and a ring. */
+.hf-btn.hf-colored { background: var(--pc); border-color: var(--pc); color: #fff; }
+.hf-btn.hf-colored:hover { background: var(--pc); color: #fff; filter: brightness(1.08); }
+.hf-btn.hf-colored.on { background: var(--pc); border-color: var(--pc); color: #fff; box-shadow: 0 0 0 3px rgba(15,23,42,.55); font-weight: 700; }
+.hf-btn.hf-colored.on::before { content: "\2713"; margin-right: 4px; }
 .hs-stat { border: 0; background: var(--fill); font-size: 12.5px; padding: 4px 12px; }
 .search-input-wrap input { background: var(--fill); border: 1px solid transparent; transition: background .15s var(--ease), border-color .15s, box-shadow .15s; }
 .search-input-wrap input:focus { background: var(--surface); border-color: var(--navy); box-shadow: 0 0 0 3px var(--navy-s2); }
@@ -17888,7 +17893,7 @@ const REPAIR_TAG_GROUPS = [
 ];
 function repairTagChipsHtml(selectedCsv, containerId) {
   const selected = new Set((selectedCsv||'').split(',').map(s=>s.trim()).filter(Boolean));
-  const chip = tag => `<button type="button" class="hf-btn ${selected.has(tag)?'on':''}" data-tag="${tag}" onclick="toggleRepairTagChip(this,'${containerId}')" style="margin:0 4px 4px 0${partColorOf(tag) ? ';border-left:5px solid ' + partColorOf(tag) : ''}">${tag}</button>`;
+  const chip = tag => `<button type="button" class="hf-btn ${selected.has(tag)?'on':''}${partColorOf(tag) ? ' hf-colored' : ''}" data-tag="${tag}" onclick="toggleRepairTagChip(this,'${containerId}')" style="margin:0 4px 4px 0${partColorOf(tag) ? ';--pc:' + partColorOf(tag) : ''}">${tag}</button>`;
   const allTags = APP.data.repairParts||[];
   // "no problem found" is conceptually different from every real part tag
   // (it's the "nothing was wrong" flag this app already treats as
