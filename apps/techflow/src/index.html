@@ -808,12 +808,12 @@ input, select, textarea { font-family: var(--font); }
    works; toggle buttons like Day/Week/Month or the RTS/OOO/Credit Hold
    filter also aren't real writes, but a blanket rule can't tell those
    apart from ones that are -- broad-strokes, not a field-by-field audit). */
-.view-only-mode .page button:not(#sbToggleBtn):not(#themeToggleBtn),
+.view-only-mode .page button:not(#sbToggleBtn):not(#themeToggleBtn):not(.ann-ack-btn),
 .view-only-mode .page select,
 .view-only-mode .page textarea,
 .view-only-mode .page input:not([id*="earch"]),
 .view-only-mode .topbar button:not(#sbToggleBtn):not(#themeToggleBtn),
-.view-only-mode .modal-bg button:not(.close-btn),
+.view-only-mode .modal-bg button:not(.close-btn):not(.ann-ack-btn),
 .view-only-mode .modal-bg select,
 .view-only-mode .modal-bg textarea,
 .view-only-mode .modal-bg input {
@@ -13719,7 +13719,7 @@ async function renderAnnouncements() {
   feed.innerHTML = announcements.map(a => {
     const icons = {info:ICONS.infoCircle, alert:ICONS.alertTriangle, ops:ICONS.wrench};
     const icon = icons[a.type] || ICONS.infoCircle;
-    const acked = (a.acks||[]).includes(me);
+    const acked = (a.acks||[]).includes(me) || viewOnlyAcked(a.ann_id);
     const ackCount = (a.acks||[]).length;
     const timeAgo = relTime(a.timestamp);
     const dismissBtn = isAdmin
@@ -13769,7 +13769,7 @@ function renderActiveJobsAnnouncements() {
   const pending = (APP.data.announcements||[]).filter(a => {
     if (a.dismissed) return false;
     if (a.expires_at && new Date(a.expires_at).getTime() <= now) return false;
-    return !(a.acks||[]).includes(me);
+    return !(a.acks||[]).includes(me) && !viewOnlyAcked(a.ann_id);
   }).sort((a,b) => {
     if (a.pinned !== b.pinned) return b.pinned ? 1 : -1;
     return (b.timestamp||'').localeCompare(a.timestamp||'');
@@ -13882,7 +13882,12 @@ async function submitAnnouncement() {
   }
 }
 
+// Isaac 2026-11-10: a view-only screen (the main TV) can click Got it. It cannot write, so the acknowledgement is remembered on that screen only (it is not recorded against anyone in the database).
+function viewOnlyAckList() { try { return JSON.parse(localStorage.getItem("tf_vo_acks") || "[]"); } catch (e) { return []; } }
+function viewOnlyAcked(id) { return !!(APP.session && APP.session.view_only) && viewOnlyAckList().includes(id); }
+function viewOnlyAckAdd(id) { try { const l = viewOnlyAckList(); if (!l.includes(id)) { l.push(id); localStorage.setItem("tf_vo_acks", JSON.stringify(l.slice(-200))); } } catch (e) {} }
 async function ackAnnouncement(id) {
+  if (APP.session && APP.session.view_only) { viewOnlyAckAdd(id); renderAnnouncements(); renderActiveJobsAnnouncements(); return; }
   await api('ack_announcement', {ann_id:id});
   renderAnnouncements();
   renderActiveJobsAnnouncements(); // same "Got it" can be clicked from either feed now
