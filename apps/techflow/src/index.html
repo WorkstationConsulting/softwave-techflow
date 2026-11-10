@@ -20578,11 +20578,12 @@ async function renderRtsHistory() {
   const body = document.getElementById('rtsHistBody'); if (!body) return;
   const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (r.work_done || '').toUpperCase() === 'RETURN TO STOCK' && clinicIsTrtStock(r.clinic))
     .sort((a, b) => (b.checked_in_at || b.date || '').localeCompare(a.checked_in_at || a.date || '')).slice(0, 100);
-  const billed = new Set();
-  if (rows.length) { try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id').in('request_id', sl), rows.map(r => r.request_id)); (data || []).forEach(b => billed.add(b.request_id)); } catch (e) {} }
+  const billed = new Set(), billedOn = {};
+  // Isaac 2026-11-10: the accounting export dates a line by the day it was BILLED, not the day Taylor checked the unit in, so the history shows both and they can be matched.
+  if (rows.length) { try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id,billing_created_at').in('request_id', sl), rows.map(r => r.request_id)); (data || []).forEach(b => { billed.add(b.request_id); billedOn[b.request_id] = nyDateFromTs(b.billing_created_at) || ''; }); } catch (e) {} }
   body.innerHTML = rows.length ? rows.map(r => {
     const from = rtsCameFrom(r) || (returnedFromInfo(r) || {}).clinic || '';
-    const state = billed.has(r.request_id) ? 'Billed' : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed');
+    const state = billed.has(r.request_id) ? 'Billed' + (billedOn[r.request_id] ? ' on ' + billedOn[r.request_id] : '') : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed');
     return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td>' + state + '</td><td onclick="event.stopPropagation()">' + rtsHistLinkCell(r) + '</td></tr>';
   }).join('') : '<tr><td colspan="5" class="empty-state compact">No units have been returned to stock yet</td></tr>';
 }
