@@ -1786,7 +1786,7 @@ details.fqc-fold:not([open]) > summary.fqc-day-hd { margin-bottom: 0; }
 .ann-icon { font-size: 11px; line-height: 1.2; flex-shrink: 0; }
 .ann-title { font-size: 12px; font-weight: 600; color: var(--text); line-height: 1.35; flex: 1; min-width: 0; }
 .ann-pin-badge { font-size: 9px; font-weight: 700; background: var(--warning); color: #fff; padding: 1px 4px; border-radius: 2px; }
-.ann-body { font-size: 11px; color: var(--text2); line-height: 1.5; margin: 2px 0 4px; padding-left: 17px; }
+.ann-body { font-size: 11px; color: var(--text2); line-height: 1.5; margin: 2px 0 4px; padding-left: 17px; white-space: pre-wrap; overflow-wrap: anywhere; } /* Isaac 2026-11-10: keep the line breaks and spacing exactly as typed in the post box */
 .ann-meta { display: flex; align-items: center; gap: 7px; font-size: 10px; color: var(--muted); padding-left: 17px; }
 .ann-by { font-weight: 600; color: var(--text2); }
 .ann-ack-btn { margin-left: auto; background: var(--panel); border: 1px solid var(--border); border-radius: var(--r-xs); padding: 2px 6px; font-size:11px; font-weight: 600; color: var(--muted); cursor: pointer; transition: all .09s; }
@@ -3642,28 +3642,28 @@ th,
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
+          <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
           <!-- Client-requested (2026-09-01 call, per the handbook's own
                "waiting on a replacement" framing): tab display label only
                -- 'Backlog' as a status value/id (stabBacklog, sub-backlog,
                setSub target, DB status string) is untouched, same
                display-only rename pattern as RTS -> TRT Stock earlier. -->
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Held Units <span class="stab-badge" id="backlogTabCount">0</span></div>
-          <div class="stab" id="stabScrapped" style="display:none" onclick="setSub(this,'sub-scrapped')">Scrapped <span class="stab-badge" id="scrappedTabCount">0</span></div>
-          <div class="stab" id="stabCarts" style="display:none" onclick="setSub(this,'sub-carts')">Waiting on Carts <span class="stab-badge" id="cartsTabCount">0</span></div>
-          <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
-          <!-- Client-requested (2026-08-17): "add the confirmed shipped
-               tab to the bottom for everyone to see" -- no visibility
-               restriction (unlike Backlog/Check-In above, this one's open
-               to every role). -->
-          <div class="stab" id="stabConfirmedShipped" onclick="setSub(this,'sub-confirmedshipped')">Confirmed Shipped <span class="stab-badge" id="confirmedShippedCount">0</span></div>
-          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
+          <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
           <!-- Client-requested (2026-09-10 pt 2, Isaac): Taylor gets a
                dedicated Credit Hold tab (she can technically see it via the
                Held tab's filter, but she wanted the same standalone visual
                view the other buckets have). Taylor-only, wired in the same
                forEach that hides her other tabs. -->
           <div class="stab" id="stabReplacedStock" style="display:none" onclick="setSub(this,'sub-replacedstock')">Awaiting Original Return</div>
-          <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
+          <div class="stab" id="stabScrapped" style="display:none" onclick="setSub(this,'sub-scrapped')">Scrapped <span class="stab-badge" id="scrappedTabCount">0</span></div>
+          <div class="stab" id="stabCarts" style="display:none" onclick="setSub(this,'sub-carts')">Waiting on Carts <span class="stab-badge" id="cartsTabCount">0</span></div>
+          <!-- Client-requested (2026-08-17): "add the confirmed shipped
+               tab to the bottom for everyone to see" -- no visibility
+               restriction (unlike Backlog/Check-In above, this one's open
+               to every role). -->
+          <div class="stab" id="stabConfirmedShipped" onclick="setSub(this,'sub-confirmedshipped')">Confirmed Shipped <span class="stab-badge" id="confirmedShippedCount">0</span></div>
+          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
           <div class="stab" id="stabCreditHold" style="display:none" onclick="setSub(this,'sub-credithold')">Credit Hold <span class="stab-badge" id="creditHoldTabCount">0</span></div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
         </div>
@@ -15128,7 +15128,7 @@ function renderTrtStockTab() {
         ${stockReviewNoteHtml(r)}
         <div onclick="event.stopPropagation()">${trtStockShockEditHtml(r)}</div>
       </div>
-      <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()">${canEditUnitDetails() ? unitEditPencil(r.request_id) : ''}<button type="button" style="width:auto;height:auto;min-width:0;white-space:nowrap;display:inline-flex;align-items:center;font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border:1px solid var(--navy);border-radius:var(--r-sm);color:var(--navy);background:var(--panel);cursor:pointer" title="What the last tech did and any notes they left" onclick="event.stopPropagation();showTrtLastWork('${jsAttr(r.request_id)}')">Details</button>${unitEditPencil(r.request_id)}<button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button></div>
+      <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()"><button type="button" style="width:auto;height:auto;min-width:0;white-space:nowrap;display:inline-flex;align-items:center;font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border:1px solid var(--navy);border-radius:var(--r-sm);color:var(--navy);background:var(--panel);cursor:pointer" title="What the last tech did and any notes they left" onclick="event.stopPropagation();showTrtLastWork('${jsAttr(r.request_id)}')">Details</button>${unitEditPencil(r.request_id)}<button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button></div>
     </div>`;
   // Ready vs Needs Work (Isaac 2026-11-03, since stock no longer goes to MTS). The condition comes from the unit's stock record; a unit
   // with no record, or on hold / allocated, is listed last rather than guessed into one of the two.
