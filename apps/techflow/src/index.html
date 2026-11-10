@@ -808,7 +808,7 @@ input, select, textarea { font-family: var(--font); }
    works; toggle buttons like Day/Week/Month or the RTS/OOO/Credit Hold
    filter also aren't real writes, but a blanket rule can't tell those
    apart from ones that are -- broad-strokes, not a field-by-field audit). */
-.view-only-mode .page button,
+.view-only-mode .page button:not(#sbToggleBtn):not(#themeToggleBtn),
 .view-only-mode .page select,
 .view-only-mode .page textarea,
 .view-only-mode .page input:not([id*="earch"]),
