@@ -26,12 +26,16 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await b.close();
   ok(/OP155S990011/.test(r.summary) && /in TRT Stock \(Ready\)/.test(r.summary) && /Last service: REFURB on/.test(r.summary), 'the summary names the unit, where it is and its last service: ' + JSON.stringify(r.summary));
   ok(/No job on file/.test(r.unknown), 'an unknown serial says so');
-  ok(r.cancel.prompts.length === 1 && /Replacement for ZZ Clinic & Co/.test(r.cancel.prompts[0]) && /OP155S990011/.test(r.cancel.prompts[0]) && !r.cancel.saved, 'a new replacement serial asks "is this the unit being sent?" (with the clinic and unit details); Cancel saves nothing: ' + JSON.stringify(r.cancel.prompts[0]));
+  const P = r.cancel.prompts[0] || '';
+  ok(r.cancel.prompts.length === 1 && !r.cancel.saved, 'a new replacement serial shows ONE prompt; Cancel saves nothing');
+  ok(/Replacement for ZZ Clinic & Co/.test(P) && /THE UNIT BEING SENT\nOP155S990011\nType: OP155S\nNow: in TRT Stock \(Ready\)\nLast service: REFURB on 2026-11-10/.test(P), 'part 1, the unit: type, where it is, last service');
+  ok(/SERVICE HISTORY WILL SHOW\n  ZZ Clinic & Co \u00b7 REPLACEMENT \u00b7 replacement OP155S990011 \(replacing OP155S990000\)/.test(P), 'part 2, how the order will read in Service History (clinic, work done, the replacement and the unit it replaces)');
+  ok(/THEN\n  OP155S990011 leaves TRT Stock \(its stock job SW-ZS1 is used for this order\)\n  the replacement goes to Final QC for ZZ Clinic & Co before it ships/.test(P) && /Is this the unit being sent\?/.test(P), 'part 3, what happens next (leaves stock, which stock job is used, goes to Final QC)');
   ok(r.accept.prompts.length === 1 && r.accept.saved, 'OK carries on and saves');
   ok(r.unchanged.prompts.length === 0 && r.unchanged.saved, 'a serial that was already saved on the order is not asked about again');
   ok(r.notReady.prompts.length === 0 && !r.notReady.saved, 'a serial that is not in TRT Stock is still refused first, with no confirmation prompt');
   const fs = require('fs'); const src = fs.readFileSync(file, 'utf8');
-  ok(/confirmReplacementSerial\(sr\?\.clinic, replacementSn\)|confirmReplacementSerial\(sr&&sr\.clinic,replacementSn\)|confirmReplacementSerial\(sr\?\.clinic,replacementSn\)/.test(src), 'Quick Update has the same confirmation');
+  ok(src.includes('confirmReplacementSerial(sr?.clinic, replacementSn, w, sr?.app_sn)') || src.includes('confirmReplacementSerial(sr?.clinic,replacementSn,w,sr?.app_sn)'), 'Quick Update has the same confirmation');
   ok(errs.length === 0 && !r.err, 'no page errors ' + errs.join(' | ') + (r.err || ''));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

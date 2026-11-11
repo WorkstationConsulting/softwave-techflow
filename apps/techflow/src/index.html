@@ -16146,8 +16146,15 @@ function replacementSerialSummary(sn) {
   const done = last.work_completed_at ? nyDateFromTs(last.work_completed_at) : ""; lines.push("Last service: " + (last.work_done ? plainText(last.work_done) : "none") + (done ? " on " + done : "") + (last.technician ? " by " + plainText(last.technician) : ""));
   return lines.join("\n");
 }
-function confirmReplacementSerial(clinic, sn) {
-  return confirm("Replacement for " + (plainText(clinic) || "this clinic") + "\n\n" + replacementSerialSummary(sn) + "\n\nIs this the unit being sent? Check the serial on the label before you continue.");
+// One prompt with three parts (Isaac 2026-11-11): what the unit is, how the order will read in Service History, and what happens next.
+function confirmReplacementSerial(clinic, sn, workDone, originalSn) {
+  const u = String(sn || "").trim().toUpperCase(), c = plainText(clinic) || "the clinic", work = String(workDone || "REPLACEMENT").toUpperCase(), orig = String(originalSn || "").trim().toUpperCase();
+  const stockJob = (APP.data.service || []).find(r => r && !r.voided && r.status === "TRT Stock" && String(r.app_sn || "").toUpperCase() === u);
+  const lines = ["Replacement for " + c, "", "THE UNIT BEING SENT", replacementSerialSummary(sn), "",
+    "SERVICE HISTORY WILL SHOW", "  " + c + " \u00b7 " + work + " \u00b7 replacement " + u + (orig ? " (replacing " + orig + ")" : " (their unit is not here yet, serial not recorded)"), "",
+    "THEN", "  " + u + " leaves TRT Stock" + (stockJob ? " (its stock job " + stockJob.request_id + " is used for this order)" : ""), "  the replacement goes to Final QC for " + c + " before it ships", "",
+    "Is this the unit being sent? Check the serial on the label before you continue."];
+  return confirm(lines.join("\n"));
 }
 function replacementStockMessage(sn) {
   const u = String(sn || '').trim().toUpperCase(); if (!u) return '';
@@ -17238,7 +17245,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     // Isaac 2026-10-04: a replacement can only be a unit that is in TRT Stock (log it into stock first, or use Don't Have It Yet).
     const stockMsg = replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() ? replacementStockMessage(replSn) : '';
     if (stockMsg) { toast(stockMsg); return; }
-    if (replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() && !confirmReplacementSerial(APP.data.service.find(r=>r.request_id===id)?.clinic, replSn)) { document.getElementById('jrsn-'+id)?.focus(); return; }
+    if (replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() && !confirmReplacementSerial(APP.data.service.find(r=>r.request_id===id)?.clinic, replSn, wu, APP.data.service.find(r=>r.request_id===id)?.app_sn)) { document.getElementById('jrsn-'+id)?.focus(); return; }
   }
   if (replApplies && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replType) {
     toast(wu === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + w); return;
@@ -18285,7 +18292,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   if (w !== 'UPGRADE TO' && replacementSn && !clinicIsTrtStock(sr?.clinic) && replacementSn.toUpperCase() !== String(sr?.replacement_sn || '').toUpperCase()) {
     const stockMsgQu = replacementStockMessage(replacementSn);
     if (stockMsgQu) { toast(stockMsgQu); document.getElementById('quReplacementSn')?.focus(); return; }
-    if (!confirmReplacementSerial(sr?.clinic, replacementSn)) { document.getElementById('quReplacementSn')?.focus(); return; }
+    if (!confirmReplacementSerial(sr?.clinic, replacementSn, w, sr?.app_sn)) { document.getElementById('quReplacementSn')?.focus(); return; }
   }
   // Bug fix (2026-09-08, caught via live-code execution, not just review):
   // "Don't Have It Yet" only bypassed the Replacement SN check above --
