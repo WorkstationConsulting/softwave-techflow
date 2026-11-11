@@ -16133,6 +16133,22 @@ function trtStockReadySet() {
   Object.keys(st).forEach(sn => { if (st[sn]?.condition === 'ready') set.add(sn.toUpperCase()); });
   return set;
 }
+// Isaac 2026-11-11 (OP155S008228 typed instead of OP155S005729 as Grasshopper's replacement): before a NEW replacement serial is saved on a clinic order, the screen says what that unit is and asks "is this the one?" so a typo is caught before it spreads.
+function plainText(s) { return String(s || "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;/g, "'"); }
+function replacementSerialSummary(sn) {
+  const u = String(sn || "").trim().toUpperCase(); const lines = [u];
+  const rows = (APP.data.service || []).filter(r => r && !r.voided && String(r.app_sn || "").toUpperCase() === u).sort((a, b) => String(b.checked_in_at || b.date || "").localeCompare(String(a.checked_in_at || a.date || "")));
+  const last = rows[0]; const st = APP.data.stockState || {}; const cond = ((st[u] || st[sn] || {}).condition) || "";
+  const condLabel = { ready: "Ready", needs_work: "Needs Work/Review", hold: "Hold", allocated: "Allocated", quarantine: "Quarantine" }[cond] || "";
+  if (!last) { lines.push("No job on file for this serial."); return lines.join("\n"); }
+  if (last.app_type) lines.push("Type: " + last.app_type);
+  lines.push("Now: " + (last.status === "TRT Stock" ? "in TRT Stock" + (condLabel ? " (" + condLabel + ")" : "") : (plainText(last.status) + (last.clinic ? " at " + plainText(last.clinic) : ""))));
+  const done = last.work_completed_at ? nyDateFromTs(last.work_completed_at) : ""; lines.push("Last service: " + (last.work_done ? plainText(last.work_done) : "none") + (done ? " on " + done : "") + (last.technician ? " by " + plainText(last.technician) : ""));
+  return lines.join("\n");
+}
+function confirmReplacementSerial(clinic, sn) {
+  return confirm("Replacement for " + (plainText(clinic) || "this clinic") + "\n\n" + replacementSerialSummary(sn) + "\n\nIs this the unit being sent? Check the serial on the label before you continue.");
+}
 function replacementStockMessage(sn) {
   const u = String(sn || '').trim().toUpperCase(); if (!u) return '';
   if (!trtStockSerialSet().has(u)) return u + ' is not in TRT Stock. Add it as a service and log it into TRT Stock first, then use it as the replacement. If you don\'t have one yet, press Don\'t Have It Yet.';
@@ -17222,6 +17238,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     // Isaac 2026-10-04: a replacement can only be a unit that is in TRT Stock (log it into stock first, or use Don't Have It Yet).
     const stockMsg = replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() ? replacementStockMessage(replSn) : '';
     if (stockMsg) { toast(stockMsg); return; }
+    if (replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() && !confirmReplacementSerial(APP.data.service.find(r=>r.request_id===id)?.clinic, replSn)) { document.getElementById('jrsn-'+id)?.focus(); return; }
   }
   if (replApplies && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replType) {
     toast(wu === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + w); return;
@@ -18268,6 +18285,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   if (w !== 'UPGRADE TO' && replacementSn && !clinicIsTrtStock(sr?.clinic) && replacementSn.toUpperCase() !== String(sr?.replacement_sn || '').toUpperCase()) {
     const stockMsgQu = replacementStockMessage(replacementSn);
     if (stockMsgQu) { toast(stockMsgQu); document.getElementById('quReplacementSn')?.focus(); return; }
+    if (!confirmReplacementSerial(sr?.clinic, replacementSn)) { document.getElementById('quReplacementSn')?.focus(); return; }
   }
   // Bug fix (2026-09-08, caught via live-code execution, not just review):
   // "Don't Have It Yet" only bypassed the Replacement SN check above --
