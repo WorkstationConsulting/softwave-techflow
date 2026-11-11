@@ -4182,7 +4182,18 @@ th,
         </div>
 
         <div class="subview" id="sub-checkin">
-          <div style="max-width:820px"><div class="panel pp">
+          <div style="max-width:820px">
+          <!-- Isaac 2026-11-11: apps back from MTS (repaired) are checked in here, next to checking in new apps. Pick the unit from the list of what is at MTS, or scan/type its serial. -->
+          <div class="panel pp" id="mtsCheckInPanel" style="margin-bottom:14px">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px"><div class="p-title" style="margin:0">Back from MTS (repaired)</div><span class="p-meta mono" style="font-size:11px" id="mtsAtCount">0</span></div>
+            <div style="font-size:11px;color:var(--muted);margin-bottom:10px">Pick the unit that came back, or scan or type its serial. It moves to Held Units → Returned from MTS for triage.</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <input class="fi" id="mtsTabSn" placeholder="Scan or type serial, press Enter" autocomplete="off" style="flex:1 1 200px;min-width:0" onkeydown="if(event.key==='Enter')checkInReturnedFromMts('', 'mtsTabSn')" oninput="renderMtsCheckInPanel()">
+              <button class="tb-btn dark" style="flex-shrink:0;white-space:nowrap" onclick="checkInReturnedFromMts('', 'mtsTabSn')">Check in from MTS →</button>
+            </div>
+            <div class="tbl-wrap" style="max-height:260px"><table><thead><tr><th>App SN</th><th>Clinic</th><th>Sent</th><th></th></tr></thead><tbody id="mtsAtBody"></tbody></table></div>
+          </div>
+          <div class="panel pp">
             <div class="p-title" style="margin-bottom:4px">Check-In</div>
             <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Scan or type applicator serial → auto-lookup SWID, clinic, doctor + email</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
@@ -10369,7 +10380,7 @@ function startSession(u, colorIdx=0) {
   // Check-In in My Work stays Taylor-only -- it's a genuine duplicate of
   // her Admin Panel form, not a general technician tool.
   const stabCheckInEl = document.getElementById('stabCheckIn');
-  if (stabCheckInEl) stabCheckInEl.style.display = isIntakeDesk(u) ? '' : 'none';
+  if (stabCheckInEl) stabCheckInEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';   // Isaac 2026-11-11: admins check in new apps and apps back from MTS here too
   // Taylor-only dedicated Credit Hold tab (2026-09-10 pt 2).
   const stabCreditHoldEl = document.getElementById('stabCreditHold');
   if (stabCreditHoldEl) stabCreditHoldEl.style.display = isIntakeDesk(u) ? '' : 'none';
@@ -15683,25 +15694,39 @@ function renderHeldTab() {
   body.innerHTML = heldRowsHtml(rows, isMtsBacklog);
 }
 
+// The units that are at MTS right now, for the Back from MTS panel on the Check-In tab (Isaac 2026-11-11). Filter by what is typed in the serial box.
+function mtsAtRows() { return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.status === 'To MTS'); }
+function renderMtsCheckInPanel() {
+  const body = document.getElementById('mtsAtBody'); if (!body) return;
+  const q = (document.getElementById('mtsTabSn')?.value || '').trim().toLowerCase(); const all = mtsAtRows();
+  const rows = (q ? all.filter(r => (r.app_sn || '').toLowerCase().includes(q) || plainText(r.clinic).toLowerCase().includes(q)) : all).slice(0, 200);
+  const c = document.getElementById('mtsAtCount'); if (c) c.textContent = q ? rows.length + ' of ' + all.length + ' at MTS' : all.length + ' at MTS';
+  body.innerHTML = rows.length ? rows.map(r => '<tr><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (r.clinic || '—') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td><button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px" data-sn="' + escapeHtml(r.app_sn || '') + '" onclick="checkInReturnedFromMts(this.dataset.sn, \'mtsTabSn\')">Check in</button></td></tr>').join('') : '<tr><td colspan="4" class="empty-state compact">' + (q ? 'No unit at MTS matches that' : 'Nothing is recorded as sent to MTS') + '</td></tr>';
+}
 // Client-requested (2026-08-16): scan-based check-in for units physically
 // back from MTS -- looks up the matching open "To MTS" record by serial
 // (there should only ever be one at a time per unit) and flips it to
 // Returned from MTS, landing it in that filter above for triage. Mirrors
 // the applicators.status counterpart ('at_mts' -> back to 'in_service',
 // since it's now a working unit again, not sitting in TRT Stock).
-async function checkInReturnedFromMts() {
-  const snEl = document.getElementById('mtsReturnSn');
-  const sn = snEl?.value.trim().toUpperCase() || '';
+async function checkInReturnedFromMts(snArg, inputId) {
+  const snEl = document.getElementById(inputId || 'mtsReturnSn');
+  const sn = String(snArg || (snEl && snEl.value) || '').trim().toUpperCase();
   if (!sn) { toast('Enter or scan a serial number'); return; }
   const match = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'To MTS');
-  if (!match) { toast(`${sn} isn't showing as sent to MTS right now.`); return; }
+  if (!match) {
+    const other = APP.data.service.find(r => r && historyIsLive(r) && (r.app_sn||'').toUpperCase() === sn);
+    toast(other ? `${sn} is not recorded as sent to MTS (it shows as ${plainText(other.status)}). If it really came back from MTS, check it in as a new app below.` : `${sn} has no record in TechFlow. Check the serial, or check it in as a new app below.`, 7000);
+    return;
+  }
   const result = await api('update_status', {request_id: match.request_id, status: 'Returned from MTS', user: APP.session.name});
   if (!result) return; // case already toasted the real error
   await sb.from('applicators').update({status:'in_service'}).eq('app_sn', sn);
   logAudit('mts','Returned from MTS Germany',`App: ${sn}`,match.request_id,sn,APP.session.name);
   toast(`${sn} checked in — Returned from MTS`);
-  snEl.value = '';
+  if (snEl) snEl.value = '';
   renderHeldTab();
+  try { renderMtsCheckInPanel(); } catch (e) {}
 }
 
 // Client-requested (2026-09-08, later call): "Waiting for Replacement" --
@@ -23563,7 +23588,7 @@ function setSub(el, subId) {
   if (subId === 'sub-replacedstock') { try { renderReplacedStockTab(); } catch (e) {} }
   if (subId === 'sub-rtsbill') { try { renderRtsBillTab(); } catch (e) {} }
   if (subId === 'sub-scrapped') { try { renderScrappedTab(); loadScrapApprovals(); } catch (e) {} }
-  if (subId === 'sub-checkin') { try { renderRtsInline(); } catch (e) {} }
+  if (subId === 'sub-checkin') { try { renderRtsInline(); } catch (e) {} try { renderMtsCheckInPanel(); } catch (e) {} }
   { const mv = document.getElementById('view-mywork'); if (mv && mv.classList.contains('mw-summary-mode') && mv.contains(el)) setMwMode('work', true); }
   el.closest('.subtabs').querySelectorAll('.stab').forEach(s => s.classList.remove('on'));
   el.classList.add('on');
