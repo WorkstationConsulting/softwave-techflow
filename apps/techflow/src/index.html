@@ -6080,10 +6080,11 @@ th,
               <div id="corrClinicResults" style="margin-bottom:10px"></div>
               <div id="corrSelectedOrder" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:var(--r-sm);padding:10px 12px;margin-bottom:10px;font-size:12px"></div>
               <div class="fg"><label class="fl">Field corrected</label>
-                <select class="fi" id="corrField" style="font-family:var(--mono)">
+                <select class="fi" id="corrField" style="font-family:var(--mono)" onchange="corrFieldChanged()">
                   <option>tracking_number</option>
-                  <option>work_done</option><option>tech_notes</option><option>app_sn</option><option>clinic</option><option>other</option>
+                  <option>work_done</option><option>tech_notes</option><option>app_sn</option><option>replacement_sn</option><option>clinic</option><option>other</option>
                 </select>
+                <div style="font-size:11px;color:var(--muted);line-height:1.5;margin-top:5px"><b>replacement_sn</b>: use this when the wrong unit was given as a clinic's replacement. Pick the clinic's replacement order, put the wrong serial in Original and the right one in Corrected. It fixes the clinic's record, its link and billing line, and puts the wrong unit back into TRT Stock as Ready (unless it has been used since). <b>app_sn</b> only changes the serial on that one order.</div>
               </div>
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
                 <div class="fg" style="margin:0"><label class="fl">Original value</label><input class="fi" id="corrOriginal" placeholder="Previous value" style="font-family:var(--mono)"></div>
@@ -26161,7 +26162,9 @@ async function confirmVoid() {
       for (const a of open) { try { await api('resolve_priority_alert', { alert_id: a.alert_id }); } catch (e) {} }
     }
     voidAlsoClearAlertSn = '';
-    toast(`${pendingVoidId} voided · Visible in Audit Log`);
+    // Isaac 2026-11-11: a replacement order that is voided no longer takes its unit, so the unit goes back into TRT Stock as Ready (unless it has been used since).
+    let backMsg = ''; if ((sr.replacement_sn || '').trim() && /REPLACEMENT|REPAIR-REPLACEMENT/i.test(sr.work_done || '')) { try { const { data: rawJob } = await sb.from('service_requests').select('clinic_name').eq('request_id', pendingVoidId).maybeSingle(); const b = await restoreWronglyUsedUnit(sr.replacement_sn, rawJob ? rawJob.clinic_name : sr.clinic); backMsg = b.message; } catch (e) {} }
+    toast(`${pendingVoidId} voided · Visible in Audit Log` + (backMsg ? ' · ' + backMsg : ''), backMsg ? 9000 : undefined);
   } else {
     // Correction — add a correction record linked to the original
     const corrOld = document.getElementById('corrOldVal')?.value || '';
@@ -27194,6 +27197,52 @@ function selectCorrectionOrder(requestId) {
   document.getElementById('corrClinicResults').innerHTML = '';
 }
 
+// ── Wrong replacement serial (Isaac 2026-11-11: OP155S008228 was typed as Grasshopper's replacement instead of OP155S005729; the Correction form only renamed one job) ──
+function sameClinicName(a, b) { const k = (c) => String(c || "").replace(/&amp;/g, "&").trim().toLowerCase(); return k(a) === k(b); }
+// Puts a unit that was wrongly used as a replacement back into TRT Stock as Ready. Leaves it alone if it has been used again since. Returns { restored, message }.
+async function restoreWronglyUsedUnit(oldSn, clinicName) {
+  const sn = String(oldSn || "").trim().toUpperCase(); if (!sn) return { restored: false, message: "" };
+  const { data: rows, error } = await sb.from("service_requests").select("request_id,app_sn,clinic_name,swid,status,work_completed_at,checked_in_at").eq("app_sn", sn).eq("voided", false).order("checked_in_at", { ascending: false }).limit(10);
+  if (error) return { restored: false, message: sn + ": could not check where it is (" + (error.message || "error") + "); put it back by hand." };
+  if (!rows || !rows.length) return { restored: false, message: sn + " has no job on file, so nothing was put back." };
+  const wrong = rows.find(r => r.status === "shipped" && !clinicIsTrtStock(r.clinic_name) && sameClinicName(r.clinic_name, clinicName));
+  if (!wrong) return { restored: false, message: sn + " was not recorded as sent to " + clinicName + ", so nothing was put back." };
+  if (rows[0].request_id !== wrong.request_id) return { restored: false, message: sn + " has been used again since (" + rows[0].request_id + "), so it was left where it is." };
+  const { data: back, error: upErr } = await sb.from("service_requests").update({ clinic_name: "TRT Stock", swid: 0, status: "stocked" }).eq("request_id", wrong.request_id).eq("status", "shipped").eq("voided", false).select("request_id");
+  if (upErr || !back || !back.length) return { restored: false, message: sn + ": it could not be moved back (" + wrong.request_id + "); put it back by hand." };
+  await advanceStockCondition(sn, "ready");
+  return { restored: true, message: sn + " is back in TRT Stock as Ready (" + wrong.request_id + ")." };
+}
+// Applies the wrong-replacement correction to the clinic's replacement order. Nothing is written until the checks pass.
+async function applyReplacementCorrection(orderId, oldSnRaw, newSnRaw) {
+  const oldSn = String(oldSnRaw || "").trim().toUpperCase(), newSn = String(newSnRaw || "").trim().toUpperCase();
+  if (!newSn) return { ok: false, message: "Type the right replacement serial in Corrected value." };
+  if (!appSnLooksValid(newSn, "")) return { ok: false, message: "That does not look like a real Applicator Serial." };
+  const { data: job, error: jobErr } = await sb.from("service_requests").select("request_id,clinic_name,replacement_sn,outgoing_service_job_id,voided").eq("request_id", orderId).maybeSingle();
+  if (jobErr || !job) return { ok: false, message: "Could not read that order." };
+  if (job.voided) return { ok: false, message: orderId + " is voided." };
+  const current = String(job.replacement_sn || "").trim().toUpperCase();
+  if (!current) return { ok: false, message: orderId + " has no replacement serial. Pick the clinic's replacement order (the one that names the replacement)." };
+  if (oldSn && oldSn !== current) return { ok: false, message: orderId + " names " + current + " as the replacement, not " + oldSn + ". Check the Original value." };
+  if (newSn === current) return { ok: false, message: "That is already the replacement serial." };
+  // where is the right unit? It must already be at this clinic (shipped to it); a unit still in TRT Stock goes through the normal replacement flow instead
+  const { data: newRows } = await sb.from("service_requests").select("request_id,clinic_name,status").eq("app_sn", newSn).eq("voided", false).order("checked_in_at", { ascending: false }).limit(10);
+  if (!newRows || !newRows.length) return { ok: false, message: newSn + " has no job on file. Check the serial." };
+  if (newRows[0].status === "stocked") return { ok: false, message: newSn + " is still in TRT Stock. Use the normal replacement flow for it, then correct this order." };
+  const link = newRows.find(r => r.status === "shipped" && sameClinicName(r.clinic_name, job.clinic_name));
+  const { data: upd, error: updErr } = await sb.from("service_requests").update({ replacement_sn: newSn, outgoing_service_job_id: link ? link.request_id : null }).eq("request_id", orderId).eq("voided", false).select("request_id");
+  if (updErr || !upd || !upd.length) return { ok: false, message: "Could not update " + orderId + (updErr ? " (" + updErr.message + ")" : "") + ". Nothing was changed." };
+  const notes = [orderId + ": replacement serial " + current + " -> " + newSn + (link ? ", linked to " + link.request_id : ", no shipped job found for it at this clinic")];
+  const { error: billErr } = await sb.from("billing_entries").update({ replacement_sn: newSn }).eq("request_id", orderId).eq("replacement_sn", current);
+  if (billErr) notes.push("its billing line could not be updated (" + billErr.message + "), tell Isaac");
+  const back = await restoreWronglyUsedUnit(current, job.clinic_name); if (back.message) notes.push(back.message);
+  closeStockRecordForReplacement(newSn);
+  return { ok: true, message: notes.join(" · "), current, newSn };
+}
+function corrFieldChanged() {
+  const field = document.getElementById("corrField").value; const o = document.getElementById("corrOriginal");
+  if (field === "replacement_sn" && corrMatchedRequestId && o && !o.value.trim()) { const r = APP.data.service.find(x => x.request_id === corrMatchedRequestId); if (r && r.replacement_sn) o.value = r.replacement_sn; }
+}
 async function addCorrection() {
   const orderId = corrMatchedRequestId;
   const field = document.getElementById('corrField').value;
@@ -27204,25 +27253,32 @@ async function addCorrection() {
   if (!corrected || !reason) { toast('Corrected value and reason required'); return; }
 
   const sr = APP.data.service.find(r => r.request_id === orderId);
+  let replMsg = '';
+  if (field === 'replacement_sn') {
+    if (!confirm('Fix the wrong replacement serial on ' + orderId + '?\n\n' + (original || (sr && sr.replacement_sn) || '?') + '  becomes  ' + corrected.toUpperCase() + '.\nThe clinic\'s record and billing line are updated, and the wrong unit goes back into TRT Stock as Ready (unless it has been used since).')) return;
+    const res = await applyReplacementCorrection(orderId, original, corrected);
+    if (!res.ok) { toast(res.message); return; }
+    replMsg = res.message;
+  } else if (field === 'app_sn' && !confirm('This only changes the serial on ' + orderId + '. It does not change the clinic\'s replacement record, the billing line or TRT Stock.\n\nIf the wrong unit was given as a replacement, cancel and use the replacement_sn field instead.\n\nChange the serial on this one order?')) return;
   const { error } = await sb.from('correction_records').insert({
     corrected_by: APP.session.user_id, entity_type:'service_request', entity_id: orderId,
     field_name: field, original_value: original, corrected_value: corrected, reason,
   });
   if (error) { toast(friendlyError(error, 'Correction failed')); return; }
 
-  const target = CORRECTION_FIELD_TABLE[field];
+  const target = field === 'replacement_sn' ? null : CORRECTION_FIELD_TABLE[field];
   if (target) {
     const { error: patchErr } = await sb.from(target.table).update({[target.column]: corrected}).eq('request_id', orderId);
     if (patchErr) toast('Recorded, but applying it failed: ' + patchErr.message);
   }
 
-  await logAudit('void', 'Correction record added', `${orderId} · ${field}: "${original}" → "${corrected}" · ${reason}`, orderId, sr?.app_sn||'', APP.session.name);
+  await logAudit('void', 'Correction record added', `${orderId} · ${field}: "${original}" → "${corrected}" · ${reason}` + (replMsg ? ' · ' + replMsg : ''), orderId, sr?.app_sn||'', APP.session.name);
   ['corrClinic','corrOriginal','corrCorrected','corrReason'].forEach(id => document.getElementById(id).value='');
   document.getElementById('corrClinicResults').innerHTML = '';
   const selBox = document.getElementById('corrSelectedOrder');
   if (selBox) selBox.style.display = 'none';
   corrMatchedRequestId = null;
-  toast(`Correction added to ${orderId}`);
+  toast(replMsg ? replMsg : `Correction added to ${orderId}`, replMsg ? 9000 : undefined);
   await refreshServiceData();
   await refreshVoidsData();
   renderVoids();
