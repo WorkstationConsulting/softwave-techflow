@@ -10,7 +10,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const br = await env.playwright.chromium.launch({ executablePath: env.chromiumExe }); const pg = await br.newPage({ viewport: { width: 1400, height: 1000 } }); const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1500);
   const r = await pg.evaluate((rows) => {
-    const out = { stock: 0, stockClinicBad: [], stockOutcomeBad: [], custChanged: 0, cust: 0, relabelled: 0, custSample: [] };
+    const out = { stock: 0, stockClinicBad: [], stockOutcomeBad: [], custChanged: 0, cust: 0, relabelled: 0, custSample: [], techOnRts: 0, docOnRelabelled: 0 };
     for (const x of rows) {
       const m = mapServiceRow(x, {}); m.billing_type = x.billing_type; m.bill_clinic = x.bill_clinic || ''; m.bill_swid = x.bill_swid;
       const f = accountingRowFields(m); const isRts = String(x.work_done || '').toUpperCase() === 'RETURN TO STOCK';
@@ -19,7 +19,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
         const viaOrigin = returnedUnitBillClinic(m) || rtsCheckInOrigin(m);
         if (!viaOrigin && clinicIsTrtStock(x.bill_clinic) && !clinicIsTrtStock(f.clinic)) out.stockClinicBad.push(x.request_id + ' ' + f.clinic);
         if (!isRts && /^Return to TRT Stock$/.test(f.outcome)) out.stockOutcomeBad.push(x.request_id);
-        if (stockUsedForClinic(m)) out.relabelled++;
+        if (stockUsedForClinic(m)) { out.relabelled++; if (f.doctor !== '') out.docOnRelabelled++; }
+        if (isRts && f.technician) out.techOnRts++;
       } else if (!returnedUnitBillClinic(m) && !rtsCheckInOrigin(m)) { out.cust++; if (f.clinic !== m.clinic || String(f.swid) !== String(m.swid || '')) { out.custChanged++; if (out.custSample.length < 4) out.custSample.push([x.request_id, f.clinic, m.clinic, f.swid, m.swid]); } }
     }
     const o = {}; const users = [{ user_id: 'u-admin', name: 'A', role: 'admin', active: true }, { user_id: 'u-taylor', name: 'T', role: 'admin', can_triage_ready_queue: true, active: true }, { user_id: 'u-tech', name: 'Tech', role: 'tech', active: true }];
@@ -40,6 +41,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(out.stockClinicBad.length === 0, 'every stock-service line billed to TRT Stock exports TRT Stock as the clinic (or the real check-in origin): ' + out.stockClinicBad.slice(0, 5).join(', '));
   ok(out.stockOutcomeBad.length === 0, 'no stock-service line that is not a Return to Stock job says "Return to TRT Stock" in Outcome: ' + out.stockOutcomeBad.slice(0, 5).join(', '));
   ok(out.relabelled > 0, out.relabelled + ' stock lines that carried a clinic name are now shown as TRT Stock');
+  ok(out.techOnRts === 0, 'no Return to Stock line shows a technician (' + out.techOnRts + ')');
+  ok(out.docOnRelabelled === 0, 'a stock line that carried a clinic name shows no doctor (' + out.docOnRelabelled + ')');
   ok(out.custChanged === 0, 'customer lines (' + out.cust + ') export their clinic and SWID exactly as the record has them ' + JSON.stringify(out.custSample));
   ok(!o.techCan && !o.adminCan && o.taylorCan, 'only the check-in desk (Taylor) can do Return to Stock, admins and techs cannot: ' + JSON.stringify({ tech: o.techCan, admin: o.adminCan, taylor: o.taylorCan }));
   ok(/check-in desk only/.test(o.inlineToast || '') && o.inlineCalls === 0, 'a technician saving a RETURN TO STOCK job is stopped with a clear message and nothing is sent: ' + o.inlineToast);

@@ -26663,10 +26663,11 @@ function accountingRowFields(r) {
     // Client-requested (2026-09-08 call): "include it in Accounting
     // exports for reconciliation" (migration 66/67).
     service_display_id: r.service_display_id || '',
-    technician: r.technician,
+    // A Return to Stock line is the check-in desk's work, so no technician is shown on it (a tech's name beside it made it look as if the tech had done the return).
+    technician: String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK' ? '' : r.technician,
     // A TRT Stock service line is billed to TRT Stock ($0). When the unit's record carries a clinic name only because the unit was later sent out to that clinic, the export says TRT Stock, not the clinic (Amanda 2026-11-12: "should this be the clinic or TRT Stock?"). Wording only: the billing line, its amount and its date do not change.
     clinic: returnedUnitBillClinic(r) || rtsCheckInOrigin(r) || (stockUsedForClinic(r) ? 'TRT Stock' : r.clinic),
-    doctor: r.doctor,
+    doctor: stockUsedForClinic(r) ? '' : r.doctor,   // a stock line has no doctor: not the RTS/TRT Owned tag, and not the doctor of the clinic the unit later went to
     swid: (returnedUnitBillClinic(r) && r.bill_swid) ? r.bill_swid : (stockUsedForClinic(r) ? 0 : (r.swid || '')),
     app_type: r.app_type,
     app_sn: r.app_sn,
