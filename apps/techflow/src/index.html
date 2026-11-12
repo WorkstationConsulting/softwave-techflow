@@ -15719,11 +15719,15 @@ async function checkInReturnedFromMts(snArg, inputId) {
   const snEl = document.getElementById(inputId || 'mtsReturnSn');
   const sn = String(snArg || (snEl && snEl.value) || '').trim().toUpperCase();
   if (!sn) { toast('Enter or scan a serial number'); return; }
-  const match = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'To MTS');
+  let match = APP.data.service.find(r => (r.app_sn||'').toUpperCase() === sn && r.status === 'To MTS');
   if (!match) {
-    const other = APP.data.service.find(r => r && historyIsLive(r) && (r.app_sn||'').toUpperCase() === sn);
-    toast(other ? `${sn} is not recorded as sent to MTS (it shows as ${plainText(other.status)}). If it really came back from MTS, check it in as a new app below.` : `${sn} has no record in TechFlow. Check the serial, or check it in as a new app below.`, 7000);
-    return;
+    // A unit that is not recorded as sent to MTS can still be approved by the check-in desk instead of being refused (Isaac 2026-11-12). The newest live record of that serial is the one checked in.
+    const others = APP.data.service.filter(r => r && historyIsLive(r) && (r.app_sn||'').toUpperCase() === sn);
+    const other = others.slice().sort((a, b) => String(b.checked_in_at || b.date || '').localeCompare(String(a.checked_in_at || a.date || '')))[0];
+    if (!other) { toast(`${sn} has no record in TechFlow. Check the serial, or check it in as a new app below.`, 7000); return; }
+    if (!isIntakeDesk()) { toast(`${sn} is not recorded as sent to MTS (it shows as ${plainText(other.status)}). Ask the check-in desk to approve it.`, 7000); return; }
+    if (!confirm(`${sn} is not recorded as sent to MTS (it shows as ${plainText(other.status)} for ${plainText(other.clinic) || 'no clinic'}).\n\nApprove it as Returned from MTS anyway?`)) return;
+    match = other;
   }
   const result = await api('update_status', {request_id: match.request_id, status: 'Returned from MTS', user: APP.session.name});
   if (!result) return; // case already toasted the real error
