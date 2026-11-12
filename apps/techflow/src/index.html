@@ -14849,6 +14849,19 @@ function checkSnAppTypeSMismatch(sn, appType) {
 // impossible to save an update to ever again, for a field the tech isn't
 // even touching. Only a genuinely new/changed value gets held to the
 // real-prefix standard.
+// A 100 series serial (OP155 + digits, no S) is a 100 APP; an S series serial (OP155S + digits) is an S unit. When the app type chosen says the other, ask before it goes on (Isaac 2026-11-12: the San Diego unit was entered as a 500 S APP with a 100 series serial).
+function serialTypeMismatchMessage(sn, appType) {
+  const s = String(sn || '').trim().toUpperCase(), ty = String(appType || '').trim().toUpperCase();
+  if (!s || !/APP$/.test(ty)) return '';   // only a real app type is compared (not blank, not "(unknown)", not a cart)
+  const isS = ty.indexOf(' S ') >= 0 || /^1 MIL S/.test(ty) || /S APP$/.test(ty);
+  if (/^OP155S/.test(s) && !isS) return s + ' is an S series serial, but the app type says ' + appType + '.';
+  if (/^OP155[0-9]/.test(s) && isS) return s + ' is a 100 series serial, but the app type says ' + appType + '.';
+  return '';
+}
+function confirmSerialType(sn, appType) {
+  const m = serialTypeMismatchMessage(sn, appType);
+  return !m || confirm(m + '\n\nContinue anyway?');
+}
 function appSnLooksValid(sn, appType, existingSn) {
   if (appType === '100 CART' || appType === 'S CART') return true;
   if (existingSn && (sn||'').trim().toUpperCase() === (existingSn||'').trim().toUpperCase()) return true;
@@ -17255,6 +17268,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     const liveSnEl = document.getElementById('snEditSn-'+id);
     const currentSn = (liveSnEl && liveSnEl.offsetParent !== null ? liveSnEl.value : sr?.app_sn || '').trim();
     if (!currentSn) { toast('Applicator Serial Number required before sending to Final QC'); return; }
+    if (!confirmSerialType(currentSn, appType)) return;
   }
   // Client-requested (2026-09-17, Isaac): the "click here if App SN
   // unknown" bypass is removed for Replacement/Sent to MTS specifically
@@ -19610,6 +19624,7 @@ async function submitAdHoc() {
   // re-reject its own already-on-file serial -- see appSnLooksValid.
   const existingAhSn = quMatchedRequestId ? APP.data.service.find(r => r.request_id === quMatchedRequestId)?.app_sn : null;
   if (sn && !appSnLooksValid(sn, document.getElementById('ahType')?.value, existingAhSn)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
+  if (sn && !confirmSerialType(sn, document.getElementById('ahType')?.value)) return;
   // Client-requested (2026-08-19): tell them to grab it from the Ready
   // Queue instead of creating a duplicate or silently auto-claiming it (the
   // old behavior here -- see git history on this function).
@@ -20860,6 +20875,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
   const snUnknown = document.getElementById('ciSnUnknown')?.checked || false;
   if (!sn && !snUnknown) { toast('Applicator SN required'); return; }
   if (sn && !appSnLooksValid(sn, document.getElementById('ciType')?.value)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
+  if (sn && !confirmSerialType(sn, document.getElementById('ciType')?.value)) return;
   // Client-requested (2026-09-03 call): a reason is now mandatory whenever
   // the SN-unknown checkbox is checked.
   const snUnknownReason = document.getElementById('ciSnUnknownReason')?.value.trim() || '';
@@ -21381,6 +21397,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
   // App Type isn't mandatory for Taylor's check-in -- see submitCheckIn.
   const appType = document.getElementById('mwCiType').value;
   if (sn && !appSnLooksValid(sn, appType)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
+  if (sn && !confirmSerialType(sn, appType)) return;
   const snUnknownReason = document.getElementById('mwCiSnUnknownReason')?.value.trim() || '';
   if (snUnknown && !snUnknownReason) { toast('Enter a reason the SN is unknown'); return; }
   const doctor = document.getElementById('mwCiDoctor').value.trim();
