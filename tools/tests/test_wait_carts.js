@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(2000);
   const r = await pg.evaluate(async (users) => {
     const out = {}; const me = users.find(u => u.name === 'Isaac'); APP.data.users = users; APP.deviceAuthed = false;
-    APP.session = { user_id: me.user_id, name: me.name, initials: me.initials, role: me.role, colorIdx: 0 };
+    APP.session = { user_id: me.user_id, name: me.name, initials: me.initials, role: me.role, colorIdx: 0 }; (APP.data.users.find(u => u.user_id === APP.session.user_id) || {}).can_triage_ready_queue = true; // Return to Stock is the check-in desk only: run as that account
     document.getElementById('loginScreen').style.display = 'none'; document.getElementById('app').classList.add('show');
     window.refreshServiceData = async () => {}; window.advanceStockCondition = () => {}; const toasts = []; window.toast = (m) => toasts.push(m);
     const mk = (id, o) => Object.assign(mapServiceRow({ request_id: id, app_sn: 'OP155S990001', clinic_name: 'ZZ LAWSON TEST', swid: 99999, status: 'in_progress', technician: me.user_id, work_done: 'RETURN TO STOCK', app_type: 'OP155S', checked_in_at: '2026-10-05T15:00:00Z', voided: false, priority: 'overnight' }, {}), o);

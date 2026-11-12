@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(2000);
   const r = await pg.evaluate(async () => {
     const users = [{ user_id: 'u-1', name: 'Tech One', initials: 'T1', role: 'admin', active: true }]; APP.data.users = users; APP.deviceAuthed = false;
-    APP.session = { user_id: 'u-1', name: 'Tech One', initials: 'T1', role: 'admin', colorIdx: 0, view_only: false };
+    APP.session = { user_id: 'u-1', name: 'Tech One', initials: 'T1', role: 'admin', colorIdx: 0, view_only: false }; (APP.data.users.find(u => u.user_id === APP.session.user_id) || {}).can_triage_ready_queue = true; // Return to Stock is the check-in desk only: run as that account
     document.getElementById('loginScreen').style.display = 'none'; document.getElementById('app').classList.add('show');
     const mk = mapServiceRow({ request_id: 'SW-ZZ1', app_sn: 'OP155S990001', clinic_name: 'ZZ Clinic', swid: 99999, status: 'in_progress', technician: 'u-1', work_done: 'RETURN TO STOCK', app_type: '350 S APP', checked_in_at: new Date().toISOString(), voided: false, priority: 'regular' }, {});
     mk.technician = 'Tech One'; APP.data.service = [mk]; APP.data.workTypes = ['RETURN TO STOCK', 'REPLACEMENT']; buildNav();

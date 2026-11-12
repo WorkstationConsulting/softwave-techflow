@@ -13,7 +13,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const confirms = []; let confirmAnswer = true; window.confirm = (m) => { confirms.push(String(m)); return confirmAnswer; };
     const users = [{ user_id: 'u-tay', name: 'Taylor', initials: 'TA', role: 'tech', active: true, color_index: 0 }, { user_id: 'u-isaac', name: 'Isaac', initials: 'IS', role: 'admin', active: true, color_index: 1 }];
     APP.data.users = users; APP.data.applicators = []; APP.data.customers = []; APP.cartsReady = true; APP.data.service = [];
-    APP.session = { user_id: 'u-tay', name: 'Taylor', initials: 'TA', role: 'tech', colorIdx: 0 };
+    APP.session = { user_id: 'u-tay', name: 'Taylor', initials: 'TA', role: 'tech', colorIdx: 0 }; (APP.data.users.find(u => u.user_id === APP.session.user_id) || {}).can_triage_ready_queue = true; // Return to Stock is the check-in desk only: run as that account
     document.getElementById('loginScreen').style.display = 'none'; document.getElementById('app').classList.add('show');
     // ---- recording database stub
     const rec = { inserts: [], updates: [], audits: [] }; const held = {}; const billing = []; const replaced = [];
