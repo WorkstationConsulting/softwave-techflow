@@ -13669,6 +13669,8 @@ function serialLifetimeHtml(sn, own, asRepl) {
     </div>`).join('')}${serialMoveHistHtml(sn, own, asRepl)}</div>`;
 }
 
+// Two data corrections of 2026-11-11 were logged with a bracketed note that names people and the tool. The audit log cannot be edited (the database ignores updates to it), so the screens word that bracket neutrally. The stored entry is untouched.
+function historyDetailText(d) { return String(d == null ? '' : d).replace(/\[Repair made by [^\[\];]*?(\d{4}-\d{2}-\d{2}); to undo/g, '[Data correction $1. To undo'); }
 // Movement history (Isaac 2026-11-02, after Amanda asked how the service history would stand up if the FDA walked in): every step recorded for one serial,
 // newest first (Isaac 2026-11-02: "have the newest movement at the top"), with who did it. Read from the audit log when the screen opens, so nothing new is stored and the database does not grow.
 function serialMoveHistHtml(sn, own, asRepl) {
@@ -13695,8 +13697,8 @@ async function loadMovementHistory(elId, sn, ids) {
   now.style.color = '';
   now.innerHTML = '<div style="max-height:340px;overflow:auto">' + rows.map(e => {
     const when = new Date(e.created_at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' });
-    return '<div style="padding:6px 8px;border-bottom:1px solid var(--border)"><span style="color:var(--muted)">' + escapeHtml(when) + ' ET</span> · <b>' + escapeHtml(techIdToName(e.actor) || 'Someone') + '</b> · ' + escapeHtml(e.action || '')
-      + (e.detail ? '<div style="color:var(--text2)">' + escapeHtml(e.detail) + '</div>' : '') + '<div class="mono" style="color:var(--faint);font-size:10px">' + escapeHtml(e.request_id || '') + '</div></div>';
+    return '<div style="padding:6px 8px;border-bottom:1px solid var(--border)"><span style="color:var(--muted)">' + escapeHtml(when) + ' ET</span> · <b>' + escapeHtml(techIdToName(e.actor) || 'System') + '</b> · ' + escapeHtml(e.action || '')
+      + (e.detail ? '<div style="color:var(--text2)">' + escapeHtml(historyDetailText(e.detail)) + '</div>' : '') + '<div class="mono" style="color:var(--faint);font-size:10px">' + escapeHtml(e.request_id || '') + '</div></div>';
   }).join('') + '</div>';
 }
 
@@ -15862,7 +15864,7 @@ function renderMoveFeed() {
   const bell = document.getElementById('moveFeedBellBadge'); if (bell) { bell.style.display = (mine.length + scrapWait.length) ? '' : 'none'; bell.textContent = String(mine.length + scrapWait.length); }
   const items = feed.slice(0, 25).map(e => {
     const involves = moveFeedInvolvesMe(e), when = new Date(e.created_at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-    return '<div style="padding:6px 8px;border-bottom:1px solid var(--border);' + (involves ? 'background:var(--flag-s);border-left:3px solid var(--danger)' : '') + '"><span style="color:var(--muted)">' + escapeHtml(when) + ' ET</span> \u00b7 <b>' + escapeHtml(techIdToName(e.actor) || 'Someone') + '</b> \u00b7 ' + escapeHtml(e.action) + (e.detail ? '<div style="color:var(--text2)">' + escapeHtml(e.detail) + '</div>' : '') + '</div>';
+    return '<div style="padding:6px 8px;border-bottom:1px solid var(--border);' + (involves ? 'background:var(--flag-s);border-left:3px solid var(--danger)' : '') + '"><span style="color:var(--muted)">' + escapeHtml(when) + ' ET</span> \u00b7 <b>' + escapeHtml(techIdToName(e.actor) || 'System') + '</b> \u00b7 ' + escapeHtml(e.action) + (e.detail ? '<div style="color:var(--text2)">' + escapeHtml(historyDetailText(e.detail)) + '</div>' : '') + '</div>';
   });
   const unreadFlags = feed.slice(0, 25).map(e => moveFeedInvolvesMe(e) && (!seen || e.created_at > seen));
   const head = items.filter((h, i) => i < 6 || unreadFlags[i]), rest = items.filter((h, i) => !(i < 6 || unreadFlags[i]));
@@ -17346,6 +17348,8 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   // for the other entry points that don't have this UI yet.
   const outRaw = document.getElementById('jout-'+id)?.value || '';
   const [outVal, shipCtxVal] = outRaw.split('|');
+  // Outcome is marked required on the card but was never enforced: 9 of the last 350 finished jobs went to billing with no Outcome (OP155S006948). A stock return has no Outcome choice, so it is exempt.
+  if (markDone && document.getElementById('jout-'+id) && !outRaw && wu !== 'RETURN TO STOCK') { toast('Select an Outcome before sending this job on.', 6000); return; }
   const params = {
     request_id: id,
     app_type: appType,
@@ -18372,6 +18376,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     openNoProviderFormConfirm(id, sr?.app_sn||'', () => saveQuickUpdate(markDone, true));
     return;
   }
+  if (markDone && document.getElementById('quOutcome') && !document.getElementById('quOutcome').value && w !== 'RETURN TO STOCK') { toast('Select an Outcome before sending this job on.', 6000); return; }
 
   const params = {
     request_id: id,

@@ -30,6 +30,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     saveInlineUpdate('X1', true); o.inlineToast = toasts[toasts.length - 1]; o.inlineCalls = calls;
     for (const p of ['ah', 'ci']) { document.getElementById(p + 'Clinic').value = 'TRT Stock'; document.getElementById(p + 'DrRts').checked = true; }
     o.ahDoctor = resolveDoctorField('ah'); o.ciDoctor = resolveDoctorField('ci');
+    o.hist = historyDetailText('x. [Repair made by Claude for Tobiloba/Isaac 2026-11-11; to undo set serial A]');
     return { out, o };
   }, rows);
   await br.close();
@@ -42,6 +43,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(!o.techCan && o.adminCan && o.taylorCan, 'only admins and the check-in desk can do Return to Stock: ' + JSON.stringify({ tech: o.techCan, admin: o.adminCan, taylor: o.taylorCan }));
   ok(/do not do Return to Stock/.test(o.inlineToast || '') && o.inlineCalls === 0, 'a technician saving a RETURN TO STOCK job is stopped with a clear message and nothing is sent: ' + o.inlineToast);
   ok(o.ahDoctor === '' && o.ciDoctor === 'RTS', 'Ad-Hoc never writes RTS/TRT Owned as the doctor; the check-in desk still can: ' + JSON.stringify({ ah: o.ahDoctor, ci: o.ciDoctor }));
+  ok(!/Claude|Tobiloba|Isaac/.test(o.hist) && /Data correction 2026-11-11\. To undo set serial A/.test(o.hist), 'the history screens word the two 11-11 correction notes without any person or tool name: ' + o.hist);
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });
