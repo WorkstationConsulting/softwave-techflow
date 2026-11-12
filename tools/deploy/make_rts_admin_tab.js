@@ -12,9 +12,9 @@ const stmts = (inner) => { const m = new Map(); topLevelStatements(inner).forEac
   const newSrc = fs.readFileSync(path.join(ROOT, 'apps/techflow/src/index.html'), 'utf8').replace(/\r\n/g, '\n');
   const O = stmts(await mini(locateMainScript(oldSrc).inner)), Nw = stmts(await mini(locateMainScript(newSrc).inner));
   const lm = locateMainScript(live); const LS = topLevelStatements(lm.inner); const Lm = new Map(); LS.forEach((s, i) => { const n = nm(s.text); if (n && !Lm.has(n)) Lm.set(n, { i, text: s.text }); });
-  const SWAPS = ['startSession', 'rtsSaveLink'];
+  const SWAPS = ['startSession', 'rtsSaveLink', 'canDoReturnToStock', 'RTS_TECH_BLOCK_MSG'];
   SWAPS.forEach(n => { if (!Lm.has(n) || Lm.get(n).text !== O.get(n)) stop(n + ' on live is not the last shipped source, cannot swap whole'); if (O.get(n) === Nw.get(n)) stop(n + ' did not change'); });
-  for (const dep of ['canDoReturnToStock', 'RTS_TECH_BLOCK_MSG', 'isIntakeDesk']) if (!Lm.has(dep)) stop('dependency missing on live: ' + dep);
+  for (const dep of ['isIntakeDesk']) if (!Lm.has(dep)) stop('dependency missing on live: ' + dep);
   let out = '', pos = 0;
   LS.forEach((s, i) => { out += lm.inner.slice(pos, s.start); pos = s.end; const n = nm(s.text); out += (n && SWAPS.includes(n) && Lm.get(n).i === i) ? Nw.get(n) : s.text; });
   out += lm.inner.slice(pos);

@@ -52,17 +52,20 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     }
     return out;
   });
-  const apiRefused = (r) => r.apiRet === null && /check-in desk only/.test(r.apiToast);
-  const refused = (r) => /check-in desk only/.test(r.inlineToast) && r.inlineCalls === 0 && /check-in desk only/.test(r.quToast) && r.quCalls === 0;
-  for (const id of ['u-tech', 'u-admin', 'u-bill', 'u-cs']) {
+  const apiRefused = (r) => r.apiRet === null && /Return to Stock is done by/.test(r.apiToast);
+  const refused = (r) => /Return to Stock is done by/.test(r.inlineToast) && r.inlineCalls === 0 && /Return to Stock is done by/.test(r.quToast) && r.quCalls === 0;
+  for (const id of ['u-tech', 'u-bill', 'u-cs']) {
     const r = res[id];
-    ok(!r.can && (id === 'u-admin' ? r.tabVisible : !r.tabVisible), id + ': cannot do Return to Stock; the tab is ' + (id === 'u-admin' ? 'visible (view only)' : 'hidden') + ' (can=' + r.can + ', tab=' + r.tabVisible + ')');
+    ok(!r.can && !r.tabVisible, id + ': cannot do Return to Stock and the tab is hidden (can=' + r.can + ', tab=' + r.tabVisible + ')');
     ok(apiRefused(r), id + ': Complete service on a Return to Stock job is refused (' + r.apiToast.slice(0, 40) + ')');
     ok(refused(r), id + ': saving a RETURN TO STOCK job in Active Jobs and in Ad-Hoc is refused with no server call: ' + r.inlineToast.slice(0, 30) + ' calls=' + r.inlineCalls + ' | ' + r.quToast.slice(0, 30) + ' calls=' + r.quCalls);
   }
+  const ad = res['u-admin'];
+  ok(ad.can && ad.tabVisible, 'admin: can do Return to Stock and sees the tab');
+  ok(!/Return to Stock is done by/.test(ad.inlineToast) && !/Return to Stock is done by/.test(ad.quToast), 'admin: the guard does not refuse it');
   const d = res['u-desk'];
   ok(d.can && d.tabVisible, 'check-in desk: can do Return to Stock and sees the tab');
-  ok(!/check-in desk only/.test(d.inlineToast) && !/check-in desk only/.test(d.quToast), 'check-in desk: the guard does not refuse it (' + d.inlineToast.slice(0, 40) + ' | ' + d.quToast.slice(0, 40) + ')');
+  ok(!/Return to Stock is done by/.test(d.inlineToast) && !/Return to Stock is done by/.test(d.quToast), 'check-in desk: the guard does not refuse it (' + d.inlineToast.slice(0, 40) + ' | ' + d.quToast.slice(0, 40) + ')');
   // the api case and the bill button, with the real functions
   const gate = await pg.evaluate(async () => {
     const users = APP.data.users; const o = {}; const toasts = []; window.toast = (m) => toasts.push(String(m));
@@ -73,24 +76,24 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     }
     return o;
   });
-  for (const id of ['u-tech', 'u-admin', 'u-bill', 'u-cs']) ok(/check-in desk only/.test(gate[id + ':bill'].toast) && gate[id + ':bill'].wrote === 0, id + ': the blue bill button is refused and writes nothing');
-  ok(!/check-in desk only/.test(gate['u-desk:bill'].toast), 'check-in desk: the blue bill button is not refused by the guard');
+  for (const id of ['u-tech', 'u-bill', 'u-cs']) ok(/Return to Stock is done by/.test(gate[id + ':bill'].toast) && gate[id + ':bill'].wrote === 0, id + ': the blue bill button is refused and writes nothing');
+  ok(!/Return to Stock is done by/.test(gate['u-desk:bill'].toast) && !/Return to Stock is done by/.test(gate['u-admin:bill'].toast), 'admin and check-in desk: the blue bill button is not refused by the guard');
   // the tab content: view only for admins, live for the check-in desk, and a saved link is refused for everyone else
   const view = await pg.evaluate(async () => { const o = {}; const users = APP.data.users; const toasts = []; window.toast = (m) => toasts.push(String(m));
     APP.data.service = [mapServiceRow({ request_id: 'SW-V1', app_sn: 'OP155S990201', clinic_name: 'TRT Stock', swid: 0, status: 'stocked', work_done: 'RETURN TO STOCK', app_type: 'OP155S', checked_in_at: '2026-11-10T10:00:00Z', billing_hold: true, voided: false }, {})]; APP.data.service[0].billing_hold = true;
     for (const id of ['u-admin', 'u-desk']) { const u = users.find(x => x.user_id === id); APP.session = { user_id: u.user_id, name: u.name, initials: u.initials, role: u.role, colorIdx: 0, view_only: false }; sb.from = () => { const q = new Proxy({}, { get: (_, k) => k === 'then' ? (res) => res({ data: [], error: null }) : () => q }); return q; }; await renderRtsBillTab(); const body = document.getElementById('rtsBillBody'); const ctl = body ? [...body.querySelectorAll('input,button')] : []; toasts.length = 0; await rtsSaveLink('SW-V1', 'rtsl-SW-V1'); o[id] = { controls: ctl.length, enabled: ctl.filter(c => !c.disabled).length, saveToast: toasts[toasts.length - 1] || '' }; }
     return o; });
-  ok(view['u-admin'].controls > 0 && view['u-admin'].enabled === 0 && /check-in desk only/.test(view['u-admin'].saveToast), 'admin sees the Return to Stock list but every box and button is switched off, and Save link is refused: ' + JSON.stringify(view['u-admin']));
-  ok(view['u-desk'].controls > 0 && view['u-desk'].enabled === view['u-desk'].controls && !/check-in desk only/.test(view['u-desk'].saveToast), 'the check-in desk has every box and button working: ' + JSON.stringify(view['u-desk']));
+  ok(view['u-admin'].controls > 0 && view['u-admin'].enabled === view['u-admin'].controls && !/Return to Stock is done by/.test(view['u-admin'].saveToast), 'admin has every box and button on the Return to Stock tab working, like the check-in desk: ' + JSON.stringify(view['u-admin']));
+  ok(view['u-desk'].controls > 0 && view['u-desk'].enabled === view['u-desk'].controls && !/Return to Stock is done by/.test(view['u-desk'].saveToast), 'the check-in desk has every box and button working: ' + JSON.stringify(view['u-desk']));
   const realErrs = errs.filter(e => !/reading 'ready_queue'/.test(e)); // the dashboard cards read the stubbed (empty) server answer; unrelated to this rule
   ok(realErrs.length === 0, 'no page errors ' + realErrs.join(' | '));
   await br.close();
   // 4. real data
-  const rows = await q("select b.request_id, b.billing_created_at, u.name, u.can_triage_ready_queue from billing_entries b left join users u on u.user_id=b.billing_created_by where b.work_done='RETURN TO STOCK' and not coalesce(b.voided,false) and b.billing_created_at > now() - interval '10 days'");
+  const rows = await q("select b.request_id, b.billing_created_at, u.name, u.role, u.can_triage_ready_queue from billing_entries b left join users u on u.user_id=b.billing_created_by where b.work_done='RETURN TO STOCK' and not coalesce(b.voided,false) and b.billing_created_at > now() - interval '10 days'");
   const CUTOFF = '2026-11-12'; // the day this rule was introduced; earlier lines were billed under the old rules
-  const bad = (rows || []).filter(r => !r.can_triage_ready_queue && String(r.billing_created_at).slice(0, 10) < CUTOFF);
-  const after = (rows || []).filter(r => String(r.billing_created_at).slice(0, 10) >= CUTOFF), afterBad = after.filter(r => !r.can_triage_ready_queue);
-  ok(Array.isArray(rows) && afterBad.length === 0, 'every Return to Stock billing line created from the cutoff on (' + after.length + ') was created by the check-in desk account' + (afterBad.length ? ': ' + afterBad.map(b => b.request_id + ' ' + b.name).join(', ') : ''));
+  const bad = (rows || []).filter(r => !(r.can_triage_ready_queue || r.role === "admin") && String(r.billing_created_at).slice(0, 10) < CUTOFF);
+  const after = (rows || []).filter(r => String(r.billing_created_at).slice(0, 10) >= CUTOFF), afterBad = after.filter(r => !(r.can_triage_ready_queue || r.role === "admin"));
+  ok(Array.isArray(rows) && afterBad.length === 0, 'every Return to Stock billing line created from the cutoff on (' + after.length + ') was created by an admin or the check-in desk account' + (afterBad.length ? ': ' + afterBad.map(b => b.request_id + ' ' + b.name).join(', ') : ''));
   console.log('      before the cutoff, billed by someone else (history, not a failure): ' + (bad.length ? bad.map(b => b.request_id + ' ' + b.name + ' ' + String(b.billing_created_at).slice(0, 10)).join(', ') : 'none'));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

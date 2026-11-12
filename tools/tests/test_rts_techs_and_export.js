@@ -44,8 +44,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(out.techOnRts === 0, 'no Return to Stock line shows a technician (' + out.techOnRts + ')');
   ok(out.docOnRelabelled === 0, 'a stock line that carried a clinic name shows no doctor (' + out.docOnRelabelled + ')');
   ok(out.custChanged === 0, 'customer lines (' + out.cust + ') export their clinic and SWID exactly as the record has them ' + JSON.stringify(out.custSample));
-  ok(!o.techCan && !o.adminCan && o.taylorCan, 'only the check-in desk (Taylor) can do Return to Stock, admins and techs cannot: ' + JSON.stringify({ tech: o.techCan, admin: o.adminCan, taylor: o.taylorCan }));
-  ok(/check-in desk only/.test(o.inlineToast || '') && o.inlineCalls === 0, 'a technician saving a RETURN TO STOCK job is stopped with a clear message and nothing is sent: ' + o.inlineToast);
+  ok(!o.techCan && o.adminCan && o.taylorCan, 'admins and the check-in desk can do Return to Stock, techs cannot: ' + JSON.stringify({ tech: o.techCan, admin: o.adminCan, taylor: o.taylorCan }));
+  ok(/Return to Stock is done by/.test(o.inlineToast || '') && o.inlineCalls === 0, 'a technician saving a RETURN TO STOCK job is stopped with a clear message and nothing is sent: ' + o.inlineToast);
   ok(o.ahDoctor === '' && o.ciDoctor === 'RTS', 'Ad-Hoc never writes RTS/TRT Owned as the doctor; the check-in desk still can: ' + JSON.stringify({ ah: o.ahDoctor, ci: o.ciDoctor }));
   ok(o.pct[0].actual === '55%' && o.pct[0].outgoing === '100%' && o.pct[1].actual === '0' && o.pct[2].actual === '10000' && o.pct[3].outgoing === '100' && o.pct[4].actual === '30%', 'a 100 APP percent pair gets the % sign; counts and S-series are left alone: ' + JSON.stringify(o.pct));
   ok(o.pctExp.join() === '5500/100000,1000/100000,0/100000,3000/100000'.replace('5500','55000').replace('1000/','10000/').replace('3000','30000'), 'percent pairs export as counts like every other row: ' + o.pctExp.join());

@@ -10386,7 +10386,7 @@ function startSession(u, colorIdx=0) {
   const stabCreditHoldEl = document.getElementById('stabCreditHold');
   if (stabCreditHoldEl) stabCreditHoldEl.style.display = isIntakeDesk(u) ? '' : 'none';
   const stabRsEl = document.getElementById('stabReplacedStock'); if (stabRsEl) stabRsEl.style.display = 'none'; // merged into Return to Stock (Isaac 2026-11-06)
-  const stabRbEl = document.getElementById('stabRtsBill'); if (stabRbEl) stabRbEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';   // admins see the tab, view only; only the check-in desk can bill or save a link
+  const stabRbEl = document.getElementById('stabRtsBill'); if (stabRbEl) stabRbEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';   // admins and the check-in desk see and use the tab
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
@@ -10498,9 +10498,9 @@ function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.
 // queue, migration 76), granted per person via Team management, same
 // pattern as can_final_qc but without the automatic admin/billing grant.
 // The intake desk (Taylor's role: Check-In, sorting, editing units, no hands-on repair). It follows the Team Management checkbox "Can sort Ready Queue" (users.can_triage_ready_queue), never a name, so it can be switched on for anyone (Isaac 2026-10-20).
-// Return to Stock (checking a returned unit in to TRT Stock and billing it) belongs to the check-in desk only: the account with the check-in desk switch on (Taylor). Nobody else does it, technicians and admins included.
-function canDoReturnToStock() { const id = APP.session && APP.session.user_id; const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && x.can_triage_ready_queue); }
-const RTS_TECH_BLOCK_MSG = 'Return to Stock is done by the check-in desk only. It is checked in and billed from the Return to Stock tab.';
+// Return to Stock (checking a returned unit in to TRT Stock and billing it) belongs to admins and the check-in desk (the account with the check-in desk switch on, Taylor). Technicians, billing and customer service never do it.
+function canDoReturnToStock() { const id = APP.session && APP.session.user_id; const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && (x.role === 'admin' || x.can_triage_ready_queue)); }
+const RTS_TECH_BLOCK_MSG = 'Return to Stock is done by admins and the check-in desk only. It is checked in and billed from the Return to Stock tab.';
 function isIntakeDesk(u) { const id = (u && u.user_id) || (APP.session && APP.session.user_id); const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && x.can_triage_ready_queue); }
 function canTriageReadyQueue() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return !!(u && u.can_triage_ready_queue); }
 // Client-corrected (2026-09-11, real-time call): "not Taylor -- anyone who
@@ -20756,7 +20756,7 @@ async function renderRtsBillTab() {
       + '<td style="white-space:nowrap"><button class="tb-btn" style="padding:4px 9px;font-size:11px" onclick="rtsSaveLink(\'' + jsAttr(id) + '\')">Save link</button> <button class="primary-action" style="margin:0;padding:5px 10px;font-size:11px" onclick="rtsBill(\'' + jsAttr(id) + '\')">Return to stock and bill</button></td></tr>';
   }).join('');
   rows.forEach(r => { try { wireShockFieldFormatting('rtsh-' + r.request_id); wireShockFieldFormatting('rtsq-' + r.request_id); } catch (e) {} });
-  if (!canDoReturnToStock()) body.querySelectorAll('input,button').forEach(e => { e.disabled = true; });   // view only for everyone but the check-in desk
+  if (!canDoReturnToStock()) body.querySelectorAll('input,button').forEach(e => { e.disabled = true; });   // switched off for anyone who is not allowed (nobody else sees the tab)
 }
 function rtsLinkValue(id, inputId) {
   const v = (document.getElementById(inputId || ('rtsl-' + id))?.value || '').trim();
