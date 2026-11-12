@@ -8399,14 +8399,13 @@ async function demoApi(action, p) {
     // Check-In itself in case that SN has never been seen before.
     case 'edit_check_in': {
       const newSn = (p.app_sn||'').trim().toUpperCase();
-      const newClinic = (p.clinic||'').trim();
       if (!newSn) { toast('Applicator Serial Number required'); return null; }
       const sr = D.service.find(r => r.request_id === p.request_id);
       if (sr && newSn !== sr.app_sn) {
         await sb.from('applicators').upsert({app_sn:newSn, app_type: sr.app_type||'(unknown)', status:'in_service'}, {onConflict:'app_sn', ignoreDuplicates:true});
       }
       const { data: updated, error } = await withRetry(() => sb.from('service_requests')
-        .update({app_sn:newSn, clinic_name:newClinic||'Unknown'}).eq('request_id', p.request_id).eq('voided', false)
+        .update({app_sn:newSn}).eq('request_id', p.request_id).eq('voided', false)
         .select(), {label:'Edit check-in'});
       if (error) { toast(friendlyError(error, 'Edit failed')); return null; }
       // The billing line carries the unit's serial too. When the serial is corrected, correct that line as well, but only if it still holds the OLD serial (never the clinic: a returned unit bills under its original clinic on purpose).
@@ -16374,7 +16373,7 @@ async function renderActiveJobs() {
       <div class="job-card-hd" onclick="toggleJobCard('${r.request_id}')">
         <span class="dot ${r.status==='In Progress'?'dy':'dg'}"></span>
         <div class="jb">
-          <div class="j-id">${r.app_sn||''} ${canUpdate ? `<button type="button" class="sn-edit-btn" title="Edit Serial Number / Clinic Name" onclick="event.stopPropagation();toggleSnClinicEdit('${r.request_id}')">✎</button>` : ''}</div>
+          <div class="j-id">${r.app_sn||''} ${canUpdate ? `<button type="button" class="sn-edit-btn" title="Edit Serial Number" onclick="event.stopPropagation();toggleSnClinicEdit('${r.request_id}')">✎</button>` : ''}</div>
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}</div>
           <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill swid-ref">SWID ${r.swid}</span>`:''} ${cartCount(r.cartridges_sent)?`<span class="swid-pill" title="Cartridges sent in with this applicator">${ICONS.packageSm} ${cartCount(r.cartridges_sent)}</span>`:''}</div>
         </div>
@@ -16385,7 +16384,7 @@ async function renderActiveJobs() {
       ${canUpdate ? `
       <div class="sn-edit-row" id="snEdit-${r.request_id}" style="display:none" onclick="event.stopPropagation()">
         <input class="wip-val" id="snEditSn-${r.request_id}" value="${r.app_sn||''}" placeholder="Serial Number" maxlength="14">
-        <input class="wip-val" id="snEditClinic-${r.request_id}" value="${escapeHtml(r.clinic||'')}" placeholder="Clinic Name">
+        <span id="snEditClinic-${r.request_id}" style="font-size:12px;color:var(--muted);align-self:center">${escapeHtml(r.clinic||'')} · the clinic is set at check-in and cannot be changed here</span>
         <button class="tb-btn" onclick="saveSnClinicEdit('${r.request_id}')">Save</button>
         <button class="tb-btn" onclick="toggleSnClinicEdit('${r.request_id}')">Cancel</button>
       </div>` : ''}
@@ -16835,7 +16834,6 @@ function toggleSnClinicEdit(id) {
 
 async function saveSnClinicEdit(id) {
   const sn = document.getElementById('snEditSn-'+id)?.value.trim().toUpperCase() || '';
-  const clinic = document.getElementById('snEditClinic-'+id)?.value.trim() || '';
   if (!sn) { toast('Serial Number required'); return; }
   // Client-requested (2026-08-24): same real-serial-format check as every
   // other SN entry field.
@@ -16846,7 +16844,16 @@ async function saveSnClinicEdit(id) {
   // an unchanged legacy-format value that was already saved before this
   // check existed.
   if (!appSnLooksValid(sn, editAppType, editRecord?.app_sn)) { toast('That doesn\'t look like a real Applicator Serial — check it starts with a real type prefix (e.g. OP155S, OE035) and isn\'t just a fragment.'); return; }
-  const result = await api('edit_check_in', {request_id: id, app_sn: sn, clinic});
+  // Only the serial can be corrected here. The clinic is set at check-in and is never changed from Active Jobs (Isaac 2026-11-12). A serial that is already on another job says where it is.
+  if (sn !== String(editRecord?.app_sn || '').toUpperCase()) {
+    const elsewhere = APP.data.service.filter(x => x.request_id !== id && historyIsLive(x) && String(x.app_sn || '').toUpperCase() === sn);
+    const closed = ['Shipped', 'TRT Stock', 'Merged', 'Voided', 'Used for replacement'];
+    const openOne = elsewhere.find(x => closed.indexOf(x.status) === -1);
+    if (openOne) { toast(sn + ' is already on ' + openOne.request_id + ' (' + (plainText(openOne.clinic) || 'no clinic') + ', ' + plainText(openOne.status) + '). Open that job instead, or check the serial.', 8000); return; }
+    const last = elsewhere.slice().sort((a, b) => String(b.checked_in_at || b.date || '').localeCompare(String(a.checked_in_at || a.date || '')))[0];
+    if (last && !confirm(sn + ' was last seen at ' + (plainText(last.clinic) || 'no clinic') + ' (' + plainText(last.status) + ', ' + last.request_id + ').\n\nUse this serial for this job?')) return;
+  }
+  const result = await api('edit_check_in', {request_id: id, app_sn: sn});
   if (!result) return; // case already toasted the real error
   toast('Updated · '+sn);
   renderActiveJobs();
