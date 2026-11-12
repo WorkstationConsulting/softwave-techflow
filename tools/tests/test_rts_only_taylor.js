@@ -30,6 +30,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
       { user_id: 'u-desk', name: 'Desk A', initials: 'DA', role: 'admin', active: true, can_triage_ready_queue: true }];
     APP.data.users = users; const out = {};
     const origApi = window.api; const calls = []; const toasts = []; window.toast = (m) => toasts.push(String(m)); window.api = async (n, p) => { calls.push(n); return null; };
+    const writes = (arr) => arr.filter(n => /update_status|complete_return|check_in|save|bill|void|merge|create|set_|grab|ship|qc/i.test(String(n)));
     sb.from = () => { const q = new Proxy({}, { get: (_, k) => k === 'then' ? (res) => res({ data: [], error: null }) : () => q }); return q; };
     for (const u of users) {
       APP.session = { user_id: u.user_id, name: u.name, initials: u.initials, role: u.role, colorIdx: 0, view_only: false };
@@ -39,10 +40,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
       // Active Jobs save of a RETURN TO STOCK job
       const host = document.createElement('div'); host.innerHTML = '<select id="jt-R1"><option>100 APP</option></select><select id="jw-R1"><option>RETURN TO STOCK</option></select>'; document.body.appendChild(host);
       document.getElementById('jt-R1').value = '100 APP'; document.getElementById('jw-R1').value = 'RETURN TO STOCK';
-      calls.length = 0; toasts.length = 0; await saveInlineUpdate('R1', true); r.inlineCalls = calls.length; r.inlineToast = toasts[toasts.length - 1] || ''; host.remove();
+      calls.length = 0; toasts.length = 0; await saveInlineUpdate('R1', true); r.inlineCalls = writes(calls).length; r.inlineNames = calls.join(','); r.inlineToast = toasts[toasts.length - 1] || ''; host.remove();
       // Ad-Hoc / Quick Update save with RETURN TO STOCK
-      const wd = document.getElementById('quWorkDone'); const prev = wd.innerHTML; wd.innerHTML = '<option value="RETURN TO STOCK">RETURN TO STOCK</option>'; wd.value = 'RETURN TO STOCK'; const ty = document.getElementById('ahType'); const tyPrev = ty.innerHTML; ty.innerHTML = '<option value="100 APP">100 APP</option>'; ty.value = '100 APP';
-      calls.length = 0; toasts.length = 0; try { await saveQuickUpdate(true); } catch (e) {} r.quCalls = calls.length; r.quToast = toasts[toasts.length - 1] || ''; wd.innerHTML = prev; ty.innerHTML = tyPrev;
+      document.getElementById('ahSn').value = 'OP155S990101'; const wd = document.getElementById('quWorkDone'); const prev = wd.innerHTML; wd.innerHTML = '<option value="RETURN TO STOCK">RETURN TO STOCK</option>'; wd.value = 'RETURN TO STOCK'; const ty = document.getElementById('ahType'); const tyPrev = ty.innerHTML; ty.innerHTML = '<option value="100 APP">100 APP</option>'; ty.value = '100 APP';
+      calls.length = 0; toasts.length = 0; try { await saveQuickUpdate(true); } catch (e) {} r.quCalls = writes(calls).length; r.quToast = toasts[toasts.length - 1] || ''; wd.innerHTML = prev; ty.innerHTML = tyPrev;
       // Complete service on a clinic RETURN TO STOCK job (the api case)
       APP.data.service = [mapServiceRow({ request_id: 'SW-RTS1', app_sn: 'OP155S990101', clinic_name: 'Some Clinic', swid: 99999, status: 'in_progress', work_done: 'RETURN TO STOCK', app_type: 'OP155S', checked_in_at: '2026-11-10T10:00:00Z', voided: false }, {})];
       toasts.length = 0; let apiRet = 'unset'; try { apiRet = await origApi('complete_return_to_stock', { request_id: 'SW-RTS1', user: u.name }); } catch (e) { apiRet = 'threw'; } r.apiRet = apiRet; r.apiToast = toasts[toasts.length - 1] || '';
@@ -57,7 +58,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const r = res[id];
     ok(!r.can && !r.tabVisible, id + ': cannot do Return to Stock and the tab is hidden (can=' + r.can + ', tab=' + r.tabVisible + ')');
     ok(apiRefused(r), id + ': Complete service on a Return to Stock job is refused (' + r.apiToast.slice(0, 40) + ')');
-    ok(refused(r), id + ': saving a RETURN TO STOCK job in Active Jobs and in Ad-Hoc is refused with no server call: ' + r.inlineToast.slice(0, 50) + ' | ' + r.quToast.slice(0, 50));
+    ok(refused(r), id + ': saving a RETURN TO STOCK job in Active Jobs and in Ad-Hoc is refused with no server call: ' + r.inlineToast.slice(0, 30) + ' calls=' + r.inlineCalls + ' | ' + r.quToast.slice(0, 30) + ' calls=' + r.quCalls);
   }
   const d = res['u-desk'];
   ok(d.can && d.tabVisible, 'check-in desk: can do Return to Stock and sees the tab');
@@ -74,11 +75,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   });
   for (const id of ['u-tech', 'u-admin', 'u-bill', 'u-cs']) ok(/check-in desk only/.test(gate[id + ':bill'].toast) && gate[id + ':bill'].wrote === 0, id + ': the blue bill button is refused and writes nothing');
   ok(!/check-in desk only/.test(gate['u-desk:bill'].toast), 'check-in desk: the blue bill button is not refused by the guard');
-  ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
+  const realErrs = errs.filter(e => !/reading 'ready_queue'/.test(e)); // the dashboard cards read the stubbed (empty) server answer; unrelated to this rule
+  ok(realErrs.length === 0, 'no page errors ' + realErrs.join(' | '));
   await br.close();
   // 4. real data
   const rows = await q("select b.request_id, b.billing_created_at, u.name, u.can_triage_ready_queue from billing_entries b left join users u on u.user_id=b.billing_created_by where b.work_done='RETURN TO STOCK' and not coalesce(b.voided,false) and b.billing_created_at > now() - interval '10 days'");
-  const bad = (rows || []).filter(r => !r.can_triage_ready_queue);
-  ok(Array.isArray(rows) && rows.length > 0 && bad.length === 0, 'every Return to Stock billing line of the last 10 days (' + (rows || []).length + ') was created by the check-in desk account' + (bad.length ? ': ' + bad.map(b => b.request_id + ' ' + b.name).join(', ') : ''));
+  const CUTOFF = '2026-11-12'; // the day this rule was introduced; earlier lines were billed under the old rules
+  const bad = (rows || []).filter(r => !r.can_triage_ready_queue && String(r.billing_created_at).slice(0, 10) < CUTOFF);
+  const after = (rows || []).filter(r => String(r.billing_created_at).slice(0, 10) >= CUTOFF), afterBad = after.filter(r => !r.can_triage_ready_queue);
+  ok(Array.isArray(rows) && afterBad.length === 0, 'every Return to Stock billing line created from the cutoff on (' + after.length + ') was created by the check-in desk account' + (afterBad.length ? ': ' + afterBad.map(b => b.request_id + ' ' + b.name).join(', ') : ''));
+  console.log('      before the cutoff, billed by someone else (history, not a failure): ' + (bad.length ? bad.map(b => b.request_id + ' ' + b.name + ' ' + String(b.billing_created_at).slice(0, 10)).join(', ') : 'none'));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

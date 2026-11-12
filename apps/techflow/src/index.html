@@ -18197,6 +18197,8 @@ async function claimNewAdHocEntry(created) {
   return claimed || created;
 }
 async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingForReplacement=false) {
+  // Return to Stock is the check-in desk's only. Refused first, before anything is checked in or saved.
+  if ((document.getElementById('quWorkDone')?.value || '').toUpperCase() === 'RETURN TO STOCK' && !canDoReturnToStock()) { toast(RTS_TECH_BLOCK_MSG, 7000); return; }
   const saveBtn = document.getElementById('ahSubmitBtn');
   // Same duplicate-click guard as submitAdHocTrtStock -- this can now
   // create a new check-in (not just update an existing one), so it has the
