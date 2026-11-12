@@ -10386,7 +10386,7 @@ function startSession(u, colorIdx=0) {
   const stabCreditHoldEl = document.getElementById('stabCreditHold');
   if (stabCreditHoldEl) stabCreditHoldEl.style.display = isIntakeDesk(u) ? '' : 'none';
   const stabRsEl = document.getElementById('stabReplacedStock'); if (stabRsEl) stabRsEl.style.display = 'none'; // merged into Return to Stock (Isaac 2026-11-06)
-  const stabRbEl = document.getElementById('stabRtsBill'); if (stabRbEl) stabRbEl.style.display = isIntakeDesk(u) ? '' : 'none';
+  const stabRbEl = document.getElementById('stabRtsBill'); if (stabRbEl) stabRbEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';   // admins see the tab, view only; only the check-in desk can bill or save a link
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
@@ -20756,6 +20756,7 @@ async function renderRtsBillTab() {
       + '<td style="white-space:nowrap"><button class="tb-btn" style="padding:4px 9px;font-size:11px" onclick="rtsSaveLink(\'' + jsAttr(id) + '\')">Save link</button> <button class="primary-action" style="margin:0;padding:5px 10px;font-size:11px" onclick="rtsBill(\'' + jsAttr(id) + '\')">Return to stock and bill</button></td></tr>';
   }).join('');
   rows.forEach(r => { try { wireShockFieldFormatting('rtsh-' + r.request_id); wireShockFieldFormatting('rtsq-' + r.request_id); } catch (e) {} });
+  if (!canDoReturnToStock()) body.querySelectorAll('input,button').forEach(e => { e.disabled = true; });   // view only for everyone but the check-in desk
 }
 function rtsLinkValue(id, inputId) {
   const v = (document.getElementById(inputId || ('rtsl-' + id))?.value || '').trim();
@@ -20765,6 +20766,7 @@ function rtsLinkValue(id, inputId) {
 function rtsShockValue(id, shockId) { const sid = shockId || ('rtsh-' + id); return typeof shockVal === 'function' ? shockVal(sid) : ''; }
 function rtsReportedValue(id, reportedId) { const sid = reportedId || ('rtsq-' + id); return typeof shockVal === 'function' ? shockVal(sid) : ''; }
 async function rtsSaveLink(id, inputId, shockId, reportedId) {
+  if (!canDoReturnToStock()) { toast(RTS_TECH_BLOCK_MSG, 7000); return; }
   const r = (APP.data.service || []).find(x => x.request_id === id); if (!r) return;
   const link = rtsLinkValue(id, inputId); if (link === null) return;
   const actual = rtsShockValue(id, shockId), reported = rtsReportedValue(id, reportedId);

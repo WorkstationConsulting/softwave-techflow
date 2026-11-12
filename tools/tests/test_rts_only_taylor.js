@@ -56,7 +56,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const refused = (r) => /check-in desk only/.test(r.inlineToast) && r.inlineCalls === 0 && /check-in desk only/.test(r.quToast) && r.quCalls === 0;
   for (const id of ['u-tech', 'u-admin', 'u-bill', 'u-cs']) {
     const r = res[id];
-    ok(!r.can && !r.tabVisible, id + ': cannot do Return to Stock and the tab is hidden (can=' + r.can + ', tab=' + r.tabVisible + ')');
+    ok(!r.can && (id === 'u-admin' ? r.tabVisible : !r.tabVisible), id + ': cannot do Return to Stock; the tab is ' + (id === 'u-admin' ? 'visible (view only)' : 'hidden') + ' (can=' + r.can + ', tab=' + r.tabVisible + ')');
     ok(apiRefused(r), id + ': Complete service on a Return to Stock job is refused (' + r.apiToast.slice(0, 40) + ')');
     ok(refused(r), id + ': saving a RETURN TO STOCK job in Active Jobs and in Ad-Hoc is refused with no server call: ' + r.inlineToast.slice(0, 30) + ' calls=' + r.inlineCalls + ' | ' + r.quToast.slice(0, 30) + ' calls=' + r.quCalls);
   }
@@ -75,6 +75,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   });
   for (const id of ['u-tech', 'u-admin', 'u-bill', 'u-cs']) ok(/check-in desk only/.test(gate[id + ':bill'].toast) && gate[id + ':bill'].wrote === 0, id + ': the blue bill button is refused and writes nothing');
   ok(!/check-in desk only/.test(gate['u-desk:bill'].toast), 'check-in desk: the blue bill button is not refused by the guard');
+  // the tab content: view only for admins, live for the check-in desk, and a saved link is refused for everyone else
+  const view = await pg.evaluate(async () => { const o = {}; const users = APP.data.users; const toasts = []; window.toast = (m) => toasts.push(String(m));
+    APP.data.service = [mapServiceRow({ request_id: 'SW-V1', app_sn: 'OP155S990201', clinic_name: 'TRT Stock', swid: 0, status: 'stocked', work_done: 'RETURN TO STOCK', app_type: 'OP155S', checked_in_at: '2026-11-10T10:00:00Z', billing_hold: true, voided: false }, {})]; APP.data.service[0].billing_hold = true;
+    for (const id of ['u-admin', 'u-desk']) { const u = users.find(x => x.user_id === id); APP.session = { user_id: u.user_id, name: u.name, initials: u.initials, role: u.role, colorIdx: 0, view_only: false }; sb.from = () => { const q = new Proxy({}, { get: (_, k) => k === 'then' ? (res) => res({ data: [], error: null }) : () => q }); return q; }; await renderRtsBillTab(); const body = document.getElementById('rtsBillBody'); const ctl = body ? [...body.querySelectorAll('input,button')] : []; toasts.length = 0; await rtsSaveLink('SW-V1', 'rtsl-SW-V1'); o[id] = { controls: ctl.length, enabled: ctl.filter(c => !c.disabled).length, saveToast: toasts[toasts.length - 1] || '' }; }
+    return o; });
+  ok(view['u-admin'].controls > 0 && view['u-admin'].enabled === 0 && /check-in desk only/.test(view['u-admin'].saveToast), 'admin sees the Return to Stock list but every box and button is switched off, and Save link is refused: ' + JSON.stringify(view['u-admin']));
+  ok(view['u-desk'].controls > 0 && view['u-desk'].enabled === view['u-desk'].controls && !/check-in desk only/.test(view['u-desk'].saveToast), 'the check-in desk has every box and button working: ' + JSON.stringify(view['u-desk']));
   const realErrs = errs.filter(e => !/reading 'ready_queue'/.test(e)); // the dashboard cards read the stubbed (empty) server answer; unrelated to this rule
   ok(realErrs.length === 0, 'no page errors ' + realErrs.join(' | '));
   await br.close();
