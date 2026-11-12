@@ -9433,6 +9433,7 @@ async function demoApi(action, p) {
       const rs = D.service.find(r => r.request_id === p.request_id);
       if (!rs) { toast('Job not found'); return null; }
       if (clinicIsTrtStock(rs.clinic)) { toast('This unit is already a TRT Stock job'); return null; }
+      if ((rs.work_done||'').toUpperCase() === 'RETURN TO STOCK' && !canDoReturnToStock()) { toast(RTS_TECH_BLOCK_MSG, 7000); return null; }
       if (!['RETURN TO STOCK', 'REPLACEMENT', 'REPAIR-REPLACEMENT'].includes((rs.work_done||'').toUpperCase())) { toast('Work Done must be RETURN TO STOCK (or a replacement still to be sent) to complete this way'); return null; }
       const { data: rawRs } = await sb.from('service_requests').select('clinic_name,tech_notes,replacement_sn,app_sn,swid,doctor_name,priority,checked_in_at,destination_clinic_name,destination_swid,destination_doctor').eq('request_id', p.request_id).maybeSingle();
       const fromClinic = rawRs?.clinic_name || 'the clinic';
@@ -10451,7 +10452,7 @@ async function refreshWorkTypesAndParts() {
   ]);
   let parts = partsRes.data;
   if (partsRes.error) { const plain = await sb.from('repair_parts').select('name').eq('active', true).order('name'); parts = plain.data; }   // part_group/color do not exist yet (migration 92)
-  APP.data.workTypes = (types||[]).map(t=>t.name);
+  APP.data.workTypes = (types||[]).map(t=>t.name).filter(n => String(n).toUpperCase() !== 'RETURN TO STOCK' || canDoReturnToStock());
   APP.data.repairParts = (parts||[]).map(p=>p.name);
   APP.data.partMeta = {}; (parts||[]).forEach(p => { APP.data.partMeta[p.name] = { group: p.part_group || '', color: p.color || '' }; });
   renderWorkDoneSelects();
@@ -10497,6 +10498,9 @@ function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.
 // queue, migration 76), granted per person via Team management, same
 // pattern as can_final_qc but without the automatic admin/billing grant.
 // The intake desk (Taylor's role: Check-In, sorting, editing units, no hands-on repair). It follows the Team Management checkbox "Can sort Ready Queue" (users.can_triage_ready_queue), never a name, so it can be switched on for anyone (Isaac 2026-10-20).
+// Return to Stock is for admins and the check-in desk (Taylor) only. Technicians never do it: not as a work type, not as a doctor tick box, not with Complete service (Isaac 2026-11-11; the billing export must not show a tech doing it).
+function canDoReturnToStock() { const id = APP.session && APP.session.user_id; const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && (x.role === 'admin' || x.can_triage_ready_queue)); }
+const RTS_TECH_BLOCK_MSG = 'Technicians do not do Return to Stock. Taylor or an admin checks the unit in to TRT Stock and bills it from the Return to Stock tab.';
 function isIntakeDesk(u) { const id = (u && u.user_id) || (APP.session && APP.session.user_id); const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && x.can_triage_ready_queue); }
 function canTriageReadyQueue() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return !!(u && u.can_triage_ready_queue); }
 // Client-corrected (2026-09-11, real-time call): "not Taylor -- anyone who
@@ -17207,6 +17211,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   if (!appType) { toast('App Type required'); return; }
   const w = document.getElementById('jw-'+id)?.value||'';
   const wu = w.toUpperCase();
+  if (wu === 'RETURN TO STOCK' && !canDoReturnToStock()) { toast(RTS_TECH_BLOCK_MSG, 7000); return; }
   const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
   let replType = document.getElementById('jrat-'+id)?.value||'';
   // The replacement unit's App Type is not asked for on a stock return, but the server only claims/links the replacement
@@ -18283,6 +18288,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   const replacementSn = document.getElementById('quReplacementSn')?.value.trim()||'';
   const replacementType = document.getElementById('quReplacementType')?.value||'';
   const w = workDone.toUpperCase();
+  if (w === 'RETURN TO STOCK' && !canDoReturnToStock()) { toast(RTS_TECH_BLOCK_MSG, 7000); return; }
   // Client-requested (2026-09-13 call): TRT Stock -> MTS doesn't need
   // Replacement SN at all -- see replacementSnApplies.
   const replApplies = replacementSnApplies(w, sr?.clinic);
@@ -20997,7 +21003,7 @@ function updateTrtStockFieldHints(prefix) {
   const trtDoctorWrap = document.getElementById(prefix+'TrtDoctorWrap');
   if (doctorWrap && trtDoctorWrap) {
     doctorWrap.style.display = isTrt ? 'none' : '';
-    trtDoctorWrap.style.display = isTrt ? '' : 'none';
+    trtDoctorWrap.style.display = (isTrt && prefix === 'ci') ? '' : 'none';
     if (!isTrt) {
       const rts = document.getElementById(prefix+'DrRts'), owned = document.getElementById(prefix+'DrOwned');
       if (rts) rts.checked = false;
@@ -21048,6 +21054,8 @@ function syncTrtDoctorCheckboxes(prefix, checkedId) {
 function resolveDoctorField(prefix) {
   const isTrt = clinicIsTrtStock(document.getElementById(prefix+'Clinic')?.value);
   if (!isTrt) return document.getElementById(prefix+'Doctor')?.value.trim() || '';
+  // The RTS / TRT Owned tick boxes are for the check-in desk only. Ad-Hoc and My Work check-in never write them (Isaac 2026-11-11: they made stock work read as Return to Stock on the export).
+  if (prefix !== 'ci') return '';
   if (document.getElementById(prefix+'DrRts')?.checked) return 'RTS';
   if (document.getElementById(prefix+'DrOwned')?.checked) return 'TRT Owned';
   return '';
@@ -26556,6 +26564,18 @@ function exportKeptReplacedLabels(r) {
 const WAITING_PARTS_NOTE = 'Waiting on parts - service not complete';
 const WAITING_PARTS_EXPORT_LABEL = 'TRT Stock - waiting for parts to complete service';
 function isWaitingPartsRow(r) { return String((r && r.tech_notes) || '').indexOf(WAITING_PARTS_NOTE) !== -1; }
+// A TRT Stock service line (billing_type TRT_STOCK_SERVICE, billed to TRT Stock) whose service record carries a clinic name because the stock unit was sent out to that clinic. Returns that clinic's (escaped) name, or ''.
+function stockUsedForClinic(r) {
+  if (!r || r.billing_type !== 'TRT_STOCK_SERVICE' || !r.bill_clinic || !clinicIsTrtStock(r.bill_clinic)) return '';
+  if (!r.clinic || clinicIsTrtStock(r.clinic) || returnedUnitBillClinic(r) || rtsCheckInOrigin(r)) return '';
+  return r.clinic;
+}
+// Export wording for the Outcome of a TRT Stock service line. A stock unit that was refurbished or cleaned is never a "Return to TRT Stock" for accounting: that wording is only for a unit Taylor checks in and bills from the Return to Stock tab (work done RETURN TO STOCK). Wording only.
+function stockServiceOutcome(r, outcomeLabel) {
+  if (r.billing_type !== 'TRT_STOCK_SERVICE' || String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK' || outcomeLabel !== 'Return to TRT Stock') return outcomeLabel;
+  const to = stockUsedForClinic(r);
+  return to && r.status === 'Shipped' ? 'TRT Stock unit - sent out to ' + to : 'TRT Stock service complete - back in TRT Stock';
+}
 function accountingRowFields(r) {
   const shockActual = normalizeShockCount(r.shock_actual, r.app_type);
   const shockOutgoing = normalizeShockCount(r.shock_outgoing, r.app_type);
@@ -26627,9 +26647,10 @@ function accountingRowFields(r) {
     // exports for reconciliation" (migration 66/67).
     service_display_id: r.service_display_id || '',
     technician: r.technician,
-    clinic: returnedUnitBillClinic(r) || rtsCheckInOrigin(r) || r.clinic,
+    // A TRT Stock service line is billed to TRT Stock ($0). When the unit's record carries a clinic name only because the unit was later sent out to that clinic, the export says TRT Stock, not the clinic (Amanda 2026-11-12: "should this be the clinic or TRT Stock?"). Wording only: the billing line, its amount and its date do not change.
+    clinic: returnedUnitBillClinic(r) || rtsCheckInOrigin(r) || (stockUsedForClinic(r) ? 'TRT Stock' : r.clinic),
     doctor: r.doctor,
-    swid: (returnedUnitBillClinic(r) && r.bill_swid) ? r.bill_swid : (r.swid || ''),
+    swid: (returnedUnitBillClinic(r) && r.bill_swid) ? r.bill_swid : (stockUsedForClinic(r) ? 0 : (r.swid || '')),
     app_type: r.app_type,
     app_sn: r.app_sn,
     shock_reported: r.shock_reported,
@@ -26649,7 +26670,7 @@ function accountingRowFields(r) {
     shock_outgoing: shockOutgoing.value,
     work_done: keptReplaced.work_done || r.work_done,
     work_performed: workPerformedLabel,
-    outcome: isWaitingPartsRow(r) ? WAITING_PARTS_EXPORT_LABEL : (keptReplaced.outcome || outcomeLabel),
+    outcome: isWaitingPartsRow(r) ? WAITING_PARTS_EXPORT_LABEL : (keptReplaced.outcome || stockServiceOutcome(r, outcomeLabel)),
     entry_source: r.entry_source === 'ad_hoc' ? 'Ad-Hoc' : 'Check-In',
     parts_replaced: r.parts_replaced,
     replacement_sn: r.replacement_sn,
