@@ -10386,7 +10386,7 @@ function startSession(u, colorIdx=0) {
   const stabCreditHoldEl = document.getElementById('stabCreditHold');
   if (stabCreditHoldEl) stabCreditHoldEl.style.display = isIntakeDesk(u) ? '' : 'none';
   const stabRsEl = document.getElementById('stabReplacedStock'); if (stabRsEl) stabRsEl.style.display = 'none'; // merged into Return to Stock (Isaac 2026-11-06)
-  const stabRbEl = document.getElementById('stabRtsBill'); if (stabRbEl) stabRbEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';
+  const stabRbEl = document.getElementById('stabRtsBill'); if (stabRbEl) stabRbEl.style.display = isIntakeDesk(u) ? '' : 'none';
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
   // so real history starts accumulating from the first sign-in each day
@@ -10498,9 +10498,9 @@ function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.
 // queue, migration 76), granted per person via Team management, same
 // pattern as can_final_qc but without the automatic admin/billing grant.
 // The intake desk (Taylor's role: Check-In, sorting, editing units, no hands-on repair). It follows the Team Management checkbox "Can sort Ready Queue" (users.can_triage_ready_queue), never a name, so it can be switched on for anyone (Isaac 2026-10-20).
-// Return to Stock is for admins and the check-in desk (Taylor) only. Technicians never do it: not as a work type, not as a doctor tick box, not with Complete service (Isaac 2026-11-11; the billing export must not show a tech doing it).
-function canDoReturnToStock() { const id = APP.session && APP.session.user_id; const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && (x.role === 'admin' || x.can_triage_ready_queue)); }
-const RTS_TECH_BLOCK_MSG = 'Technicians do not do Return to Stock. Taylor or an admin checks the unit in to TRT Stock and bills it from the Return to Stock tab.';
+// Return to Stock (checking a returned unit in to TRT Stock and billing it) belongs to the check-in desk only: the account with the check-in desk switch on (Taylor). Nobody else does it, technicians and admins included.
+function canDoReturnToStock() { const id = APP.session && APP.session.user_id; const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && x.can_triage_ready_queue); }
+const RTS_TECH_BLOCK_MSG = 'Return to Stock is done by the check-in desk only. It is checked in and billed from the Return to Stock tab.';
 function isIntakeDesk(u) { const id = (u && u.user_id) || (APP.session && APP.session.user_id); const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && x.can_triage_ready_queue); }
 function canTriageReadyQueue() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return !!(u && u.can_triage_ready_queue); }
 // Client-corrected (2026-09-11, real-time call): "not Taylor -- anyone who
@@ -17362,8 +17362,8 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     // matching Ad-Hoc Entry's own Shock Reported % field -- see case
     // 'update_status' for the write side.
     shock_reported: document.getElementById('jsr-'+id)?.value.trim() || '',
-    shock_actual: shockVal('js-'+id),
-    shock_outgoing: shockVal('jso-'+id),
+    shock_actual: shockPercentPair(shockVal('js-'+id), shockVal('jso-'+id), appType).actual,
+    shock_outgoing: shockPercentPair(shockVal('js-'+id), shockVal('jso-'+id), appType).outgoing,
     el_pos: elPosVal,
     // Electrode Serial optional now -- 'N/A' server-side if left blank
     // rather than an empty string, matching how the real Recharge Sheet
@@ -18382,8 +18382,8 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     request_id: id,
     app_type: appType,
     work_done: workDone,
-    shock_actual: shockVal('quShock'),
-    shock_outgoing: shockVal('quShockOut'),
+    shock_actual: shockPercentPair(shockVal('quShock'), shockVal('quShockOut'), appType).actual,
+    shock_outgoing: shockPercentPair(shockVal('quShock'), shockVal('quShockOut'), appType).outgoing,
     parts_replaced: getRepairTags('quPartsTags'),
     tech_notes: document.getElementById('ahNotes').value,
     provider_form_link: providerLink,
@@ -20771,7 +20771,8 @@ async function rtsSaveLink(id, inputId, shockId, reportedId) {
   await refreshServiceData(); renderRtsBillTab(); await renderRtsInline();
 }
 async function rtsBill(id, inputId, shockId, reportedId) {
-  const r = (APP.data.service || []).find(x => x.request_id === id); if (!r || !r.billing_hold) { toast('That unit is no longer waiting.'); renderRtsBillTab(); await renderRtsInline(); return; }
+  if (!canDoReturnToStock()) { toast(RTS_TECH_BLOCK_MSG, 7000); return; }
+  const r =(APP.data.service || []).find(x => x.request_id === id); if (!r || !r.billing_hold) { toast('That unit is no longer waiting.'); renderRtsBillTab(); await renderRtsInline(); return; }
   const link = rtsLinkValue(id, inputId); if (link === null) return;
   const actual = rtsShockValue(id, shockId), reported = rtsReportedValue(id, reportedId);
   // The actual shock count is required to bill a returned unit (Isaac 2026-11-02: "one of the most important parts"); the reported one is optional.
@@ -23586,6 +23587,14 @@ function wireShockFieldFormatting(id) {
   el.addEventListener('focus', () => shockFieldFocus(el));
 }
 
+// A 100 APP reading can be a percent (the Outgoing box is pre-filled with 100 on a refurb) or a raw count. When Outgoing is a plain number from 1 to 100 it is a percent, so Actual (also a plain number up to 100) is a percent too: both get the % sign, and the export then turns them into counts like every other row (Amanda 2026-11-12: "recorded as %?" on 55 / 10 / 30 with 100).
+function shockPercentPair(actual, outgoing, appType) {
+  const a = String(actual == null ? '' : actual).trim(), o = String(outgoing == null ? '' : outgoing).trim();
+  if (/S/i.test(appType || '') || !/^\d+(?:\.\d+)?$/.test(o)) return { actual: a, outgoing: o };
+  const ov = parseFloat(o); if (!(ov >= 1 && ov <= 100)) return { actual: a, outgoing: o };
+  const av = /^\d+(?:\.\d+)?$/.test(a) ? parseFloat(a) : null;
+  return { actual: (av != null && av <= 100) ? a + '%' : a, outgoing: o + '%' };
+}
 function shockVal(inputId) {
   const input = document.getElementById(inputId);
   if (!input) return '';
@@ -26582,8 +26591,9 @@ function stockServiceOutcome(r, outcomeLabel) {
   return to && r.status === 'Shipped' ? 'TRT Stock unit - sent out to ' + to : 'TRT Stock service complete - back in TRT Stock';
 }
 function accountingRowFields(r) {
-  const shockActual = normalizeShockCount(r.shock_actual, r.app_type);
-  const shockOutgoing = normalizeShockCount(r.shock_outgoing, r.app_type);
+  const shockPair = shockPercentPair(r.shock_actual, r.shock_outgoing, r.app_type);   // rows saved before the form added the % sign
+  const shockActual = normalizeShockCount(shockPair.actual, r.app_type);
+  const shockOutgoing = normalizeShockCount(shockPair.outgoing, r.app_type);
   const outgoingSuspicious = isOutgoingShockSuspicious(r);
   // Client-requested (2026-09-08 call): "work done, outcome -- let
   // everything populate on the billing." The split Work Performed/Outcome

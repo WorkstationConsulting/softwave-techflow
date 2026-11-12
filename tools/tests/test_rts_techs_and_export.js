@@ -30,6 +30,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     saveInlineUpdate('X1', true); o.inlineToast = toasts[toasts.length - 1]; o.inlineCalls = calls;
     for (const p of ['ah', 'ci']) { document.getElementById(p + 'Clinic').value = 'TRT Stock'; document.getElementById(p + 'DrRts').checked = true; }
     o.ahDoctor = resolveDoctorField('ah'); o.ciDoctor = resolveDoctorField('ci');
+    o.pct = [shockPercentPair('55','100','100 APP'), shockPercentPair('0','100000','100 APP'), shockPercentPair('10000','100000','100 APP'), shockPercentPair('50','100','500 S APP'), shockPercentPair('30','100','100 APP')]; o.pctExp = ['55','10','0','30'].map(a => { const f = accountingRowFields(mapServiceRow({ request_id: 'SW-Q', app_sn: 'OP155009999', clinic_name: 'TRT Stock', app_type: '100 APP', status: 'shipped', work_done: 'REFURB', actual_shock_count: a, outgoing_shock_count: '100', voided: false }, {})); return f.shock_actual + '/' + f.shock_outgoing; }); o.pctBad = rows.filter(x => /^d+$/.test(String(x.shock_outgoing||'')) && +x.shock_outgoing <= 100 && +x.shock_outgoing >= 1 && !/S/.test(x.app_type||'')).filter(x => { const f = accountingRowFields(mapServiceRow(x, {})); return !(+f.shock_outgoing > 100); }).length;
     o.hist = historyDetailText('x. [Repair made by Claude for Tobiloba/Isaac 2026-11-11; to undo set serial A]');
     return { out, o };
   }, rows);
@@ -40,9 +41,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(out.stockOutcomeBad.length === 0, 'no stock-service line that is not a Return to Stock job says "Return to TRT Stock" in Outcome: ' + out.stockOutcomeBad.slice(0, 5).join(', '));
   ok(out.relabelled > 0, out.relabelled + ' stock lines that carried a clinic name are now shown as TRT Stock');
   ok(out.custChanged === 0, 'customer lines (' + out.cust + ') export their clinic and SWID exactly as the record has them ' + JSON.stringify(out.custSample));
-  ok(!o.techCan && o.adminCan && o.taylorCan, 'only admins and the check-in desk can do Return to Stock: ' + JSON.stringify({ tech: o.techCan, admin: o.adminCan, taylor: o.taylorCan }));
-  ok(/do not do Return to Stock/.test(o.inlineToast || '') && o.inlineCalls === 0, 'a technician saving a RETURN TO STOCK job is stopped with a clear message and nothing is sent: ' + o.inlineToast);
+  ok(!o.techCan && !o.adminCan && o.taylorCan, 'only the check-in desk (Taylor) can do Return to Stock, admins and techs cannot: ' + JSON.stringify({ tech: o.techCan, admin: o.adminCan, taylor: o.taylorCan }));
+  ok(/check-in desk only/.test(o.inlineToast || '') && o.inlineCalls === 0, 'a technician saving a RETURN TO STOCK job is stopped with a clear message and nothing is sent: ' + o.inlineToast);
   ok(o.ahDoctor === '' && o.ciDoctor === 'RTS', 'Ad-Hoc never writes RTS/TRT Owned as the doctor; the check-in desk still can: ' + JSON.stringify({ ah: o.ahDoctor, ci: o.ciDoctor }));
+  ok(o.pct[0].actual === '55%' && o.pct[0].outgoing === '100%' && o.pct[1].actual === '0' && o.pct[2].actual === '10000' && o.pct[3].outgoing === '100' && o.pct[4].actual === '30%', 'a 100 APP percent pair gets the % sign; counts and S-series are left alone: ' + JSON.stringify(o.pct));
+  ok(o.pctExp.join() === '5500/100000,1000/100000,0/100000,3000/100000'.replace('5500','55000').replace('1000/','10000/').replace('3000','30000'), 'percent pairs export as counts like every other row: ' + o.pctExp.join());
+  ok(o.pctBad === 0, 'no real 100 APP row exports an outgoing of 100 or less (checked all loaded rows)');
   ok(!/Claude|Tobiloba|Isaac/.test(o.hist) && /Data correction 2026-11-11\. To undo set serial A/.test(o.hist), 'the history screens word the two 11-11 correction notes without any person or tool name: ' + o.hist);
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

@@ -27,7 +27,7 @@ async function q(sql) {
   const chain = { select() { return chain; }, or(s) { orStr = s; return chain; }, order(col, o) { asked = o; return chain; }, limit() { return Promise.resolve({ data: all.slice().reverse(), error: null }); } };   // the server answers in the order the page asks for
   global.sb = { from: (t) => { ok('reads the audit log table', t === 'audit_log'); return chain; } };
   global.setTimeout = (fn) => { global.__later = fn; return 0; };
-  eval(grab('serialMoveHistHtml') + ';' + grab('loadMovementHistory') + ';global.serialMoveHistHtml=serialMoveHistHtml;global.loadMovementHistory=loadMovementHistory;');
+  eval(grab('historyDetailText') + ';global.historyDetailText=historyDetailText;' + grab('serialMoveHistHtml') + ';' + grab('loadMovementHistory') + ';global.serialMoveHistHtml=serialMoveHistHtml;global.loadMovementHistory=loadMovementHistory;');
 
   const html = serialMoveHistHtml(sn, reqs.map(request_id => ({ request_id })), []);
   const elId = /id="(smh[a-z0-9]+)"/.exec(html)[1];
