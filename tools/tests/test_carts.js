@@ -13,6 +13,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const pg = await b.newPage({ viewport: { width: 1440, height: 1200 } });
   const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(2200);
+  await pg.evaluate(() => { window.confirmCompletionPreview = async () => true; });   // the completion preview itself is tested in test_completion_preview.js
   await pg.evaluate(([users, raw]) => {
     const me = users.find(u => u.name === 'Isaac'); APP.data.users = users; APP.deviceAuthed = false;
     APP.session = { user_id: me.user_id, name: me.name, initials: me.initials, role: me.role, colorIdx: 0, view_only: false };

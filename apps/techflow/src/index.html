@@ -16196,6 +16196,46 @@ function replacementSerialSummary(sn) {
   return lines.join("\n");
 }
 // One prompt with three parts (Isaac 2026-11-11): what the unit is, how the order will read in Service History, and what happens next.
+// Record summary and billing line preview (Isaac 2026-11-13): before a job is sent on, the person sees how it will read in the history and what the billing line will say, and confirms. Nothing is saved until they do.
+// The billing line is built with the same function the accounting export uses, so what is shown is what the sheet will say. Billing is still created by the database exactly as before; this only shows it.
+function completionDraft(sr, params) {
+  const w = String(params.work_done || '').toUpperCase(), stock = clinicIsTrtStock(sr && sr.clinic);
+  const bt = stock ? 'TRT_STOCK_SERVICE' : /REPLACEMENT/.test(w) ? 'CUSTOMER_REPLACEMENT' : /^UPGRADE TO/.test(w) ? 'CUSTOMER_UPGRADE' : w === 'NEW APP' ? 'CUSTOMER_NEW_APP' : 'CUSTOMER_SERVICE';
+  const typeLabel = { TRT_STOCK_SERVICE: 'TRT Stock service ($0)', CUSTOMER_REPLACEMENT: 'Customer replacement', CUSTOMER_UPGRADE: 'Customer upgrade', CUSTOMER_NEW_APP: 'Customer new app', CUSTOMER_SERVICE: 'Customer service' }[bt];
+  const st = String(params.status || '');
+  const when = st && st !== 'Done' ? 'Not billed yet: the job moves to ' + st : stock ? 'Billed as soon as you confirm (no Final QC for stock work)' : 'Billed when Final QC passes';
+  const row = Object.assign({}, sr, { work_done: params.work_done, work_performed: params.work_performed || null, outcome: params.outcome || null, shipment_context: params.shipment_context || null,
+    shock_actual: escapeHtml(params.shock_actual || ''), shock_outgoing: escapeHtml(params.shock_outgoing || ''), parts_replaced: params.parts_replaced || '', replacement_sn: params.replacement_sn || '',
+    destination_clinic_name: params.destination_clinic_name || '', technician: APP.session && APP.session.name || '', billing_type: bt });
+  return { type: typeLabel, when, line: accountingRowFields(row), sr, params };
+}
+function completionPreviewHtml(d) {
+  const L = d.line, v = (x) => { const t = exportCellText(x == null ? '' : x); return t === '' ? '<span style="color:var(--faint)">—</span>' : escapeHtml(t); };
+  const row = (k, x) => '<div style="display:flex;gap:10px;padding:3px 0;font-size:12px"><div style="width:150px;flex-shrink:0;color:var(--muted)">' + k + '</div><div style="flex:1;min-width:0;word-break:break-word">' + v(x) + '</div></div>';
+  const head = (t) => '<div style="font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--navy);margin:12px 0 4px">' + t + '</div>';
+  const repl = L.replacement_sn ? L.replacement_sn + (L.replacement_clinic ? ' → ' + L.replacement_clinic : '') : '';
+  return head('How it will read in the history')
+    + row('Clinic', L.clinic) + row('Doctor', L.doctor) + row('Serial', L.app_sn) + row('App type', L.app_type)
+    + row('Work done', L.work_done) + row('Work performed', L.work_performed) + row('Outcome', L.outcome)
+    + row('Parts replaced', L.parts_replaced) + row('Shock actual / outgoing', (L.shock_actual || L.shock_outgoing) ? (L.shock_actual || '—') + ' / ' + (L.shock_outgoing || '—') : '')
+    + row('Replacement', repl) + row('Technician', L.technician)
+    + head('Billing line')
+    + row('Type', d.type) + row('Billed to', L.clinic) + row('Status', d.when);
+}
+function confirmCompletionPreview(d) {
+  return new Promise(resolve => {
+    const old = document.getElementById('completionPreviewBg'); if (old) old.remove();
+    const bg = document.createElement('div'); bg.id = 'completionPreviewBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
+    bg.innerHTML = '<div class="modal-card" style="width:520px"><div class="modal-hd"><div class="modal-title">Check this before it is sent on</div></div><div class="modal-body">'
+      + '<div style="font-size:12px;color:var(--muted)">Nothing is saved until you confirm.</div>' + completionPreviewHtml(d)
+      + '</div><div class="modal-foot"><button type="button" class="primary-action" id="cpConfirm" style="margin:0;flex:1">Confirm and send on</button><button type="button" class="btn-g" id="cpBack">Go back and edit</button></div></div>';
+    const done = (yes) => { bg.remove(); resolve(yes); };
+    bg.addEventListener('click', (e) => { if (e.target === bg) done(false); });
+    document.body.appendChild(bg);
+    bg.querySelector('#cpConfirm').onclick = () => done(true); bg.querySelector('#cpBack').onclick = () => done(false);
+    try { bg.querySelector('#cpConfirm').focus(); } catch (e) {}
+  });
+}
 function confirmReplacementSerial(clinic, sn, workDone, originalSn) {
   const u = String(sn || "").trim().toUpperCase(), c = plainText(clinic) || "the clinic", work = String(workDone || "REPLACEMENT").toUpperCase(), orig = String(originalSn || "").trim().toUpperCase();
   const stockJob = (APP.data.service || []).find(r => r && !r.voided && r.status === "TRT Stock" && String(r.app_sn || "").toUpperCase() === u);
@@ -17514,6 +17554,8 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   if (markDone && !statusOverridden && wu === 'REPLACEMENT' && !replSn) {
     params.status = 'Backlog';
   }
+  // Record summary and billing line preview: confirmed by the person before the job is sent on.
+  if (markDone && !(await confirmCompletionPreview(completionDraft(APP.data.service.find(x => x.request_id === id), params)))) return;
   // Immediate feedback (2026-08-27): this card's Save Update/Transfer
   // button previously gave no visible sign anything was happening until
   // the whole card re-rendered after the round trip -- click, then
@@ -18522,6 +18564,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   // most specific, explicit thing the user actually clicked.
   if (waitingForReplacement) params.status = 'Waiting for Replacement';
 
+  if (markDone && !waitingForReplacement && !(await confirmCompletionPreview(completionDraft(sr, params)))) return;
   await api('update_status', params);
   // Isaac 2026-11-06: an Ad-Hoc replacement for an app that is not here, with the clinic's serial unknown, goes on the Awaiting Original Return list with the received serial blank (Taylor adds it later).
   if (markDone && w === 'REPLACEMENT FOR APP NOT HERE' && sr && replacementSn) {

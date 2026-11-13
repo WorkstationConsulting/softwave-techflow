@@ -9,6 +9,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const rows = await q("select s.*, b.billing_type, b.clinic_name as bill_clinic, b.swid as bill_swid, b.billing_status as db_billing_status from service_requests s join billing_entries b on b.request_id=s.request_id and not coalesce(b.voided,false) where not coalesce(s.voided,false) order by s.checked_in_at desc limit 1500");
   const br = await env.playwright.chromium.launch({ executablePath: env.chromiumExe }); const pg = await br.newPage({ viewport: { width: 1400, height: 1000 } }); const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { window.confirmCompletionPreview = async () => true; });   // the completion preview itself is tested in test_completion_preview.js
   const r = await pg.evaluate((rows) => {
     const out = { stock: 0, stockClinicBad: [], stockOutcomeBad: [], custChanged: 0, cust: 0, relabelled: 0, custSample: [], techOnRts: 0, docOnRelabelled: 0 };
     for (const x of rows) {

@@ -9,6 +9,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const b = await chromium.launch({ executablePath: EXE }); const pg = await b.newPage({ viewport: { width: 1300, height: 1000 } });
   const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('dialog', d => d.accept());
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { window.confirmCompletionPreview = async () => true; });   // the completion preview itself is tested in test_completion_preview.js
   const r = await pg.evaluate(async () => {
     const out = {}; const me = 'Isaac'; APP.session = { user_id: 'u-isaac', name: me, initials: 'I', role: 'admin', colorIdx: 0 };
     APP.data.users = [{ user_id: 'u-isaac', name: me, role: 'admin' }];

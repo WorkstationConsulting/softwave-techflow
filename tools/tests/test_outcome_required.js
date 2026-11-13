@@ -10,6 +10,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const br = await env.playwright.chromium.launch({ executablePath: env.chromiumExe }); const pg = await br.newPage({ viewport: { width: 1400, height: 1000 } }); const errs = [];
   pg.on('pageerror', e => { if (!/reading 'ready_queue'/.test(e.message)) errs.push(e.message); });
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { window.confirmCompletionPreview = async () => true; });   // the completion preview itself is tested in test_completion_preview.js
   const r = await pg.evaluate(async () => {
     const users = [{ user_id: 'u-tech', name: 'Tech A', initials: 'TA', role: 'tech', active: true }, { user_id: 'u-admin', name: 'Admin A', initials: 'AA', role: 'admin', active: true }, { user_id: 'u-desk', name: 'Desk A', initials: 'DA', role: 'admin', active: true, can_triage_ready_queue: true }];
     APP.data.users = users; const out = {}; const toasts = []; const calls = []; window.toast = (m) => toasts.push(String(m)); window.api = async (n) => { calls.push(n); return null; };

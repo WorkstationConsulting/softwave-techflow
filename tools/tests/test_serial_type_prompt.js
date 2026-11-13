@@ -10,6 +10,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const br = await env.playwright.chromium.launch({ executablePath: env.chromiumExe }); const pg = await br.newPage({ viewport: { width: 1400, height: 1000 } }); const errs = [];
   pg.on('pageerror', e => { if (!/reading 'ready_queue'/.test(e.message)) errs.push(e.message); });
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { window.confirmCompletionPreview = async () => true; });   // the completion preview itself is tested in test_completion_preview.js
   const r = await pg.evaluate(async (rows) => {
     const out = {}; const m = (a, b) => serialTypeMismatchMessage(a, b);
     out.cases = [m('OP155003703', '500 S APP'), m('OP155003703', '100 APP'), m('OP155S008228', '350 S APP'), m('OP155S008228', '100 APP'), m('OP155S008228', '1 MIL S APP'), m('OP155001061', '100 CART'), m('', '100 APP'), m('OE035S00147', '100 APP'), m('OP155003703', '')];

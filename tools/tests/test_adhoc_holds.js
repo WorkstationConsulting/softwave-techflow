@@ -13,6 +13,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const b = await env.playwright.chromium.launch({ executablePath: env.chromiumExe });
   const pg = await b.newPage({ viewport: { width: 1400, height: 1100 } }); const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1200);
+  await pg.evaluate(() => { window.confirmCompletionPreview = async () => true; });   // the completion preview itself is tested in test_completion_preview.js
   const r = await pg.evaluate(async ({ users }) => {
     const out = {}; const calls = []; const toasts = []; window.toast = (m) => toasts.push(String(m)); window.confirm = () => true;
     const tech = users.find(u => u.role === 'tech' && u.active), other = users.filter(u => u.role === 'tech' && u.active)[1];
