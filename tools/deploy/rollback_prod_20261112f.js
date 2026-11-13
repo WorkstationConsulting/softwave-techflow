@@ -2,9 +2,9 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const TOKEN = require(path.resolve(__dirname, '../../tools/lib/env')).vercelToken;
 const TEAM = 'team_LqzcFNo18i6Yx56ytg42feYA';
-const PREVIOUS_DEPLOYMENT = 'dpl_BsbCiCDdHh8dNDEGCEWLyze2Ysdf';
+const PREVIOUS_DEPLOYMENT = 'dpl_A8JFdXTnmQNeqWTtrSDe4E9ekmY7';
 const DOMAIN_HOST = 'techflow.workstationconsulting.com';
-const EXPECT_LIVE_SHA = '96784cde3063172200a9a220f4e7138380367414e4e199f2fa12a75503fbef02';
+const EXPECT_LIVE_SHA = '2ec4f92bcd21287404fb2579360b42065a621a887fdba3035662dbc369665cc3';
 const H = { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' };
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 (async () => {
