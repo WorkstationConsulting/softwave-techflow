@@ -15738,10 +15738,21 @@ async function checkInReturnedFromMts(snArg, inputId) {
     // A unit that is not recorded as sent to MTS can still be approved by the check-in desk instead of being refused (Isaac 2026-11-12). The newest live record of that serial is the one checked in.
     const others = APP.data.service.filter(r => r && historyIsLive(r) && (r.app_sn||'').toUpperCase() === sn);
     const other = others.slice().sort((a, b) => String(b.checked_in_at || b.date || '').localeCompare(String(a.checked_in_at || a.date || '')))[0];
-    if (!other) { toast(`${sn} has no record in TechFlow. Check the serial, or check it in as a new app below.`, 7000); return; }
-    if (!isIntakeDesk()) { toast(`${sn} is not recorded as sent to MTS (it shows as ${plainText(other.status)}). Ask the check-in desk to approve it.`, 7000); return; }
-    if (!confirm(`${sn} is not recorded as sent to MTS (it shows as ${plainText(other.status)} for ${plainText(other.clinic) || 'no clinic'}).\n\nApprove it as Returned from MTS anyway?`)) return;
-    match = other;
+    if (!other) {
+      // A repaired unit that was never logged as sent to MTS has no record at all. The check-in desk can still log it as returned (Isaac 2026-11-12, no restriction): it is created with no clinic (Unknown), as a unit to sort, and lands in Held Units > Returned from MTS. That status creates no billing line.
+      if (!isIntakeDesk()) { toast(`${sn} has no record in TechFlow. Ask the check-in desk to log it.`, 7000); return; }
+      const known = (APP.data.applicators || []).find(a => String(a.app_sn || '').toUpperCase() === sn);
+      const type = (known && known.app_type && known.app_type !== '(unknown)') ? known.app_type : (/^OP155[0-9]/.test(sn) ? '100 APP' : '(unknown)');
+      if (!confirm(`${sn} has no record in TechFlow.\n\nLog it as Returned from MTS anyway? It is created as a ${type} with no clinic and goes to Held Units > Returned from MTS to be sorted.`)) return;
+      const made = await api('check_in', { app_sn: sn, app_type: type, clinic: 'Unknown', dest: 'needs_sorting', notes: 'Returned from MTS (repaired). It was never logged as sent to MTS, so there was no earlier record.', user: APP.session.name });
+      if (!made || !made.request_id) return; // the case already toasted the real error
+      match = made;
+    }
+    if (!match) {
+      if (!isIntakeDesk()) { toast(`${sn} is not recorded as sent to MTS (it shows as ${plainText(other.status)}). Ask the check-in desk to approve it.`, 7000); return; }
+      if (!confirm(`${sn} is not recorded as sent to MTS (it shows as ${plainText(other.status)} for ${plainText(other.clinic) || 'no clinic'}).\n\nApprove it as Returned from MTS anyway?`)) return;
+      match = other;
+    }
   }
   const result = await api('update_status', {request_id: match.request_id, status: 'Returned from MTS', user: APP.session.name});
   if (!result) return; // case already toasted the real error

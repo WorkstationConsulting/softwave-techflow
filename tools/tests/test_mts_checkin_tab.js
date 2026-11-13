@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     startSession(users[0]);
     const mk = (id, sn, clinic, status) => mapServiceRow({ request_id: id, app_sn: sn, clinic_name: clinic, swid: 99999, status, work_done: 'REPAIR-SENT TO MTS', app_type: 'OP155S', checked_in_at: '2026-11-02T10:00:00Z', voided: false }, {});
     APP.data.service = [mk('SW-M1', 'OP155S990001', 'Alpha Clinic', 'to_mts'), mk('SW-M2', 'OP155S990002', 'Beta Clinic', 'to_mts'), mk('SW-M3', 'OP155S990003', 'TRT Stock', 'to_mts'), mk('SW-S1', 'OP155S990004', 'Gamma Clinic', 'shipped')];
-    const calls = []; window.api = async (n, p) => { calls.push([n, p]); if (n === 'update_status') { const row = APP.data.service.find(x => x.request_id === p.request_id); if (row) row.status = 'Returned from MTS'; return row; } return []; };
+    const calls = []; window.api = async (n, p) => { calls.push([n, p]); if (n === 'update_status') { const row = APP.data.service.find(x => x.request_id === p.request_id); if (row) row.status = 'Returned from MTS'; return row; } if (n === 'check_in') { const row = mapServiceRow({ request_id: 'SW-NEW1', app_sn: p.app_sn, clinic_name: p.clinic, swid: 1, status: 'needs_sorting', work_done: null, app_type: p.app_type, checked_in_at: '2026-11-12T10:00:00Z', voided: false }, {}); APP.data.service.push(row); return row; } return []; };
     window.logAudit = async () => {}; sb.from = () => { const q = new Proxy({}, { get: (_, k) => k === 'then' ? (res) => res({ data: [], error: null }) : () => q }); return q; };
     renderMtsCheckInPanel(); const rows = () => Array.from(document.querySelectorAll('#mtsAtBody tr')).map(x => x.textContent.replace(/\s+/g, ' ').trim());
     out.listAll = rows(); out.count = document.getElementById('mtsAtCount').textContent;
@@ -28,7 +28,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     APP.session = { user_id: 'u-taylor', name: 'Taylor X', initials: 'TX', role: 'admin', colorIdx: 0, view_only: false };
     document.getElementById('mtsTabSn').value = 'op155s990004'; await checkInReturnedFromMts('', 'mtsTabSn'); out.declined = calls.filter(c => c[0] === 'update_status').length === before; out.asked = asked;
     window.confirm = () => true; document.getElementById('mtsTabSn').value = 'op155s990004'; await checkInReturnedFromMts('', 'mtsTabSn'); out.approved = calls.filter(c => c[0] === 'update_status').slice(before).map(c => c[1].request_id + ':' + c[1].status);
-    toasts.length = 0; document.getElementById('mtsTabSn').value = 'OP155S777777'; await checkInReturnedFromMts('', 'mtsTabSn'); out.unknownMsg = toasts[0];
+    APP.session = { user_id: 'u-admin', name: 'Admin One', initials: 'A1', role: 'admin', colorIdx: 0, view_only: false };
+    toasts.length = 0; document.getElementById('mtsTabSn').value = 'OP155777777'; await checkInReturnedFromMts('', 'mtsTabSn'); out.unknownMsg = toasts[0]; out.adminNoCall = calls.filter(c => c[0] === 'check_in').length === 0;
+    APP.session = { user_id: 'u-taylor', name: 'Taylor X', initials: 'TX', role: 'admin', colorIdx: 0, view_only: false };
+    let askedNew = ''; window.confirm = (m) => { askedNew = m; return false; }; document.getElementById('mtsTabSn').value = 'OP155777777'; await checkInReturnedFromMts('', 'mtsTabSn'); out.noRecDeclined = calls.filter(c => c[0] === 'check_in').length === 0; out.askedNew = askedNew;
+    window.confirm = () => true; const bu = calls.length; document.getElementById('mtsTabSn').value = 'OP155777777'; await checkInReturnedFromMts('', 'mtsTabSn'); out.noRecCalls = calls.slice(bu).map(c => c[0] + ':' + JSON.stringify(c[0] === 'check_in' ? { app_sn: c[1].app_sn, app_type: c[1].app_type, clinic: c[1].clinic, dest: c[1].dest } : { request_id: c[1].request_id, status: c[1].status }));
+    window.confirm = () => true; document.getElementById('mtsTabSn').value = 'OP155S777777'; const bu2 = calls.length; await checkInReturnedFromMts('', 'mtsTabSn'); out.sType = (calls.slice(bu2).find(c => c[0] === 'check_in') || [])[1]?.app_type;
     toasts.length = 0; document.getElementById('mtsTabSn').value = 'OP155S990001'; await checkInReturnedFromMts('', 'mtsTabSn'); out.typed = calls.filter(c => c[0] === 'update_status').map(c => c[1].request_id);
     return out; });
   await b.close();
@@ -39,8 +44,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(/not recorded as sent to MTS/.test(r.shippedMsg) && /check-in desk/.test(r.shippedMsg), 'an admin who is not the check-in desk is told to ask the desk: ' + r.shippedMsg);
   ok(r.declined && /not recorded as sent to MTS/.test(r.asked) && /Approve/.test(r.asked), 'the check-in desk is asked to approve a unit that is not at MTS, and saying no changes nothing: ' + String(r.asked).slice(0, 60));
   ok(JSON.stringify(r.approved) === JSON.stringify(['SW-S1:Returned from MTS']), 'approving checks that unit in as Returned from MTS: ' + JSON.stringify(r.approved));
-  ok(/has no record in TechFlow/.test(r.unknownMsg) && /new app/.test(r.unknownMsg), 'a serial with no record gets a clear message: ' + r.unknownMsg);
-  ok(JSON.stringify(r.typed) === JSON.stringify(['SW-M2', 'SW-S1', 'SW-M1']), 'typing a serial and pressing the button works the same as the row button');
+  ok(/has no record in TechFlow/.test(r.unknownMsg) && /check-in desk/.test(r.unknownMsg) && r.adminNoCall, 'an admin who is not the check-in desk is told to ask the desk for a serial with no record, and nothing is created: ' + r.unknownMsg);
+  ok(r.noRecDeclined && /has no record in TechFlow/.test(r.askedNew) && /Returned from MTS/.test(r.askedNew), 'the check-in desk is asked first for a serial with no record, and no answers nothing: ' + String(r.askedNew).split(String.fromCharCode(10))[0]);
+  ok(JSON.stringify(r.noRecCalls) === JSON.stringify(['check_in:' + JSON.stringify({ app_sn: 'OP155777777', app_type: '100 APP', clinic: 'Unknown', dest: 'needs_sorting' }), 'update_status:' + JSON.stringify({ request_id: 'SW-NEW1', status: 'Returned from MTS' })]), 'saying yes creates the unit (no clinic, 100 APP from the serial) and checks it in as Returned from MTS: ' + JSON.stringify(r.noRecCalls));
+  ok(r.sType === '(unknown)', 'an S-series serial with no catalogue entry is created with an unknown app type, never a guessed one: ' + r.sType);
+  ok(JSON.stringify(r.typed) === JSON.stringify(['SW-M2', 'SW-S1', 'SW-NEW1', 'SW-NEW1', 'SW-M1']), 'typing a serial and pressing the button works the same as the row button');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });
