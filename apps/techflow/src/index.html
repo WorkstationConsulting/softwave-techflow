@@ -16239,12 +16239,12 @@ function confirmCompletionPreview(d) {
     const bg = document.createElement('div'); bg.id = 'completionPreviewBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
     bg.innerHTML = '<div class="modal-card" style="width:520px"><div class="modal-hd"><div class="modal-title">Check this before it is sent on</div></div><div class="modal-body">'
       + '<div style="font-size:12px;color:var(--muted)">Nothing is saved until you confirm.</div>' + completionPreviewHtml(d)
-      + '</div><div class="modal-foot"><button type="button" class="primary-action" id="cpConfirm" style="margin:0;flex:1">Confirm and send on</button><button type="button" class="btn-g" id="cpBack">Go back and edit</button></div></div>';
+      + '</div><div class="modal-foot"><button type="button" class="primary-action" id="cpBack" style="margin:0;flex:1">Go back and edit</button><button type="button" class="btn-g" id="cpConfirm">Confirm and send on</button></div></div>';
     const done = (yes) => { bg.remove(); resolve(yes); };
     bg.addEventListener('click', (e) => { if (e.target === bg) done(false); });
     document.body.appendChild(bg);
     bg.querySelector('#cpConfirm').onclick = () => done(true); bg.querySelector('#cpBack').onclick = () => done(false);
-    try { bg.querySelector('#cpConfirm').focus(); } catch (e) {}
+    try { bg.querySelector('#cpBack').focus(); } catch (e) {}   // the big button is Go back, so a stray tap or Enter never sends it on (Isaac 2026-11-12)
   });
 }
 function confirmReplacementSerial(clinic, sn, workDone, originalSn) {
@@ -16937,9 +16937,14 @@ async function saveSnClinicEdit(id) {
 // have genuinely done the replacement already and edited notes around it.
 function autoSelectElectrodeIfRefurb(workDoneVal, containerId) {
   const w = (workDoneVal||'').toUpperCase();
-  if (w !== 'REFURB' && w !== 'REPAIR-REFURB') return;
   const chip = document.querySelector(`#${containerId} .hf-btn[data-tag="electode-replaced"]`);
+  if (w !== 'REFURB' && w !== 'REPAIR-REFURB') {
+    // Isaac 2026-11-12: if the work was switched away from a refurb (e.g. an accidental pick), the electrode this function ticked by itself is cleared again. A chip the person ticked by hand, or one that was already saved, is never touched.
+    if (chip && chip.dataset.auto === '1' && chip.classList.contains('on')) { chip.classList.remove('on'); delete chip.dataset.auto; }
+    return;
+  }
   if (!chip) return;
+  if (!chip.classList.contains('on')) chip.dataset.auto = '1';
   chip.classList.add('on');
   // Client-answered (2026-08-27, his own open question): yes -- this
   // auto-select should also clear "no problem found" if it was already
@@ -18077,6 +18082,7 @@ function repairTagChipsHtml(selectedCsv, containerId) {
 // it was on. Plain toggle otherwise (turning a chip off doesn't touch
 // its siblings).
 function toggleRepairTagChip(el, containerId) {
+  delete el.dataset.auto;   // a hand click makes the choice the person's own: it is no longer cleared when the work type changes
   const container = document.getElementById(containerId);
   if (!container) { el.classList.toggle('on'); return; }
   const turningOn = !el.classList.contains('on');
