@@ -7193,7 +7193,7 @@ async function refreshServiceData() {
     // the export still computes its own client-side billing_status the
     // same way it did before this migration; wiring the export to read
     // FROM these instead is a later phase, not this one.
-    fetchByIdChunks((ids) => sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type,billing_created_at,clinic_name,swid').in('request_id', ids).order('billing_id'), requestIds),
+    fetchByIdChunks((ids) => sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type,billing_created_at,clinic_name,swid,work_done,customer_reported_shock,actual_shock_count').in('request_id', ids).order('billing_id'), requestIds),
     fetchAllRows(() => sb.from('current_stock_state').select('app_sn,condition,source,entered_at').order('app_sn')),
   ]);
   // Never fail quietly: a half-loaded billing list shows blank tracking numbers and ship dates with no error, which is how an accounting
@@ -7242,6 +7242,8 @@ async function refreshServiceData() {
       row.db_billing_status = b.billing_status||''; row.final_qc_status = b.final_qc_status||''; row.billing_type = b.billing_type||'';
       // the billing line's own clinic: for a unit returned to TRT Stock the line stays under the clinic it came from
       row.bill_clinic = b.clinic_name || ''; row.bill_swid = b.swid;
+      // what the billing line itself says was done when it was created, and the counts Taylor recorded then (a later service on the same record rewrites the record, not this line)
+      row.bill_work_done = b.work_done || ''; row.bill_reported = b.customer_reported_shock; row.bill_actual = b.actual_shock_count;
       // shipped_by predates Scan to Ship being split into Shipped (QC pass,
       // automatic) vs Confirmed Shipped (Perry's separate physical
       // confirmation, see migration 38) -- confirmed_shipped_by/at are the
@@ -26813,6 +26815,16 @@ const ACCOUNTING_KEYS = [
 // (billing_created_at); anything else -> work-completed date (the
 // default, and what the export has always used). Client-requested
 // (2026-09-10, Isaac): "billing should be everything Leithan QC'd today."
+// Taylor's Return to Stock check-in is its own line on the export, under the clinic the unit came from, whatever happened to the same record afterwards (Isaac 2026-11-13). The record is one row in the database, so when a technician has since serviced the unit
+// (work done is no longer RETURN TO STOCK) the export adds that line next to the service line. It carries no technician, no shipping and no parts; it is the check-in desk's line. Returns null when the record has no such line.
+function rtsOriginLine(r) {
+  if (!r || r.billing_type !== 'TRT_STOCK_SERVICE' || String(r.bill_work_done || '').toUpperCase() !== 'RETURN TO STOCK' || String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK') return null;
+  const m = /Came from ([^|]+)/.exec(r.check_in_notes || r.tech_notes || ''); const origin = m ? m[1].trim() : '';
+  if (!origin || clinicIsTrtStock(origin)) return null;
+  const rr = Object.assign({}, r, { clinic: 'TRT Stock', work_done: 'RETURN TO STOCK', work_performed: null, outcome: null, shipment_context: null, technician: '', shock_reported: escapeHtml(r.bill_reported == null ? '' : r.bill_reported), shock_actual: escapeHtml(r.bill_actual == null ? '' : r.bill_actual), shock_outgoing: '', tracking: '', cartridges_sent: '', cartridges_received: '', parts_replaced: '', replacement_sn: '', destination_clinic_name: '', destination_swid: '', destination_doctor: '', outgoing_service_job_id: '', tech_notes: '' });
+  const row = accountingRowFields(rr);
+  return row.clinic === origin || row.clinic === rtsCheckInOrigin(rr) ? row : null;
+}
 function getAccountingRows(from, to, basis) {
   const dateOf = basis === 'qc'
     ? r => r.billed_date || ''
@@ -26820,10 +26832,12 @@ function getAccountingRows(from, to, basis) {
   return APP.data.service
     .filter(r => r.status !== 'Voided')
     .filter(r => { const d = dateOf(r); return (!from || d >= from) && (!to || d <= to); })
-    .map(r => {
+    .flatMap(r => {
       const row = accountingRowFields(r);
       if (basis === 'qc' && r.billed_date) row.date = r.billed_date;
-      return row;
+      const rts = rtsOriginLine(r);
+      if (rts && basis === 'qc' && r.billed_date) rts.date = r.billed_date;
+      return rts ? [rts, row] : [row];
     });
 }
 
