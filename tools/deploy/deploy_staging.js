@@ -3,6 +3,8 @@
 // is a separate target and is not touched by this.
 const fs = require('fs');
 const path = require('path');
+const { build } = require('./build_generic');
+const { scrubHtml, sameApartFromComments } = require('./scrub');
 
 const TOKEN = require('../lib/env').vercelToken;
 const TEAM = 'team_LqzcFNo18i6Yx56ytg42feYA';
@@ -16,8 +18,11 @@ const FILES = ['index.html', 'vercel.json', 'favicon.ico', 'logo.png', 'recharge
   // The project's Root Directory is apps/techflow/src, so uploaded paths must
   // carry that prefix -- Vercel resolves the root inside what it is given.
   const ROOT = 'apps/techflow/src/';
-  const files = FILES.map(f => {
+  const files = [];
+  for (const f of FILES) {
     let buf = fs.readFileSync(path.join(SRC, f));
+    // The page ships the way production ships it (script minified, CSS comments removed), and with the developer comments taken out of the markup.
+    if (f === 'index.html') { const built = await build(buf.toString('utf8')); const clean = scrubHtml(built); if (!sameApartFromComments(built, clean)) throw new Error('scrub changed the page'); buf = Buffer.from(clean, 'utf8'); console.log('page built and scrubbed: ' + buf.length + ' bytes'); }
     // Staging and production share ONE database unless a separate staging project is configured. With STAGING_SUPABASE_URL and STAGING_SUPABASE_ANON_KEY set
     // (tools/.env.local), the staging page talks to that project instead, so tests on staging never touch the live data.
     if (f === 'index.html' && stagingDb.url && stagingDb.key) {
@@ -26,8 +31,8 @@ const FILES = ['index.html', 'vercel.json', 'favicon.ico', 'logo.png', 'recharge
       swap(/const SUPABASE_ANON_KEY = '[^']*';/, "const SUPABASE_ANON_KEY = '" + stagingDb.key + "';", 'SUPABASE_ANON_KEY');
       buf = Buffer.from(h, 'utf8'); console.log('STAGING USES ITS OWN DATABASE: ' + stagingDb.url);
     } else if (f === 'index.html') console.log('WARNING: no separate staging database configured. Staging shares the LIVE database: anything done on the staging link changes live data.');
-    return { file: ROOT + f, data: buf.toString('base64'), encoding: 'base64' };
-  });
+    files.push({ file: ROOT + f, data: buf.toString('base64'), encoding: 'base64' });
+  }
   console.log('shipping ' + files.length + ' files, index.html = '
     + fs.statSync(path.join(SRC, 'index.html')).size + ' bytes');
 

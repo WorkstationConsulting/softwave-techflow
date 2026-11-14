@@ -38,10 +38,22 @@ function findChromium() {
   }
   throw new Error('Could not find a headless Chromium. Run "npx playwright install chromium-headless-shell" in tools/, or set CHROMIUM_EXE.');
 }
+// Test runs must never report their (often deliberately broken) pages to the real error tracker: every browser the tests open drops requests to Sentry's intake.
+function quietSentry(pw) {
+  const chromium = pw && pw.chromium; if (!chromium || chromium.__quietSentry) return pw;
+  const launch = chromium.launch.bind(chromium); const block = /ingest(\.[a-z]+)?\.sentry\.io/i;
+  chromium.launch = async (...args) => {
+    const browser = await launch(...args); const newPage = browser.newPage.bind(browser), newContext = browser.newContext.bind(browser);
+    browser.newPage = async (...a) => { const p = await newPage(...a); await p.route(block, r => r.abort()); return p; };
+    browser.newContext = async (...a) => { const c = await newContext(...a); await c.route(block, r => r.abort()); return c; };
+    return browser;
+  };
+  chromium.__quietSentry = true; return pw;
+}
 function loadPlaywright() {
   const tries = [() => require('playwright'), () => require(path.join(TOOLS_DIR, 'node_modules', 'playwright'))];
   if (get('PLAYWRIGHT_MODULE')) tries.unshift(() => require(get('PLAYWRIGHT_MODULE')));
-  for (const t of tries) { try { return t(); } catch (e) { /* try the next place */ } }
+  for (const t of tries) { try { return quietSentry(t()); } catch (e) { /* try the next place */ } }
   throw new Error('Playwright is not installed. Run "npm install" in tools/, or set PLAYWRIGHT_MODULE to its folder.');
 }
 

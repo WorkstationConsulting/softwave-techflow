@@ -6239,8 +6239,8 @@ th,
      Excel/CSV import, Google Sheet sync, and Recharge Sheet PDF generation,
      none of which run on login. They're lazy-loaded on demand instead, see
      ensureXLSX()/ensurePDFLib() below -- most sessions never pay for either. -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha384-bs/nf9FbdNouRbMiFcrcZfLXYPKiPaGVGplVbv7dLGECccEXDW+S3zjqSKR5ZEaD" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js" integrity="sha384-uteMfOloLDGt042uDz+xHGF3ym63/WQ6rFq7murQRG8Ih7QrXGEGNtWd8688sb4O" crossorigin="anonymous"></script>
 <!-- Client-requested (2026-09-26): error monitoring, tuned
      to stay real-bugs-only and stay inside the free-tier quota (~5,000
      events/month). This is Sentry's "Loader Script" (the project's own key
@@ -6514,11 +6514,14 @@ window.addEventListener('unhandledrejection', (e) => {
 // second call while the script is still loading (or after it's loaded)
 // reuses the same promise/no-op instead of re-injecting the tag.
 const _libLoadPromises = {};
+// Each library is checked against its published fingerprint, so a changed or tampered file is refused instead of run.
+const LIB_SRI = { 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js': 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw', 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js': 'sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI' };
 function loadExternalScript(url) {
   if (_libLoadPromises[url]) return _libLoadPromises[url];
   _libLoadPromises[url] = new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = url;
+    if (LIB_SRI[url]) { s.integrity = LIB_SRI[url]; s.crossOrigin = 'anonymous'; }
     s.onload = () => resolve();
     s.onerror = () => { delete _libLoadPromises[url]; reject(new Error('Failed to load '+url)); };
     document.head.appendChild(s);
@@ -10223,7 +10226,7 @@ sb.auth.onAuthStateChange(async (event, session) => {
   // Temporary diagnostics for the "logged out on refresh" investigation —
   // safe to leave in (console-only, no UI/PII exposure beyond what devtools
   // already shows) but remove once this is confirmed fixed.
-  console.log('[auth]', event, session ? `session for ${session.user?.email}, expires ${new Date(session.expires_at*1000).toISOString()}` : 'no session');
+  console.log('[auth]', event, session ? 'session' : 'no session');
 
   if (event === 'INITIAL_SESSION') {
     authResolved = true;
