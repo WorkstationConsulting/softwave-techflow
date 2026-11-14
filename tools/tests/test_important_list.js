@@ -53,6 +53,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     renderAdminTechViewJobs(); const adminHtml = document.getElementById('adminTechViewJobs').innerHTML; out.adminDebug = adminHtml.slice(0, 260); out.adminDebug = adminHtml.slice(0, 300) + ' | items=' + JSON.stringify((APP.data.important||[]).map(i=>i.app_sn+':'+i.status+':'+(i.for_user||i.added_by))); out.admin = { has: /NEW APPLICATOR/.test(adminHtml), noForm: !/importantAdd/.test(adminHtml), noRemove: !/importantRemove/.test(adminHtml) };
     // view-only: no form
     APP.session = { user_id: 'u-a', name: 'Tech A', initials: 'A', role: 'tech', colorIdx: 0, view_only: true }; document.getElementById('importantSection').innerHTML = ''; renderImportantSection(); out.viewOnlyForm = !!document.getElementById('impSn');
+    // the Lookup button: a small window to pick the reason, then it saves
+    APP.session = { user_id: 'u-a', name: 'Tech A', initials: 'A', role: 'tech', colorIdx: 0, view_only: false }; APP.importantOk = true; await loadImportantItems();
+    importantQuickAdd('OP155990502'); out.quickOpen = !!document.getElementById('importantQuickBg') && /OP155990502/.test(document.getElementById('importantQuickBg').innerText);
+    toasts.length = 0; document.getElementById('iqAdd').click(); await new Promise(r => setTimeout(r, 50)); out.quickNoReason = toasts[toasts.length - 1]; out.quickStillOpen = !!document.getElementById('importantQuickBg');
+    document.getElementById('iqReason').value = 'USED APPLICATOR'; document.getElementById('iqNote').value = 'from lookup'; document.getElementById('iqAdd').click(); await new Promise(r => setTimeout(r, 80));
+    out.quickSaved = db.filter(x => x.app_sn === 'OP155990502' && x.added_by === 'u-a').map(x => x.reason + '|' + x.note); out.quickClosed = !document.getElementById('importantQuickBg');
+    APP.session.view_only = true; importantQuickAdd('OP155990503'); out.quickViewOnly = !document.getElementById('importantQuickBg'); APP.session.view_only = false;
     // table not readable: section stays empty
     APP.session = { user_id: 'u-a', name: 'Tech A', initials: 'A', role: 'tech', colorIdx: 0, view_only: false }; APP.importantOk = false; document.getElementById('importantSection').innerHTML = 'x'; renderImportantSection(); out.missingTable = document.getElementById('importantSection').innerHTML === '';
     return out; });
@@ -67,6 +74,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.removed === 'closed', 'Remove (after asking) closes the entry');
   ok(r.admin.has && r.admin.noForm && r.admin.noRemove, 'an admin sees the tech\'s list under their jobs, read only: ' + JSON.stringify(r.admin) + ' ' + r.adminDebug);
   ok(!r.viewOnlyForm, 'a view-only account gets no add form');
+  ok(r.quickOpen && /Pick a reason/.test(r.quickNoReason) && r.quickStillOpen, 'the Lookup button opens a small window for the serial; adding with no reason is refused and keeps it open');
+  ok(JSON.stringify(r.quickSaved) === JSON.stringify(['USED APPLICATOR|from lookup']) && r.quickClosed, 'picking a reason saves it for that serial under the person, and closes the window: ' + JSON.stringify(r.quickSaved));
+  ok(r.quickViewOnly, 'a view-only account cannot open it');
+  ok(/importantQuickAdd/.test(require('fs').readFileSync(file, 'utf8').slice(require('fs').readFileSync(file, 'utf8').indexOf('async function showAppHistory'))), 'the Lookup result card carries the Add to Important button');
   ok(r.missingTable, 'if the table cannot be read the section stays empty and nothing breaks');
   // the real table: constraints
   const bad = await q("insert into important_items (app_sn, reason, added_by) select 'OP155TESTX', 'NOT A REASON', user_id from users limit 1");

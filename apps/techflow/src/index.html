@@ -16368,16 +16368,34 @@ async function importantRefresh(force) {
   if (!force && Date.now() - importantLoadedAt < 20000) { renderImportantSection(); return; }
   await loadImportantItems(); renderImportantSection();
 }
-async function importantAdd() {
-  if (APP.session.view_only) return;
-  const sn = String(document.getElementById('impSn')?.value || '').trim().toUpperCase(), reason = document.getElementById('impReason')?.value || '', note = String(document.getElementById('impNote')?.value || '').trim();
-  if (!sn) { toast('Type or pick a serial number'); return; }
-  if (!reason) { toast('Pick a reason'); return; }
-  if (importantItemsFor(APP.session.user_id).some(i => String(i.app_sn || '').toUpperCase() === sn)) { toast(sn + ' is already on your Important list'); return; }
+async function importantInsert(sn, reason, note) {
+  if (APP.session.view_only) return false;
+  sn = String(sn || '').trim().toUpperCase(); note = String(note || '').trim();
+  if (!sn) { toast('Type or pick a serial number'); return false; }
+  if (!reason) { toast('Pick a reason'); return false; }
+  if (importantItemsFor(APP.session.user_id).some(i => String(i.app_sn || '').toUpperCase() === sn)) { toast(sn + ' is already on your Important list'); return false; }
   const { error } = await sb.from('important_items').insert({ app_sn: sn, reason, note: note || null, added_by: APP.session.user_id, for_user: APP.session.user_id });
-  if (error) { toast(friendlyError(error, 'Could not add it')); return; }
+  if (error) { toast(friendlyError(error, 'Could not add it')); return false; }
   try { logAudit('work', 'Added to Important list', reason + (note ? ' · ' + note : ''), '', sn, APP.session.name); } catch (e) {}
   await loadImportantItems(); renderImportantSection(); toast(sn + ' added to Important');
+  return true;
+}
+async function importantAdd() {
+  await importantInsert(document.getElementById('impSn')?.value, document.getElementById('impReason')?.value || '', document.getElementById('impNote')?.value);
+}
+// From a Lookup result: a small window to pick the reason (and a note) for that serial.
+function importantQuickAdd(sn) {
+  if (APP.session.view_only || APP.importantOk === false) return;
+  const old = document.getElementById('importantQuickBg'); if (old) old.remove();
+  const bg = document.createElement('div'); bg.id = 'importantQuickBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
+  bg.innerHTML = '<div class="modal-card" style="width:440px"><div class="modal-hd"><div class="modal-title">Add to Important</div></div><div class="modal-body"><div class="mono" style="font-size:13px;font-weight:700;margin-bottom:10px">' + escapeHtml(sn) + '</div>'
+    + '<div class="fg"><label class="fl">Reason *</label><select class="fi" id="iqReason"><option value="">Pick a reason...</option>' + IMPORTANT_REASONS.map(x => '<option value="' + x + '">' + x + '</option>').join('') + '</select></div>'
+    + '<div class="fg"><label class="fl">Note (optional)</label><input class="fi" id="iqNote" autocomplete="off"></div></div>'
+    + '<div class="modal-foot"><button type="button" class="primary-action" id="iqAdd" style="margin:0;flex:1">Add to Important</button><button type="button" class="btn-g" id="iqCancel">Cancel</button></div></div>';
+  document.body.appendChild(bg);
+  bg.addEventListener('click', (e) => { if (e.target === bg) bg.remove(); });
+  bg.querySelector('#iqCancel').onclick = () => bg.remove();
+  bg.querySelector('#iqAdd').onclick = async () => { if (await importantInsert(sn, bg.querySelector('#iqReason').value, bg.querySelector('#iqNote').value)) bg.remove(); };
 }
 async function importantRemove(itemId) {
   if (APP.session.view_only) return;
@@ -17299,7 +17317,7 @@ async function sendJobToBacklogWaitingReplacement(id) {
     shock_actual: shockVal('js-'+id),
     shock_outgoing: shockVal('jso-'+id),
     parts_replaced: getRepairTags('jp-'+id),
-    tech_notes: document.getElementById('jn-'+id)?.value||'',
+    tech_notes: inlineNoteValue(id),
     provider_form_link: document.getElementById('jpl-'+id)?.value.trim()||'',
     replacement_sn: replSn.toUpperCase(), replacement_app_type: replType,
     outgoing_service_job_id: findOutgoingServiceJobId(replSn.toUpperCase(), id),
@@ -17416,6 +17434,18 @@ async function completeInternalStock(id, waitingParts) {
   }
 }
 
+// Tech notes carry the name of the person who left them (Isaac 2026-11-14): when a note is saved with a change, [Name] goes in front of it.
+// A note that was not changed is left exactly as it was; a note last changed by someone else gets the new name in place of the old tag; the check-in copy at the start of a note (Taylor's intake text) stays first so it is still recognised.
+function tagTechNote(newText, oldText, checkInText, name) {
+  const nt = String(newText == null ? '' : newText), old = String(oldText == null ? '' : oldText).trim(), who = String(name || '').trim();
+  if (!nt.trim() || !who || nt.trim() === old) return nt;
+  const tag = '[' + who + '] ', ci = String(checkInText == null ? '' : checkInText).trim();
+  const strip = (s) => s.replace(/^\[[^\]]{1,40}\]\s*/, '');
+  if (ci && nt.trim() === ci) return nt;
+  if (ci && nt.trim().indexOf(ci) === 0) { const rest = strip(nt.trim().slice(ci.length).replace(/^[\s|\u00b7:;,\-\u2013\u2014]+/, '')); return rest ? ci + ' | ' + tag + rest : nt; }
+  return tag + strip(nt.trim());
+}
+function inlineNoteValue(id) { const sr = (APP.data.service || []).find(x => x.request_id === id); return tagTechNote(document.getElementById('jn-' + id)?.value || '', sr && exportCellText(sr.tech_notes), sr && exportCellText(sr.check_in_notes), APP.session && APP.session.name); }
 async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts=false) {
   const appType = document.getElementById('jt-'+id)?.value||'';
   if (!appType) { toast('App Type required'); return; }
@@ -17588,7 +17618,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     compliance_testing: document.getElementById('jcompTesting-'+id)?.checked || false,
     compliance_packaging: document.getElementById('jcompPackaging-'+id)?.checked || false,
     parts_replaced: getRepairTags('jp-'+id),
-    tech_notes: document.getElementById('jn-'+id)?.value||'',
+    tech_notes: inlineNoteValue(id),
     provider_form_link: providerLink,
     replacement_sn: replSn.toUpperCase(),
     replacement_app_type: replType,
@@ -18599,7 +18629,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     shock_actual: shockPercentPair(shockVal('quShock'), shockVal('quShockOut'), appType).actual,
     shock_outgoing: shockPercentPair(shockVal('quShock'), shockVal('quShockOut'), appType).outgoing,
     parts_replaced: getRepairTags('quPartsTags'),
-    tech_notes: document.getElementById('ahNotes').value,
+    tech_notes: (() => { const o = (APP.data.service || []).find(x => x.request_id === id); return tagTechNote(document.getElementById('ahNotes').value, o && exportCellText(o.tech_notes), o && exportCellText(o.check_in_notes), APP.session && APP.session.name); })(),
     provider_form_link: providerLink,
     ...(quElPosVal ? { el_pos: quElPosVal } : {}),
     replacement_sn: replacementSn.toUpperCase(),
@@ -22743,6 +22773,7 @@ async function showAppHistory(sn) {
       <div class="detail-meta">
         ${a.current_owner_swid?`<span class="swid-pill swid-ref">SWID ${a.current_owner_swid}</span>`:'<span class="swid-pill swid-ref" style="opacity:.5">No SWID</span>'}
         <span>${a.app_type||'—'}</span><span>${events.length} events</span>
+        ${(APP.importantOk !== false && APP.session && !APP.session.view_only) ? `<button type="button" class="tb-btn" style="padding:2px 10px;font-size:11px" onclick="importantQuickAdd('${jsAttr(a.app_sn)}')">Add to Important</button>` : ''}
         <span style="color:var(--blue)">${a.refurb_count||0} refurb</span>
         <span style="color:var(--warn)">${a.repair_count||0} repair</span>
         ${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">To MTS</span>':''}
