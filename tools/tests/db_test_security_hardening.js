@@ -4,7 +4,8 @@
 const fs = require('fs'), path = require('path'); const env = require('../lib/env');
 const after = process.argv.includes('--after');
 const q = async (sql) => (await fetch('https://api.supabase.com/v1/projects/' + env.supabaseRef + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + env.supabaseToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) })).json();
-const mig = fs.readFileSync(path.join(__dirname, '../../apps/techflow/supabase/migrations/20261114000094_security_hardening.sql'), 'utf8');
+const mdir = path.join(__dirname, '../../apps/techflow/supabase/migrations/');
+const mig = fs.readFileSync(mdir + '20261114000094_security_hardening.sql', 'utf8') + '\n' + fs.readFileSync(mdir + '20261114000095_function_search_path.sql', 'utf8');
 const STAFF = `perform set_config('request.jwt.claims', '{"email":"device@softwavetrt.com","role":"authenticated"}', true); set local role authenticated;`;
 const OUTSIDER = `perform set_config('request.jwt.claims', '{"email":"outsider@example.com","role":"authenticated"}', true); set local role authenticated;`;
 const ANON = `perform set_config('request.jwt.claims', '{"role":"anon"}', true); set local role anon;`;
@@ -45,6 +46,7 @@ const test = [
   blk('staff can still write an audit entry', `${STAFF} insert into public.audit_log(category, action, detail) values ('work','security test','probe'); reset role; insert into res values ('staff can still write an audit entry', true, 'ok');`),
   blk('staff can still change a service record', `${STAFF} update public.service_requests set tech_notes = tech_notes where request_id = (select request_id from public.service_requests where not voided limit 1); reset role; insert into res values ('staff can still change a service record', true, 'ok');`),
   blk('audit log rows still cannot be edited or deleted', `${STAFF} update public.audit_log set detail='x' where category='work' and action='security test'; delete from public.audit_log where action='security test'; reset role; select count(*) into v_n from public.audit_log where action='security test'; insert into res values ('audit log rows still cannot be edited or deleted', v_n = 1, 'rows=' || v_n);`),
+  blk('every database function now has a fixed search path', `select count(*) into v_n from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prokind in ('f','p') and (p.proconfig is null or not exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%')); insert into res values ('every database function now has a fixed search path', v_n = 0, 'without=' || v_n);`),
   `select name, ok, detail from res order by ok, name;`
 ];
 (async () => {

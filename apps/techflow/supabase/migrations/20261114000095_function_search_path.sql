@@ -1,0 +1,56 @@
+-- 95: pin the search path of the database functions that do not have one (security advisor: "function search path mutable", 52 functions).
+-- A function with no fixed search path looks names up through whatever the caller's path is, which a hostile schema could exploit. Pinning it to public + extensions is what every one of them already resolves through today
+-- (none of them touches another schema), so nothing changes in behaviour. Proven first in a rolled-back transaction together with migration 94 (tools/tests/db_test_security_hardening.js).
+-- Rollback: 20261114000095_function_search_path_ROLLBACK.sql
+ALTER FUNCTION public._append_event(text,text,uuid,text,text,text,text,text,text,uuid,text,text,text,text,timestamp with time zone,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._dispatch_item(text,uuid,uuid,text,integer,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._outbox(text,text,jsonb) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._receipt_replay(text,text,text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._receipt_save(text,text,text,jsonb,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._require(uuid,text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._rp_fail(text,text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._serial_lock(text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._service_version(text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._sn(text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._stock_close(text,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public._stock_open(text,uuid,text,text,uuid,timestamp with time zone,text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.acct_decide(text,uuid,text,text,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.acct_record_service(text,text,text,text,text,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.auto_create_billing_on_stock_or_mts() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.auto_create_billing() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.check_replacement_series() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.client_ledger(text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.client_summary(text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.generate_alert_id() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.generate_complaint_id() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.generate_repair_form_id() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.generate_request_id() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.generate_service_display_id() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.generate_ticket_id() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.is_softwavetrt_user() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.legacy_map_build(text,boolean) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.legacy_scan(text,boolean) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.qc_record_result(text,uuid,text,text,integer,boolean,text,jsonb,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.qc_request_cycle(text,text,text,uuid,text,text,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.qc_service_changed(text,text,text,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.rep_assign(text,uuid,text,integer,boolean,text,uuid,text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.rep_backfill_obligations(text,boolean,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.rep_backfill_report() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.rep_cancel(text,uuid,text,integer,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.rep_create_obligation(text,text,text,text,text,text,integer,text,text,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.rep_dispatch(text,uuid,text,integer,text,uuid,text,text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.rep_observe_assignment(text,text,text,uuid,text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.rep_receive_original(text,uuid,text,uuid,timestamp with time zone) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.rep_release(text,uuid,text,integer,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.rep_return_original_to_stock(text,uuid,integer,boolean,text,text,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.serial_backfill_from_stock(boolean,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.serial_correct(text,uuid,text,text,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.serial_events_immutable() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.serial_move(text,text,text,text,integer,uuid,text,timestamp with time zone,text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.serial_observe(text,text,text,text,uuid,text,text,text,text,timestamp with time zone) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.serial_timeline(text) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.set_app_series() SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.ship_confirm_delivery(text,uuid,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.ship_create(text,text,text,text,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.ship_dispatch(text,uuid,jsonb,uuid) SET search_path = public, extensions, pg_temp;
+ALTER FUNCTION public.ship_observe_out(text,text,text,text,uuid,text,text) SET search_path = public, extensions, pg_temp;
