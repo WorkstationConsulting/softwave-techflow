@@ -3703,6 +3703,7 @@ th,
           <div class="smg" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin-bottom:18px" id="myStats"></div>
           <div class="p-title" style="margin:22px 0 10px;display:flex;align-items:center;gap:8px">Active Jobs <button type="button" class="tb-btn" id="faqBtn" title="What do the outcomes and buttons do?" aria-label="FAQ: how outcomes work" onclick="document.getElementById('faqModal').classList.add('show')" style="height:24px;padding:0 10px 0 4px;border-radius:12px;font-size:12px;font-weight:600;line-height:1;display:inline-flex;align-items:center;gap:6px"><span style="width:16px;height:16px;border-radius:50%;background:var(--navy);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">?</span>FAQ</button></div>
           <div id="activeJobs"></div>
+          <div id="importantSection"></div>
           <!-- Isaac 2026-10-19: my own waiting replacements, then a drop-down of what the other techs are waiting on, any tech can pick one up. Under Active Jobs, as before. The sidebar item "Replacements" scrolls here. -->
           <div id="waitSearchRow" style="display:none;justify-content:flex-end;margin-top:14px"><input class="fi" id="waitSearch" type="search" autocomplete="off" placeholder="Search serial or clinic" aria-label="Search the waiting replacements by serial or clinic" oninput="setWaitSearch(this.value)"></div>
           <div class="panel" id="waitingReplacementSection" style="display:none;margin-top:22px">
@@ -16297,7 +16298,103 @@ function fillTrtStockDatalist() {
   dl.innerHTML = [...trtStockReadySet()].sort().map(sn => '<option value="' + sn + '"></option>').join('');
 }
 
+// The Important list (Isaac 2026-11-14): apps people want to keep an eye on, with a reason, shown under each technician's Active Jobs together with where the unit is now.
+// An entry can be for an app that is in the building or for a serial that is not here yet. When that serial is picked up for a job the entry links to the job and follows its clinic and serial; when the job ships the entry closes.
+// Stored in important_items (migration 93). If the table cannot be read the section simply does not appear.
+const IMPORTANT_REASONS = ['HERE', 'REPLACING APP HERE', 'REPLACING APP NOT HERE', 'NEW APPLICATOR', 'USED APPLICATOR', 'REPLACING APPLICATOR LOST IN TRANSIT'];
+var importantLoadedAt = 0, importantLoading = false;
+async function loadImportantItems() {
+  if (importantLoading) return; importantLoading = true;
+  try {
+    const { data, error } = await sb.from('important_items').select('*').in('status', ['open', 'linked']).order('created_at', { ascending: false }).limit(500);
+    if (error) throw error;
+    APP.data.important = data || []; APP.importantOk = true; importantLoadedAt = Date.now();
+  } catch (e) { APP.data.important = APP.data.important || []; if (!APP.importantOk) APP.importantOk = false; }
+  importantLoading = false;
+}
+function importantUnitNow(sn) {
+  const s = String(sn || '').trim().toUpperCase(); if (!s) return null;
+  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && String(r.app_sn || '').toUpperCase() === s);
+  return rows.sort((a, b) => String(b.checked_in_at || b.date || '').localeCompare(String(a.checked_in_at || a.date || '')))[0] || null;
+}
+function importantItemsFor(userId) { return (APP.data.important || []).filter(i => (i.for_user || i.added_by) === userId && (i.status === 'open' || i.status === 'linked')); }
+// Link an entry to the job its serial was picked up for, and close it when that job has shipped.
+function importantSync() {
+  if (!APP.session || APP.session.view_only) return;
+  (APP.data.important || []).forEach(it => {
+    if (it.status === 'open' && it.app_sn) {
+      const r = importantUnitNow(it.app_sn);
+      if (r && r.status === 'In Progress') { it.status = 'linked'; it.request_id = r.request_id; it.linked_at = new Date().toISOString(); sb.from('important_items').update({ status: 'linked', request_id: r.request_id, linked_at: it.linked_at }).eq('item_id', it.item_id).then(() => {}, () => {}); }
+    } else if (it.status === 'linked' && it.request_id) {
+      const r = (APP.data.service || []).find(x => x.request_id === it.request_id);
+      if (r && (r.status === 'Shipped' || r.status === 'Voided' || r.status === 'Merged')) { it.status = 'closed'; it.closed_at = new Date().toISOString(); sb.from('important_items').update({ status: 'closed', closed_at: it.closed_at }).eq('item_id', it.item_id).then(() => {}, () => {}); }
+    }
+  });
+  APP.data.important = (APP.data.important || []).filter(i => i.status !== 'closed');
+}
+function importantRowHtml(it, canEdit) {
+  const r = it.request_id ? (APP.data.service || []).find(x => x.request_id === it.request_id) : importantUnitNow(it.app_sn);
+  const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' · ' + escapeHtml(plainText(r.status)) + (r.technician ? ' · ' + escapeHtml(r.technician) : '') : '<span style="color:var(--muted)">Not in the building yet</span>';
+  const by = techIdToName(it.added_by) || '';
+  const when = it.created_at ? nyDateFromTs(it.created_at) : '';
+  return '<div class="ready-row"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(it.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + escapeHtml(it.reason) + '</span>' + (it.status === 'linked' ? ' <span class="badge b-pass">On a job</span>' : '') + '</div>'
+    + '<div class="rr-meta">' + where + '</div>'
+    + (it.note ? '<div class="rr-meta" style="font-size:11px">' + escapeHtml(it.note) + '</div>' : '')
+    + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">Added ' + escapeHtml(when) + (by ? ' by ' + escapeHtml(by) : '') + '</div></div>'
+    + (canEdit ? '<div style="display:flex;align-items:center"><button type="button" class="tb-btn" style="padding:4px 10px;font-size:11px" onclick="importantRemove(\'' + jsAttr(it.item_id) + '\')">Remove</button></div>' : '') + '</div>';
+}
+function importantFormHtml() {
+  const sns = []; const seen = new Set();
+  (APP.data.service || []).forEach(r => { const s = String(r.app_sn || '').toUpperCase(); if (s && !seen.has(s) && historyIsLive(r) && r.status !== 'Shipped') { seen.add(s); sns.push(s); } });
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><input class="fi" id="impSn" list="impSnList" placeholder="Serial (in the building or not here yet)" autocomplete="off" style="flex:1 1 210px;min-width:0;text-transform:uppercase">'
+    + '<datalist id="impSnList">' + sns.slice(0, 400).map(s => '<option value="' + escapeHtml(s) + '"></option>').join('') + '</datalist>'
+    + '<select class="fi" id="impReason" style="flex:1 1 210px;min-width:0"><option value="">Reason...</option>' + IMPORTANT_REASONS.map(x => '<option value="' + x + '">' + x + '</option>').join('') + '</select>'
+    + '<input class="fi" id="impNote" placeholder="Note (optional)" autocomplete="off" style="flex:2 1 220px;min-width:0"><button type="button" class="primary-action" style="margin:0;width:auto;padding:6px 16px" onclick="importantAdd()">Add</button></div>';
+}
+function importantSectionHtml(userId, canEdit) {
+  const items = importantItemsFor(userId);
+  return '<div class="p-title" style="margin:22px 0 8px">Important <span class="p-meta mono" style="font-size:11px">' + items.length + '</span></div>'
+    + (canEdit ? importantFormHtml() : '') + (items.length ? items.map(it => importantRowHtml(it, canEdit)).join('') : '<div class="empty-state compact">Nothing on the Important list</div>');
+}
+function renderImportantSection() {
+  const el = document.getElementById('importantSection'); if (!el || !APP.session) return;
+  if (APP.importantOk === false) { el.innerHTML = ''; return; }
+  const typing = document.activeElement && (document.activeElement.id === 'impSn' || document.activeElement.id === 'impNote' || document.activeElement.id === 'impReason');
+  if (typing) return;   // never redraw the boxes under someone who is typing in them
+  importantSync();
+  el.innerHTML = importantSectionHtml(APP.session.user_id, !APP.session.view_only);
+}
+async function importantRefresh(force) {
+  if (!force && Date.now() - importantLoadedAt < 20000) { renderImportantSection(); return; }
+  await loadImportantItems(); renderImportantSection();
+}
+async function importantAdd() {
+  if (APP.session.view_only) return;
+  const sn = String(document.getElementById('impSn')?.value || '').trim().toUpperCase(), reason = document.getElementById('impReason')?.value || '', note = String(document.getElementById('impNote')?.value || '').trim();
+  if (!sn) { toast('Type or pick a serial number'); return; }
+  if (!reason) { toast('Pick a reason'); return; }
+  if (importantItemsFor(APP.session.user_id).some(i => String(i.app_sn || '').toUpperCase() === sn)) { toast(sn + ' is already on your Important list'); return; }
+  const { error } = await sb.from('important_items').insert({ app_sn: sn, reason, note: note || null, added_by: APP.session.user_id, for_user: APP.session.user_id });
+  if (error) { toast(friendlyError(error, 'Could not add it')); return; }
+  try { logAudit('work', 'Added to Important list', reason + (note ? ' · ' + note : ''), '', sn, APP.session.name); } catch (e) {}
+  await loadImportantItems(); renderImportantSection(); toast(sn + ' added to Important');
+}
+async function importantRemove(itemId) {
+  if (APP.session.view_only) return;
+  const it = (APP.data.important || []).find(i => i.item_id === itemId); if (!it) return;
+  if (!confirm('Remove ' + (it.app_sn || 'this entry') + ' from the Important list?')) return;
+  const { error } = await sb.from('important_items').update({ status: 'closed', closed_at: new Date().toISOString() }).eq('item_id', itemId);
+  if (error) { toast(friendlyError(error, 'Could not remove it')); return; }
+  try { logAudit('work', 'Removed from Important list', it.reason, '', it.app_sn || '', APP.session.name); } catch (e) {}
+  await loadImportantItems(); renderImportantSection(); try { renderAdminTechViewJobs(); } catch (e) {}
+}
+function importantAdminHtml(techName) {
+  if (APP.importantOk === false) return '';
+  const u = (APP.data.users || []).find(x => x.name === techName); if (!u) return '';
+  return importantSectionHtml(u.user_id, false).replace('<div class="p-title" style="margin:22px 0 8px">', '<div class="p-title" style="margin:16px 0 8px;font-size:13px">');
+}
 async function renderActiveJobs() {
+  importantRefresh(false);   // the Important list under the jobs; loads on its own and never holds the jobs up
   fillTrtStockDatalist();
   renderActiveJobsAnnouncements();
   const me = APP.session.name;
@@ -20060,6 +20157,8 @@ function renderAdminTechViewJobs() {
   if (!sel || !wrap) return;
   const techName = sel.value;
   if (!techName) { wrap.innerHTML = '<div class="empty-state compact">Pick a person above to see everything they\'re holding</div>'; return; }
+  // their Important list goes under their jobs; load it first if it has not been loaded lately
+  if (APP.importantOk !== false && Date.now() - importantLoadedAt > 20000) loadImportantItems().then(() => { if (document.getElementById('adminTechViewJobs')) renderAdminTechViewJobs(); });
   // Client-requested (2026-09-10 pt 2, Isaac): show the FULL picture per
   // worker, not just In Progress -- anything still open and attributed to
   // them, each row labelled with its real status so an admin can see at a
@@ -20068,7 +20167,7 @@ function renderAdminTechViewJobs() {
   const jobs = APP.data.service
     .filter(r => r.technician === techName && OPEN_STATUSES.includes(r.status) && !r.voided)
     .sort((a,b) => OPEN_STATUSES.indexOf(a.status) - OPEN_STATUSES.indexOf(b.status));
-  if (!jobs.length) { wrap.innerHTML = `<div class="empty-state compact">${escapeHtml(techName)} has nothing open right now</div>`; return; }
+  if (!jobs.length) { wrap.innerHTML = `<div class="empty-state compact">${escapeHtml(techName)} has nothing open right now</div>` + importantAdminHtml(techName); return; }
   const byStatus = {};
   jobs.forEach(r => { (byStatus[r.status] = byStatus[r.status] || []).push(r); });
   wrap.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:6px">${jobs.length} open · ${Object.entries(byStatus).map(([s,rs]) => `${rs.length} ${s}`).join(' · ')}</div>` +
@@ -20078,7 +20177,7 @@ function renderAdminTechViewJobs() {
         <div class="rr-name">${escapeHtml(r.clinic||'Unknown')} ${statusBadge(r.status, r)} ${workBadge(r.work_done)}</div>
         <div class="rr-meta"><span class="mono">${escapeHtml(r.app_sn||'no SN')}</span>${r.date?` <span style="color:var(--faint)">(in ${escapeHtml(r.date)})</span>`:''}${r.status === 'Waiting for Replacement' && r.replacement_sn ? ` <span style="color:var(--warning)">· waiting on ${escapeHtml(r.replacement_sn)}</span>` : ''}</div>
       </div>
-    </div>`).join('');
+    </div>`).join('') + importantAdminHtml(techName);
 }
 
 async function renderAdmin() {
