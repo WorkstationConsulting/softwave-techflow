@@ -12599,7 +12599,7 @@ function renderFinalQcList() {
                as the Electrical Safety gate right above (isLeithan). -->
           <!-- Back for everyone who does Final QC, Leithan included (Isaac 2026-10-05: duplicates and stock units go straight to the TRT Stock backlog). Not locked behind the electrical safety test: plain stock does not need it. -->
           <button class="qc-btn" onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')" title="Send to the TRT Stock backlog (billed as a $0 TRT Stock line, never charged to the clinic)">→ TRT Stock</button>
-          ${cartsReady() ? `<button class="qc-btn" onclick="sendFinalQcToCarts('${r.request_id}','${escapeHtml(r.replacement_sn||r.app_sn||'')}')" title="Not at the rack: still waiting on carts. Moves it to the Waiting on Carts tab; nothing is billed or failed.">Waiting on carts</button>` : ''}
+          ${(cartsSendOn() && cartsReady()) ? `<button class="qc-btn" onclick="sendFinalQcToCarts('${r.request_id}','${escapeHtml(r.replacement_sn||r.app_sn||'')}')" title="Not at the rack: still waiting on carts. Moves it to the Waiting on Carts tab; nothing is billed or failed.">Waiting on carts</button>` : ''}
           <!-- Client-requested (2026-09-08 call): "have a button that says
                view details for the popup instead of them clicking on the
                whole row because clicking on the row is how he does the
@@ -15370,6 +15370,8 @@ function matchesSnOrClinic(r, q) {
 // showing in Final QC under the day of completion, not the day it was brought out. Now: "Service completed: waiting on
 // carts" parks it here; "Send to Final QC" dates it from the moment it is brought out.
 function cartsReady() { return !!APP.cartsReady; }
+// Sending a job to Waiting on Carts is switched off for now (Isaac 2026-11-14): only Transfer to Final QC is offered. The tab, its count and any job already waiting stay as they are. Turn back on by returning true.
+function cartsSendOn() { return false; }
 function fmtWaitDur(ms) {
   if (!Number.isFinite(ms) || ms < 0) return '\u2014';
   const m = Math.round(ms / 60000);
@@ -16922,14 +16924,14 @@ async function renderActiveJobs() {
               const btnText = isRtsComplete ? 'Complete service →' : toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow && isMtsBound ? 'Send to MTS →' : isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
               const labelText = isRtsComplete ? (isMtsBound ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow && isMtsBound ? 'Sends to MTS' : isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
               const btnClick = isInternalComplete ? `checkRechargeSheetThenComplete('${r.request_id}')` : `saveInlineUpdate('${r.request_id}',true)`;
-              const showCarts = cartsReady() && (btnText === 'Transfer to Final QC →' || (isRtsComplete && !!String(r.replacement_sn || '').trim()));
+              const showCarts = cartsSendOn() && cartsReady() && (btnText === 'Transfer to Final QC →' || (isRtsComplete && !!String(r.replacement_sn || '').trim()));
               // Isaac 2026-11-06: the waiting button sits on top in green, the Final QC transfer below it in red. A TRT Stock unit going out to a clinic can only be transferred to Final QC when its priority is Overnight.
               // a TRT Stock unit going out to a clinic (isReplacementOut) is the one stock job that really goes through Final QC
               const isFinalQcBtn = btnText === 'Transfer to Final QC →' || (isTrtStockRow && isReplacementOut && !isInternalComplete && !isRtsComplete && !toBacklog);
               // Isaac 2026-11-09: the 'Overnight only' rule is removed; a TRT Stock unit going out can be sent to Final QC at any priority.
               // Isaac 2026-11-09 (call): TRT Stock jobs get ONE button. The Outcome picks what it does (Waiting on Parts from MTS turns it into the Needs Work button, see onInlineWorkChange), so the separate blue shortcut is gone.
               const cartsBtn = `<button type="button" class="inline-done inline-carts" id="jcarts-${r.request_id}" style="${showCarts ? '' : 'display:none;'}margin-bottom:8px;background:#1f8a4c;color:#fff;border:1px solid #1f8a4c" onclick="confirmWaitingOnCarts('${r.request_id}')">Service completed: waiting on carts</button>`;
-              const doneStyle = isFinalQcBtn ? ' style="background:#c0392b;border-color:#c0392b;color:#fff"' : '';
+              const doneStyle = isFinalQcBtn ? ' style="background:#1f8a4c;border-color:#1f8a4c;color:#fff"' : '';   // green (Isaac 2026-11-14)
               return `${cartsBtn}<button class="inline-done" id="jdone-${r.request_id}"${doneStyle} onclick="${btnClick}">${btnText}</button>
             <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>`;
             })()}
@@ -17196,7 +17198,7 @@ function onInlineWorkChange(id) {
       if (doneLabelEl) doneLabelEl.textContent = 'Goes back to TRT Stock under Needs Work · not ready until finished at 100%';
       doneBtn.setAttribute('onclick', `completeInternalStock('${id}', true)`);
     }
-    { const cartsBtn = document.getElementById('jcarts-'+id); if (cartsBtn) cartsBtn.style.display = (cartsReady() && (rtsC ? !!liveReplSn : (!toBacklog && !isInternalComplete && !isTrtStockRow))) ? '' : 'none'; }
+    { const cartsBtn = document.getElementById('jcarts-'+id); if (cartsBtn) cartsBtn.style.display = (cartsSendOn() && cartsReady() && (rtsC ? !!liveReplSn : (!toBacklog && !isInternalComplete && !isTrtStockRow))) ? '' : 'none'; }
     // Client-requested (2026-09-17, Isaac): "when they have replacement
     // selected or sent to MTS gray out the transfer to final qc button
     // till they have a replacement sn." Same exact pair of work types

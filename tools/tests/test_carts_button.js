@@ -12,6 +12,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const b = await chromium.launch({ executablePath: EXE }); const pg = await b.newPage({ viewport: { width: 1400, height: 1000 } });
   const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { window.cartsSendOn = () => true; });   // these tests cover the Waiting on Carts button itself, which is switched off in the app for now (see test_carts_off.js)
   const r = await pg.evaluate(async ({ users }) => {
     window.toast = () => {}; window.refreshServiceData = async () => {};
     const me = users.find(u => u.name === 'Isaac'); APP.data.users = users; APP.data.applicators = []; APP.cartsReady = true;

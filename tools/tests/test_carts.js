@@ -14,6 +14,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(2200);
   await pg.evaluate(() => { window.confirmCompletionPreview = async () => true; });   // the completion preview itself is tested in test_completion_preview.js
+  await pg.evaluate(() => { window.cartsSendOn = () => true; });   // these tests cover the Waiting on Carts button itself, which is switched off in the app for now (see test_carts_off.js)
   await pg.evaluate(([users, raw]) => {
     const me = users.find(u => u.name === 'Isaac'); APP.data.users = users; APP.deviceAuthed = false;
     APP.session = { user_id: me.user_id, name: me.name, initials: me.initials, role: me.role, colorIdx: 0, view_only: false };
