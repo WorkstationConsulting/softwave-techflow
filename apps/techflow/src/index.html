@@ -3255,7 +3255,8 @@ th,
       <div class="fg" id="prCartCountWrap" style="display:none"><label class="fl">Cartridge Count</label><input class="fi" id="prCartCount" placeholder="e.g. 2 Blue, 1 Clear"></div>
       <div class="fg"><label class="fl">Shipping Address</label><input class="fi" id="prAddress" placeholder="Where the replacement/expedite ships to..."></div>
       <div class="fg"><label class="fl">Priority Level</label><select class="fi" id="prLevel"><option>Overnight</option><option>Early AM Overnight</option><option>2-Day</option><option>Saturday Delivery</option><option>Pickup</option></select></div>
-      <div class="fg"><label class="fl">Reason</label><textarea class="note-area" id="prReason" placeholder="What did they need? Any context..."></textarea></div>
+      <div class="fg"><label class="fl">Reason *</label><select class="fi" id="prReasonType"><option value="">Pick a reason...</option><option>HERE</option><option>REPLACING APP HERE</option><option>REPLACING APP NOT HERE</option><option>NEW APPLICATOR</option><option>USED APPLICATOR</option><option>REPLACING APPLICATOR LOST IN TRANSIT</option></select></div>
+      <div class="fg"><label class="fl">Note (optional)</label><textarea class="note-area" id="prReason" placeholder="Anything else they said..."></textarea></div>
     </div>
     <div class="modal-foot"><button class="btn-p" style="margin:0;flex:1;background:var(--danger)" onclick="submitPriority()">Flag Priority →</button><button class="btn-g" onclick="closeModal('priorityModal')">Cancel</button></div>
   </div>
@@ -5739,7 +5740,7 @@ th,
       <div class="view" id="view-cs">
         <div class="pg-hd">
           <div><div class="pg-title">Important Spreadsheet</div><div class="pg-sub">Expedited shipments &amp; customer-requested replacements · Flag Priority to add one</div></div>
-          <button class="tb-btn dark" onclick="openPriority()">+ Flag Priority</button>
+          <button class="tb-btn dark" id="csAddBtn" onclick="openPriority()">+ Flag Priority</button>
         </div>
         <div class="panel" style="margin-bottom:16px">
           <div class="p-hd">
@@ -9692,6 +9693,19 @@ async function demoApi(action, p) {
       await refreshPriorityAlerts();
       return true;
     }
+    case 'assign_priority_alert': {
+      if (!APP.session || APP.session.view_only || APP.session.role !== 'admin') { toast('Only an admin can assign an entry'); return null; }
+      const before = D.priorityAlerts.find(a => a.alert_id === p.alert_id);
+      const to = p.user_id || null;
+      const { error } = await withRetry(() => sb.from('priority_alerts')
+        .update({picked_up_by: to, picked_up_at: to ? new Date().toISOString() : null}).eq('alert_id', p.alert_id), {label:'Assign priority alert'});
+      if (error) { toast(friendlyError(error, 'Assign failed')); return null; }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+        action:'Important board entry assigned', detail:`${before?.app_sn||'No SN'} \u2192 ${to ? (techIdToName(to)||'technician') : 'unassigned'}`,
+        app_sn: before?.app_sn||'', entity_type:'priority_alert'}).then(()=>{});
+      await refreshPriorityAlerts();
+      return true;
+    }
     case 'pick_up_priority_alert': {
       // Same optimistic-lock pattern as grab_order -- only claim if nobody
       // has already picked it up, so two people tapping it within the same
@@ -12551,7 +12565,7 @@ function renderFinalQcList() {
   // else's Final QC list (Taylor, Terence, billing role) is unaffected.
   finalQcListEl.innerHTML = finalQcNoticesHtml(finalQcCache) + (filtered.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'No pending Final QC'}</div>`
-    : finalQcGroupedHtml(filtered, r => {
+    : finalQcBoardFirst(filtered, r => {
         // Client-requested (2026-09-11, Isaac): "make sure everyone who has
         // access to final QC can do the electrical safety test... add all
         // abilities Leithan's currently has for anyone that's switched to
@@ -12574,7 +12588,8 @@ function renderFinalQcList() {
         // in front of him and needs to verify/ship. Falls back to app_sn
         // when there's no replacement (the normal, non-replacement case).
         const displaySn = r.replacement_sn || r.app_sn;
-        return `<div class="qc-row" style="flex-direction:column;align-items:stretch">
+        const onBoardRow = boardHasSn(r.app_sn) || boardHasSn(r.replacement_sn);
+        return `<div class="qc-row" style="flex-direction:column;align-items:stretch${onBoardRow ? ';background:rgba(31,138,76,.12);border-left:3px solid #1f8a4c' : ''}">
         <div style="display:flex;align-items:center;gap:8px;width:100%">
           <div class="qi" style="${needsElecSafety?'cursor:pointer':''}" ${needsElecSafety?`onclick="toggleLeithanElecRow('${r.request_id}')"`:''}>
             ${r.replacement_sn ? finalQcReplacementRowHtml(r, needsElecSafety, elecDone) : `<div class="qi-id">${displaySn}${ledgerChipSpan('qc', r)} ${needsElecSafety?`<span style="color:var(--muted);font-size:11px;font-weight:400">▾ Electrical Safety ${elecDone?'✓':'(required)'}</span>`:''}</div>
@@ -14564,8 +14579,11 @@ function renderImportantSpreadsheetBody(t) {
   const bodyEl = document.getElementById(t.body);
   if (!bodyEl) return;
   const isAdmin = APP.session?.role === 'admin';
+  const isBilling = APP.session?.role === 'billing';   // Final QC (read only here: sees every entry, cannot claim)
+  const addBtn = document.getElementById('csAddBtn'); if (addBtn) addBtn.style.display = canAddToBoard() ? '' : 'none';
+  const techOpts = (APP.data.users || []).filter(u => u.active && u.role === 'tech');
   const q = (document.getElementById(t.search)?.value||'').trim().toLowerCase();
-  const all = (APP.data.priorityAlerts || []).filter(a => isAdmin || !a.picked_up_by);
+  const all = (APP.data.priorityAlerts || []).filter(a => isAdmin || isBilling || !a.picked_up_by);
   const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q) || (a.doctor||'').toLowerCase().includes(q)) : all;
   const countEl = document.getElementById(t.count);
   if (countEl) countEl.textContent = `${rows.length} open`;
@@ -14592,15 +14610,15 @@ function renderImportantSpreadsheetBody(t) {
       <td class="mono" style="font-size:11px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td>${dateCell}</td>
       <td style="font-size:11px">${a.app_type||'—'}</td>
-      <td class="mono">${a.app_sn||'—'}</td>
+      <td class="mono">${a.app_sn||'—'}${a.reason ? `<div style="font-family:inherit;font-size:10px;color:var(--muted);margin-top:2px">${a.reason}</div>` : ''}</td>
       <td>${clinicCell}</td>
       <td>${addrCell}</td>
       <td>${priorityBadge(a.priority_set)}</td>
-      <td>${a.picked_up_by||'<span style="color:var(--faint)">—</span>'}</td>
+      <td>${canAssignOnBoard() ? `<select class="fi" style="padding:3px 6px;font-size:11px;width:130px" onchange="assignImportantAlert('${a.alert_id}', this.value)"><option value="">Unassigned</option>${techOpts.map(u => `<option value="${u.user_id}"${u.user_id === a.picked_up_by_id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}</select>` : (a.picked_up_by||'<span style="color:var(--faint)">—</span>')}</td>
       <td><div style="display:flex;gap:5px">
         ${a.picked_up_by
           ? (isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : '')
-          : `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim →</button>`}
+          : (isBilling ? '' : `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim →</button>`)}
         ${isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;color:var(--danger);border-color:var(--danger)" onclick="confirmDeleteImportantSpreadsheetAlert('${a.alert_id}')">Delete</button>` : ''}
       </div></td>
     </tr>`;
@@ -16305,118 +16323,71 @@ function fillTrtStockDatalist() {
   dl.innerHTML = [...trtStockReadySet()].sort().map(sn => '<option value="' + sn + '"></option>').join('');
 }
 
-// The Important list (Isaac 2026-11-14): apps people want to keep an eye on, with a reason, shown under each technician's Active Jobs together with where the unit is now.
-// An entry can be for an app that is in the building or for a serial that is not here yet. When that serial is picked up for a job the entry links to the job and follows its clinic and serial; when the job ships the entry closes.
-// Stored in important_items (migration 93). If the table cannot be read the section simply does not appear.
+// The Important board (Isaac 2026-11-14): the Important Spreadsheet. Customer service and admins add an entry (a reason from the list, a serial that may or may not be in the building yet); an admin can assign it to a technician.
+// The technician sees what is assigned to them under their Active Jobs with where the unit is now; a unit on the board is highlighted light red on its Active Jobs card and green at the top of the Final QC queue.
+// Entries live in priority_alerts (the existing Important Spreadsheet table); nothing new is needed in the database.
 const IMPORTANT_REASONS = ['HERE', 'REPLACING APP HERE', 'REPLACING APP NOT HERE', 'NEW APPLICATOR', 'USED APPLICATOR', 'REPLACING APPLICATOR LOST IN TRANSIT'];
+const IMPORTANT_NOT_HERE = ['REPLACING APP NOT HERE', 'NEW APPLICATOR', 'REPLACING APPLICATOR LOST IN TRANSIT'];
 var importantLoadedAt = 0, importantLoading = false;
+function canAddToBoard() { const s = APP.session; return !!(s && !s.view_only && (s.role === 'admin' || s.role === 'cs')); }
+function canAssignOnBoard() { const s = APP.session; return !!(s && !s.view_only && s.role === 'admin'); }
 async function loadImportantItems() {
   if (importantLoading) return; importantLoading = true;
-  try {
-    const { data, error } = await sb.from('important_items').select('*').in('status', ['open', 'linked']).order('created_at', { ascending: false }).limit(500);
-    if (error) throw error;
-    APP.data.important = data || []; APP.importantOk = true; importantLoadedAt = Date.now();
-  } catch (e) { APP.data.important = APP.data.important || []; if (!APP.importantOk) APP.importantOk = false; }
+  try { await refreshPriorityAlerts(); APP.importantOk = true; importantLoadedAt = Date.now(); } catch (e) {}
   importantLoading = false;
 }
+function boardHasSn(sn) { const s = String(sn || '').trim().toUpperCase(); return !!s && (APP.data.priorityAlerts || []).some(a => a && !a.resolved && String(a.app_sn || '').toUpperCase() === s); }
 function importantUnitNow(sn) {
   const s = String(sn || '').trim().toUpperCase(); if (!s) return null;
   const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && String(r.app_sn || '').toUpperCase() === s);
   return rows.sort((a, b) => String(b.checked_in_at || b.date || '').localeCompare(String(a.checked_in_at || a.date || '')))[0] || null;
 }
-function importantItemsFor(userId) { return (APP.data.important || []).filter(i => (i.for_user || i.added_by) === userId && (i.status === 'open' || i.status === 'linked')); }
-// Link an entry to the job its serial was picked up for, and close it when that job has shipped.
-function importantSync() {
-  if (!APP.session || APP.session.view_only) return;
-  (APP.data.important || []).forEach(it => {
-    if (it.status === 'open' && it.app_sn) {
-      const r = importantUnitNow(it.app_sn);
-      if (r && r.status === 'In Progress') { it.status = 'linked'; it.request_id = r.request_id; it.linked_at = new Date().toISOString(); sb.from('important_items').update({ status: 'linked', request_id: r.request_id, linked_at: it.linked_at }).eq('item_id', it.item_id).then(() => {}, () => {}); }
-    } else if (it.status === 'linked' && it.request_id) {
-      const r = (APP.data.service || []).find(x => x.request_id === it.request_id);
-      if (r && (r.status === 'Shipped' || r.status === 'Voided' || r.status === 'Merged')) { it.status = 'closed'; it.closed_at = new Date().toISOString(); sb.from('important_items').update({ status: 'closed', closed_at: it.closed_at }).eq('item_id', it.item_id).then(() => {}, () => {}); }
-    }
-  });
-  APP.data.important = (APP.data.important || []).filter(i => i.status !== 'closed');
-}
-function importantRowHtml(it, canEdit) {
-  const r = it.request_id ? (APP.data.service || []).find(x => x.request_id === it.request_id) : importantUnitNow(it.app_sn);
-  const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' · ' + escapeHtml(plainText(r.status)) + (r.technician ? ' · ' + escapeHtml(r.technician) : '') : '<span style="color:var(--muted)">Not in the building yet</span>';
-  const by = techIdToName(it.added_by) || '';
-  const when = it.created_at ? nyDateFromTs(it.created_at) : '';
-  return '<div class="ready-row"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(it.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + escapeHtml(it.reason) + '</span>' + (it.status === 'linked' ? ' <span class="badge b-pass">On a job</span>' : '') + '</div>'
+function importantItemsFor(userId) { return (APP.data.priorityAlerts || []).filter(a => a && !a.resolved && userId && a.picked_up_by_id === userId); }
+function importantRowHtml(a) {
+  const r = importantUnitNow(a.app_sn);
+  const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') : '<span style="color:var(--muted)">Not in the building yet</span>';
+  const when = a.timestamp ? nyDateFromTs(a.timestamp) : '';
+  return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger)"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span></div>'
     + '<div class="rr-meta">' + where + '</div>'
-    + (it.note ? '<div class="rr-meta" style="font-size:11px">' + escapeHtml(it.note) + '</div>' : '')
-    + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">Added ' + escapeHtml(when) + (by ? ' by ' + escapeHtml(by) : '') + '</div></div>'
-    + (canEdit ? '<div style="display:flex;align-items:center"><button type="button" class="tb-btn" style="padding:4px 10px;font-size:11px" onclick="importantRemove(\'' + jsAttr(it.item_id) + '\')">Remove</button></div>' : '') + '</div>';
+    + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">' + (a.clinic ? a.clinic + ' \u00b7 ' : '') + 'Added ' + escapeHtml(when) + (a.created_by ? ' by ' + escapeHtml(a.created_by) : '') + '</div></div></div>';
 }
-function importantFormHtml() {
-  const sns = []; const seen = new Set();
-  (APP.data.service || []).forEach(r => { const s = String(r.app_sn || '').toUpperCase(); if (s && !seen.has(s) && historyIsLive(r) && r.status !== 'Shipped') { seen.add(s); sns.push(s); } });
-  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><input class="fi" id="impSn" list="impSnList" placeholder="Serial (in the building or not here yet)" autocomplete="off" style="flex:1 1 210px;min-width:0;text-transform:uppercase">'
-    + '<datalist id="impSnList">' + sns.slice(0, 400).map(s => '<option value="' + escapeHtml(s) + '"></option>').join('') + '</datalist>'
-    + '<select class="fi" id="impReason" style="flex:1 1 210px;min-width:0"><option value="">Reason...</option>' + IMPORTANT_REASONS.map(x => '<option value="' + x + '">' + x + '</option>').join('') + '</select>'
-    + '<input class="fi" id="impNote" placeholder="Note (optional)" autocomplete="off" style="flex:2 1 220px;min-width:0"><button type="button" class="primary-action" style="margin:0;width:auto;padding:6px 16px" onclick="importantAdd()">Add</button></div>';
-}
-function importantSectionHtml(userId, canEdit) {
+function importantSectionHtml(userId) {
   const items = importantItemsFor(userId);
   return '<div class="p-title" style="margin:22px 0 8px">Important <span class="p-meta mono" style="font-size:11px">' + items.length + '</span></div>'
-    + (canEdit ? importantFormHtml() : '') + (items.length ? items.map(it => importantRowHtml(it, canEdit)).join('') : '<div class="empty-state compact">Nothing on the Important list</div>');
+    + (items.length ? items.map(importantRowHtml).join('') : '<div class="empty-state compact">Nothing assigned on the Important board</div>');
 }
 function renderImportantSection() {
   const el = document.getElementById('importantSection'); if (!el || !APP.session) return;
-  if (APP.importantOk === false) { el.innerHTML = ''; return; }
-  const typing = document.activeElement && (document.activeElement.id === 'impSn' || document.activeElement.id === 'impNote' || document.activeElement.id === 'impReason');
-  if (typing) return;   // never redraw the boxes under someone who is typing in them
-  importantSync();
-  el.innerHTML = importantSectionHtml(APP.session.user_id, !APP.session.view_only);
+  el.innerHTML = importantSectionHtml(APP.session.user_id);
 }
 async function importantRefresh(force) {
   if (!force && Date.now() - importantLoadedAt < 20000) { renderImportantSection(); return; }
   await loadImportantItems(); renderImportantSection();
 }
-async function importantInsert(sn, reason, note) {
-  if (APP.session.view_only) return false;
-  sn = String(sn || '').trim().toUpperCase(); note = String(note || '').trim();
-  if (!sn) { toast('Type or pick a serial number'); return false; }
-  if (!reason) { toast('Pick a reason'); return false; }
-  if (importantItemsFor(APP.session.user_id).some(i => String(i.app_sn || '').toUpperCase() === sn)) { toast(sn + ' is already on your Important list'); return false; }
-  const { error } = await sb.from('important_items').insert({ app_sn: sn, reason, note: note || null, added_by: APP.session.user_id, for_user: APP.session.user_id });
-  if (error) { toast(friendlyError(error, 'Could not add it')); return false; }
-  try { logAudit('work', 'Added to Important list', reason + (note ? ' · ' + note : ''), '', sn, APP.session.name); } catch (e) {}
-  await loadImportantItems(); renderImportantSection(); toast(sn + ' added to Important');
-  return true;
-}
-async function importantAdd() {
-  await importantInsert(document.getElementById('impSn')?.value, document.getElementById('impReason')?.value || '', document.getElementById('impNote')?.value);
-}
-// From a Lookup result: a small window to pick the reason (and a note) for that serial.
+// From a Lookup result: open the Flag Priority window with that serial filled in (customer service and admins only).
 function importantQuickAdd(sn) {
-  if (APP.session.view_only || APP.importantOk === false) return;
-  const old = document.getElementById('importantQuickBg'); if (old) old.remove();
-  const bg = document.createElement('div'); bg.id = 'importantQuickBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
-  bg.innerHTML = '<div class="modal-card" style="width:440px"><div class="modal-hd"><div class="modal-title">Add to Important</div></div><div class="modal-body"><div class="mono" style="font-size:13px;font-weight:700;margin-bottom:10px">' + escapeHtml(sn) + '</div>'
-    + '<div class="fg"><label class="fl">Reason *</label><select class="fi" id="iqReason"><option value="">Pick a reason...</option>' + IMPORTANT_REASONS.map(x => '<option value="' + x + '">' + x + '</option>').join('') + '</select></div>'
-    + '<div class="fg"><label class="fl">Note (optional)</label><input class="fi" id="iqNote" autocomplete="off"></div></div>'
-    + '<div class="modal-foot"><button type="button" class="primary-action" id="iqAdd" style="margin:0;flex:1">Add to Important</button><button type="button" class="btn-g" id="iqCancel">Cancel</button></div></div>';
-  document.body.appendChild(bg);
-  bg.addEventListener('click', (e) => { if (e.target === bg) bg.remove(); });
-  bg.querySelector('#iqCancel').onclick = () => bg.remove();
-  bg.querySelector('#iqAdd').onclick = async () => { if (await importantInsert(sn, bg.querySelector('#iqReason').value, bg.querySelector('#iqNote').value)) bg.remove(); };
-}
-async function importantRemove(itemId) {
-  if (APP.session.view_only) return;
-  const it = (APP.data.important || []).find(i => i.item_id === itemId); if (!it) return;
-  if (!confirm('Remove ' + (it.app_sn || 'this entry') + ' from the Important list?')) return;
-  const { error } = await sb.from('important_items').update({ status: 'closed', closed_at: new Date().toISOString() }).eq('item_id', itemId);
-  if (error) { toast(friendlyError(error, 'Could not remove it')); return; }
-  try { logAudit('work', 'Removed from Important list', it.reason, '', it.app_sn || '', APP.session.name); } catch (e) {}
-  await loadImportantItems(); renderImportantSection(); try { renderAdminTechViewJobs(); } catch (e) {}
+  if (!canAddToBoard()) return;
+  openPriority();
+  const el = document.getElementById('prSn'); if (el) { el.value = String(sn || '').toUpperCase(); togglePriorityHereWrap(); }
 }
 function importantAdminHtml(techName) {
-  if (APP.importantOk === false) return '';
   const u = (APP.data.users || []).find(x => x.name === techName); if (!u) return '';
-  return importantSectionHtml(u.user_id, false).replace('<div class="p-title" style="margin:22px 0 8px">', '<div class="p-title" style="margin:16px 0 8px;font-size:13px">');
+  return importantSectionHtml(u.user_id).replace('<div class="p-title" style="margin:22px 0 8px">', '<div class="p-title" style="margin:16px 0 8px;font-size:13px">');
+}
+// Admins assign a board entry to a technician (or take it back). This only records who it is for: it does not grab the job.
+async function assignImportantAlert(alertId, userId) {
+  if (!canAssignOnBoard()) return;
+  const r = await api('assign_priority_alert', { alert_id: alertId, user_id: userId || null });
+  if (!r) return;
+  toast(userId ? 'Assigned to ' + (techIdToName(userId) || 'technician') : 'Assignment removed');
+  try { renderImportantSpreadsheetTable(); } catch (e) {}
+}
+// Final QC: units that are on the board go in their own green block at the top of the queue.
+function finalQcBoardFirst(rows, rowHtml) {
+  const on = rows.filter(r => boardHasSn(r.app_sn) || boardHasSn(r.replacement_sn));
+  if (!on.length) return finalQcGroupedHtml(rows, rowHtml);
+  const rest = rows.filter(r => !on.includes(r));
+  return '<div class="fqc-day" style="border-left:3px solid #1f8a4c"><div class="fqc-day-hd" style="background:rgba(31,138,76,.12)"><span>On the Important board</span><span class="fqc-day-n">' + on.length + '</span></div>' + on.map(rowHtml).join('') + '</div>' + (rest.length ? finalQcGroupedHtml(rest, rowHtml) : '');
 }
 async function renderActiveJobs() {
   if (!APP.session) return;   // the screen can be asked to draw a moment after the person signs out or the session is lost (seen in the error tracker)
@@ -16585,7 +16556,7 @@ async function renderActiveJobs() {
     // input, so it can't be missed.
     const qcFailMatch = /^QC FAILED: (.*?)(?: \| |$)/.exec(r.tech_notes||'');
 
-    return `<div class="job-card" id="jcard-${r.request_id}">
+    return `<div class="job-card" id="jcard-${r.request_id}"${isFlagged ? ' style="background:var(--flag-s);border-left:3px solid var(--danger)"' : ''}>
       ${qcFailMatch ? `<div class="alert-strip">${ICONS.alertTriangle} QC FAILED — ${escapeHtml(qcFailMatch[1])}</div>` : ''}
       ${isFlagged ? `<div class="alert-strip">${ICONS.alertTriangle} Also flagged in Important Spreadsheet${flagReason ? ' — '+flagReason : ''}</div>` : ''}
       <div class="job-card-hd" onclick="toggleJobCard('${r.request_id}')">
@@ -22782,7 +22753,7 @@ async function showAppHistory(sn) {
       <div class="detail-meta">
         ${a.current_owner_swid?`<span class="swid-pill swid-ref">SWID ${a.current_owner_swid}</span>`:'<span class="swid-pill swid-ref" style="opacity:.5">No SWID</span>'}
         <span>${a.app_type||'—'}</span><span>${events.length} events</span>
-        ${(APP.importantOk !== false && APP.session && !APP.session.view_only) ? `<button type="button" class="tb-btn" style="padding:2px 10px;font-size:11px" onclick="importantQuickAdd('${jsAttr(a.app_sn)}')">Add to Important</button>` : ''}
+        ${canAddToBoard() ? `<button type="button" class="tb-btn" style="padding:2px 10px;font-size:11px" onclick="importantQuickAdd('${jsAttr(a.app_sn)}')">Add to Important</button>` : ''}
         <span style="color:var(--blue)">${a.refurb_count||0} refurb</span>
         <span style="color:var(--warn)">${a.repair_count||0} repair</span>
         ${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">To MTS</span>':''}
@@ -23184,6 +23155,7 @@ function downloadMasterSheetCsv(dataRows) {
 
 // ══ PRIORITY ═══════════════════════════════════════════════════════════════
 function openPriority() {
+  if (!canAddToBoard()) { toast('Entries on the Important board are added by customer service and admins.'); return; }
   document.getElementById('priorityModal').classList.add('show');
   togglePriorityCartCount(); togglePriorityHereWrap(); togglePrioritySnOverride();
   const ov = document.getElementById('prSnOverride'); if (ov) ov.checked = false;
@@ -23240,7 +23212,9 @@ async function submitPriority() {
     toast('Applicator SN required (check the override box if you genuinely don\'t have it yet)');
     return;
   }
-  const isHere = document.getElementById('prHere').value;
+  const reasonType = document.getElementById('prReasonType').value;
+  if (!reasonType) { toast('Pick a reason'); return; }
+  const isHere = document.getElementById('prHere').value || (IMPORTANT_NOT_HERE.includes(reasonType) ? 'no' : '');
   // Client-requested (2026-08-13): if a serial is entered, it has to be a
   // real one already on file -- not required at all (see the comment
   // above), but a typo'd/made-up one shouldn't be allowed through just
@@ -23276,9 +23250,9 @@ async function submitPriority() {
     cart_count: (appType==='100 CART'||appType==='S CART') ? cartCount : '',
     address: document.getElementById('prAddress').value.trim(),
     priority_set:document.getElementById('prLevel').value,
-    reason:document.getElementById('prReason').value, created_by:APP.session.name});
+    reason: reasonType + (document.getElementById('prReason').value.trim() ? ' \u2014 ' + document.getElementById('prReason').value.trim() : ''), created_by:APP.session.name});
   if (!result) return;
-  ['prClinic','prSn','prType','prHere','prCartCount','prAddress','prReason'].forEach(i => document.getElementById(i).value='');
+  ['prClinic','prSn','prType','prHere','prCartCount','prAddress','prReason','prReasonType'].forEach(i => document.getElementById(i).value='');
   togglePriorityCartCount();
   togglePriorityHereWrap();
   closeModal('priorityModal');
