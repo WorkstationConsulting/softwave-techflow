@@ -15130,6 +15130,35 @@ function stockConditionBadge(appSn) {
   const [label, cls] = (s && LABELS[s.condition]) || ['Unrecorded', 'b-pending'];
   return `<span class="badge ${cls}">${label}</span>`;
 }
+// Select Ready units in the TRT Stock list and move them to Needs Work/Review in one go (Isaac 2026-11-14). Admins only: nobody else sees the boxes.
+var trtStockSel = new Set();
+function canMoveStockToReview() { return !!(APP.session && APP.session.role === 'admin' && !APP.session.view_only); }
+function trtStockReadySns() { return (APP.data.service || []).filter(r => r.status === 'TRT Stock' && r.app_sn && ((APP.data.stockState || {})[r.app_sn] || {}).condition === 'ready').map(r => r.app_sn); }
+function trtStockSelBarHtml() {
+  if (!canMoveStockToReview()) return '';
+  const ready = new Set(trtStockReadySns()); trtStockSel.forEach(s => { if (!ready.has(s)) trtStockSel.delete(s); });
+  if (!ready.size) return '';
+  const n = trtStockSel.size;
+  return '<div id="trtStockSelBar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 18px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--navy-s);font-size:12px">'
+    + '<span style="font-weight:600;color:var(--navy)">' + (n ? n + ' Ready unit' + (n === 1 ? '' : 's') + ' selected' : 'Tick Ready units to move them to Needs Work/Review') + '</span>'
+    + '<button type="button" class="btn-g" style="padding:5px 10px" onclick="trtStockSelectAllReady()">Select all Ready (' + ready.size + ')</button>'
+    + (n ? '<button type="button" class="primary-action" style="margin:0;width:auto;padding:6px 14px" onclick="trtStockMoveSelected()">Move to Needs Work/Review</button><button type="button" class="btn-g" style="padding:5px 10px" onclick="trtStockClearSel()">Clear</button>' : '') + '</div>';
+}
+function trtStockRefreshBar() { const el = document.getElementById('trtStockSelBar'); const html = trtStockSelBarHtml(); if (el) el.outerHTML = html || '<span id="trtStockSelBar"></span>'; }
+function trtStockToggleSel(sn, on) { if (on) trtStockSel.add(sn); else trtStockSel.delete(sn); trtStockRefreshBar(); }
+function trtStockSelectAllReady() { trtStockReadySns().forEach(s => trtStockSel.add(s)); renderTrtStockTab(); }
+function trtStockClearSel() { trtStockSel.clear(); renderTrtStockTab(); }
+async function trtStockMoveSelected() {
+  if (!canMoveStockToReview()) { toast('Only admins can move units to Needs Work/Review'); return; }
+  const ready = new Set(trtStockReadySns()); const sns = [...trtStockSel].filter(s => ready.has(s)); if (!sns.length) { toast('Tick at least one Ready unit'); return; }
+  if (!confirm('Move ' + sns.length + ' unit' + (sns.length === 1 ? '' : 's') + ' from Ready to Needs Work/Review?\n\n' + sns.slice(0, 12).join(', ') + (sns.length > 12 ? ' and ' + (sns.length - 12) + ' more' : ''))) return;
+  for (const sn of sns) { try { await advanceStockCondition(sn, 'needs_work'); } catch (e) {} }
+  await refreshServiceData();
+  const moved = sns.filter(s => ((APP.data.stockState || {})[s] || {}).condition === 'needs_work'), notMoved = sns.filter(s => moved.indexOf(s) === -1);
+  moved.forEach(sn => { try { logAudit('work', 'Moved to Needs Work/Review', 'Stock condition changed from Ready to Needs Work/Review', '', sn, APP.session.name); } catch (e) {} });
+  trtStockSel.clear(); renderTrtStockTab();
+  toast(notMoved.length ? moved.length + ' moved. ' + notMoved.length + ' did not change: ' + notMoved.slice(0, 5).join(', ') + '. Press Sync and check them.' : moved.length + ' unit' + (moved.length === 1 ? '' : 's') + ' moved to Needs Work/Review', notMoved.length ? 9000 : 4000);
+}
 function renderTrtStockTab() {
   const allTrt = APP.data.service.filter(r => r.status === 'TRT Stock');
   // trtStockCount doubles as this tab's nav badge (see stabTrtStock) --
@@ -15166,7 +15195,7 @@ function renderTrtStockTab() {
   const rowHtml = r => `
     <div class="ready-row" style="cursor:pointer" onclick="showTrtStockDetails('${jsAttr(r.request_id)}')">
       <div class="rr-body">
-        <div class="rr-name">${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
+        <div class="rr-name">${(canMoveStockToReview() && condOf(r) === 'ready' && r.app_sn) ? `<input type="checkbox" style="width:16px;height:16px;margin:0 8px 0 0;vertical-align:middle;cursor:pointer" ${trtStockSel.has(r.app_sn) ? 'checked' : ''} onclick="event.stopPropagation();trtStockToggleSel('${jsAttr(r.app_sn)}', this.checked)" title="Select to move to Needs Work/Review">` : ''}${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${r.date})</span>`:''}</div>
         ${stockOrigin(r) ? `<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ${stockOrigin(r)}</div>` : ''}
         ${stockReviewNoteHtml(r)}
@@ -15193,7 +15222,7 @@ function renderTrtStockTab() {
   const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 18px 4px">${subBtn('needs', 'Needs Work/Review', groups[1][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('scrap', 'Scrap', groups[2][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
   const bodyHtml = (rows.length || scrapRows.length) ? shownGroups.filter(g => g[2].length).map(g => `<div style="margin:14px 18px 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">${subTab === 'all' ? `<span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> ` : ''}<span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(g[0] === 'Scrap' ? scrapRowHtml : rowHtml).join('')).join('')
     : '<div class="empty-state">Nothing in TRT Stock right now</div>';
-  listEl.innerHTML = tabBar + (bodyHtml || '<div class="empty-state">Nothing under this tab right now</div>');
+  listEl.innerHTML = tabBar + trtStockSelBarHtml() + (bodyHtml || '<div class="empty-state">Nothing under this tab right now</div>');
 }
 // Client-reported (2026-09-10, Taylor via email): "trying to go back and
 // add remaining shock count on RTS/TRT stock applicators." This tab never
