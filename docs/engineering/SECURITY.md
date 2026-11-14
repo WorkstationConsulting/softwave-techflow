@@ -16,16 +16,16 @@ Last reviewed: 2026-11-14 (full audit of the live page, the database and the hos
 
 | # | Finding | Fix | State |
 |---|---|---|---|
-| 1 | `admin_upsert_user` could be called by a signed-out caller or an outside viewer; neither copy checked a password | Migration 94 part A: staff-only guard, signed-out role loses the right, old copy dropped | Written, proven; **run by the owner** |
-| 2 | Staff logins could read every colleague's password hash | Migration 94 part C: column-level rights, hash not readable | as above |
-| 3 | No limit on wrong password tries (`check_tech_pin`) | Migration 94 part B: 10 wrong tries in 10 minutes pauses that person | as above |
-| 4 | Plain-text billing-sync secret and sheet link (feature removed) | Migration 94 part D: blanked | as above |
-| 5 | Stock view ran with the owner's rights; useless TRUNCATE/TRIGGER/REFERENCES and signed-out write rights | Migration 94 parts E, F | as above |
-| 6 | 52 functions with no fixed search path | Migration 95 | as above |
+| 1 | `admin_upsert_user` could be called by a signed-out caller or an outside viewer; neither copy checked a password | Migration 94 part A: staff-only guard, signed-out role loses the right, old copy dropped | **Applied 2026-11-14, verified live (30 checks, 146 sessions unchanged)** |
+| 2 | Staff logins could read every colleague's password hash | Migration 94 part C: column-level rights, hash not readable | **Applied 2026-11-14** |
+| 3 | No limit on wrong password tries (`check_tech_pin`) | Migration 94 part B: 10 wrong tries in 10 minutes pauses that person | **Applied 2026-11-14** |
+| 4 | Plain-text billing-sync secret and sheet link (feature removed) | Migration 94 part D: blanked | **Applied 2026-11-14** |
+| 5 | Stock view ran with the owner's rights; useless TRUNCATE/TRIGGER/REFERENCES and signed-out write rights | Migration 94 parts E, F | **Applied 2026-11-14** |
+| 6 | 52 functions with no fixed search path | Migration 95 | **Applied 2026-11-14** |
 | 7 | One personal address is allowed to read all data (database function and sign-in page list) | Migration 96 (optional) + remove `TEMP_TEST_EMAILS` from the page | **Waiting for a company address for the developer** |
 | 8 | Developer comments, an AI-tool mention and a personal email in the page source; email printed to the console | Page hardening patch 2026-11-14b | Built, verified; deploy on go |
-| 9 | Libraries unpinned / no fingerprints; one host failing broke the app ("supabase is not defined") | Page hardening patch | as above |
-| 10 | Security headers missing on production (only the page was uploaded, not `vercel.json`) | `vercel.json` now ships with the production deploy | as above |
+| 9 | Libraries unpinned / no fingerprints; one host failing broke the app ("supabase is not defined") | Page hardening patch | **Applied 2026-11-14** |
+| 10 | Security headers missing on production (only the page was uploaded, not `vercel.json`) | `vercel.json` now ships with the production deploy | **Applied 2026-11-14** |
 | 11 | Screens drawn after sign-out threw errors (error tracker) | Guards in four screens | in the page hardening patch |
 | 12 | Weak password rules (6 characters, no leak check) | Auth setting: minimum 8, leaked-password check on | **Applied 2026-11-14** |
 | 13 | Test runs reported to the real error tracker | Test browsers drop Sentry intake requests; 10 test issues set to ignored | Applied |
