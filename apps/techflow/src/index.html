@@ -2798,7 +2798,9 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 td .tb-btn:has(> svg:only-child), .ready-row .tb-btn:has(> svg:only-child), .rr-body .tb-btn:has(> svg:only-child) { width: 30px; }
 .tb-btn > svg { flex: none; width: 14px; height: 14px; }
 [style*="justify-content:flex-end;flex-shrink:0;max-width:none"] { flex-wrap: nowrap !important; }
-[style*="justify-content:flex-end;flex-shrink:0;max-width:none"] .tb-btn:not(.dark) { background: transparent; }
+[style*="justify-content:flex-end;flex-shrink:0;max-width:none"] .tb-btn:not(.dark) { background: var(--surface); border: 1px solid var(--border2); }
+[style*="justify-content:flex-end;flex-shrink:0;max-width:none"] .tb-btn[style*="color:var(--danger)"] { border-color: color-mix(in srgb, var(--danger) 40%, transparent); }
+[style*="justify-content:flex-end;flex-shrink:0;max-width:none"] .tb-btn[style*="color:var(--danger)"]:hover { background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
 @media (max-width: 900px) { [style*="justify-content:flex-end;flex-shrink:0;max-width:none"] { flex-wrap: wrap !important; justify-content: flex-start !important; } }
 .job-inline-update > div[style*="justify-content:center"] { display: inline-flex !important; justify-content: flex-start !important; }
 .job-inline-update .inline-delete-job:hover { background: var(--fill); color: var(--text); }
