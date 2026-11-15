@@ -4244,19 +4244,19 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
         </div>
 
         <div class="subview" id="sub-rtsbill">
-          <div class="panel" style="margin-bottom:14px" id="replacedStockPanel">
-            <div class="p-hd">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Awaiting Original Return</span><span class="p-meta">Replacement issued; original applicator not yet received</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
-              <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
-            </div>
-            <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
-          </div>
           <div class="panel">
             <div class="p-hd">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock</span><span class="p-meta">waiting for the provider sheet · add the link, then bill</span><span class="p-meta mono" style="font-size:11px" id="rtsBillCount">0</span></div>
               <input type="text" id="rtsSearch" placeholder="Search serial, clinic or replacement…" autocomplete="off" oninput="renderRtsBillTab()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:210px">
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Replacement</th><th>Reported shock</th><th>Actual shock *</th><th>Provider sheet link</th><th></th></tr></thead><tbody id="rtsBillBody"></tbody></table></div>
+          </div>
+          <div class="panel" style="margin-top:14px" id="replacedStockPanel">
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Awaiting Original Return</span><span class="p-meta">Replacement issued; original applicator not yet received</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
+              <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
+            </div>
+            <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
           </div>
           <div class="panel" style="margin-top:14px">
             <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock history</span><span class="p-meta">the 100 newest · click a row for the details</span></div></div>

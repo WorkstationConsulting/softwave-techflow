@@ -34,7 +34,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     // layout
     const tabs = [...document.querySelectorAll('#view-mywork .stab, .stab')].map(x => x.id).filter(Boolean); out.lastTab = tabs[tabs.length - 1];
     out.nav = ['admin', 'billing', 'cs'].map(role => { const secs = NAV_SECTIONS[role]; const wf = secs.find(x => x.section === 'WORKFLOW'); const op = secs.find(x => x.section === 'OPERATIONS'); return role + ':' + !!(wf && wf.items.some(i => i.id === 'cs')) + ':' + !!(op && op.items.some(i => i.id === 'cs')); });
-    const sub = document.getElementById('sub-rtsbill'); out.panelFirst = !!sub && sub.firstElementChild && sub.firstElementChild.id === 'replacedStockPanel';
+    const sub = document.getElementById('sub-rtsbill'); const kids = sub ? [...sub.children] : []; out.panelOrder = kids.map(k => k.id || (k.querySelector('.p-title') || {}).textContent || '?');out.panelFirst = kids.length >= 3 && /^Return to Stock$/.test(out.panelOrder[0]) && out.panelOrder[1] === 'replacedStockPanel' && /history/i.test(out.panelOrder[2]);
     // export log
     out.exportLogs = audits.length;
     // details
@@ -50,7 +50,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.saved && r.saved.received_serial === 'OP155S009999' && r.saved.replaced_by_serial === 'OP155990801' && r.saved.received_from_clinic === 'Evolve Chiropractic', 'Taylor typing the clinic serial records it against the serial we sent: ' + JSON.stringify(r.saved));
   ok(JSON.stringify(r.nav) === JSON.stringify(['admin:true:false', 'billing:true:false', 'cs:true:false']), 'the Important List is in the Workflow section (not Operations) for admin, Final QC and customer service: ' + JSON.stringify(r.nav));
   ok(r.lastTab === 'stabRtsBill', 'Return to Stock is the last tab: ' + r.lastTab);
-  ok(r.panelFirst, 'the Awaiting Original Return list is the first card inside Return to Stock');
+  ok(r.panelFirst, 'inside Return to Stock the order is Return to Stock, Awaiting Original Return, then the history: ' + JSON.stringify(r.panelOrder));
   ok(r.detail, 'an Important List entry opens its details with the full reason and where it is');
   const src = require('fs').readFileSync(file, 'utf8');
   ok(/logAudit\('system', 'Accounting export downloaded'/.test(src), 'the accounting export writes an Audit Log entry');
