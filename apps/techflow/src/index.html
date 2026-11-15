@@ -3222,7 +3222,7 @@ th,
     <div class="modal-hd"><div class="modal-title">Flag Priority — Customer Call</div><button class="close-btn" onclick="closeModal('priorityModal')">✕</button></div>
     <div class="modal-body">
       <div class="alert-strip">Use this when a customer calls about an urgent need. This bumps the priority on an existing order or creates a new alert.</div>
-      <div class="fg"><label class="fl">Clinic / SWID</label><input class="fi" id="prClinic" placeholder="Type clinic name or SWID..."></div>
+      <div class="fg"><label class="fl">Clinic / SWID</label><input class="fi" id="prClinic" list="prClinicList" autocomplete="off" oninput="prClinicPicked()" placeholder="Type clinic name or SWID..."><datalist id="prClinicList"></datalist></div>
       <div class="fg"><label class="fl">App Type (required if SN entered)</label>
         <!-- Client-reported (2026-09-26, Isaac): "you forgot the S in OP155S
              for the S app types" / "now it's showing [nothing] for 100 app
@@ -9693,8 +9693,21 @@ async function demoApi(action, p) {
       await refreshPriorityAlerts();
       return true;
     }
+    case 'update_priority_alert_priority': {
+      if (!APP.session || APP.session.view_only || APP.session.role !== 'admin') { toast('Only an admin can change this'); return null; }
+      const before = D.priorityAlerts.find(a => a.alert_id === p.alert_id);
+      const { error } = await withRetry(() => sb.from('priority_alerts')
+        .update({priority_set: PRIORITY_TO_DB[p.priority_set] || p.priority_set}).eq('alert_id', p.alert_id), {label:'Priority alert level save'});
+      if (error) { toast(friendlyError(error, 'Priority save failed')); return null; }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+        action:'Important List shipping priority changed', detail:`${before?.app_sn||'No SN'}: ${before?.priority_set||''} \u2192 ${p.priority_set}`,
+        app_sn: before?.app_sn||'', entity_type:'priority_alert'}).then(()=>{});
+      await refreshPriorityAlerts();
+      return true;
+    }
     case 'assign_priority_alert': {
       if (!APP.session || APP.session.view_only || APP.session.role !== 'admin') { toast('Only an admin can assign an entry'); return null; }
+      if (p.user_id && p.user_id === APP.session.user_id) { toast('Another admin has to assign it to you'); return null; }
       const before = D.priorityAlerts.find(a => a.alert_id === p.alert_id);
       const to = p.user_id || null;
       const { error } = await withRetry(() => sb.from('priority_alerts')
@@ -9703,6 +9716,17 @@ async function demoApi(action, p) {
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Important board entry assigned', detail:`${before?.app_sn||'No SN'} \u2192 ${to ? (techIdToName(to)||'technician') : 'unassigned'}`,
         app_sn: before?.app_sn||'', entity_type:'priority_alert'}).then(()=>{});
+      // A unit still waiting in the Ready Queue goes straight into that technician's Active Jobs (same claim as picking it up).
+      if (to && before?.app_sn) {
+        const { data: jobClaimed } = await withRetry(() => sb.from('service_requests')
+          .update({technician:to, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'checked_in'})
+          .eq('app_sn', before.app_sn).eq('status', 'checked_in').select(), {label:'Claim job for assigned entry'});
+        if (jobClaimed && jobClaimed.length) {
+          sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+            action:'Job assigned (from Important List)', detail:`to ${techIdToName(to)||'technician'}`, request_id:jobClaimed[0].request_id, app_sn:before.app_sn, entity_type:'service_request'}).then(()=>{});
+          await refreshServiceData();
+        }
+      }
       await refreshPriorityAlerts();
       return true;
     }
@@ -14161,7 +14185,7 @@ function renderReadyQueueBody() {
             <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}${r.date?` (${r.date})`:''}</span> ${workBadge(r.work_done)}${daysInBadge}${addedByBadge}${putBackByText(r.request_id) ? `<span style="margin-left:6px;font-size:11px;color:var(--muted)">${putBackByText(r.request_id)}</span>` : ''}</div>
             ${canTriage ? readyQueueTriageButtons(r.request_id) : ''}
           </div>
-          <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()">${(canEditUnitDetails() && !isIntakeDesk()) ? unitEditPencil(r.request_id) : ''}${isIntakeDesk() ? `<button class="grab-btn" title="Edit this unit, or move it where it belongs" onclick="event.stopPropagation();openUnitEdit('${r.request_id}')">Edit →</button>` : `<button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>`}</div>
+          <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()">${boardMoveButton(r.request_id)}${(canEditUnitDetails() && !isIntakeDesk()) ? unitEditPencil(r.request_id) : ''}${isIntakeDesk() ? `<button class="grab-btn" title="Edit this unit, or move it where it belongs" onclick="event.stopPropagation();openUnitEdit('${r.request_id}')">Edit →</button>` : `<button class="grab-btn" onclick="event.stopPropagation();grabOrder('${r.request_id}')">Grab →</button>`}</div>
         </div>`;
       }).join('');
 }
@@ -14585,7 +14609,7 @@ function renderImportantSpreadsheetBody(t) {
   const isAdmin = APP.session?.role === 'admin';
   const isBilling = APP.session?.role === 'billing';   // Final QC (read only here: sees every entry, cannot claim)
   const addBtn = document.getElementById('csAddBtn'); if (addBtn) addBtn.style.display = canAddToBoard() ? '' : 'none';
-  const techOpts = (APP.data.users || []).filter(u => u.active && u.role === 'tech');
+  const techOpts = (APP.data.users || []).filter(u => u.active && u.role === 'tech' && u.user_id !== APP.session?.user_id);
   const q = (document.getElementById(t.search)?.value||'').trim().toLowerCase();
   const all = (APP.data.priorityAlerts || []).filter(a => isAdmin || isBilling || !a.picked_up_by);
   const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q) || (a.doctor||'').toLowerCase().includes(q)) : all;
@@ -14617,8 +14641,8 @@ function renderImportantSpreadsheetBody(t) {
       <td class="mono">${a.app_sn||'—'}${a.reason ? `<div style="font-family:inherit;font-size:10px;color:var(--muted);margin-top:2px">${a.reason}</div>` : ''}</td>
       <td>${clinicCell}</td>
       <td>${addrCell}</td>
-      <td>${priorityBadge(a.priority_set)}</td>
-      <td>${canAssignOnBoard() ? `<select class="fi" style="padding:3px 6px;font-size:11px;width:130px" onchange="assignImportantAlert('${a.alert_id}', this.value)"><option value="">Unassigned</option>${techOpts.map(u => `<option value="${u.user_id}"${u.user_id === a.picked_up_by_id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}</select>` : (a.picked_up_by||'<span style="color:var(--faint)">—</span>')}</td>
+      <td>${isAdmin ? `<select class="fi" style="padding:3px 6px;font-size:11px;width:150px" onchange="saveImportantPriority('${a.alert_id}', this.value)">${Object.keys(PRIORITY_TO_DB).map(p => `<option${p === a.priority_set ? ' selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>` : priorityBadge(a.priority_set)}</td>
+      <td>${canAssignOnBoard() ? `<select class="fi" style="padding:5px 8px;font-size:13px;width:170px" onchange="assignImportantAlert('${a.alert_id}', this.value)"><option value="">Unassigned</option>${techOpts.map(u => `<option value="${u.user_id}"${u.user_id === a.picked_up_by_id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}</select>` : (a.picked_up_by||'<span style="color:var(--faint)">—</span>')}</td>
       <td><div style="display:flex;gap:5px">
         ${a.picked_up_by
           ? (isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : '')
@@ -16379,8 +16403,14 @@ function importantAdminHtml(techName) {
   return importantSectionHtml(u.user_id).replace('<div class="p-title" style="margin:22px 0 8px">', '<div class="p-title" style="margin:16px 0 8px;font-size:13px">');
 }
 // Admins assign a board entry to a technician (or take it back). This only records who it is for: it does not grab the job.
+async function saveImportantPriority(alertId, level) {
+  if (!canAssignOnBoard()) return;
+  const r = await api('update_priority_alert_priority', { alert_id: alertId, priority_set: level });
+  if (r) { toast('Shipping priority changed'); try { renderImportantSpreadsheetTable(); } catch (e) {} }
+}
 async function assignImportantAlert(alertId, userId) {
   if (!canAssignOnBoard()) return;
+  if (userId && userId === APP.session.user_id) { toast('Another admin has to assign it to you'); return; }
   const r = await api('assign_priority_alert', { alert_id: alertId, user_id: userId || null });
   if (!r) return;
   toast(userId ? 'Assigned to ' + (techIdToName(userId) || 'technician') : 'Assignment removed');
@@ -23160,9 +23190,49 @@ function downloadMasterSheetCsv(dataRows) {
 // ══ PRIORITY ═══════════════════════════════════════════════════════════════
 function openPriority() {
   if (!canAddToBoard()) { toast('Entries on the Important board are added by customer service and admins.'); return; }
+  fillPriorityClinicList();
   document.getElementById('priorityModal').classList.add('show');
   togglePriorityCartCount(); togglePriorityHereWrap(); togglePrioritySnOverride();
   const ov = document.getElementById('prSnOverride'); if (ov) ov.checked = false;
+}
+// Suggestions for the Flag Priority clinic box (Isaac 2026-11-15): every clinic with a unit still in the building, with the serial and where that unit is now.
+// Picking a suggestion fills the clinic, the serial and the app type.
+function priorityUnitSuggestions() {
+  const out = []; const seen = new Set();
+  (APP.data.service || []).forEach(r => {
+    if (!r || !historyIsLive(r) || ['Shipped', 'Merged', 'Voided'].includes(r.status)) return;
+    const clinic = plainText(r.clinic); const sn = String(r.app_sn || '').toUpperCase(); if (!clinic || !sn) return;
+    const k = clinic + '|' + sn; if (seen.has(k)) return; seen.add(k);
+    out.push({ clinic, sn, type: r.app_type || '', where: plainText(r.status) });
+  });
+  return out.sort((a, b) => a.clinic.localeCompare(b.clinic) || a.sn.localeCompare(b.sn));
+}
+function fillPriorityClinicList() {
+  const dl = document.getElementById('prClinicList'); if (!dl) return;
+  dl.innerHTML = priorityUnitSuggestions().slice(0, 1500).map(u => '<option value="' + escapeHtml(u.clinic + ' \u00b7 ' + u.sn + ' \u00b7 ' + u.where) + '"></option>').join('');
+}
+function prClinicPicked() {
+  const el = document.getElementById('prClinic'); if (!el) return;
+  const parts = el.value.split(' \u00b7 '); if (parts.length < 3) return;
+  const hit = priorityUnitSuggestions().find(u => u.clinic === parts[0] && u.sn === parts[1]); if (!hit) return;
+  el.value = hit.clinic;
+  const sn = document.getElementById('prSn'); if (sn) sn.value = hit.sn;
+  const ty = document.getElementById('prType'); if (ty && hit.type && [...ty.options].some(o => o.value === hit.type || o.textContent === hit.type)) ty.value = hit.type;
+  const here = document.getElementById('prHere'); togglePriorityCartCount(); togglePriorityHereWrap(); if (here) here.value = 'yes';
+}
+// "Move to Important" on a Ready Queue or Waiting on Replacements row: the add window opens with that unit's clinic and serial filled in.
+function boardMoveButton(requestId) {
+  if (!canAddToBoard()) return '';
+  return '<button type="button" class="tb-btn" style="padding:3px 8px;font-size:11px" title="Put this unit on the Important List" onclick="event.stopPropagation();moveToImportant(\'' + jsAttr(requestId) + '\')">Move to Important</button>';
+}
+function moveToImportant(requestId) {
+  const r = (APP.data.service || []).find(x => x.request_id === requestId); if (!r) return;
+  openPriority();
+  const set = (id, v) => { const e = document.getElementById(id); if (e && v != null) e.value = v; };
+  set('prClinic', plainText(r.clinic)); set('prSn', String(r.app_sn || '').toUpperCase());
+  const ty = document.getElementById('prType'); if (ty && r.app_type && [...ty.options].some(o => o.value === r.app_type || o.textContent === r.app_type)) ty.value = r.app_type;
+  togglePriorityCartCount(); togglePriorityHereWrap(); set('prHere', 'yes');
+  const rs = document.getElementById('prReasonType'); if (rs) rs.focus();
 }
 // Cartridge count only makes sense once a cartridge App Type is picked --
 // same conditional-visibility idea as Replacement SN elsewhere, just driven
@@ -26629,7 +26699,7 @@ async function saveUnitEdit() {
 }
 // Delete on a Waiting on Replacements row (admin): which of two things. Both void the waiting record through the existing Void flow (reason + notes + audit).
 let voidAlsoClearAlertSn = '';
-function waitDeleteButton(id) { return (APP.session && APP.session.role === 'admin') ? `<button type="button" class="tb-btn" style="color:var(--danger)" title="Delete from Waiting on Replacements" onclick="openWaitDelete('${jsAttr(id)}')">Delete</button>` : ''; }
+function waitDeleteButton(id) { return boardMoveButton(id) + (APP.session && APP.session.role === 'admin') ? `<button type="button" class="tb-btn" style="color:var(--danger)" title="Delete from Waiting on Replacements" onclick="openWaitDelete('${jsAttr(id)}')">Delete</button>` : ''; }
 function openWaitDelete(id) {
   if (!APP.session || APP.session.role !== 'admin') { toast('Only an admin can delete this.'); return; }
   const r = (APP.data.service || []).find(x => x.request_id === id);

@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   pg.on('pageerror', e => { if (!/ready_queue/.test(e.message)) errs.push(e.message); });
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1500);
   const r = await pg.evaluate(async () => {
-    const out = {}; const toasts = []; window.toast = (m) => toasts.push(String(m)); window.logAudit = async () => {};
+    const out = {}; const toasts = []; window.toast = (m) => toasts.push(String(m)); window.logAudit = async () => {}; window.refreshServiceData = async () => {};
     const ls = document.getElementById('loginScreen'); if (ls) ls.style.display = 'none';
     const users = [{ user_id: 'u-a', name: 'Tech A', role: 'tech', active: true }, { user_id: 'u-b', name: 'Tech B', role: 'tech', active: true }, { user_id: 'u-adm', name: 'Admin', role: 'admin', active: true }, { user_id: 'u-cs', name: 'Cs', role: 'cs', active: true }, { user_id: 'u-l', name: 'Leithan', role: 'billing', active: true, can_final_qc: true }];
     APP.data.users = users;
@@ -32,7 +32,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
           if (ins) { ins.forEach(x => { const row = Object.assign({ alert_id: 'n' + (nextId++), resolved: false, picked_up_by: null, created_at: new Date().toISOString() }, x); db.push(row); inserted.push(row); }); }
           else if (upd) { db.forEach(x => { if (!filt || x[filt[0]] === filt[1]) Object.assign(x, upd); }); }
           else data = db.filter(x => !x.resolved);
-        } else if (t === 'applicators') data = null; else data = [];
+        } else if (t === 'service_requests' && upd) { (window.__testSvcUpd = window.__testSvcUpd || []).push({ upd, filt }); data = [{ request_id: 'SW-B9' }]; } else if (t === 'applicators') data = null; else data = [];
         return Promise.resolve({ data: one ? inserted[inserted.length - 1] : (data || (ins ? ins : null)), error }).then(res, rej); };
       if (k === 'insert') return (o) => { ins = Array.isArray(o) ? o : [o]; return q; };
       if (k === 'update') return (o) => { upd = o; return q; };
@@ -53,12 +53,24 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     document.getElementById('prReasonType').value = 'REPLACING APP NOT HERE'; document.getElementById('prReason').value = 'lost in transit last week';
     toasts.length = 0; await submitPriority(); out.added = inserted.map(x => x.app_sn + '|' + x.reason); out.addToasts = toasts.slice();
     // 2. assign: admin only
-    as('u-adm'); renderImportantSpreadsheetBody(T); out.adminSelect = !!document.querySelector('#bT select'); out.adminOptions = [...document.querySelectorAll('#bT select')[0].options].map(o => o.textContent);
+    as('u-adm'); renderImportantSpreadsheetBody(T); out.adminSelect = !!document.querySelector('#bT select'); out.adminOptions = [...[...document.querySelectorAll('#bT select')].find(s => [...s.options].some(o => o.textContent === 'Unassigned')).options].map(o => o.textContent);
     out.reasonShownInTable = /USED APPLICATOR/.test(document.getElementById('bT').innerHTML);
-    as('u-cs'); renderImportantSpreadsheetBody(T); out.csSelect = !!document.querySelector('#bT select'); out.csAddBtn = document.getElementById('csAddBtn').style.display !== 'none';
+    as('u-cs'); renderImportantSpreadsheetBody(T); out.csSelect = [...document.querySelectorAll('#bT select')].some(s => [...s.options].some(o => o.textContent === 'Unassigned')); out.csAddBtn = document.getElementById('csAddBtn').style.display !== 'none';
     as('u-cs'); await assignImportantAlert('a3', 'u-b'); out.csAssignedAnyway = db.find(x => x.alert_id === 'a3').picked_up_by;
     as('u-adm'); await assignImportantAlert('a3', 'u-b'); out.assigned = db.find(x => x.alert_id === 'a3').picked_up_by; out.jobStillTechB = APP.data.service[1].technician;
     await assignImportantAlert('a3', ''); out.unassigned = db.find(x => x.alert_id === 'a3').picked_up_by;
+    // admins assign others, not themselves; a priority change; a unit in the Ready Queue goes into the technician's Active Jobs
+    as('u-adm'); renderImportantSpreadsheetBody(T); out.selfInList = [...[...document.querySelectorAll('#bT select')].find(s => [...s.options].some(o => o.textContent === 'Unassigned')).options].some(o => o.value === 'u-adm');
+    toasts.length = 0; await assignImportantAlert('a3', 'u-adm'); out.selfBlocked = db.find(x => x.alert_id === 'a3').picked_up_by === null && /Another admin/.test(toasts[0] || '');
+    db.push({ alert_id: 'a7', app_sn: 'OP155990699', clinic_name: 'Q Clinic', reason: 'HERE', priority_set: 'overnight', resolved: false, picked_up_by: null, created_by: 'u-cs', created_at: '2026-11-14T10:00:00Z' }); await refreshPriorityAlerts();
+    await assignImportantAlert('a7', 'u-a'); out.grabDbg = JSON.stringify(window.__testSvcUpd || null); out.grab = (window.__testSvcUpd || []).some(x => x && x.upd && x.upd.technician === 'u-a' && x.upd.status === 'in_progress' && x.filt && x.filt[1] === 'checked_in');
+    await saveImportantPriority('a7', '2-Day'); out.prio = db.find(x => x.alert_id === 'a7').priority_set;
+    db.splice(db.findIndex(x => x.alert_id === 'a7'), 1); await refreshPriorityAlerts();
+    // the add window: suggestions and Move to Important
+    as('u-cs'); openPriority(); out.suggest = [...document.querySelectorAll('#prClinicList option')].map(o => o.value);
+    document.getElementById('prClinic').value = out.suggest[0]; prClinicPicked(); out.picked = [document.getElementById('prClinic').value, document.getElementById('prSn').value];
+    closeModal('priorityModal'); out.moveBtn = /Move to Important/.test(boardMoveButton('SW-B1')); as('u-a'); out.moveBtnTech = boardMoveButton('SW-B1') === '';
+    as('u-cs'); moveToImportant('SW-B2'); out.moved = [document.getElementById('prClinic').value, document.getElementById('prSn').value, document.getElementById('priorityModal').classList.contains('show')]; closeModal('priorityModal');
     // 3. Final QC (billing): sees the whole board, no Claim
     as('u-l'); renderImportantSpreadsheetBody(T); out.leithanRows = document.querySelectorAll('#bT tr').length; out.leithanClaim = /Claim/.test(document.getElementById('bT').innerHTML); out.leithanAdd = document.getElementById('csAddBtn').style.display !== 'none'; out.leithanNav = NAV_SECTIONS.billing.some(sec => sec.items.some(i => i.id === 'cs'));
     // 4. a technician sees only what is assigned to them, with where the unit is now
@@ -91,6 +103,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.adminView, 'an admin sees each technician entries under their jobs');
   ok(r.redCard && r.plainCard, 'a unit on the board is light red on the Active Jobs card, and plain when it is not');
   ok(r.fq.n === 2 && r.fq.firstSn && r.fq.firstGreen && !r.fq.secondGreen && r.fq.block, 'Final QC pins the unit on the board at the top, in green: ' + JSON.stringify(r.fq));
+  ok(r.selfInList === false && r.selfBlocked, 'an admin cannot assign an entry to themselves');
+  ok(r.grab === true, 'assigning an entry whose unit is in the Ready Queue puts the job into that technician Active Jobs');
+  ok(r.prio === '2_day', 'an admin can change the shipping priority: ' + r.prio);
+  ok(r.suggest.length >= 3 && /Alpha Clinic · OP155990601 · In Progress/.test(r.suggest.join('|')) && r.picked[0] === 'Alpha Clinic' && r.picked[1] === 'OP155990601', 'typing a clinic suggests clinic, serial and where it is now; picking fills clinic and serial: ' + JSON.stringify(r.picked));
+  ok(r.moveBtn && r.moveBtnTech && r.moved[0] === 'Beta Clinic' && r.moved[1] === 'OP155990602' && r.moved[2], 'Move to Important is offered to admins and customer service, not technicians, and fills the window');
   ok(errs.length === 0, 'no page errors ' + errs.slice(0, 2).join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });
