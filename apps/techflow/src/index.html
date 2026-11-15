@@ -2680,6 +2680,18 @@ th,
   --flag-s:rgba(185,28,28,.24);
  }
 #loginScreen { font-family: 'Inter', system-ui, sans-serif; font-size: 13px; line-height: 1.5; font-variant-numeric: normal; color: var(--text); }
+/* Visual refresh (Isaac 2026-11-15, staging only): a dark rounded active tab, rounder dialogs, smaller part chips, and a Live Room that holds together on the wall TV. */
+.stab, .ptab { border-radius: var(--r-pill); }
+.stab.on, .ptab.on { background: var(--navy); color: var(--on-tint); box-shadow: none; }
+.stab.on .stab-badge { background: rgba(255,255,255,.22); color: var(--on-tint); }
+.modal-card { border-radius: 22px; }
+.modal-hd { padding: 20px 24px 10px; }
+.modal-body { padding-left: 24px; padding-right: 24px; }
+.modal-foot { padding: 14px 24px 20px; }
+.hf-btn { padding: 3px 10px; min-height: 24px; font-size: 12px; }
+#view-live .mini-chart-panel { align-self: start; }
+#view-live #announcementsPanel { align-self: start !important; max-height: 440px; overflow: hidden auto; }
+#announceFeed { overflow-wrap: anywhere; word-break: break-word; }
 </style>
 </head>
 <body>
