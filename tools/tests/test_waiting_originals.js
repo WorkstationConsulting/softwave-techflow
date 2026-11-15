@@ -23,13 +23,17 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     sb.from = (t) => { const q = new Proxy({}, { get: (_, k) => k === 'then' ? (res) => res({ data: t === 'clinic_replaced_stock' ? dbRows : [], error: null }) : () => q }); return q; };
     const host = document.createElement('div'); host.innerHTML = '<table><tbody id="replacedStockBody"></tbody></table><span id="replacedStockCount"></span><input id="replacedStockSearch"><input id="ciClinic">'; document.body.appendChild(host);
     await renderReplacedStockTab(); const body = document.getElementById('replacedStockBody').innerHTML;
-    out.listed = /Evolve Chiropractic/.test(body) && /Not known yet/.test(body) && /OP155990801/.test(body); out.oldHidden = !/Old Clinic/.test(body); out.doneHidden = !/OP155990803<\/td><td>Done Clinic<\/td><td>Tech A/.test(body.replace(/<tr>.*?OP155111111.*?<\/tr>/, '')) ; out.count = document.getElementById('replacedStockCount').textContent;
+    out.listed = /Evolve Chiropractic/.test(body) && body.includes('Clinic serial (when given)') && /OP155990801/.test(body); out.oldHidden = !/Old Clinic/.test(body); out.doneHidden = !/OP155990803<\/td><td>Done Clinic<\/td><td>Tech A/.test(body.replace(/<tr>.*?OP155111111.*?<\/tr>/, '')) ; out.count = document.getElementById('replacedStockCount').textContent;
     // Taylor
     const e = document.getElementById('ciClinic'); e.value = 'Evolve Chiropractic'; openRtsReplacedAsk(() => {}, 'ci');
     out.askYes = document.getElementById('rtsReplYes').checked; out.askSn = document.getElementById('rtsReplSn').value; out.hint = document.getElementById('rtsReplHint').textContent;
     e.value = 'Some Other Clinic'; openRtsReplacedAsk(() => {}, 'ci'); out.askOther = document.getElementById('rtsReplYes').checked; closeModal('rtsReplacedModal');
+    // Taylor types the serial the clinic gave: it is recorded against the serial we sent
+    window.__ins = []; const ob = sb.from; sb.from = (t) => { const q = ob(t); if (t === 'clinic_replaced_stock') { const orig = q.insert; return new Proxy({}, { get: (_, k) => k === 'insert' ? (row) => { window.__ins.push(row); return Promise.resolve({ error: null }); } : (k === 'then' ? (res) => res({ data: dbRows, error: null }) : () => q) }); } return q; };
+    await renderReplacedStockTab(); document.getElementById('rpsn-w-W1').value = 'op155s009999'; await saveWaitingOriginalSerial('W1'); out.saved = window.__ins[0] || null;
     // layout
     const tabs = [...document.querySelectorAll('#view-mywork .stab, .stab')].map(x => x.id).filter(Boolean); out.lastTab = tabs[tabs.length - 1];
+    out.nav = ['admin', 'billing', 'cs'].map(role => { const secs = NAV_SECTIONS[role]; const wf = secs.find(x => x.section === 'WORKFLOW'); const op = secs.find(x => x.section === 'OPERATIONS'); return role + ':' + !!(wf && wf.items.some(i => i.id === 'cs')) + ':' + !!(op && op.items.some(i => i.id === 'cs')); });
     const sub = document.getElementById('sub-rtsbill'); out.panelFirst = !!sub && sub.firstElementChild && sub.firstElementChild.id === 'replacedStockPanel';
     // export log
     out.exportLogs = audits.length;
@@ -38,11 +42,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     APP.data.service = []; importantShowDetails('a1'); const m = document.getElementById('importantDetailBg'); out.detail = !!m && /Delta Clinic/.test(m.innerText) && /lost/.test(m.innerText) && /Not received yet/.test(m.innerText);
     return out; });
   await br.close();
-  ok(r.listed, 'a new REPLACEMENT FOR APP NOT HERE job is listed: clinic, "Not known yet", the serial we sent');
+  ok(r.listed, 'a new REPLACEMENT FOR APP NOT HERE job is listed: clinic, an empty clinic serial box, the serial we sent');
   ok(r.oldHidden, 'a job from before 2026-11-15 is not listed');
   ok(r.doneHidden && r.count === '2', 'a job whose original was recorded is not listed as waiting (count 2 = 1 waiting + 1 recorded row): ' + r.count);
   ok(r.askYes === true && r.askSn === 'OP155990801' && /Evolve Chiropractic/.test(r.hint), 'Taylor typing that clinic gets Yes ticked, the serial we sent filled in, and a line saying why');
   ok(r.askOther === false, 'a clinic we are not waiting on gets the normal question');
+  ok(r.saved && r.saved.received_serial === 'OP155S009999' && r.saved.replaced_by_serial === 'OP155990801' && r.saved.received_from_clinic === 'Evolve Chiropractic', 'Taylor typing the clinic serial records it against the serial we sent: ' + JSON.stringify(r.saved));
+  ok(JSON.stringify(r.nav) === JSON.stringify(['admin:true:false', 'billing:true:false', 'cs:true:false']), 'the Important List is in the Workflow section (not Operations) for admin, Final QC and customer service: ' + JSON.stringify(r.nav));
   ok(r.lastTab === 'stabRtsBill', 'Return to Stock is the last tab: ' + r.lastTab);
   ok(r.panelFirst, 'the Awaiting Original Return list is the first card inside Return to Stock');
   ok(r.detail, 'an Important List entry opens its details with the full reason and where it is');

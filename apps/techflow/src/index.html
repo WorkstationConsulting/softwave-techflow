@@ -2680,15 +2680,68 @@ th,
   --flag-s:rgba(185,28,28,.24);
  }
 #loginScreen { font-family: 'Inter', system-ui, sans-serif; font-size: 13px; line-height: 1.5; font-variant-numeric: normal; color: var(--text); }
-/* Visual refresh (Isaac 2026-11-15, staging only): a dark rounded active tab, rounder dialogs, smaller part chips, and a Live Room that holds together on the wall TV. */
-.stab, .ptab { border-radius: var(--r-pill); }
-.stab.on, .ptab.on { background: var(--navy); color: var(--on-tint); box-shadow: none; }
-.stab.on .stab-badge { background: rgba(255,255,255,.22); color: var(--on-tint); }
-.modal-card { border-radius: 22px; }
-.modal-hd { padding: 20px 24px 10px; }
-.modal-body { padding-left: 24px; padding-right: 24px; }
-.modal-foot { padding: 14px 24px 20px; }
-.hf-btn { padding: 3px 10px; min-height: 24px; font-size: 12px; }
+/* Premium refresh (Isaac 2026-11-15, staging only). Reference: a clean grey canvas, white rounded cards, black pill buttons and active tabs, hairline borders, quiet tables and roomy dialogs. Dark theme keeps its own look. */
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) {
+  --bg: #ececee; --surface: #ffffff; --panel: #f5f5f6;
+  --border: rgba(16, 16, 20, .08); --border2: rgba(16, 16, 20, .14); --divider: rgba(16, 16, 20, .07);
+  --text: #0f0f12; --text2: #3a3a41; --muted: #6a6a73; --faint: #8b8b94; --ph: #9a9aa3;
+  --fill: #f1f1f3; --fill-2: #e7e7ea;
+  --navy: #111114; --navy-h: #2c2c32; --navy-s: rgba(17, 17, 20, .06); --navy-s2: rgba(17, 17, 20, .10);
+  --tint-text: #111114; --on-tint: #ffffff;
+  --r: 14px; --r-sm: 10px; --r-lg: 20px;
+  --shadow-md: 0 1px 2px rgba(16, 16, 20, .04), 0 6px 20px rgba(16, 16, 20, .05);
+  --shadow-lg: 0 24px 60px rgba(16, 16, 20, .22), 0 2px 6px rgba(16, 16, 20, .08);
+  --seg-on: #ffffff; --seg-shadow: 0 1px 2px rgba(16, 16, 20, .10);
+}
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) body, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .main, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .content { background: var(--bg); }
+/* sidebar: same canvas, quiet text, black active pill */
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar { background: transparent; border: 0; }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .sb-name, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .u-nm { color: var(--text); }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .sb-sub, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .u-rl, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .u-out, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .sidebar-section-label { color: var(--faint); }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .nav-item { color: var(--text2); border-radius: 999px; background: transparent; box-shadow: none; }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .nav-item .ni { color: var(--muted); }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .nav-item:hover { background: rgba(16, 16, 20, .05); color: var(--text); }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .nav-item.on { background: #111114; color: #fff; box-shadow: none; }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .nav-item.on .ni { color: #fff; }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .sb-user { border-top-color: var(--border); }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .sidebar .user-chip:hover { background: rgba(16, 16, 20, .05); }
+/* cards */
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .panel, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .mws-card, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .mws-kpi, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) #liveKpis, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) #liveKpisCompact, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .kpi, :root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) #view-live .mini-chart-panel { background: #fff; border: 1px solid rgba(16, 16, 20, .06); border-radius: 20px; box-shadow: 0 1px 2px rgba(16, 16, 20, .03); }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .kpi-mini { background: transparent; }
+:where(:root:not([data-theme="dark"])) .pg-title { font-size: 32px; font-weight: 500; letter-spacing: -.025em; }
+:where(:root:not([data-theme="dark"])) .p-title { font-weight: 600; letter-spacing: -.01em; }
+/* buttons: black pill primary, white pill secondary */
+:where(:root:not([data-theme="dark"])) .btn-p, :where(:root:not([data-theme="dark"])) .primary-action, :where(:root:not([data-theme="dark"])) .tb-btn.dark, :where(:root:not([data-theme="dark"])) .done-action { background: #111114; color: #fff; border: 0; border-radius: 999px; box-shadow: none; }
+:where(:root:not([data-theme="dark"])) .btn-p:hover, :where(:root:not([data-theme="dark"])) .primary-action:hover, :where(:root:not([data-theme="dark"])) .tb-btn.dark:hover { background: #2c2c32; }
+:where(:root:not([data-theme="dark"])) .btn-g, :where(:root:not([data-theme="dark"])) .tb-btn, :where(:root:not([data-theme="dark"])) .secondary-action { background: #fff; color: var(--text); border: 1px solid var(--border2); border-radius: 999px; box-shadow: none; }
+:where(:root:not([data-theme="dark"])) .btn-g:hover, :where(:root:not([data-theme="dark"])) .tb-btn:hover { background: var(--fill); }
+:where(:root:not([data-theme="dark"])) .tb-btn.dark { border: 0; }
+:where(:root:not([data-theme="dark"])) .grab-btn { border-radius: 999px; }
+/* fields */
+:where(:root:not([data-theme="dark"])) .fi, :where(:root:not([data-theme="dark"])) .wip-val, :where(:root:not([data-theme="dark"])) select.wip-val, :where(:root:not([data-theme="dark"])) .note-area { background: #fff; border: 1px solid var(--border2); border-radius: 12px; }
+:where(:root:not([data-theme="dark"])) .fi:focus, :where(:root:not([data-theme="dark"])) .wip-val:focus, :where(:root:not([data-theme="dark"])) .note-area:focus { border-color: #111114; box-shadow: 0 0 0 3px rgba(17, 17, 20, .08); outline: none; }
+/* tables */
+:where(:root:not([data-theme="dark"])) th { background: #f5f5f6; color: var(--muted); font-weight: 500; text-transform: none; letter-spacing: 0; border-bottom: 0; }
+:where(:root:not([data-theme="dark"])) th:first-child { border-radius: 10px 0 0 10px; } :where(:root:not([data-theme="dark"])) th:last-child { border-radius: 0 10px 10px 0; }
+:where(:root:not([data-theme="dark"])) td { border-bottom: 1px solid rgba(16, 16, 20, .06); }
+/* page tabs: plain text, the open one a black pill (the sliding highlight is black too) */
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .subtabs { background: transparent; padding: 0; box-shadow: none; }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .subtabs .stab { border-radius: 999px; color: var(--muted); }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .subtabs .stab:hover { color: var(--text); }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .subtabs .stab.on { color: #fff; }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .subtabs .tab-thumb { background: #111114; box-shadow: none; border-radius: 999px; }
+:root:not([data-theme="dark"]):not([data-theme="gray"]):not([data-theme="none"]) .subtabs .stab.on .stab-badge { background: rgba(255, 255, 255, .22); color: #fff; }
+/* dialogs */
+:where(:root:not([data-theme="dark"])) .modal-bg { background: rgba(16, 16, 20, .42); }
+:where(:root:not([data-theme="dark"])) .modal-card { border-radius: 24px; border: 0; }
+:where(:root:not([data-theme="dark"])) .modal-hd { padding: 22px 26px 10px; }
+:where(:root:not([data-theme="dark"])) .modal-title { font-size: 20px; font-weight: 600; letter-spacing: -.015em; }
+:where(:root:not([data-theme="dark"])) .modal-body { padding-left: 26px; padding-right: 26px; }
+:where(:root:not([data-theme="dark"])) .modal-foot { padding: 14px 26px 22px; gap: 10px; }
+:where(:root:not([data-theme="dark"])) .close-btn { border-radius: 999px; background: var(--fill); }
+:where(:root:not([data-theme="dark"])) .alert-strip { border-radius: 14px; }
+:where(:root:not([data-theme="dark"])) .hf-btn { padding: 3px 11px; min-height: 24px; font-size: 12px; }
+/* Live Room on the wall TV: the notices card no longer stretches the charts */
 #view-live .mini-chart-panel { align-self: start; }
 #view-live #announcementsPanel { align-self: start !important; max-height: 440px; overflow: hidden auto; }
 #announceFeed { overflow-wrap: anywhere; word-break: break-word; }
@@ -3651,6 +3704,7 @@ th,
         <div class="subtabs">
           <div class="stab on" id="stabReady" onclick="setSub(this,'sub-ready')">Ready Queue <span class="stab-badge" id="readyCount">0</span></div>
           <div class="stab" id="stabActive" onclick="setSub(this,'sub-active')">My Active Jobs <span class="stab-badge" id="activeCount">0</span></div>
+          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important List</div>
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
@@ -3674,7 +3728,6 @@ th,
                restriction (unlike Backlog/Check-In above, this one's open
                to every role). -->
           <div class="stab" id="stabConfirmedShipped" onclick="setSub(this,'sub-confirmedshipped')">Confirmed Shipped <span class="stab-badge" id="confirmedShippedCount">0</span></div>
-          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important List</div>
           <div class="stab" id="stabCreditHold" style="display:none" onclick="setSub(this,'sub-credithold')">Credit Hold <span class="stab-badge" id="creditHoldTabCount">0</span></div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
           <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
@@ -10720,6 +10773,7 @@ const NAV_SECTIONS = {
     ]},
     { section: 'WORKFLOW', items: [
       {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
+      {id:'cs',      icon:'spreadsheet',label:'Important List'},
       // Repair/MTS Log nav entry hidden per request -- the repair_forms
       // table and every existing DHR record stay intact in Supabase, this
       // just removes the ability to navigate to or create new entries.
@@ -10739,7 +10793,6 @@ const NAV_SECTIONS = {
   billing: [
     { section: 'OPERATIONS', items: [
       {id:'live',    icon:'live',label:'Live Room'},
-      {id:'cs',      icon:'spreadsheet',label:'Important List'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
     // Client-requested (2026-09-01, urgent): "billing" (Leithan's real
@@ -10756,6 +10809,7 @@ const NAV_SECTIONS = {
     // duplicate destination.
     { section: 'WORKFLOW', items: [
       {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
+      {id:'cs',      icon:'spreadsheet',label:'Important List'},
     ]},
     { section: 'RECORDS', items: [
       {id:'seriallookup', icon:'scan',label:'Lookup'},
@@ -10787,8 +10841,10 @@ const NAV_SECTIONS = {
   cs: [
     { section: 'OPERATIONS', items: [
       {id:'live',    icon:'live',label:'Live Room'},
-      {id:'cs',      icon:'spreadsheet',label:'Important List'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
+    ]},
+    { section: 'WORKFLOW', items: [
+      {id:'cs',      icon:'spreadsheet',label:'Important List'},
     ]},
     { section: 'RECORDS', items: [
       {id:'seriallookup', icon:'scan',label:'Lookup'},
@@ -21135,6 +21191,19 @@ function waitingOriginalFor(clinic) {
   const all = waitingOriginalRows(have).concat(have.filter(x => !x.received_serial && x.replaced_by_serial));
   return all.find(x => String(x.received_from_clinic || x.replaced_clinic || '').trim().toLowerCase() === c) || null;
 }
+// Taylor types the serial the clinic finally gave on a waiting line: the original is recorded against the serial we sent, and the line leaves the waiting list.
+async function saveWaitingOriginalSerial(rid) {
+  const v = (document.getElementById('rpsn-w-' + rid)?.value || '').trim().toUpperCase();
+  if (!v) { toast('Type the serial the clinic gave'); return; }
+  if (!appSnLooksValid(v, '', '')) { toast('That does not look like a real serial'); return; }
+  const w = waitingOriginalRows(replacedStockRows || []).find(x => x.id === 'w-' + rid); if (!w) { toast('That line is already recorded'); renderReplacedStockTab(); return; }
+  const row = { created_by: APP.session.user_id, received_serial: v, received_from_clinic: w.received_from_clinic, replaced_by_serial: w.replaced_by_serial };
+  let { error } = await sb.from('clinic_replaced_stock').insert(Object.assign({ replaced_clinic: w.replaced_clinic }, row));
+  if (error) ({ error } = await sb.from('clinic_replaced_stock').insert(row));
+  if (error) { toast(friendlyError(error, 'Could not save the serial')); return; }
+  try { logAudit('work', 'Original serial recorded', 'Original from ' + (w.received_from_clinic || 'clinic') + ' received as ' + v + ' (replaced by ' + w.replaced_by_serial + ')', '', v, APP.session.name); } catch (e) {}
+  toast('Saved'); renderReplacedStockTab();
+}
 async function renderReplacedStockTab() {
   const body = document.getElementById('replacedStockBody'); if (!body) return;
   const q = (document.getElementById('replacedStockSearch')?.value || '').trim().toLowerCase();
@@ -21145,7 +21214,7 @@ async function renderReplacedStockTab() {
   const rq = rtsSearchQ();
   const rows = waitingOriginalRows(replacedStockRows).concat(replacedStockRows).filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q))).filter(r => !rq || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => String(v || '').toLowerCase().includes(rq)));
   if (countEl) countEl.textContent = String(replacedStockRows.length + waitingOriginalRows(replacedStockRows).length);
-  body.innerHTML = rows.length ? rows.map(r => r._derived ? '<tr style="background:var(--flag-s)"><td>' + escapeHtml(r.received_from_clinic || '\u2014') + '</td><td><span style="color:var(--muted)">Not known yet</span></td><td class="mono">' + escapeHtml(r.replaced_by_serial) + '</td><td>' + escapeHtml(r.replaced_clinic || '\u2014') + '</td><td>' + escapeHtml(r._by) + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>' : '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) + ' <a href="#" data-rid="' + escapeHtml(String(r.id)) + '" style="font-size:11px" onclick="editReplacedSerial(&quot;' + jsAttr(String(r.id)) + '&quot;);return false">Edit</a>' : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
+  body.innerHTML = rows.length ? rows.map(r => r._derived ? '<tr style="background:var(--flag-s)"><td>' + escapeHtml(r.received_from_clinic || '\u2014') + '</td><td><input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Clinic serial (when given)" style="width:150px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveWaitingOriginalSerial(\'' + jsAttr(String(r.id).slice(2)) + '\')">Save</button></td><td class="mono">' + escapeHtml(r.replaced_by_serial) + '</td><td>' + escapeHtml(r.replaced_clinic || '\u2014') + '</td><td>' + escapeHtml(r._by) + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>' : '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) + ' <a href="#" data-rid="' + escapeHtml(String(r.id)) + '" style="font-size:11px" onclick="editReplacedSerial(&quot;' + jsAttr(String(r.id)) + '&quot;);return false">Edit</a>' : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
 }
 async function submitCheckIn(dest, skipClinicConfirm=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
