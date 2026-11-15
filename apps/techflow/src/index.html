@@ -2793,6 +2793,13 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .job-inline-update [id^="jp-"] > .hf-btn { display: inline-flex; margin-bottom: 14px !important; }
 .inline-done-label { font-family: var(--font); font-size: 12px; color: var(--muted); text-align: left; margin-top: 6px; }
 .job-inline-update .inline-delete-job { display: inline-flex !important; align-items: center; margin: 16px 10px 0 0 !important; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border2); background: transparent; color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+/* icon-only buttons (edit pencil, delete) keep a round shape and their icon */
+.tb-btn:has(> svg:only-child) { width: 36px; padding: 0 !important; flex: none; }
+td .tb-btn:has(> svg:only-child), .ready-row .tb-btn:has(> svg:only-child), .rr-body .tb-btn:has(> svg:only-child) { width: 30px; }
+.tb-btn > svg { flex: none; width: 14px; height: 14px; }
+[style*="justify-content:flex-end;flex-shrink:0;max-width:none"] { flex-wrap: nowrap !important; }
+[style*="justify-content:flex-end;flex-shrink:0;max-width:none"] .tb-btn:not(.dark) { background: transparent; }
+@media (max-width: 900px) { [style*="justify-content:flex-end;flex-shrink:0;max-width:none"] { flex-wrap: wrap !important; justify-content: flex-start !important; } }
 .job-inline-update > div[style*="justify-content:center"] { display: inline-flex !important; justify-content: flex-start !important; }
 .job-inline-update .inline-delete-job:hover { background: var(--fill); color: var(--text); }
 .job-inline-update .inline-delete-job[onclick^="confirmDeleteActiveJob"] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
@@ -16108,10 +16115,10 @@ function renderOtherWaitingReplacements() {
           <div class="j-nm">${r.clinic} ${r.work_done ? '\u00b7 ' + workBadge(r.work_done) : ''}</div>
           <div class="j-meta">${priorityBadge(r.priority)} <span style="font-size:11px;color:var(--muted)">with <b>${r.technician || 'nobody'}</b> \u00b7 waiting since ${r.date}</span></div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;max-width:460px">
-          <button type="button" class="tb-btn" onclick="pickUpWaitingReplacement('${jsAttr(r.request_id)}')">Pick up &amp; add SN \u2192</button>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;flex-shrink:0;max-width:none">
+          <button type="button" class="tb-btn dark" onclick="pickUpWaitingReplacement('${jsAttr(r.request_id)}')">Pick up &amp; add SN \u2192</button>
           ${unitEditPencil(r.request_id)}${waitDeleteButton(r.request_id)}
-          ${canMoveWaitingToReadyQueue() ? `<button type="button" class="tb-btn" style="color:var(--danger);border-color:var(--danger)" onclick="moveWaitingToReadyQueue('${jsAttr(r.request_id)}')" title="Put it at the top of the Ready Queue, flagged red, for any tech to grab">\u2192 Ready Queue (urgent)</button>` : ''}
+          ${canMoveWaitingToReadyQueue() ? `<button type="button" class="tb-btn" style="background:transparent;color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,transparent)" onclick="moveWaitingToReadyQueue('${jsAttr(r.request_id)}')" title="Put it at the top of the Ready Queue, flagged red, for any tech to grab">\u2192 Ready Queue (urgent)</button>` : ''}
         </div>
       </div>
     </div>`).join('');
@@ -16246,7 +16253,7 @@ function renderWaitingReplacement() {
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}${ledgerChipSpan('waiting', r)}</div>
           <div class="j-meta">${priorityBadge(r.priority)} <span style="font-size:11px;color:var(--muted)">waiting since ${r.date}</span>${waitingReason(r).label ? ' <span style="font-size:11px;font-weight:600;color:var(--navy)">\u00b7 ' + waitingReason(r).label + '</span>' : ''}</div>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;max-width:460px"><button type="button" class="tb-btn" onclick="resumeWaitingReplacement('${r.request_id}')">Add Replacement SN →</button><div style="display:flex;gap:6px">${unitEditPencil(r.request_id)}${waitDeleteButton(r.request_id)}</div></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;flex-shrink:0;max-width:none"><button type="button" class="tb-btn" onclick="resumeWaitingReplacement('${r.request_id}')">Add Replacement SN →</button><div style="display:flex;gap:6px">${unitEditPencil(r.request_id)}${waitDeleteButton(r.request_id)}</div></div>
       </div>
     </div>`).join('');
 }
