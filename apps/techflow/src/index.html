@@ -874,11 +874,6 @@ table:has(#heldTabBody) { table-layout: fixed; width: 100%; }
 table:has(#heldTabBody) th:nth-child(1) { width: 25% !important; } table:has(#heldTabBody) th:nth-child(2) { width: 15% !important; } table:has(#heldTabBody) th:nth-child(3) { width: 6% !important; } table:has(#heldTabBody) th:nth-child(4) { width: 14% !important; } table:has(#heldTabBody) th:nth-child(5) { width: 40% !important; }
 table:has(#heldTabBody) td:last-child { text-align: right; }
 /* Billing Log: the Tracking box and its Save / void buttons are pinned to the right edge of the table, so the part Leithan uses all day is always on screen while the other columns scroll */
-table:has(#billingTableBody) { border-collapse: separate; border-spacing: 0; }
-table:has(#billingTableBody) th:nth-last-child(1), table:has(#billingTableBody) td:nth-last-child(1) { position: sticky; right: 0; z-index: 3; background: var(--surface); min-width: 56px; }
-table:has(#billingTableBody) th:nth-last-child(2), table:has(#billingTableBody) td:nth-last-child(2) { position: sticky; right: 56px; z-index: 3; background: var(--surface); min-width: 250px; box-shadow: -10px 0 10px -10px rgba(15,23,42,.22); }
-table:has(#billingTableBody) tbody tr:hover td:nth-last-child(-n+2) { background: var(--panel); }
-table:has(#billingTableBody) th:nth-last-child(-n+2) { z-index: 4; }
 
 td div:has(button[onclick*="sortTriageRow"]) { flex-wrap: nowrap !important; }
 td:has(button[onclick*="sortTriageRow"]) > div { display: inline-flex !important; vertical-align: middle; margin-right: 6px; }
