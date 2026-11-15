@@ -2331,7 +2331,7 @@ td.date, td.mono, .oid, .sn { white-space: nowrap; }
 /* ── Live Room: a denser dashboard, same parts and same words ── */
 #view-live { max-width: 1300px; }
 #view-live.on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 340px; gap: 16px; align-items: start;
-  grid-template-areas: "hd hd hd" "strip strip strip" "chart1 chart2 notices" "kpis kpis priority" "kpis kpis failedqc"; }
+  grid-template-areas: "hd hd hd" "strip strip strip" "chart1 chart2 notices" "kpis kpis notices"; }
 #view-live > .pg-hd { grid-area: hd; margin-bottom: 4px; }
 #view-live #liveKpis { grid-area: strip; margin-bottom: 0; }
 #view-live #liveKpisCompact { grid-area: kpis; margin-bottom: 0 !important; display: grid !important; grid-template-columns: 1fr 1fr; }
@@ -2740,6 +2740,39 @@ th:first-child { border-radius: 10px 0 0 10px; } th:last-child { border-radius: 
 .view, #view-live, #view-mywork { max-width: 1360px; margin-left: auto; margin-right: auto; padding-left: 32px; padding-right: 32px; box-sizing: border-box; }
 table:has(#billingTableBody) { min-width: 1180px; }
 table:has(#billingTableBody) td, table:has(#billingTableBody) th { white-space: nowrap; }
+/* Top bar (Isaac 2026-11-15): only the navigation in the middle, quiet icons at the edges, real space around it */
+.topbar { column-gap: 32px; padding: 0 32px; height: 80px; }
+.tb-icon { width: 36px; padding: 0 !important; }
+.tb-icon .tb-label { display: none; }
+.live-chip { display: none !important; }
+.top-nav .tn-item { padding: 0 14px; }
+.topbar .tb-right { gap: 8px; }
+/* page header: the first-pass yield is a compact chip, the same height as the buttons beside it */
+.pg-hd .score-strip { min-width: 0 !important; height: 36px; padding: 0 16px; gap: 12px !important; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); box-shadow: none; display: flex; align-items: center; }
+.pg-hd .score-strip .sc-s { display: none; }
+.pg-hd .score-strip .sc-l { padding: 0; font-size: 12px; white-space: nowrap; }
+.pg-hd .score-strip .sc-n { font-size: 16px; line-height: 1; }
+/* Live Room: one right-hand column, no gaps */
+#liveSide { grid-area: notices; display: flex; flex-direction: column; gap: 16px; align-self: start; min-width: 0; }
+#announcementsPanel > .p-hd, #liveSide .p-hd { background: transparent !important; }
+#liveSide > .panel { margin: 0; align-self: stretch !important; width: 100%; box-sizing: border-box; }
+#liveSide #announcementsPanel { order: -1; max-height: 340px; }
+.panel-flat > .p-hd, #view-live [style*="grid-area:priority"] > .p-hd, #view-live [style*="grid-area:failedqc"] > .p-hd { background: transparent !important; }
+/* feel (Apple): quick, soft press feedback; translucent floating surfaces; tighter headings */
+.btn-p, .btn-g, .primary-action, .secondary-action, .tb-btn, .grab-btn, .qc-btn, .tn-item, .tn-link, .stab, .ptab { transition: transform .14s cubic-bezier(.2, .8, .2, 1), background-color .18s ease, color .18s ease, border-color .18s ease; }
+.btn-p:active, .btn-g:active, .primary-action:active, .secondary-action:active, .tb-btn:active, .grab-btn:active, .qc-btn:active, .tn-item:active, .stab:active { transform: scale(.97); }
+.tn-more-panel, .lk-suggest, #notifPanel { background: color-mix(in srgb, var(--surface) 86%, transparent); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); }
+.modal-bg { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.pg-title { letter-spacing: -.03em; font-weight: 600; }
+.p-title, .modal-title { letter-spacing: -.012em; }
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+@media (prefers-reduced-motion: reduce) { * { transition-duration: .01ms !important; animation-duration: .01ms !important; } }
+@media (prefers-reduced-transparency: reduce) { .tn-more-panel, .lk-suggest, #notifPanel { backdrop-filter: none; background: var(--surface); } }
+/* what looked machine-made, taken out: coloured edge stripes on rows, gradient side menu, glow */
+.ready-row[style*="border-left"], .job-card[style*="border-left"], .qc-row[style*="border-left"] { border-left: 0 !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 26%, transparent); }
+.sidebar { background-image: none !important; background-color: #0f1d46 !important; }
+[data-theme="dark"] .sidebar { background-color: #0a0f1f !important; }
+.sidebar .nav-item.on { background-image: none !important; background-color: #2c64e8 !important; box-shadow: none !important; }
 /* Live Room on the wall TV: the notices card no longer stretches the charts */
 #view-live .mini-chart-panel { align-self: start; }
 #view-live #announcementsPanel { align-self: start !important; max-height: 440px; overflow: hidden auto; }
@@ -3287,7 +3320,7 @@ table:has(#billingTableBody) td, table:has(#billingTableBody) th { white-space: 
     <div class="modal-hd"><div class="modal-title">Flag Priority — Customer Call</div><button class="close-btn" onclick="closeModal('priorityModal')">✕</button></div>
     <div class="modal-body">
       <div class="alert-strip">Use this when a customer calls about an urgent need. This bumps the priority on an existing order or creates a new alert.</div>
-      <div class="fg"><label class="fl">Clinic / SWID</label><input class="fi" id="prClinic" list="prClinicList" autocomplete="off" oninput="prClinicPicked()" placeholder="Type clinic name or SWID..."><datalist id="prClinicList"></datalist></div>
+      <div class="fg"><label class="fl">Clinic / SWID</label><input class="fi" id="prClinic" autocomplete="off" placeholder="Type clinic name or SWID..."></div>
       <div class="fg"><label class="fl">App Type (required if SN entered)</label>
         <!-- Client-reported (2026-09-26, Isaac): "you forgot the S in OP155S
              for the S app types" / "now it's showing [nothing] for 100 app
@@ -3477,7 +3510,7 @@ table:has(#billingTableBody) td, table:has(#billingTableBody) th { white-space: 
           <div class="live-chip"><span id="clock">—</span></div>
           <button class="icon-btn-lg" id="themeToggleBtn" onclick="cycleTheme()" title="Switch theme"></button>
           <button class="tb-btn priority" id="priorityBtn" onclick="openPriority()" style="display:none"><span class="ni-inline"></span>Flag Priority</button>
-          <button class="tb-btn" onclick="hardRefreshPage()" title="Reloads the page to get the latest version"><span class="ni-inline"></span>Sync</button>
+          <button class="tb-btn tb-icon" onclick="hardRefreshPage()" title="Sync: reloads the page to get the latest version" aria-label="Sync"><span class="ni-inline"></span><span class="tb-label">Sync</span></button>
         </div>
       </div>
 
@@ -3579,6 +3612,7 @@ table:has(#billingTableBody) td, table:has(#billingTableBody) th { white-space: 
           <!-- Client-requested (2026-08-24): swapped with Operational
                Notices' old spot -- Priority Alerts is now the row-2 short
                panel, not the tall column. -->
+          <div id="liveSide">
           <div class="panel panel-flat" style="grid-area:priority">
             <div class="p-hd"><span class="p-title">Priority Alerts</span><span class="p-meta alert" id="priorityCount">— open</span></div>
             <div id="priorityFeed"></div>
@@ -3597,6 +3631,7 @@ table:has(#billingTableBody) td, table:has(#billingTableBody) th { white-space: 
               <button class="tb-btn" id="postAnnounceBtn" onclick="openAnnounceModal()" style="display:none;padding:3px 9px;font-size:11px">+ Post</button>
             </div>
             <div id="announceFeed"></div>
+          </div>
           </div>
         </div>
         <!-- Order feed — logistics table. Full width now that the alert
@@ -14099,7 +14134,7 @@ function renderMyWorkSummary() {
   const ftq = (document.getElementById('myFtqValue') || {}).textContent || '\u2014';
   const ftqDetail = (document.getElementById('myFtqDetail') || {}).textContent || '';
   const now = new Date().toLocaleTimeString('en-US', {timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit'});
-  document.getElementById('mwHelloSub').innerHTML = '<span class="mws-dot"></span><b>Welcome back</b><span>\u00b7</span><span>Technician Workstation</span><span>\u00b7</span><span>' + (active.length ? active.length + ' active job' + (active.length === 1 ? '' : 's') : 'nothing open on your list') + '</span><span>\u00b7</span><span>Updated ' + now + '</span>';
+  document.getElementById('mwHelloSub').innerHTML = '<span class="mws-dot"></span><b>Technician Workstation</b><span>\u00b7</span><span>' + (active.length ? active.length + ' active job' + (active.length === 1 ? '' : 's') : 'nothing open on your list') + '</span><span>\u00b7</span><span>Updated ' + now + '</span>';
   const kpi = (l, val, note, cls, hue) => '<div class="mws-kpi" data-hue="' + (hue || 'blue') + '"><div class="mws-kpi-l">' + l + '</div><div class="mws-kpi-v">' + val + '</div><div class="mws-kpi-s ' + (cls || '') + '"><i></i>' + note + '</div></div>';
   document.getElementById('mwSummaryStats').innerHTML =
     kpi('Active jobs', active.length, oldestDays == null ? 'None open' : 'Oldest ' + oldestDays + ' day' + (oldestDays === 1 ? '' : 's'), oldestDays >= 3 ? 'warn' : '', 'blue') +
@@ -21919,6 +21954,7 @@ async function runVlookup() {
 function lookupSuggestions(kind, text) {
   const q = String(text || '').trim().toLowerCase();
   if (q.length < 2) return [];
+  if (kind === 'unit') return priorityUnitSuggestions().filter(u => u.clinic.toLowerCase().includes(q) || u.sn.toLowerCase().includes(q)).slice(0, 8).map(u => ({ value: u.clinic, sub: u.sn + ' \u00b7 ' + u.where, kind: 'unit', unit: u }));
   const rows = (APP.data.service || []).filter(r => historyIsLive(r));
   const out = [];
   const counted = (pick, hit, sub, limit) => {
@@ -21969,15 +22005,15 @@ function lkSuggestRender() {
 function lkSuggestPick(i) {
   const { input, items } = lkSuggestState; const it = items[i]; if (!input || !it) return;
   input.value = it.value; lkSuggestClose();
-  if (input.id === 'vlookupValue') runVlookup(); else if (input.id === 'serialLookupInput') submitSerialLookup();
+  if (input.id === 'vlookupValue') runVlookup(); else if (input.id === 'serialLookupInput') submitSerialLookup(); else if (input.id === 'prClinic' && it.unit) prClinicApply(it.unit);
 }
 function lkSuggestUpdate(input) {
-  let kind = 'both';
+  let kind = input.id === 'prClinic' ? 'unit' : 'both';
   if (input.id === 'vlookupValue') { const f = document.getElementById('vlookupField')?.value; kind = f === 'app_sn' ? 'serial' : f; }
   lkSuggestState = { input, items: lookupSuggestions(kind, input.value), idx: -1 };
   lkSuggestRender();
 }
-document.addEventListener('input', (e) => { const t = e.target; if (t && (t.id === 'vlookupValue' || t.id === 'serialLookupInput')) lkSuggestUpdate(t); });
+document.addEventListener('input', (e) => { const t = e.target; if (t && (t.id === 'vlookupValue' || t.id === 'serialLookupInput' || t.id === 'prClinic')) lkSuggestUpdate(t); });
 document.addEventListener('keydown', (e) => {
   const st = lkSuggestState; if (!st.input || e.target !== st.input) return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (!st.items.length) return; e.preventDefault(); st.idx = (st.idx + (e.key === 'ArrowDown' ? 1 : -1) + st.items.length) % st.items.length; lkSuggestRender(); }
@@ -23345,7 +23381,6 @@ function downloadMasterSheetCsv(dataRows) {
 // ══ PRIORITY ═══════════════════════════════════════════════════════════════
 function openPriority() {
   if (!canAddToBoard()) { toast('Entries on the Important board are added by customer service and admins.'); return; }
-  fillPriorityClinicList();
   document.getElementById('priorityModal').classList.add('show');
   togglePriorityCartCount(); togglePriorityHereWrap(); togglePrioritySnOverride();
   const ov = document.getElementById('prSnOverride'); if (ov) ov.checked = false;
@@ -23365,6 +23400,11 @@ function priorityUnitSuggestions() {
 function fillPriorityClinicList() {
   const dl = document.getElementById('prClinicList'); if (!dl) return;
   dl.innerHTML = priorityUnitSuggestions().slice(0, 1500).map(u => '<option value="' + escapeHtml(u.clinic + ' \u00b7 ' + u.sn + ' \u00b7 ' + u.where) + '"></option>').join('');
+}
+function prClinicApply(hit) {
+  const sn = document.getElementById('prSn'); if (sn) sn.value = hit.sn;
+  const ty = document.getElementById('prType'); if (ty && hit.type && [...ty.options].some(o => o.value === hit.type || o.textContent === hit.type)) ty.value = hit.type;
+  const here = document.getElementById('prHere'); togglePriorityCartCount(); togglePriorityHereWrap(); if (here) here.value = 'yes';
 }
 function prClinicPicked() {
   const el = document.getElementById('prClinic'); if (!el) return;

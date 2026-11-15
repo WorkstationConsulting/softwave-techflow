@@ -67,8 +67,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     await saveImportantPriority('a7', '2-Day'); out.prio = db.find(x => x.alert_id === 'a7').priority_set;
     db.splice(db.findIndex(x => x.alert_id === 'a7'), 1); await refreshPriorityAlerts();
     // the add window: suggestions and Move to Important
-    as('u-cs'); openPriority(); out.suggest = [...document.querySelectorAll('#prClinicList option')].map(o => o.value);
-    document.getElementById('prClinic').value = out.suggest[0]; prClinicPicked(); out.picked = [document.getElementById('prClinic').value, document.getElementById('prSn').value];
+    as('u-cs'); openPriority(); const pc = document.getElementById('prClinic'); pc.value = 'alp'; lkSuggestUpdate(pc); out.suggest = lkSuggestState.items.map(x => x.value + ' | ' + x.sub); lkSuggestPick(0); out.picked = [pc.value, document.getElementById('prSn').value];
     closeModal('priorityModal'); out.moveBtn = /Move to Important/.test(boardMoveButton('SW-B1')); as('u-a'); out.moveBtnTech = boardMoveButton('SW-B1') === '';
     as('u-cs'); moveToImportant('SW-B2'); out.moved = [document.getElementById('prClinic').value, document.getElementById('prSn').value, document.getElementById('priorityModal').classList.contains('show')]; closeModal('priorityModal');
     // 3. Final QC (billing): sees the whole board, no Claim
@@ -106,7 +105,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.selfInList === false && r.selfBlocked, 'an admin cannot assign an entry to themselves');
   ok(r.grab === true, 'assigning an entry whose unit is in the Ready Queue puts the job into that technician Active Jobs');
   ok(r.prio === '2_day', 'an admin can change the shipping priority: ' + r.prio);
-  ok(r.suggest.length >= 3 && /Alpha Clinic · OP155990601 · In Progress/.test(r.suggest.join('|')) && r.picked[0] === 'Alpha Clinic' && r.picked[1] === 'OP155990601', 'typing a clinic suggests clinic, serial and where it is now; picking fills clinic and serial: ' + JSON.stringify(r.picked));
+  ok(r.suggest.length >= 1 && /Alpha Clinic | OP155990601 · In Progress/.test(r.suggest.join('~')) && r.picked[0] === 'Alpha Clinic' && r.picked[1] === 'OP155990601', 'typing a clinic suggests clinic, serial and where it is now; picking fills clinic and serial: ' + JSON.stringify(r.picked));
   ok(r.moveBtn && r.moveBtnTech && r.moved[0] === 'Beta Clinic' && r.moved[1] === 'OP155990602' && r.moved[2], 'Move to Important is offered to admins and customer service, not technicians, and fills the window');
   ok(errs.length === 0, 'no page errors ' + errs.slice(0, 2).join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
