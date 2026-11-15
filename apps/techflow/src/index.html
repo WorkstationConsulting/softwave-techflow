@@ -2794,9 +2794,15 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .job-inline-update [id^="jr-"] { display: block; column-width: 240px; column-gap: 20px; }
 .job-inline-update [id^="jr-"] > * { break-inside: avoid; }
 .job-inline-update [id^="jr-"] .wip-label { break-after: avoid; }
-.job-inline-update [id^="jp-"] { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 2px 28px; align-items: start; }
-.job-inline-update [id^="jp-"] > .hf-btn { grid-column: 1 / -1; justify-self: start; margin-bottom: 6px !important; }
-.job-inline-update [id^="jp-"] > div > div { margin: 6px 0 6px !important; }
+.job-inline-update [id^="jp-"] { display: block; column-width: 240px; column-gap: 28px; }
+.job-inline-update [id^="jp-"] > div { break-inside: avoid; margin: 0 0 12px !important; }
+.job-inline-update [id^="jp-"] > div > div { margin: 0 0 6px !important; }
+.job-inline-update [id^="jp-"] > .hf-btn { display: inline-flex; margin-bottom: 14px !important; }
+.inline-done-label { font-family: var(--font); font-size: 12px; color: var(--muted); text-align: left; margin-top: 6px; }
+.job-inline-update .inline-delete-job { display: inline-flex !important; align-items: center; margin: 16px 10px 0 0 !important; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border2); background: transparent; color: var(--muted); text-decoration: none; font-size: 12.5px; font-weight: 500; }
+.job-inline-update > div[style*="justify-content:center"] { display: inline-flex !important; justify-content: flex-start !important; }
+.job-inline-update .inline-delete-job:hover { background: var(--fill); color: var(--text); }
+.job-inline-update .inline-delete-job[onclick^="confirmDeleteActiveJob"] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 .job-inline-update .inline-actions { flex-wrap: wrap; gap: 10px; margin-top: 4px; padding-top: 18px; border-top: 1px solid var(--border); align-items: flex-start; }
 .inline-save-wrap { flex: 0 1 200px; }
 .inline-done-wrap { flex: 1 1 280px; }
@@ -10591,7 +10597,7 @@ function startSession(u, colorIdx=0) {
   // "only amanda counts" for whose downloads satisfy this, checked on every
   // login/session-resume, same as every other name-gated startup behavior
   // in this function.
-  if (u.name === 'Amanda') checkAmandaExportGaps();
+  loadUserDuties().then(() => { if (hasDuty((APP.data.users || []).find(x => x.user_id === u.user_id) || u, 'audit_export')) checkAmandaExportGaps(); });
   tabAccessLoad().then((changed) => { if (changed) rebuildNavKeepView(); });
   buildNav(); goTo('live');
 }
@@ -10689,6 +10695,24 @@ function canFinalQC() { const u=APP.data.users.find(x=>x.user_id===APP.session?.
 // Return to Stock (checking a returned unit in to TRT Stock and billing it) belongs to admins and the check-in desk (the account with the check-in desk switch on, Taylor). Technicians, billing and customer service never do it.
 function canDoReturnToStock() { const id = APP.session && APP.session.user_id; const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && (x.role === 'admin' || x.can_triage_ready_queue)); }
 const RTS_TECH_BLOCK_MSG = 'Return to Stock is done by admins and the check-in desk only. It is checked in and billed from the Return to Stock tab.';
+// Duties (Isaac 2026-11-15): work that belongs to a position, not to a person's name. users.duties (migration 97) lists them, for example audit_export (gets the missing-export reminder)
+// and ticket_owner (complaint tickets are assigned to them). Until migration 97 is run the old holders are used so nothing changes; after it, renaming or replacing a person never moves the work.
+const DUTY_FALLBACK_NAMES = { audit_export: ['Amanda'], ticket_owner: ['Terrance', 'Terence'] };
+async function loadUserDuties() {
+  try {
+    const { data, error } = await sb.from('users').select('user_id,duties');
+    if (error || !Array.isArray(data)) { APP.dutiesReady = false; return; }
+    APP.dutiesReady = true;
+    data.forEach(d => { const u = (APP.data.users || []).find(x => x.user_id === d.user_id); if (u) u.duties = Array.isArray(d.duties) ? d.duties : []; });
+  } catch (e) { APP.dutiesReady = false; }
+}
+function hasDuty(u, duty) {
+  if (!u) return false;
+  if (APP.dutiesReady && Array.isArray(u.duties)) return u.duties.includes(duty);
+  return (DUTY_FALLBACK_NAMES[duty] || []).includes(u.name);
+}
+function sessionHasDuty(duty) { const id = APP.session && APP.session.user_id; return hasDuty((APP.data.users || []).find(x => x.user_id === id), duty); }
+function dutyHolders(duty) { return (APP.data.users || []).filter(u => u.active && hasDuty(u, duty)); }
 function isIntakeDesk(u) { const id = (u && u.user_id) || (APP.session && APP.session.user_id); const x = (APP.data.users || []).find(y => y.user_id === id); return !!(x && x.can_triage_ready_queue); }
 function canTriageReadyQueue() { const u=APP.data.users.find(x=>x.user_id===APP.session?.user_id); return !!(u && u.can_triage_ready_queue); }
 // Client-corrected (2026-09-11, real-time call): "not Taylor -- anyone who
@@ -12916,11 +12940,11 @@ async function renderLeithanOvernightList() {
   const listEl = document.getElementById('leithanOvernightList');
   if (!panel || !listEl) return;
   panel.style.display = '';
-  const leithanId = techNameToId('Leithan');
-  if (!leithanId) { listEl.innerHTML = '<div class="empty-state">No Leithan account on file</div>'; return; }
+  const finalQcIds = (APP.data.users || []).filter(u => u.role === 'billing' && u.can_final_qc).map(u => u.user_id);
+  if (!finalQcIds.length) { listEl.innerHTML = '<div class="empty-state">No Final QC account on file</div>'; return; }
   const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
   const { data, error } = await sb.from('qc_events').select('request_id,performed_at')
-    .eq('qc_stage', 'final').eq('result', 'pass').eq('performed_by', leithanId)
+    .eq('qc_stage', 'final').eq('result', 'pass').in('performed_by', finalQcIds)
     .gte('performed_at', cutoff).order('performed_at', {ascending:false}).limit(400);
   if (error) { listEl.innerHTML = '<div class="empty-state">Load failed</div>'; return; }
   leithanOvernightRows = (data||[]).map(e => {
@@ -13292,9 +13316,9 @@ async function renderLiveRoom() {
   // whoever's actually stamped as checked_in_by (Ad-Hoc/other check-in
   // paths stamp the tech who did that check-in, not always Taylor, so
   // this narrows the count on purpose, not just filters noise out).
-  const taylorId = techNameToId('Taylor');
+  const deskIds = new Set((APP.data.users || []).filter(u => u.can_triage_ready_queue).map(u => u.user_id));   // the check-in desk, by the Team setting, not by a name
   const rangeStartDay = liveRangeStart(liveRange);
-  const receivedToday = APP.data.service.filter(r => historyIsLive(r) && r.checked_in_at && nyDateFromTs(r.checked_in_at) >= rangeStartDay && r.checked_in_by === taylorId).length;
+  const receivedToday = APP.data.service.filter(r => historyIsLive(r) && r.checked_in_at && nyDateFromTs(r.checked_in_at) >= rangeStartDay && deskIds.has(r.checked_in_by)).length;
   const completedInRangeRows = completedRows.filter(r => historyIsLive(r) && nyDateFromTs(r.work_completed_at) >= rangeStartDay);
   const completedInRange = completedInRangeRows.length;
   // Wait, repair and turnaround follow the Day / Week / Month strip too (Isaac 2026-11-15): the jobs finished in the range.
@@ -13356,7 +13380,7 @@ async function renderLiveRoom() {
     miniKpi('', rWait, 'Avg Wait Before Pickup ' + LIVE_RANGE_TITLE[liveRange], 'check-in \u2192 a tech grabbing it, working days, jobs finished ' + LIVE_RANGE_LABEL[liveRange]) +
     (cartsReady() ? miniKpi('mini-warning', (() => { const a = cartsAvgWaitMs(); return a == null ? '\u2014' : fmtWaitDur(a); })(), 'Avg Wait On Carts', 'service completed \u2192 sent to Final QC, last 90 days') : '') +
     miniKpi('mini-purple', rRepair, 'Avg Repair Time ' + LIVE_RANGE_TITLE[liveRange], 'grabbed \u2192 work finished, working days, jobs finished ' + LIVE_RANGE_LABEL[liveRange]) +
-    miniKpi('mini-success', receivedToday, 'Received ' + LIVE_RANGE_TITLE[liveRange], 'units Taylor checked in ' + LIVE_RANGE_LABEL[liveRange]) +
+    miniKpi('mini-success', receivedToday, 'Received ' + LIVE_RANGE_TITLE[liveRange], 'units the check-in desk checked in ' + LIVE_RANGE_LABEL[liveRange]) +
     miniKpi('mini-success', completedInRange, 'Completed ' + LIVE_RANGE_TITLE[liveRange], 'work finished ' + LIVE_RANGE_LABEL[liveRange]) +
     miniKpi('mini-warning', currentBacklog, 'Current Backlog', 'Checked In + TRT Stock + Needs Sorting + Credit Hold') +
     miniKpi('mini-warning', customerBacklog, 'Customer Backlog', 'Checked In only \u2014 part of Current Backlog, not extra') +
@@ -24366,7 +24390,7 @@ async function exportAuditLogRange() {
   // Downloading covers whatever gap this range fills -- re-check right
   // away so the banner (if it was showing) reflects the download that
   // just happened, without needing a re-login to clear.
-  if (APP.session?.name === 'Amanda') checkAmandaExportGaps();
+  if (sessionHasDuty('audit_export')) checkAmandaExportGaps();
 }
 
 async function exportAuditReport() {
@@ -25032,7 +25056,7 @@ async function rcFilenameFor(type, serial, dedupSuffix) {
 }
 
 function rcOpenConfirm() {
-  if (isShippingOnly() || APP.session?.name === 'Leithan') { toast('Recharge Sheet generator is restricted for this user.'); return; }
+  if (isShippingOnly() || (APP.session?.role === 'billing' && canFinalQC())) { toast('Recharge Sheet generator is restricted for this user.'); return; }
   const input = rcReadInput();
   document.getElementById('rcConfirmType').textContent = input.applicatorType;
   document.getElementById('rcConfirmSerial').textContent = input.applicatorSerial;
@@ -27790,7 +27814,7 @@ async function saveComplaint() {
       type: 'complaint', priority: severity === 'critical' ? 'urgent' : 'high', status: 'open',
       title: `${severity.toUpperCase()} complaint — ${clinic}: ${type}`,
       details: description, request_id: orderId, app_sn: orderSn || null,
-      created_by: APP.session.user_id, assigned_to: techNameToId('Terence'),
+      created_by: APP.session.user_id, assigned_to: ((dutyHolders('ticket_owner')[0]) || {}).user_id || null,
     });
     await refreshTicketsData();
     toast(`Complaint logged + ticket auto-created (${severity} severity)`);

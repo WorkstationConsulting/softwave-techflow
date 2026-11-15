@@ -267,8 +267,7 @@ Staging deploys are the same API call without `target`, then re-point the stagin
   TRT Stock lines are billed at $0 (traceability, not revenue).
 - **Permissions are capabilities, not names.** `users.can_stage_ship`, `can_final_qc`,
   `can_room_qc`, `can_triage_ready_queue`, `view_only`, plus `role` (admin, tech, billing, cs).
-  Shipping uses `isShippingOnly(user)`. **Still name-based and fragile** (about 10 checks on
-  `Taylor`, 1 on `Leithan`, 2 on `Amanda`): renaming those accounts breaks those features.
+  Shipping uses `isShippingOnly(user)`. **No check in the page tests for a person's name any more (2026-11-15).** The check-in desk follows `can_triage_ready_queue`, Final QC follows `can_final_qc` and role, and the two jobs that belong to a position (the missing-export reminder `audit_export`, complaint tickets `ticket_owner`) follow `users.duties` (migration 97, written, NOT applied; until it is run the previous holders keep them). `tools/tests/test_duties.js` fails if a name check comes back.
 
 ---
 
