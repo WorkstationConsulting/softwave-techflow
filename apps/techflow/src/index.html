@@ -3662,7 +3662,7 @@ th,
                restriction (unlike Backlog/Check-In above, this one's open
                to every role). -->
           <div class="stab" id="stabConfirmedShipped" onclick="setSub(this,'sub-confirmedshipped')">Confirmed Shipped <span class="stab-badge" id="confirmedShippedCount">0</span></div>
-          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important Spreadsheet</div>
+          <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important List</div>
           <div class="stab" id="stabCreditHold" style="display:none" onclick="setSub(this,'sub-credithold')">Credit Hold <span class="stab-badge" id="creditHoldTabCount">0</span></div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
         </div>
@@ -4253,7 +4253,7 @@ th,
         <div class="subview" id="sub-impspread">
           <div class="panel">
             <div class="p-hd">
-              <span class="p-title">Important Spreadsheet</span>
+              <span class="p-title">Important List</span>
               <span class="p-meta">expedited shipments &amp; replacements · claim one to work it</span>
               <input type="text" id="mwImpSpreadSearch" placeholder="Search serial, clinic or doctor…" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px" oninput="renderImportantSpreadsheetTable()">
               <span class="p-meta mono" style="font-size:11px" id="mwImpSpreadCount">—</span>
@@ -5739,7 +5739,7 @@ th,
       <!-- IMPORTANT SPREADSHEET (was Customer Service Dashboard) -->
       <div class="view" id="view-cs">
         <div class="pg-hd">
-          <div><div class="pg-title">Important Spreadsheet</div><div class="pg-sub">Expedited shipments &amp; customer-requested replacements · Flag Priority to add one</div></div>
+          <div><div class="pg-title">Important List</div><div class="pg-sub">Expedited shipments &amp; customer-requested replacements · Flag Priority to add one</div></div>
           <button class="tb-btn dark" id="csAddBtn" onclick="openPriority()">+ Flag Priority</button>
         </div>
         <div class="panel" style="margin-bottom:16px">
@@ -10702,7 +10702,7 @@ const NAV_SECTIONS = {
   billing: [
     { section: 'OPERATIONS', items: [
       {id:'live',    icon:'live',label:'Live Room'},
-      {id:'cs',      icon:'spreadsheet',label:'Important Spreadsheet'},
+      {id:'cs',      icon:'spreadsheet',label:'Important List'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
     // Client-requested (2026-09-01, urgent): "billing" (Leithan's real
@@ -10750,7 +10750,7 @@ const NAV_SECTIONS = {
   cs: [
     { section: 'OPERATIONS', items: [
       {id:'live',    icon:'live',label:'Live Room'},
-      {id:'cs',      icon:'spreadsheet',label:'Important Spreadsheet'},
+      {id:'cs',      icon:'spreadsheet',label:'Important List'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
     ]},
     { section: 'RECORDS', items: [
@@ -10759,7 +10759,7 @@ const NAV_SECTIONS = {
     ]},
   ],
 };
-const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important Spreadsheet',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',techkpi:'Tech Activity',scanship:'Scan to Ship',seriallookup:'Lookup',replacements:'Replacements'};
+const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'Client History',billing:'Billing Log',users:'Team Management',recharge:'Recharge Sheet',repair:'Repair / MTS Log',audit:'Audit Log',tickets:'Tickets',cs:'Important List',voids:'Voids & Corrections',kpidash:'KPI Dashboard',kpihistory:'KPI History',techkpi:'Tech Activity',scanship:'Scan to Ship',seriallookup:'Lookup',replacements:'Replacements'};
 
 // ── Who sees which tabs (Isaac 2026-10-16) ──────────────────────────────────
 // user_tab_access (migration 86): per person, hidden_tabs removes menu items, extra_tabs adds menu items their role does not have, can_manage marks who may change it.
@@ -12825,7 +12825,7 @@ function buildFinalQcDetailHtml(r) {
     // buildJobIntakeHtml's own note already documents. Shown once, not
     // duplicated under a second heading that would just repeat it.
     jiField('Taylor Intake Notes / Reported Issue', (() => { const n = splitTicketNotes(r); return noteHtml(n.legacy ? n.tech : n.checkIn); })()),
-    jiField('Flagged', alert ? 'Important Spreadsheet' + (alert.reason ? ` — ${alert.reason}` : '') : ''),
+    jiField('Flagged', alert ? 'Important List' + (alert.reason ? ` — ${alert.reason}` : '') : ''),
   ].join('');
   const workPerformedLabel = (WORK_PERFORMED_OPTIONS.find(o => o.value === r.work_performed)||{}).label || (r.work_done ? '' : '');
   const techRows = [
@@ -13088,7 +13088,12 @@ async function renderLiveRoom() {
   const taylorId = techNameToId('Taylor');
   const rangeStartDay = liveRangeStart(liveRange);
   const receivedToday = APP.data.service.filter(r => historyIsLive(r) && r.checked_in_at && nyDateFromTs(r.checked_in_at) >= rangeStartDay && r.checked_in_by === taylorId).length;
-  const completedInRange = completedRows.filter(r => historyIsLive(r) && nyDateFromTs(r.work_completed_at) >= rangeStartDay).length;
+  const completedInRangeRows = completedRows.filter(r => historyIsLive(r) && nyDateFromTs(r.work_completed_at) >= rangeStartDay);
+  const completedInRange = completedInRangeRows.length;
+  // Wait, repair and turnaround follow the Day / Week / Month strip too (Isaac 2026-11-15): the jobs finished in the range.
+  const rGrab = completedInRangeRows.filter(r => r.grabbed_at);
+  const avgDays = (rows, fn) => rows.length ? (rows.reduce((a, r) => a + fn(r), 0) / rows.length).toFixed(1) + ' days' : '\u2014';
+  const rWait = avgDays(rGrab, r => businessDaysBetweenTs(r.checked_in_at, r.grabbed_at)), rRepair = avgDays(rGrab, r => businessDaysBetweenTs(r.grabbed_at, r.work_completed_at)), rTurn = avgDays(completedInRangeRows, turnaroundOf);
   // Client-requested (2026-08-24, replacing the 2026-08-16 definition
   // above): "the 38 [everything Taylor's checked in, unshipped] -- but
   // only count backlog, ooo, in progress, and what she's checked in that
@@ -13141,17 +13146,16 @@ async function renderLiveRoom() {
   const miniKpi = (cls, val, label, formula) => `<div class="kpi-mini ${cls}"><div class="kpi-mini-v">${val}</div><div class="kpi-mini-l">${label}</div>${formula ? `<div class="kpi-mini-f">${formula}</div>` : ''}</div>`;
   document.getElementById('liveKpisCompact').innerHTML =
     miniKpi('mini-warning', oldestWaitingLabel, 'Oldest Waiting Applicator', 'longest any Ready Queue unit has been waiting since check-in') +
-    miniKpi('', avgWaitTime, 'Avg Wait Before Pickup', 'check-in \u2192 a tech grabbing it, working days') +
+    miniKpi('', rWait, 'Avg Wait Before Pickup ' + LIVE_RANGE_TITLE[liveRange], 'check-in \u2192 a tech grabbing it, working days, jobs finished ' + LIVE_RANGE_LABEL[liveRange]) +
     (cartsReady() ? miniKpi('mini-warning', (() => { const a = cartsAvgWaitMs(); return a == null ? '\u2014' : fmtWaitDur(a); })(), 'Avg Wait On Carts', 'service completed \u2192 sent to Final QC, last 90 days') : '') +
-    miniKpi('mini-purple', avgRepairTime, 'Avg Repair Time', 'grabbed \u2192 work finished, working days') +
+    miniKpi('mini-purple', rRepair, 'Avg Repair Time ' + LIVE_RANGE_TITLE[liveRange], 'grabbed \u2192 work finished, working days, jobs finished ' + LIVE_RANGE_LABEL[liveRange]) +
     miniKpi('mini-success', receivedToday, 'Received ' + LIVE_RANGE_TITLE[liveRange], 'units Taylor checked in ' + LIVE_RANGE_LABEL[liveRange]) +
     miniKpi('mini-success', completedInRange, 'Completed ' + LIVE_RANGE_TITLE[liveRange], 'work finished ' + LIVE_RANGE_LABEL[liveRange]) +
     miniKpi('mini-warning', currentBacklog, 'Current Backlog', 'Checked In + TRT Stock + Needs Sorting + Credit Hold') +
     miniKpi('mini-warning', customerBacklog, 'Customer Backlog', 'Checked In only \u2014 part of Current Backlog, not extra') +
     miniKpi('mini-warning', totalBacklog, 'Total Backlog', 'Checked In + TRT Stock not yet refurbed + Needs Sorting') +
     miniKpi('mini-success', fpyToday, 'First Pass Yield', 'shipped without ever failing Final QC \u00f7 all QC\u2019d') +
-    miniKpi('', avgTurnaroundToday, 'Avg Turnaround Today', 'check-in \u2192 work finished, working days') +
-    miniKpi('', avgTurnaroundWeek, 'Avg Turnaround This Week', 'same, for everything finished since Sunday');
+    miniKpi('', rTurn, 'Avg Turnaround ' + LIVE_RANGE_TITLE[liveRange], 'check-in \u2192 work finished, working days, jobs finished ' + LIVE_RANGE_LABEL[liveRange]);
 
   orderFeedCache = await api('list_service_open');
   renderOrderFeedBody();
@@ -14150,7 +14154,7 @@ function renderReadyQueueBody() {
         const addedOn = flagAlert && flagAlert.timestamp ? (() => { const p = nyDateFromTs(flagAlert.timestamp).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); })() : '';
         const addedByBadge = flagAlert && flagAlert.created_by ? `<span class="rr-added-by" style="margin-left:6px;font-size:11px;color:var(--muted)">added by ${escapeHtml(flagAlert.created_by)}${addedOn ? ' on ' + escapeHtml(addedOn) : ''}</span>` : '';
         const daysInBadge = daysIn == null ? '' : `<span style="margin-left:6px;font-weight:700;${daysIn>=3?'color:var(--danger)':'color:var(--muted)'}">${daysIn}d in</span>`;
-        return `<div class="ready-row" style="${isFlagged?'background:var(--flag-s);border-left:3px solid var(--danger);':''}" title="${isFlagged?'Also in Important Spreadsheet':''}" onclick="showJobIntakeDetails('${r.request_id}')">
+        return `<div class="ready-row" style="${isFlagged?'background:var(--flag-s);border-left:3px solid var(--danger);':''}" title="${isFlagged?'Also in Important List':''}" onclick="showJobIntakeDetails('${r.request_id}')">
           <span class="dot ${dc}"></span>
           <div class="rr-body">
             <div class="rr-name">${r.clinic||'Unknown'}</div>
@@ -14354,7 +14358,7 @@ function buildJobIntakeHtml(r) {
   // renderReadyQueueBody already highlights the row for), and Credit Hold.
   const alert = r.app_sn ? (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === r.app_sn.toUpperCase()) : null;
   const disposition = [];
-  if (alert) disposition.push('Flagged in Important Spreadsheet' + (alert.reason ? ` — ${alert.reason}` : ''));
+  if (alert) disposition.push('Flagged in Important List' + (alert.reason ? ` — ${alert.reason}` : ''));
   if (r.status === 'Credit Hold') disposition.push('Credit Hold');
   // work_done is normally still blank at this pre-claim stage (it's set
   // once a tech actually works the job) -- shown here only for the real
@@ -16345,7 +16349,7 @@ function importantUnitNow(sn) {
 function importantItemsFor(userId) { return (APP.data.priorityAlerts || []).filter(a => a && !a.resolved && userId && a.picked_up_by_id === userId); }
 function importantRowHtml(a) {
   const r = importantUnitNow(a.app_sn);
-  const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') : '<span style="color:var(--muted)">Not in the building yet</span>';
+  const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') : '<span style="color:var(--muted)">Not received yet</span>';
   const when = a.timestamp ? nyDateFromTs(a.timestamp) : '';
   return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger)"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span></div>'
     + '<div class="rr-meta">' + where + '</div>'
@@ -16558,7 +16562,7 @@ async function renderActiveJobs() {
 
     return `<div class="job-card" id="jcard-${r.request_id}"${isFlagged ? ' style="background:var(--flag-s);border-left:3px solid var(--danger)"' : ''}>
       ${qcFailMatch ? `<div class="alert-strip">${ICONS.alertTriangle} QC FAILED — ${escapeHtml(qcFailMatch[1])}</div>` : ''}
-      ${isFlagged ? `<div class="alert-strip">${ICONS.alertTriangle} Also flagged in Important Spreadsheet${flagReason ? ' — '+flagReason : ''}</div>` : ''}
+      ${isFlagged ? `<div class="alert-strip">${ICONS.alertTriangle} Also flagged in Important List${flagReason ? ' — '+flagReason : ''}</div>` : ''}
       <div class="job-card-hd" onclick="toggleJobCard('${r.request_id}')">
         <span class="dot ${r.status==='In Progress'?'dy':'dg'}"></span>
         <div class="jb">
@@ -16838,7 +16842,7 @@ async function renderActiveJobs() {
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
-            <input class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." value="${r.tech_notes||''}">
+            <textarea class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." rows="3" style="min-height:72px;resize:vertical;font-family:var(--mono);line-height:1.4">${r.tech_notes||''}</textarea>
           </div>
           <div class="wip-field">
             <div class="wip-label">Provider Form Link</div>
@@ -23892,6 +23896,15 @@ function setAuditFilter(btn, f) {
   renderAuditLog();
 }
 
+// The clinic the entry's job is attached to right now (Isaac 2026-11-15): a TRT Stock or MTS record keeps showing that until it is assigned to someone else.
+function auditClinicFor(e) {
+  try {
+    const rows = APP.data.service || [];
+    let r = e.request_id ? rows.find(x => x.request_id === e.request_id) : null;
+    if (!r && e.app_sn) { const s = String(e.app_sn).toUpperCase(); r = rows.filter(x => String(x.app_sn || '').toUpperCase() === s).sort((x, y) => String(y.checked_in_at || '').localeCompare(String(x.checked_in_at || '')))[0]; }
+    return r ? plainText(r.clinic) : '';
+  } catch (err) { return ''; }
+}
 async function renderAuditLog(append=false) {
   if (!append) await refreshAuditLog(false); // append=true means loadMoreAuditLog already fetched — don't reset to page 1
   const D = APP.data;
@@ -23929,6 +23942,7 @@ async function renderAuditLog(append=false) {
         }).replace(',','');
         const ids = [
           e.app_sn ? `<span class="ref">${escapeHtml(e.app_sn)}</span>` : '',
+          auditClinicFor(e) ? `<span style="color:var(--muted)">${escapeHtml(auditClinicFor(e))}</span>` : '',
         ].filter(Boolean).join(' · ');
         return `<div class="audit-row${e.category==='void'?' flagged':''}" style="padding:8px 12px">
           <div class="audit-ts">${ts}</div>
@@ -25809,6 +25823,18 @@ function generateMtsPdf(sheet) {
   const d = s.data||{};
   const steps = s.steps||{};
   const isS = (s.series||'OW100S') === 'OW100S';
+  // Rules from Isaac 2026-11-15 for what the sheet says, taken from the job it belongs to:
+  //  * a TRT Stock unit (refurbed, or used as a clinic's replacement) shows TRT Stock as the customer, never the clinic;
+  //  * the remaining shots on levels 10 and 16 are the actual shot count (the same number on both) unless someone typed their own;
+  //  * replacing the electrode is routine, not a defect: Defect = Yes only when another part was replaced, and those parts are listed.
+  const _job = (APP.data.service || []).find(r => s.request_id && r.request_id === s.request_id) || null;
+  const _isStock = !!_job && (clinicIsTrtStock(_job.clinic) || (() => { try { const n = stockUnitStatusNote(_job); return !!n && n.label === 'Used for replacement'; } catch (e) { return false; } })());
+  const rsCustomer = _isStock ? 'TRT Stock' : (s.clinic || d.customer || '—');
+  const _shots = String(_job ? plainText(_job.shock_actual) : '').replace(/[^0-9,.]/g, '').trim();
+  const rsL10 = d.rsLvl10 || d.rsLvl16 || _shots, rsL16 = d.rsLvl16 || d.rsLvl10 || _shots;
+  const _defectParts = _job ? String(plainText(_job.parts_replaced) || '').split(/[,;|]/).map(x => x.trim()).filter(x => x && !/^(elec?tr?ode|electode)[-s]?replaced$/i.test(x) && !/^no[-s]problem[-s]found$/i.test(x)) : [];
+  const rsDefectYes = _job ? _defectParts.length > 0 : d.rsDefect === 'Yes — repair form required';
+  const rsDefectText = _defectParts.map(x => x.replace(/-/g, ' ')).join(', ');
   const tech = s.tech || APP.session?.name || '—';
   const today = new Date().toLocaleDateString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',year:'numeric'});
 
@@ -25992,7 +26018,7 @@ function generateMtsPdf(sheet) {
 
       <!-- Step 3 -->
       <tr>
-        <td><b>3.&nbsp;&nbsp;Customer:</b> &nbsp; <b>${s.clinic || d.customer || '—'}</b></td>
+        <td><b>3.&nbsp;&nbsp;Customer:</b> &nbsp; <b>${rsCustomer}</b></td>
         ${sig(3)}
       </tr>
 
@@ -26000,8 +26026,8 @@ function generateMtsPdf(sheet) {
       <tr>
         <td>
           <b>4.&nbsp;&nbsp;Remaining shots of returned electrode on levels 10 and 16.</b><br>
-          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Remaining shots Level 10 : <span style="display:inline-block;min-width:100px;border-bottom:1px solid #999"> <b>${d.rsLvl10||''}</b> </span><br>
-          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Remaining shots Level 16 : <span style="display:inline-block;min-width:100px;border-bottom:1px solid #999"> <b>${d.rsLvl16||''}</b> </span>
+          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Remaining shots Level 10 : <span style="display:inline-block;min-width:100px;border-bottom:1px solid #999"> <b>${rsL10||''}</b> </span><br>
+          &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Remaining shots Level 16 : <span style="display:inline-block;min-width:100px;border-bottom:1px solid #999"> <b>${rsL16||''}</b> </span>
         </td>
         ${sig(4)}
       </tr>
@@ -26101,10 +26127,10 @@ function generateMtsPdf(sheet) {
       <tr>
         <td>
           <b>8.</b> &nbsp; Defect detected, repair necessary: &nbsp;
-          Yes <span style="display:inline-block;width:10px;height:10px;border:1.5px solid #444;position:relative;vertical-align:middle">${d.rsDefect==='Yes — repair form required'?'<span style="position:absolute;top:-3px;left:0;font-size:11px;line-height:1">✓</span>':''}</span>
-          &nbsp;&nbsp; No <span style="display:inline-block;width:10px;height:10px;border:1.5px solid #444;position:relative;vertical-align:middle">${d.rsDefect!=='Yes — repair form required'?'<span style="position:absolute;top:-3px;left:0;font-size:11px;line-height:1">✓</span>':''}</span>
+          Yes <span style="display:inline-block;width:10px;height:10px;border:1.5px solid #444;position:relative;vertical-align:middle">${rsDefectYes?'<span style="position:absolute;top:-3px;left:0;font-size:11px;line-height:1">✓</span>':''}</span>
+          &nbsp;&nbsp; No <span style="display:inline-block;width:10px;height:10px;border:1.5px solid #444;position:relative;vertical-align:middle">${!rsDefectYes?'<span style="position:absolute;top:-3px;left:0;font-size:11px;line-height:1">✓</span>':''}</span>
           <br>
-          Defect: <span style="display:inline-block;min-width:300px;border-bottom:1px solid #999">${d.rsDefectDesc||'………………………………………………………….'}</span><br>
+          Defect: <span style="display:inline-block;min-width:300px;border-bottom:1px solid #999">${rsDefectYes ? (rsDefectText || d.rsDefectDesc || '') : (_job ? '' : d.rsDefectDesc||'')}${(rsDefectYes && (rsDefectText || d.rsDefectDesc)) || (!rsDefectYes && !_job && d.rsDefectDesc) ? '' : '………………………………………………………….'}</span><br>
           <span style="font-size:7.5px;font-style:italic">A service report must always be written when a repair is performed!</span><br>
           <span style="font-size:7px;color:#555">MTS_OW100_SM-SR_Service-Report-Applicator_E_</span>
         </td>

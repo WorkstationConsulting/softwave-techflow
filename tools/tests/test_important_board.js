@@ -63,7 +63,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     as('u-l'); renderImportantSpreadsheetBody(T); out.leithanRows = document.querySelectorAll('#bT tr').length; out.leithanClaim = /Claim/.test(document.getElementById('bT').innerHTML); out.leithanAdd = document.getElementById('csAddBtn').style.display !== 'none'; out.leithanNav = NAV_SECTIONS.billing.some(sec => sec.items.some(i => i.id === 'cs'));
     // 4. a technician sees only what is assigned to them, with where the unit is now
     as('u-a'); renderImportantSection(); const secA = document.getElementById('importantSection').innerHTML;
-    out.techA = { alpha: /OP155990601/.test(secA) && /Alpha Clinic[^<]*In Progress/.test(secA), notHere: /OP155777001/.test(secA) && /Not in the building yet/.test(secA), reason: /REPLACING APP NOT HERE/.test(secA), other: /OP155888001/.test(secA) || /OP155990602/.test(secA) };
+    out.techA = { alpha: /OP155990601/.test(secA) && /Alpha Clinic[^<]*In Progress/.test(secA), notHere: /OP155777001/.test(secA) && /Not received yet/.test(secA), reason: /REPLACING APP NOT HERE/.test(secA), other: /OP155888001/.test(secA) || /OP155990602/.test(secA) };
     out.adminView = /OP155888001/.test(importantAdminHtml('Tech B')) && !/OP155990601/.test(importantAdminHtml('Tech B'));
     // 5. Active Jobs: the unit on the board is light red
     as('u-a'); await renderActiveJobs(); const card = document.getElementById('jcard-SW-B1'); out.redCard = !!card && /flag-s/.test(card.getAttribute('style') || '');
