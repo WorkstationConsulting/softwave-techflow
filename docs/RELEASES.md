@@ -62,3 +62,6 @@ To put any of these on production: build it as its own small patch on the curren
 | 2026-10-22 | Migration 87 applied (clinic replaced stock) |
 
 Known load drivers found while investigating (cumulative since the stats reset 115 days earlier, not a single day): the full working-set reload every 90 seconds on every visible desk; the Replacements view query (about 0.3 s, 58,000 calls); the Audit Log screen's paged reads (every 8 seconds while open); and the realtime change feed. The live push between desks is what keeps every desk current instantly; the 90-second reload is only a safety net.
+
+## 2026-11-15a
+TRT Stock select and move to Needs Work/Review (admins only). Deployment dpl_G9tQNpK38ehnVjxTwYuKTJXEMncb, file sha ea7ae705eb66; previous (rollback) dpl_7L3sZENJ3an9UVgS731463YAdMxj. Scripts: tools/deploy/make_trt_select.js, deploy_prod_20261115a.js, rollback_prod_20261115a.js.
