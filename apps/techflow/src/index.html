@@ -3060,6 +3060,7 @@ th,
     <div class="modal-hd"><div class="modal-title">Has it already been replaced?</div><button class="close-btn" onclick="rtsReplacedCancel()">✕</button></div>
     <div class="modal-body">
       <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:10px">This unit is going into TRT Stock. If the clinic was already sent a replacement, enter the serial that replaced it. It is only recorded in the Awaiting Original Return list.</div>
+      <div id="rtsReplHint" style="display:none;margin:0 0 10px;padding:8px 10px;border-radius:var(--r-sm);background:var(--flag-s);font-size:12px;line-height:1.5"></div>
       <label style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="radio" name="rtsRepl" id="rtsReplYes" onchange="document.getElementById('rtsReplSnWrap').style.display=''"> Yes, it was replaced</label>
       <div id="rtsReplSnWrap" style="display:none;margin:0 0 8px 22px"><input class="fi" id="rtsReplSn" placeholder="Serial that replaced it" autocomplete="off" style="text-transform:uppercase"><input class="fi" id="rtsReplClinic" placeholder="Clinic name" autocomplete="off" style="margin-top:6px"></div>
       <label style="display:flex;gap:8px;align-items:center"><input type="radio" name="rtsRepl" id="rtsReplNo" onchange="document.getElementById('rtsReplSnWrap').style.display='none'"> No / N/A</label>
@@ -3648,7 +3649,6 @@ th,
                setSub target, DB status string) is untouched, same
                display-only rename pattern as RTS -> TRT Stock earlier. -->
           <div class="stab" id="stabBacklog" style="display:none" onclick="setSub(this,'sub-backlog')">Held Units <span class="stab-badge" id="backlogTabCount">0</span></div>
-          <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
           <!-- Client-requested (2026-09-10 pt 2, Isaac): Taylor gets a
                dedicated Credit Hold tab (she can technically see it via the
                Held tab's filter, but she wanted the same standalone visual
@@ -3665,6 +3665,7 @@ th,
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important List</div>
           <div class="stab" id="stabCreditHold" style="display:none" onclick="setSub(this,'sub-credithold')">Credit Hold <span class="stab-badge" id="creditHoldTabCount">0</span></div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
+          <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -4144,6 +4145,13 @@ th,
         </div>
 
         <div class="subview" id="sub-rtsbill">
+          <div class="panel" style="margin-bottom:14px" id="replacedStockPanel">
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Awaiting Original Return</span><span class="p-meta">Replacement issued; original applicator not yet received</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
+              <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
+            </div>
+            <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
+          </div>
           <div class="panel">
             <div class="p-hd">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock</span><span class="p-meta">waiting for the provider sheet · add the link, then bill</span><span class="p-meta mono" style="font-size:11px" id="rtsBillCount">0</span></div>
@@ -4154,13 +4162,6 @@ th,
           <div class="panel" style="margin-top:14px">
             <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock history</span><span class="p-meta">the 100 newest · click a row for the details</span></div></div>
             <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th><th>Provider sheet</th></tr></thead><tbody id="rtsHistBody"></tbody></table></div>
-          </div>
-          <div class="panel" style="margin-top:14px" id="replacedStockPanel">
-            <div class="p-hd">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Awaiting Original Return</span><span class="p-meta">Replacement issued; original applicator not yet received</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
-              <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
-            </div>
-            <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
           </div>
         </div>
 
@@ -14638,7 +14639,7 @@ function renderImportantSpreadsheetBody(t) {
       <td class="mono" style="font-size:11px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
       <td>${dateCell}</td>
       <td style="font-size:11px">${a.app_type||'—'}</td>
-      <td class="mono">${a.app_sn||'—'}${a.reason ? `<div style="font-family:inherit;font-size:10px;color:var(--muted);margin-top:2px">${a.reason}</div>` : ''}</td>
+      <td class="mono" style="cursor:pointer" title="Click for the details" onclick="importantShowDetails('${a.alert_id}')">${a.app_sn||'—'}${a.reason ? `<div style="font-family:inherit;font-size:10px;color:var(--muted);margin-top:2px">${a.reason}</div>` : ''}</td>
       <td>${clinicCell}</td>
       <td>${addrCell}</td>
       <td>${isAdmin ? `<select class="fi" style="padding:3px 6px;font-size:11px;width:150px" onchange="saveImportantPriority('${a.alert_id}', this.value)">${Object.keys(PRIORITY_TO_DB).map(p => `<option${p === a.priority_set ? ' selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>` : priorityBadge(a.priority_set)}</td>
@@ -16375,9 +16376,24 @@ function importantRowHtml(a) {
   const r = importantUnitNow(a.app_sn);
   const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') : '<span style="color:var(--muted)">Not received yet</span>';
   const when = a.timestamp ? nyDateFromTs(a.timestamp) : '';
-  return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger)"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span></div>'
+  return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger);cursor:pointer" title="Click for the details" onclick="importantShowDetails(\'' + jsAttr(a.alert_id) + '\')"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span></div>'
     + '<div class="rr-meta">' + where + '</div>'
     + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">' + (a.clinic ? a.clinic + ' \u00b7 ' : '') + 'Added ' + escapeHtml(when) + (a.created_by ? ' by ' + escapeHtml(a.created_by) : '') + '</div></div></div>';
+}
+function importantShowDetails(alertId) {
+  const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a) return;
+  const r = importantUnitNow(a.app_sn);
+  const row = (k, v) => '<div style="display:flex;gap:10px;padding:4px 0;font-size:13px"><div style="width:130px;flex-shrink:0;color:var(--muted)">' + k + '</div><div style="flex:1;min-width:0;word-break:break-word">' + (v === '' || v == null ? '<span style="color:var(--faint)">\u2014</span>' : v) + '</div></div>';
+  const old = document.getElementById('importantDetailBg'); if (old) old.remove();
+  const bg = document.createElement('div'); bg.id = 'importantDetailBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
+  bg.innerHTML = '<div class="modal-card" style="width:480px;max-width:94vw"><div class="modal-hd"><div class="modal-title">' + escapeHtml(a.app_sn || 'No serial yet') + '</div><button type="button" class="close-btn" id="idClose">\u2715</button></div><div class="modal-body">'
+    + row('Reason', a.reason) + row('Clinic', a.clinic) + row('App type', escapeHtml(a.app_type || '')) + row('Shipping priority', escapeHtml(a.priority_set || '')) + row('Cartridges', escapeHtml(a.cart_count || '')) + row('Ship to', a.shipping_address)
+    + row('Where it is now', r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') : 'Not received yet')
+    + row('Assigned to', escapeHtml(a.picked_up_by || '')) + row('Added', escapeHtml(a.timestamp ? nyDateFromTs(a.timestamp) : '') + (a.created_by ? ' by ' + escapeHtml(a.created_by) : ''))
+    + '</div><div class="modal-foot"><button type="button" class="btn-g" id="idDone" style="margin:0;flex:1">Close</button></div></div>';
+  document.body.appendChild(bg);
+  bg.addEventListener('click', (e) => { if (e.target === bg) bg.remove(); });
+  bg.querySelector('#idClose').onclick = () => bg.remove(); bg.querySelector('#idDone').onclick = () => bg.remove();
 }
 function importantSectionHtml(userId) {
   const items = importantItemsFor(userId);
@@ -20846,6 +20862,13 @@ function openRtsReplacedAsk(onContinue, prefix) {
   const w = document.getElementById('rtsReplSnWrap'); if (w) w.style.display = 'none'; const sn = document.getElementById('rtsReplSn'); if (sn) sn.value = '';
   // "Clinic name" (Isaac 2026-11-02): filled in with the clinic typed on the check-in form; she can change it.
   const rc = document.getElementById('rtsReplClinic'); if (rc) { const typed = prefix ? (document.getElementById(prefix + 'Clinic')?.value || '').trim() : ''; rc.value = (typed && !clinicIsTrtStock(typed)) ? typed : ''; }
+  const hint = document.getElementById('rtsReplHint'); if (hint) { hint.style.display = 'none'; hint.textContent = ''; }
+  const wait = waitingOriginalFor(rc ? rc.value : '');
+  if (wait && hint) {
+    hint.textContent = 'We are waiting on the original from ' + (wait.received_from_clinic || wait.replaced_clinic) + ': we sent them ' + wait.replaced_by_serial + (wait.created_at ? ' on ' + nyDateFromTs(wait.created_at) : '') + '. If this is that unit, leave Yes ticked; otherwise change it.';
+    hint.style.display = '';
+    const y = document.getElementById('rtsReplYes'); if (y) y.checked = true; const w2 = document.getElementById('rtsReplSnWrap'); if (w2) w2.style.display = ''; const s2 = document.getElementById('rtsReplSn'); if (s2) s2.value = wait.replaced_by_serial;
+  }
   document.getElementById('rtsReplacedModal').classList.add('show');
 }
 function rtsReplacedCancel() { rtsReplacedPending = null; rtsReplacedInfo = null; closeModal('rtsReplacedModal'); }
@@ -21084,6 +21107,22 @@ async function saveReplacedSerial(rowId) {
   if (error) { toast(friendlyError(error, 'Could not save the serial')); return; }
   toast('Serial saved'); renderReplacedStockTab();
 }
+// Waiting on the original (Isaac 2026-11-15): every job sent out as REPLACEMENT FOR APP NOT HERE shows here with the clinic's serial as "Not known yet" and the serial we sent,
+// until a row in clinic_replaced_stock records the original coming back against that same serial we sent. Read only: nothing is written to show this list.
+// From WAITING_ORIGINAL_FROM on; older jobs are not listed (there are about 290 and no record of which originals already came back).
+const WAITING_ORIGINAL_FROM = '2026-11-15';
+function waitingOriginalRows(have) {
+  const done = new Set((have || []).map(x => String(x.replaced_by_serial || '').toUpperCase()).filter(Boolean));
+  return (APP.data.service || []).filter(r => r && historyIsLive(r) && String(r.work_done || '').toUpperCase() === 'REPLACEMENT FOR APP NOT HERE' && r.replacement_sn && r.checked_in_at && nyDateFromTs(r.checked_in_at) >= WAITING_ORIGINAL_FROM && !done.has(String(r.replacement_sn).toUpperCase()))
+    .map(r => ({ id: 'w-' + r.request_id, _derived: true, received_from_clinic: plainText(r.clinic), received_serial: null, replaced_by_serial: String(r.replacement_sn).toUpperCase(), replaced_clinic: plainText(r.clinic), _by: r.technician || '', created_at: r.work_completed_at || r.checked_in_at }));
+}
+// The one we are waiting on for a clinic (used when Taylor checks in a returned unit and types the clinic).
+function waitingOriginalFor(clinic) {
+  const c = String(clinic || '').trim().toLowerCase(); if (!c) return null;
+  const have = (typeof replacedStockRows !== 'undefined' && replacedStockRows) || [];
+  const all = waitingOriginalRows(have).concat(have.filter(x => !x.received_serial && x.replaced_by_serial));
+  return all.find(x => String(x.received_from_clinic || x.replaced_clinic || '').trim().toLowerCase() === c) || null;
+}
 async function renderReplacedStockTab() {
   const body = document.getElementById('replacedStockBody'); if (!body) return;
   const q = (document.getElementById('replacedStockSearch')?.value || '').trim().toLowerCase();
@@ -21092,9 +21131,9 @@ async function renderReplacedStockTab() {
   if (error) { replacedStockRows = []; body.innerHTML = '<tr><td colspan="6" class="empty-state compact">This list needs one database step (migration 87) before it can show anything.</td></tr>'; if (countEl) countEl.textContent = '—'; return; }
   replacedStockRows = data || [];
   const rq = rtsSearchQ();
-  const rows = replacedStockRows.filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q))).filter(r => !rq || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => String(v || '').toLowerCase().includes(rq)));
-  if (countEl) countEl.textContent = String(replacedStockRows.length);
-  body.innerHTML = rows.length ? rows.map(r => '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) + ' <a href="#" data-rid="' + escapeHtml(String(r.id)) + '" style="font-size:11px" onclick="editReplacedSerial(&quot;' + jsAttr(String(r.id)) + '&quot;);return false">Edit</a>' : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
+  const rows = waitingOriginalRows(replacedStockRows).concat(replacedStockRows).filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q))).filter(r => !rq || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => String(v || '').toLowerCase().includes(rq)));
+  if (countEl) countEl.textContent = String(replacedStockRows.length + waitingOriginalRows(replacedStockRows).length);
+  body.innerHTML = rows.length ? rows.map(r => r._derived ? '<tr style="background:var(--flag-s)"><td>' + escapeHtml(r.received_from_clinic || '\u2014') + '</td><td><span style="color:var(--muted)">Not known yet</span></td><td class="mono">' + escapeHtml(r.replaced_by_serial) + '</td><td>' + escapeHtml(r.replaced_clinic || '\u2014') + '</td><td>' + escapeHtml(r._by) + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>' : '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) + ' <a href="#" data-rid="' + escapeHtml(String(r.id)) + '" style="font-size:11px" onclick="editReplacedSerial(&quot;' + jsAttr(String(r.id)) + '&quot;);return false">Edit</a>' : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
 }
 async function submitCheckIn(dest, skipClinicConfirm=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
@@ -27229,6 +27268,7 @@ async function exportAccountingSheet(opts) {
   a.href=url; a.download=`SoftWave_Accounting_${localDateStr()}${rangeSuffix}.csv`; a.click();
   URL.revokeObjectURL(url);
   toast('Accounting export downloaded');
+  try { logAudit('system', 'Accounting export downloaded', rows.length + ' rows \u00b7 ' + (from || 'start') + ' to ' + (to || 'today') + ' \u00b7 ' + (basis === 'qc' ? 'by QC pass' : 'by work completed') + (statusFilter ? ' \u00b7 ' + statusFilter : '') + ' \u00b7 ' + a.download, '', '', APP.session.name); } catch (e) {}
   // "Exported" in the diagnostics summary below reads this same table --
   // record with whatever range was actually used (today, if neither
   // from/to was picked, same fallback the filename already uses).
