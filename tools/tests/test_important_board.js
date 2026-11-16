@@ -67,7 +67,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     await saveImportantPriority('a7', '2-Day'); out.prio = db.find(x => x.alert_id === 'a7').priority_set;
     db.splice(db.findIndex(x => x.alert_id === 'a7'), 1); await refreshPriorityAlerts();
     // the add window: suggestions and Move to Important
-    as('u-cs'); openPriority(); const pc = document.getElementById('prClinic'); pc.value = 'alp'; lkSuggestUpdate(pc); out.suggest = lkSuggestState.items.map(x => x.value + ' | ' + x.sub); lkSuggestPick(0); out.picked = [pc.value, document.getElementById('prSn').value];
+    as('u-cs'); openPriority(); out.restHidden = document.getElementById('prRest').style.display === 'none'; const pc = document.getElementById('prClinic'); document.getElementById('prReasonType').value = 'NEW APPLICATOR'; prReasonChanged(); pc.value = 'alp'; lkSuggestUpdate(pc); out.otherReasonItems = lkSuggestState.items.length; out.restShown = document.getElementById('prRest').style.display !== 'none'; document.getElementById('prReasonType').value = 'REPLACING APP HERE'; prReasonChanged(); lkSuggestUpdate(pc); out.suggest = lkSuggestState.items.map(x => x.value + ' | ' + x.sub); lkSuggestPick(0); out.picked = [pc.value, document.getElementById('prSn').value];
     closeModal('priorityModal'); out.moveBtn = /Move to Important/.test(boardMoveButton('SW-B1')); as('u-a'); out.moveBtnTech = boardMoveButton('SW-B1') === '';
     as('u-cs'); moveToImportant('SW-B2'); out.moved = [document.getElementById('prClinic').value, document.getElementById('prSn').value, document.getElementById('priorityModal').classList.contains('show')]; closeModal('priorityModal');
     // 3. Final QC (billing): sees the whole board, no Claim
@@ -106,6 +106,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.grab === true, 'assigning an entry whose unit is in the Ready Queue puts the job into that technician Active Jobs');
   ok(r.prio === '2_day', 'an admin can change the shipping priority: ' + r.prio);
   ok(r.suggest.length >= 1 && /Alpha Clinic | OP155990601 · In Progress/.test(r.suggest.join('~')) && r.picked[0] === 'Alpha Clinic' && r.picked[1] === 'OP155990601', 'typing a clinic suggests clinic, serial and where it is now; picking fills clinic and serial: ' + JSON.stringify(r.picked));
+  ok(r.restHidden === true && r.restShown === true, 'the reason comes first: the rest of the window appears once a reason is picked');
+  ok(r.otherReasonItems === 0, 'any reason other than replacing app here gets a plain clinic box, no list of apps here');
   ok(r.moveBtn && r.moveBtnTech && r.moved[0] === 'Beta Clinic' && r.moved[1] === 'OP155990602' && r.moved[2], 'Move to Important is offered to admins and customer service, not technicians, and fills the window');
   ok(errs.length === 0, 'no page errors ' + errs.slice(0, 2).join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

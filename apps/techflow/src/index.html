@@ -2716,7 +2716,6 @@ th:first-child { border-radius: 10px 0 0 10px; } th:last-child { border-radius: 
 .tn-link { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font-size: 13.5px; font-family: inherit; cursor: pointer; text-align: left; }
 .tn-link:hover { background: var(--fill); } .tn-link.on { background: var(--navy-s); color: var(--tint-text); font-weight: 600; }
 .tn-link .ni { display: inline-flex; width: 18px; height: 18px; color: var(--muted); }
-@media (max-width: 1180px) { .top-nav { display: none; } }
 /* page chrome (Isaac 2026-11-15): no crumb (the top navigation says where you are), no Live words, room under the top bar, forms centred, one look for notices and rule cards */
 .crumb, .api-status, .ldot { display: none !important; }
 .live-chip { background: transparent; border: 0; padding: 0; font-size: 13px; color: var(--muted); }
@@ -2724,7 +2723,17 @@ th:first-child { border-radius: 10px 0 0 10px; } th:last-child { border-radius: 
 .topbar > div:first-child { justify-self: start; }
 .topbar .tb-right { justify-self: end; gap: 10px; }
 .top-nav { justify-self: center; }
-@media (max-width: 1180px) { .topbar { display: flex; justify-content: space-between; height: 60px; } }
+.topbar { position: relative; }
+.tn-more-panel { right: 32px; top: calc(100% - 6px); }
+@media (max-width: 1180px) {
+  .topbar { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "menu . right" "nav nav nav"; height: auto; padding: 12px 16px 8px; row-gap: 10px; column-gap: 12px; }
+  .topbar > div:first-child { grid-area: menu; }
+  .topbar .tb-right { grid-area: right; }
+  .top-nav { display: flex; grid-area: nav; justify-self: stretch; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .top-nav::-webkit-scrollbar { display: none; }
+  .top-nav .tn-item { flex: 0 0 auto; }
+  .tn-more-panel { right: 16px; left: 16px; width: auto; }
+}
 .page .view { padding-top: 14px; }
 .pg-hd { margin-bottom: 28px; gap: 16px 24px; align-items: center; }
 .tb-btn[style*="width:36px"], .icon-btn-lg { padding: 0 !important; }
@@ -2806,10 +2815,14 @@ td .tb-btn:has(> svg:only-child), .ready-row .tb-btn:has(> svg:only-child), .rr-
 .job-inline-update .inline-delete-job:hover { background: var(--fill); color: var(--text); }
 .job-inline-update .inline-delete-job[onclick^="confirmDeleteActiveJob"] { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 .job-inline-update .inline-actions { flex-wrap: wrap; gap: 10px; margin-top: 4px; padding-top: 18px; border-top: 1px solid var(--border); align-items: flex-start; }
-.inline-save-wrap { flex: 0 1 200px; }
-.inline-done-wrap { flex: 1 1 280px; }
-.inline-save { height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border2); font-size: 13px; }
-.inline-done { height: 40px; border-radius: 999px; }
+.inline-save-wrap { flex: 0 0 auto; }
+.inline-done-wrap { flex: 0 0 auto; margin-left: auto; }
+.job-inline-update .inline-actions { align-items: flex-start; }
+.job-inline-update .inline-actions > .tb-btn { background: var(--surface) !important; color: var(--text) !important; border: 1px solid var(--border2) !important; }
+.job-inline-update .inline-grid:has(> .wip-field textarea[id^="jn-"]) { grid-template-columns: 1fr; }
+.job-inline-update .wip-field:has(> input[id^="jpl-"]) { order: -1; }
+.inline-save { height: 40px; min-width: 150px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--border2); font-size: 13px; }
+.inline-done { height: 40px; min-width: 230px; padding: 0 24px; border-radius: 999px; }
 @media (max-width: 760px) { .job-inline-update { padding: 16px; } .job-inline-update .replacement-cols > .wip-col:first-child > * { grid-column: 1 / -1; } .job-inline-update [id^="jr-"] { column-width: auto; } }
 /* responsive: fluid gutters, a wider cap on very large screens, touch-friendly on phones, short landscape screens */
 .view, #view-live, #view-mywork { padding-left: clamp(14px, 3vw, 32px); padding-right: clamp(14px, 3vw, 32px); }
@@ -3376,6 +3389,8 @@ img, canvas, svg, video { max-width: 100%; }
     <div class="modal-hd"><div class="modal-title">Flag Priority — Customer Call</div><button class="close-btn" onclick="closeModal('priorityModal')">✕</button></div>
     <div class="modal-body">
       <div class="alert-strip">Use this when a customer calls about an urgent need. This bumps the priority on an existing order or creates a new alert.</div>
+      <div class="fg"><label class="fl">Reason *</label><select class="fi" id="prReasonType" onchange="prReasonChanged()"><option value="">Pick a reason...</option><option>HERE</option><option>REPLACING APP HERE</option><option>REPLACING APP NOT HERE</option><option>NEW APPLICATOR</option><option>USED APPLICATOR</option><option>REPLACING APPLICATOR LOST IN TRANSIT</option></select></div>
+      <div id="prRest" style="display:none">
       <div class="fg"><label class="fl">Clinic / SWID</label><input class="fi" id="prClinic" autocomplete="off" placeholder="Type clinic name or SWID..."></div>
       <div class="fg"><label class="fl">App Type (required if SN entered)</label>
         <!-- Client-reported (2026-09-26, Isaac): "you forgot the S in OP155S
@@ -3409,8 +3424,8 @@ img, canvas, svg, video { max-width: 100%; }
       <div class="fg" id="prCartCountWrap" style="display:none"><label class="fl">Cartridge Count</label><input class="fi" id="prCartCount" placeholder="e.g. 2 Blue, 1 Clear"></div>
       <div class="fg"><label class="fl">Shipping Address</label><input class="fi" id="prAddress" placeholder="Where the replacement/expedite ships to..."></div>
       <div class="fg"><label class="fl">Priority Level</label><select class="fi" id="prLevel"><option>Overnight</option><option>Early AM Overnight</option><option>2-Day</option><option>Saturday Delivery</option><option>Pickup</option></select></div>
-      <div class="fg"><label class="fl">Reason *</label><select class="fi" id="prReasonType"><option value="">Pick a reason...</option><option>HERE</option><option>REPLACING APP HERE</option><option>REPLACING APP NOT HERE</option><option>NEW APPLICATOR</option><option>USED APPLICATOR</option><option>REPLACING APPLICATOR LOST IN TRANSIT</option></select></div>
       <div class="fg"><label class="fl">Note (optional)</label><textarea class="note-area" id="prReason" placeholder="Anything else they said..."></textarea></div>
+      </div>
     </div>
     <div class="modal-foot"><button class="btn-p" style="margin:0;flex:1;background:var(--danger)" onclick="submitPriority()">Flag Priority →</button><button class="btn-g" onclick="closeModal('priorityModal')">Cancel</button></div>
   </div>
@@ -10011,7 +10026,7 @@ function init() {
   // 232px sidebar would eat most of the viewport there), and to its normal
   // permanent open state everywhere else -- see the responsive CSS block
   // and toggleSidebar() for how .collapsed drives both behaviors.
-  if (window.innerWidth <= 900 || window.innerWidth > 1180) document.querySelector('.sidebar')?.classList.add('collapsed');
+  document.querySelector('.sidebar')?.classList.add('collapsed');   // the top navigation carries the main places at every width; the grid button opens the full menu
   const quPartsTagsEl = document.getElementById('quPartsTags');
   if (quPartsTagsEl) quPartsTagsEl.innerHTML = repairTagChipsHtml('', 'quPartsTags');
   wireAllStaticAppSnFields();
@@ -11172,7 +11187,7 @@ function renderTopNav(sections) {
     s.appendChild(g); panel.appendChild(s);
   });
   more.onclick = (e) => { e.stopPropagation(); panel.classList.toggle('show'); more.classList.toggle('on', panel.classList.contains('show')); };
-  el.appendChild(more); el.appendChild(panel);
+  el.appendChild(more); (el.parentElement || el).appendChild(panel);
   if (!renderTopNav.bound) { renderTopNav.bound = true; document.addEventListener('click', (e) => { const p = document.getElementById('tnMorePanel'); if (p && p.classList.contains('show') && !p.contains(e.target)) closeTopNavMore(); }); document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTopNavMore(); }); }
   syncTopNav(currentView);
 }
@@ -22078,6 +22093,7 @@ function lkSuggestPick(i) {
   if (input.id === 'vlookupValue') runVlookup(); else if (input.id === 'serialLookupInput') submitSerialLookup(); else if (input.id === 'prClinic' && it.unit) prClinicApply(it.unit);
 }
 function lkSuggestUpdate(input) {
+  if (input.id === 'prClinic' && ((document.getElementById('prReasonType') || {}).value || '') !== 'REPLACING APP HERE') { lkSuggestClose(); return; }
   let kind = input.id === 'prClinic' ? 'unit' : 'both';
   if (input.id === 'vlookupValue') { const f = document.getElementById('vlookupField')?.value; kind = f === 'app_sn' ? 'serial' : f; }
   lkSuggestState = { input, items: lookupSuggestions(kind, input.value), idx: -1 };
@@ -23451,6 +23467,8 @@ function downloadMasterSheetCsv(dataRows) {
 // ══ PRIORITY ═══════════════════════════════════════════════════════════════
 function openPriority() {
   if (!canAddToBoard()) { toast('Entries on the Important board are added by customer service and admins.'); return; }
+  const rt = document.getElementById('prReasonType'); if (rt) rt.value = '';
+  prReasonChanged();
   document.getElementById('priorityModal').classList.add('show');
   togglePriorityCartCount(); togglePriorityHereWrap(); togglePrioritySnOverride();
   const ov = document.getElementById('prSnOverride'); if (ov) ov.checked = false;
@@ -23470,6 +23488,14 @@ function priorityUnitSuggestions() {
 function fillPriorityClinicList() {
   const dl = document.getElementById('prClinicList'); if (!dl) return;
   dl.innerHTML = priorityUnitSuggestions().slice(0, 1500).map(u => '<option value="' + escapeHtml(u.clinic + ' \u00b7 ' + u.sn + ' \u00b7 ' + u.where) + '"></option>').join('');
+}
+// The reason decides what the rest of the window does: only "replacing app here" offers the list of apps that are here; any other reason is a plain clinic name.
+function prReasonChanged() {
+  const v = (document.getElementById('prReasonType') || {}).value || '';
+  const rest = document.getElementById('prRest'); if (rest) rest.style.display = v ? '' : 'none';
+  const c = document.getElementById('prClinic');
+  if (c) c.placeholder = v === 'REPLACING APP HERE' ? 'Start typing: the apps that are here show up...' : 'Type the clinic name or SWID...';
+  try { lkSuggestClose(); } catch (e) {}
 }
 function prClinicApply(hit) {
   const sn = document.getElementById('prSn'); if (sn) sn.value = hit.sn;
@@ -23592,6 +23618,7 @@ async function submitPriority() {
     reason: reasonType + (document.getElementById('prReason').value.trim() ? ' \u2014 ' + document.getElementById('prReason').value.trim() : ''), created_by:APP.session.name});
   if (!result) return;
   ['prClinic','prSn','prType','prHere','prCartCount','prAddress','prReason','prReasonType'].forEach(i => document.getElementById(i).value='');
+  prReasonChanged();
   togglePriorityCartCount();
   togglePriorityHereWrap();
   closeModal('priorityModal');
