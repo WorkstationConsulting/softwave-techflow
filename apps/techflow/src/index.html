@@ -2726,14 +2726,18 @@ th:first-child { border-radius: 10px 0 0 10px; } th:last-child { border-radius: 
 .topbar { position: relative; }
 .tn-more-panel { right: 32px; top: calc(100% - 6px); }
 @media (max-width: 1180px) {
-  .topbar { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "menu . right" "nav nav nav"; height: auto; padding: 12px 16px 8px; row-gap: 10px; column-gap: 12px; }
+  .topbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "menu nav right"; height: 64px; padding: 0 16px; column-gap: 12px; align-items: center; }
   .topbar > div:first-child { grid-area: menu; }
-  .topbar .tb-right { grid-area: right; }
-  .top-nav { display: flex; grid-area: nav; justify-self: stretch; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
-  .top-nav::-webkit-scrollbar { display: none; }
-  .top-nav .tn-item { flex: 0 0 auto; }
+  .topbar .tb-right { grid-area: right; gap: 6px; }
+  .top-nav { grid-area: nav; justify-self: center; max-width: 100%; min-width: 0; overflow: hidden; padding: 3px; }
+  .top-nav .tn-item { flex: 0 0 auto; height: 30px; padding: 0 11px; font-size: 12.5px; }
   .tn-more-panel { right: 16px; left: 16px; width: auto; }
+  #priorityBtn { width: 36px; padding: 0 !important; }
+  #priorityBtn .tb-label-sm { display: none; }
 }
+@media (max-width: 980px) { .top-nav .tn-item:nth-child(5) { display: none; } }
+@media (max-width: 800px) { .top-nav .tn-item:nth-child(4) { display: none; } }
+@media (max-width: 560px) { .top-nav .tn-item:nth-child(3) { display: none; } .topbar { padding: 0 12px; column-gap: 8px; } }
 .page .view { padding-top: 14px; }
 .pg-hd { margin-bottom: 28px; gap: 16px 24px; align-items: center; }
 .tb-btn[style*="width:36px"], .icon-btn-lg { padding: 0 !important; }
@@ -2819,8 +2823,9 @@ td .tb-btn:has(> svg:only-child), .ready-row .tb-btn:has(> svg:only-child), .rr-
 .inline-done-wrap { flex: 0 0 auto; margin-left: auto; }
 .job-inline-update .inline-actions { align-items: flex-start; }
 .job-inline-update .inline-actions > .tb-btn { background: var(--surface) !important; color: var(--text) !important; border: 1px solid var(--border2) !important; }
-.job-inline-update .inline-grid:has(> .wip-field textarea[id^="jn-"]) { grid-template-columns: 1fr; }
-.job-inline-update .wip-field:has(> input[id^="jpl-"]) { order: -1; }
+.job-inline-update .inline-grid:has(> .wip-field textarea[id^="jn-"]) { grid-template-columns: 1fr 1fr; align-items: start; }
+.job-inline-update textarea[id^="jn-"] { min-height: 38px !important; height: 38px; padding: 8px 12px; line-height: 1.4; resize: vertical; field-sizing: content; max-height: 220px; }
+@media (max-width: 760px) { .job-inline-update .inline-grid:has(> .wip-field textarea[id^="jn-"]) { grid-template-columns: 1fr; } }
 .inline-save { height: 40px; min-width: 150px; padding: 0 20px; border-radius: 999px; border: 1px solid var(--border2); font-size: 13px; }
 .inline-done { height: 40px; min-width: 230px; padding: 0 24px; border-radius: 999px; }
 @media (max-width: 760px) { .job-inline-update { padding: 16px; } .job-inline-update .replacement-cols > .wip-col:first-child > * { grid-column: 1 / -1; } .job-inline-update [id^="jr-"] { column-width: auto; } }
@@ -3580,7 +3585,7 @@ img, canvas, svg, video { max-width: 100%; }
         <div class="tb-right">
           <div class="live-chip"><span id="clock">—</span></div>
           <button class="icon-btn-lg" id="themeToggleBtn" onclick="cycleTheme()" title="Switch theme"></button>
-          <button class="tb-btn priority" id="priorityBtn" onclick="openPriority()" style="display:none"><span class="ni-inline"></span>Flag Priority</button>
+          <button class="tb-btn priority" id="priorityBtn" onclick="openPriority()" style="display:none"><span class="ni-inline"></span><span class="tb-label-sm">Flag Priority</span></button>
           <button class="tb-btn tb-icon" onclick="hardRefreshPage()" title="Sync: reloads the page to get the latest version" aria-label="Sync"><span class="ni-inline"></span><span class="tb-label">Sync</span></button>
         </div>
       </div>
@@ -11176,6 +11181,7 @@ function renderTopNav(sections) {
   const picks = (TOP_NAV_PICKS[APP.session.role] || TOP_NAV_PICKS.tech).map(id => items.find(i => i.id === id)).filter(Boolean);
   items.forEach(i => { if (picks.length < 5 && !picks.includes(i)) picks.push(i); });
   el.innerHTML = '';
+  document.querySelectorAll('#tnMorePanel').forEach(p => p.remove());
   picks.forEach(item => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tn-item'; b.dataset.tn = item.id; b.textContent = item.label; b.onclick = topNavTarget(item); el.appendChild(b); });
   const more = document.createElement('button'); more.type = 'button'; more.className = 'tn-item'; more.id = 'tnMoreBtn'; more.textContent = 'More'; more.setAttribute('aria-haspopup', 'true');
   const panel = document.createElement('div'); panel.className = 'tn-more-panel'; panel.id = 'tnMorePanel';
@@ -11193,6 +11199,7 @@ function renderTopNav(sections) {
 }
 function closeTopNavMore() { const p = document.getElementById('tnMorePanel'); if (p) p.classList.remove('show'); const m = document.getElementById('tnMoreBtn'); if (m) m.classList.remove('on'); }
 function syncTopNav(id) {
+  closeTopNavMore();
   document.querySelectorAll('#topNav .tn-item[data-tn]').forEach(b => b.classList.toggle('on', b.dataset.tn === id));
   document.querySelectorAll('#tnMorePanel .tn-link').forEach(b => b.classList.toggle('on', b.dataset.tnl === id));
 }
@@ -17111,7 +17118,7 @@ async function renderActiveJobs() {
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
-            <textarea class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." rows="3" style="min-height:72px;resize:vertical;font-family:var(--mono);line-height:1.4">${r.tech_notes||''}</textarea>
+            <textarea class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." rows="1" style="resize:vertical;font-family:var(--mono)">${r.tech_notes||''}</textarea>
           </div>
           <div class="wip-field">
             <div class="wip-label">Provider Form Link</div>
