@@ -65,3 +65,6 @@ Known load drivers found while investigating (cumulative since the stats reset 1
 
 ## 2026-11-15a
 TRT Stock select and move to Needs Work/Review (admins only). Deployment dpl_G9tQNpK38ehnVjxTwYuKTJXEMncb, file sha ea7ae705eb66; previous (rollback) dpl_7L3sZENJ3an9UVgS731463YAdMxj. Scripts: tools/deploy/make_trt_select.js, deploy_prod_20261115a.js, rollback_prod_20261115a.js.
+
+## 2026-11-16a
+Unit edit pencil and panel on Ready Queue and TRT Stock rows (admins and Ready Queue triagers). Deployment dpl_HQARMqXasfz5EZXjhK3sBSr2YDig, file sha 9b30da1cb8e4; previous (rollback) dpl_G9tQNpK38ehnVjxTwYuKTJXEMncb. Scripts: tools/deploy/make_unit_edit.js, deploy_prod_20261116a.js, rollback_prod_20261116a.js. Test: tools/tests/test_unit_edit_live.js.
