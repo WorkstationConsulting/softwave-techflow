@@ -23536,6 +23536,10 @@ function prClinicPicked() {
   const ty = document.getElementById('prType'); if (ty && hit.type && [...ty.options].some(o => o.value === hit.type || o.textContent === hit.type)) ty.value = hit.type;
   const here = document.getElementById('prHere'); togglePriorityCartCount(); togglePriorityHereWrap(); if (here) here.value = 'yes';
 }
+function unitIsInBuilding(appSn) {
+  const sn = String(appSn || '').trim().toUpperCase();
+  return !!sn && APP.data.service.some(r => (r.app_sn || '').toUpperCase() === sn && !r.voided && !['Shipped', 'Voided', 'Merged', 'To MTS'].includes(r.status));
+}
 // "Move to Important" on a Ready Queue or Waiting on Replacements row: the add window opens with that unit's clinic and serial filled in.
 function boardMoveButton(requestId) {
   if (!canAddToBoard()) return '';
@@ -23631,7 +23635,8 @@ async function submitPriority() {
     // 68) -- a unit sitting there has genuinely been checked in/triaged/
     // worked on, same as one in plain Backlog; excluding it would be a
     // false "not in system" for a unit that legitimately exists.
-    const inBacklog = APP.data.service.some(r => (r.app_sn||'').toUpperCase() === appSn && (r.status === 'Backlog' || r.status === 'Waiting for Replacement'));
+    // Isaac 2026-11-17: a unit in the Ready Queue (Checked In) was refused here although it is plainly in the system. Any open record counts: everything except shipped, voided, merged or out at MTS.
+    const inBacklog = unitIsInBuilding(appSn);
     // Wording matched to Isaac's exact phrasing from the 2026-08-15 call.
     if (!inBacklog) { toast(`${appSn}: Not in system, please find and check in.`); return; }
   }
