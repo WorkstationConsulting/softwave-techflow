@@ -2855,6 +2855,11 @@ img, canvas, svg, video { max-width: 100%; }
 #announceFeed { overflow-wrap: anywhere; word-break: break-word; }
 /* Isaac 2026-11-17: Parts Replaced chips are outlined pills that fill dark with a check when chosen; the field titles on the job form are darker (were too grey) */
 .job-inline-update .wip-label, #view-adhoc .fl, #sub-adhoc .fl { color: var(--text); font-weight: 600; }
+.job-inline-update .inline-grid.inline-grid-3:has(> .wip-field textarea[id^="jn-"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .job-inline-update .inline-grid.inline-grid-3:has(> .wip-field textarea[id^="jn-"]) { grid-template-columns: 1fr; } }
+.job-inline-update .inline-minor { display: flex; align-items: flex-start; gap: 8px; }
+.job-inline-update .inline-minor .inline-delete-job { margin: 0 !important; height: 40px; display: inline-flex; align-items: center; }
+.job-inline-update .inline-grid-3 { margin-bottom: 14px; }
 .parts-pool[hidden] { display: none !important; }
 .job-inline-update [id^="jp-"] { column-width: auto; }
 .parts-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 38px; padding: 0 10px 0 12px; border: 1px solid var(--border2); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
@@ -17176,6 +17181,10 @@ async function renderActiveJobs() {
             <button class="inline-save" id="jsave-${r.request_id}" onclick="saveInlineUpdate('${r.request_id}',false)">Save Update</button>
             <div class="inline-done-label" style="visibility:hidden" aria-hidden="true">·</div>
           </div>
+          <div class="inline-minor">
+            <button type="button" class="inline-delete-job" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
+            <button type="button" class="inline-delete-job" onclick="confirmDeleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job</button>
+          </div>
           <div class="inline-done-wrap">
             <!-- Client-requested (2026-09-03, Isaac): "make TRT Stock...
                  open a button instead of send to Leithan for final QC, let
@@ -17271,9 +17280,6 @@ async function renderActiveJobs() {
                the same position, only the green one has extra text under it. -->
           <button type="button" class="tb-btn" style="align-self:flex-start;flex:0 0 auto;padding:7px 14px;background:var(--navy);color:#fff;border-color:transparent;border-radius:var(--r-sm)" onclick="putBackActiveJob('${r.request_id}')" title="Send this job back to wherever it was grabbed from">↩ Put Back</button>
         </div>
-        <div style="display:flex;justify-content:center">
-          <button type="button" class="inline-delete-job" style="margin:8px 0 0" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
-        </div>
         <!-- Client-requested (2026-08-27, call): back out of the ⋯ overflow
              menu (built earlier the same day) -- Isaac's own call, "add the
              delete job button right below return to ready queue instead of
@@ -17283,9 +17289,6 @@ async function renderActiveJobs() {
              (confirmDeleteActiveJob) is the actual safety net either way,
              so a plain visible line matching Return to Ready Queue's own
              treatment is fine. -->
-        <div style="display:flex;justify-content:center">
-          <button type="button" class="inline-delete-job" style="margin:4px 0 0" onclick="confirmDeleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job</button>
-        </div>
       </div>` : ''}
     </div>`;
   }).join('');
