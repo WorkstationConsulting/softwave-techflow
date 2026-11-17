@@ -9,7 +9,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1200);
   const r = await pg.evaluate(async () => {
     const out = {}; const tick = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    window.toast = () => {};
+    window.toast = () => {}; APP.data.partMeta = { handle: { color: PART_COLORS[0] }, 'motor-board': { color: PART_COLORS[0] } };
     APP.data.repairParts = ['no-problem-found', 'electrode-replaced', 'motor-board', 'push-button-board', 'cable', 'handle'];
     document.body.insertAdjacentHTML('beforeend', '<div class="job-inline-update" style="position:fixed;top:10px;left:10px;width:700px;z-index:700;display:block;background:var(--surface)"><div id="jp-t1">' + repairTagChipsHtml('cable', 'jp-t1') + '</div></div>');
     const chip = t => document.querySelector('#jp-t1 .hf-btn[data-tag="' + t + '"]');
@@ -23,6 +23,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     out.onBg = getComputedStyle(chip('handle')).backgroundColor; out.offBorder = getComputedStyle(chip('motor-board')).borderTopWidth;
     chip('no-problem-found').click(); await tick(); out.afterNpf = getRepairTags('jp-t1');
     chip('motor-board').click(); await tick(); out.afterMotor = getRepairTags('jp-t1');
+    const sig = t => { const c = chip(t), q = getComputedStyle(c, '::before'), k = getComputedStyle(c); return [q.content, q.width, q.height, q.borderTopWidth, q.borderTopLeftRadius, k.backgroundColor, k.color, k.boxShadow, k.fontWeight].join('|'); };
+    out.colorOn = chip('handle').classList.contains('hf-colored') && chip('motor-board').classList.contains('hf-colored'); chip('cable').classList.add('on'); await new Promise(r => setTimeout(r, 500)); out.sameOn = sig('motor-board') === sig('cable'); out.s1 = sig('motor-board'); out.s2 = sig('cable'); out.sameOffBox = sig('handle').split('|').slice(0, 5).join() === sig('push-button-board').split('|').slice(0, 5).join();
     return out;
   });
   ok(r.noDialog, 'no dialog or hidden pool is in the card');
@@ -35,6 +37,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.offBorder === '1px', 'chips are outlined pills');
   ok(r.afterNpf === 'no-problem-found', 'no problem found still clears the others: ' + r.afterNpf);
   ok(r.afterMotor === 'motor-board', 'a real part still clears no problem found: ' + r.afterMotor);
+  ok(r.colorOn && r.sameOn, 'a highlighted part looks exactly like any other once chosen: ' + r.s1 + ' vs ' + r.s2);
+  ok(r.sameOffBox, 'a highlighted part has the same check box as any other');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await pg.evaluate(() => { [...document.body.children].forEach(c => { if (!c.classList.contains('job-inline-update')) c.style.display = 'none'; }); document.querySelector('#jp-t1 .hf-btn[data-tag="cable"]').click(); });
   await pg.waitForTimeout(400); await pg.locator('.job-inline-update').screenshot({ path: 'C:/tmp/parts_inline.png' });
