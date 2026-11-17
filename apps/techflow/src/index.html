@@ -2855,52 +2855,19 @@ img, canvas, svg, video { max-width: 100%; }
 #announceFeed { overflow-wrap: anywhere; word-break: break-word; }
 /* Isaac 2026-11-17: Parts Replaced chips are outlined pills that fill dark with a check when chosen; the field titles on the job form are darker (were too grey) */
 .job-inline-update .wip-label, #view-adhoc .fl, #sub-adhoc .fl { color: var(--text); font-weight: 600; }
-.job-inline-update .inline-grid.inline-grid-3:has(> .wip-field textarea[id^="jn-"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.job-inline-update .inline-grid.inline-grid-3:has(> .wip-field textarea[id^="jn-"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 900px) { .job-inline-update .inline-grid.inline-grid-3:has(> .wip-field textarea[id^="jn-"]) { grid-template-columns: 1fr; } }
 .job-inline-update .inline-minor { display: flex; align-items: flex-start; gap: 8px; }
 .job-inline-update .inline-minor .inline-delete-job { margin: 0 !important; height: 40px; display: inline-flex; align-items: center; }
 .job-inline-update .inline-grid-3 { margin-bottom: 14px; }
-.parts-pool[hidden] { display: none !important; }
-.job-inline-update [id^="jp-"] { column-width: auto; }
-.parts-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 38px; padding: 0 10px 0 12px; border: 1px solid var(--border2); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
-.parts-trigger:hover { background: var(--fill); }
-.parts-trigger:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.parts-trigger .pt-val { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
-.parts-trigger .pt-ph { color: var(--faint); }
-.parts-trigger .pt-chip { background: var(--navy-s2); color: var(--tint-text, var(--navy)); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
-.parts-trigger .pt-more { flex: none; font-size: 12px; font-weight: 700; color: var(--muted); }
-.parts-trigger .pt-chev { flex: none; color: var(--muted); }
-.parts-bg { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(11, 31, 58, .5); backdrop-filter: blur(3px); }
-.parts-card { display: flex; flex-direction: column; width: min(900px, 100%); max-height: min(88vh, 760px); background: var(--surface); color: var(--text); border-radius: 24px; box-shadow: 0 24px 70px rgba(11, 31, 58, .3); overflow: hidden; }
-.parts-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 28px 14px; }
-.parts-title { font-size: 21px; font-weight: 600; letter-spacing: -.01em; color: var(--text); }
-.parts-sub { margin-top: 3px; font-size: 14px; color: var(--muted); }
-.parts-x { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border2); background: var(--surface); color: var(--text); cursor: pointer; }
-.parts-x:hover { background: var(--fill); }
-.parts-search { display: flex; align-items: center; gap: 8px; margin: 0 28px 14px; padding: 0 14px; height: 42px; border: 1px solid var(--border2); border-radius: 14px; background: var(--surface); color: var(--muted); }
-.parts-search:focus-within { border-color: var(--navy); }
-.parts-find { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; height: 100%; }
-.parts-body { padding: 4px 28px 20px; overflow-y: auto; border-top: 1px solid var(--border); }
-.parts-mirror { column-count: 2; column-gap: 40px; padding-top: 14px; }
-.parts-mirror [hidden] { display: none !important; }
-.parts-mirror > div { break-inside: avoid; margin: 0 0 14px !important; }
-.parts-mirror > .hf-btn { column-span: all; display: flex; width: max-content; }
-.parts-mirror > .hf-btn:not(.hf-colored) { margin-bottom: 18px !important; }
-.parts-mirror > div > div:first-child { font-size: 13px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--text) !important; margin: 0 0 8px !important; }
-.parts-mirror .hf-btn:not(.hf-colored) { display: inline-flex; align-items: center; min-height: 34px; margin: 0 6px 6px 0 !important; padding: 5px 14px; border: 1px solid var(--border2); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; border-radius: var(--r-pill); cursor: pointer; }
-.parts-mirror .hf-btn:not(.hf-colored):hover { background: var(--fill); }
-.parts-mirror .hf-btn.on:not(.hf-colored) { background: var(--navy); border-color: var(--navy); color: #fff; }
-.parts-mirror .hf-btn.on:not(.hf-colored)::before { content: "\2713"; display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 7px; border: 1.5px solid currentColor; border-radius: 50%; font-size: 9px; line-height: 1; font-weight: 700; }
-.parts-mirror .hf-btn.hf-colored { margin: 0 6px 6px 0 !important; min-height: 34px; padding: 5px 14px; font-size: 13px; }
-.parts-ft { display: flex; align-items: center; gap: 10px; padding: 14px 28px; border-top: 1px solid var(--border); }
-.parts-count { margin-right: auto; font-size: 13px; color: var(--muted); }
-.parts-cancel, .parts-done { min-height: 42px; padding: 0 24px; border-radius: 999px; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
-.parts-cancel { background: var(--surface); color: var(--text); border: 1px solid var(--border2); }
-.parts-cancel:hover { background: var(--fill); }
-.parts-done { background: var(--navy); color: #fff; border: 1px solid var(--navy); }
-.parts-done:hover { background: var(--navy-h); }
-@media (max-width: 720px) { .parts-mirror { column-count: 1; } }
-@media (max-width: 520px) { .parts-hd, .parts-body, .parts-ft { padding-left: 18px; padding-right: 18px; } .parts-search { margin-left: 18px; margin-right: 18px; } }
+/* Parts chips: outlined pills; a chosen one fills dark and a check pops in (list layout unchanged) */
+.job-inline-update [id^="jp-"] .hf-btn:not(.hf-colored), #quPartsTags .hf-btn:not(.hf-colored) { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 13px; border: 1px solid var(--border2); background: var(--surface); color: var(--text2); border-radius: var(--r-pill); transition: background .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease), padding .18s var(--ease); }
+.job-inline-update [id^="jp-"] .hf-btn:not(.hf-colored):hover, #quPartsTags .hf-btn:not(.hf-colored):hover { background: var(--fill); color: var(--text); }
+.job-inline-update [id^="jp-"] .hf-btn.on:not(.hf-colored), #quPartsTags .hf-btn.on:not(.hf-colored) { background: var(--navy); border-color: var(--navy); color: #fff; }
+.job-inline-update [id^="jp-"] .hf-btn.on::before, #quPartsTags .hf-btn.on::before { content: "\2713"; display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 6px; border: 1.5px solid currentColor; border-radius: 50%; font-size: 9px; line-height: 1; font-weight: 700; animation: partsCheck .28s var(--spring, cubic-bezier(.34,1.56,.64,1)) both; }
+.job-inline-update [id^="jp-"] .hf-btn.hf-colored.on::before, #quPartsTags .hf-btn.hf-colored.on::before { border: 0; width: auto; height: auto; font-size: inherit; margin-right: 4px; }
+@keyframes partsCheck { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .job-inline-update [id^="jp-"] .hf-btn.on::before, #quPartsTags .hf-btn.on::before { animation: none; } }
 </style>
 </head>
 <body>
@@ -17162,11 +17129,11 @@ async function renderActiveJobs() {
              it (value="${splitTicketNotes(r).tech}") once that sign-off is
              in. -->
         ${jiField('Check-In Notes', (() => { const n = splitTicketNotes(r); return n.legacy ? '' : noteHtml(n.checkIn); })())}
+        <div class="wip-field" style="margin-bottom:14px">
+          <div class="wip-label">Parts Replaced / Reason${['REPAIR','REPAIR-REFURB'].includes(currentWork) ? ' *' : ''}</div>
+          <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
+        </div>
         <div class="inline-grid inline-grid-3">
-          <div class="wip-field">
-            <div class="wip-label">Parts Replaced / Reason${['REPAIR','REPAIR-REFURB'].includes(currentWork) ? ' *' : ''}</div>
-            <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
-          </div>
           <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
             <textarea class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." rows="1" style="resize:vertical;font-family:var(--mono)">${r.tech_notes||''}</textarea>
@@ -18536,81 +18503,7 @@ function repairTagChipsHtml(selectedCsv, containerId) {
   const groupsHtml = groups.filter(g => g.tags.length).map(g =>
     `<div style="margin-bottom:4px"><div style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin:6px 0 3px">${g.label}</div>${g.tags.map(chip).join('')}</div>`
   ).join('');
-  partsWatch();
-  // Isaac 2026-11-17: the chips live hidden in the card (they stay the one source of truth for every rule and save); the person sees a field that opens them in a dialog.
-  return partsTriggerHtml([...selected], containerId) + '<div class="parts-pool" hidden>' + (npfTag ? chip(npfTag) : '') + groupsHtml + '</div>';
-}
-function partsTriggerValueHtml(tags) {
-  if (!tags.length) return '<span class="pt-ph">Select parts or a reason</span>';
-  return tags.slice(0, 2).map(t => `<span class="pt-chip">${escapeHtml(t)}</span>`).join('') + (tags.length > 2 ? `<span class="pt-more" title="${escapeHtml(tags.join(', '))}">+${tags.length - 2}</span>` : '');
-}
-function partsTriggerHtml(tags, containerId) {
-  return `<button type="button" class="parts-trigger" data-parts-for="${containerId}" onclick="openPartsModal('${containerId}')" aria-haspopup="dialog"><span class="pt-val">${partsTriggerValueHtml(tags)}</span><svg class="pt-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`;
-}
-// Keeps every trigger (and an open dialog) in step with the real chips, however they were changed (click, auto-select, work-type change, restore).
-function partsSummaryRefresh() {
-  document.querySelectorAll('.parts-trigger[data-parts-for]').forEach(t => {
-    const tags = getRepairTags(t.dataset.partsFor).split(',').map(s => s.trim()).filter(Boolean);
-    const key = tags.join('|');
-    if (t.dataset.key === key) return;
-    t.dataset.key = key; t.querySelector('.pt-val').innerHTML = partsTriggerValueHtml(tags);
-  });
-  partsModalSync();
-}
-let partsObs = null, partsRaf = 0;
-function partsWatch() {
-  if (partsObs || typeof MutationObserver === 'undefined' || !document.body) return;
-  partsObs = new MutationObserver(ms => {
-    if (partsRaf || !ms.some(m => m.target.classList && m.target.classList.contains('hf-btn'))) return;
-    partsRaf = requestAnimationFrame(() => { partsRaf = 0; partsSummaryRefresh(); });
-  });
-  partsObs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
-}
-function partsRealChip(cid, tag) {
-  const c = document.getElementById(cid);
-  return c ? [...c.querySelectorAll('.parts-pool .hf-btn')].find(b => b.dataset.tag === tag) : null;
-}
-function partsModalSync() {
-  const bg = document.getElementById('partsModal'); if (!bg) return;
-  let n = 0;
-  bg.querySelectorAll('.hf-btn').forEach(b => { const real = partsRealChip(bg.dataset.cid, b.dataset.tag); const on = !!(real && real.classList.contains('on')); b.classList.toggle('on', on); if (on) n++; });
-  const cnt = bg.querySelector('.parts-count'); if (cnt) cnt.textContent = n ? n + ' selected' : 'None selected';
-}
-function partsModalKey(e) { if (e.key === 'Escape') { e.preventDefault(); closePartsModal(true); } }
-function openPartsModal(cid) {
-  const c = document.getElementById(cid), pool = c && c.querySelector('.parts-pool'); if (!pool) return;
-  closePartsModal(false);
-  const bg = document.createElement('div'); bg.className = 'parts-bg'; bg.id = 'partsModal'; bg.dataset.cid = cid; bg.dataset.before = getRepairTags(cid);
-  bg.innerHTML = '<div class="parts-card" role="dialog" aria-modal="true" aria-label="Parts Replaced / Reason">'
-    + '<div class="parts-hd"><div><div class="parts-title">Parts Replaced / Reason</div><div class="parts-sub">Choose each part that was replaced, or the reason for the repair.</div></div><button type="button" class="parts-x" aria-label="Close" onclick="closePartsModal(true)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>'
-    + '<div class="parts-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" class="parts-find" placeholder="Search parts" autocomplete="off" aria-label="Search parts"></div>'
-    + '<div class="parts-body"></div>'
-    + '<div class="parts-ft"><span class="parts-count"></span><button type="button" class="parts-cancel" onclick="closePartsModal(true)">Cancel</button><button type="button" class="parts-done" onclick="closePartsModal(false)">Done</button></div></div>';
-  const body = bg.querySelector('.parts-body'); const clone = pool.cloneNode(true); clone.removeAttribute('hidden'); clone.className = 'parts-mirror';
-  clone.querySelectorAll('.hf-btn').forEach(b => { b.removeAttribute('onclick'); b.removeAttribute('data-auto'); b.setAttribute('aria-pressed', 'false'); });
-  body.appendChild(clone);
-  bg.addEventListener('input', e => {
-    if (!e.target.classList || !e.target.classList.contains('parts-find')) return;
-    const q = e.target.value.trim().toLowerCase();
-    bg.querySelectorAll('.parts-mirror .hf-btn').forEach(b => { b.hidden = !!q && !(b.dataset.tag || '').toLowerCase().includes(q); });
-    bg.querySelectorAll('.parts-mirror > div').forEach(g => { g.hidden = !g.querySelector('.hf-btn:not([hidden])'); });
-  });
-  bg.addEventListener('click', e => {
-    if (e.target === bg) { closePartsModal(true); return; }
-    const b = e.target.closest && e.target.closest('.parts-mirror .hf-btn'); if (!b) return;
-    const real = partsRealChip(cid, b.dataset.tag); if (!real) return;
-    toggleRepairTagChip(real, cid); partsModalSync(); partsSummaryRefresh();
-  });
-  document.body.appendChild(bg); document.addEventListener('keydown', partsModalKey);
-  partsModalSync(); const first = bg.querySelector('.parts-done'); if (first) first.focus();
-}
-function closePartsModal(cancel) {
-  const bg = document.getElementById('partsModal'); if (!bg) return;
-  const cid = bg.dataset.cid, before = bg.dataset.before;
-  document.removeEventListener('keydown', partsModalKey); bg.remove();
-  if (cancel) setRepairTags(cid, before);
-  partsSummaryRefresh();
-  const t = document.querySelector('.parts-trigger[data-parts-for="' + cid + '"]'); if (t) t.focus();
+  return (npfTag ? chip(npfTag) : '') + groupsHtml;
 }
 // Client-requested (2026-08-27): a real screenshot showed "electrode-
 // replaced" AND "no-problem-found" both selected on the same job -- a

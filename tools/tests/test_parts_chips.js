@@ -1,0 +1,42 @@
+// Parts Replaced / Reason (Isaac 2026-11-17): the same grouped list as always, no dialog; chosen chips are filled pills with a check that pops in.
+const path = require('path');
+const { chromium } = require('../lib/env').playwright; const EXE = require('../lib/env').chromiumExe;
+const file = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname, '../../apps/techflow/src/index.html');
+let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch({ executablePath: EXE }); const pg = await b.newPage({ viewport: { width: 1200, height: 900 } });
+  const errs = []; pg.on('pageerror', e => errs.push(e.message));
+  await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1200);
+  const r = await pg.evaluate(async () => {
+    const out = {}; const tick = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    window.toast = () => {};
+    APP.data.repairParts = ['no-problem-found', 'electrode-replaced', 'motor-board', 'push-button-board', 'cable', 'handle'];
+    document.body.insertAdjacentHTML('beforeend', '<div class="job-inline-update" style="position:fixed;top:10px;left:10px;width:700px;z-index:700;display:block;background:var(--surface)"><div id="jp-t1">' + repairTagChipsHtml('cable', 'jp-t1') + '</div></div>');
+    const chip = t => document.querySelector('#jp-t1 .hf-btn[data-tag="' + t + '"]');
+    out.noDialog = !document.querySelector('.parts-trigger, .parts-pool, #partsModal');
+    out.groups = [...document.querySelectorAll('#jp-t1 > div > div:first-child')].map(x => x.textContent);
+    out.tags = [...document.querySelectorAll('#jp-t1 .hf-btn')].map(x => x.dataset.tag);
+    out.onInit = getRepairTags('jp-t1');
+    chip('handle').click(); await tick(); out.afterHandle = getRepairTags('jp-t1');
+    out.check = getComputedStyle(chip('handle'), '::before').content; out.anim = getComputedStyle(chip('handle'), '::before').animationName;
+    out.offNoCheck = getComputedStyle(chip('motor-board'), '::before').content;
+    out.onBg = getComputedStyle(chip('handle')).backgroundColor; out.offBorder = getComputedStyle(chip('motor-board')).borderTopWidth;
+    chip('no-problem-found').click(); await tick(); out.afterNpf = getRepairTags('jp-t1');
+    chip('motor-board').click(); await tick(); out.afterMotor = getRepairTags('jp-t1');
+    return out;
+  });
+  ok(r.noDialog, 'no dialog or hidden pool is in the card');
+  ok(JSON.stringify(r.groups) === JSON.stringify(['Motor', 'Push-Button', 'Electrode / Other']), 'the same group headings as before: ' + r.groups.join(' | '));
+  ok(r.tags.length === 6 && r.onInit === 'cable', 'every part is listed and the saved one is selected');
+  ok(r.afterHandle === 'cable, handle', 'clicking selects: ' + r.afterHandle);
+  ok(/2713/.test(JSON.stringify(r.check)) || r.check.includes('\u2713'), 'a chosen chip shows the check: ' + r.check);
+  ok(r.anim === 'partsCheck', 'the check animates in');
+  ok(r.offNoCheck === 'none' || r.offNoCheck === 'normal', 'an unchosen chip has no check');
+  ok(r.offBorder === '1px', 'chips are outlined pills');
+  ok(r.afterNpf === 'no-problem-found', 'no problem found still clears the others: ' + r.afterNpf);
+  ok(r.afterMotor === 'motor-board', 'a real part still clears no problem found: ' + r.afterMotor);
+  ok(errs.length === 0, 'no page errors ' + errs.join('|'));
+  await pg.evaluate(() => { [...document.body.children].forEach(c => { if (!c.classList.contains('job-inline-update')) c.style.display = 'none'; }); document.querySelector('#jp-t1 .hf-btn[data-tag="cable"]').click(); });
+  await pg.waitForTimeout(400); await pg.locator('.job-inline-update').screenshot({ path: 'C:/tmp/parts_inline.png' });
+  await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
+})();
