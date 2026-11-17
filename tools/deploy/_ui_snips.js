@@ -1,0 +1,18 @@
+const fs = require('fs'), path = require('path');
+const live = fs.readFileSync(path.join(__dirname, 'live_now.html'), 'utf8');
+const show = (label, needle, before, after, n) => { let i = -1, c = 0, p = 0; while ((p = live.indexOf(needle, p)) >= 0) { c++; if (i < 0) i = p; p += needle.length; } console.log('\n### ' + label + ' (matches ' + c + ')'); if (i >= 0) console.log(JSON.stringify(live.slice(Math.max(0, i - (before || 0)), i + needle.length + (after || 0)))); };
+show('buildNav tail', 'nav.appendChild(secEl)', 120, 160);
+show('goTo crumb', 'document.getElementById("crumb").textContent=CRUMBS[id]||id', 80, 120);
+show('init collapse', 'classList.add("collapsed")', 160, 60);
+show('NAV cs items', 'label:"Important Spreadsheet"', 80, 60);
+show('CRUMBS cs', 'cs:"Important Spreadsheet"', 40, 40);
+show('stats', 'document.getElementById("myStats").innerHTML', 40, 700);
+show('priority field', 'Shipment Priority', 200, 500);
+show('notes textarea', 'id="jn-${r.request_id}"', 140, 260);
+show('hidden jw', 'id="jw-${r.request_id}"', 120, 100);
+show('NAV admin workflow', 'label:"Recharge Sheet"', 120, 160);
+show('Important flag text', 'Flagged in Important Spreadsheet', 60, 40);
+show('Also flagged', 'Also flagged in Important Spreadsheet', 60, 40);
+show('Also in', 'Also in Important Spreadsheet', 60, 40);
+show('jiField Flagged', "'Flagged', alert ? 'Important Spreadsheet'", 20, 40);
+show('jiField Flagged dq', 'jiField("Flagged",alert?"Important Spreadsheet"', 20, 60);

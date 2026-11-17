@@ -68,3 +68,10 @@ TRT Stock select and move to Needs Work/Review (admins only). Deployment dpl_G9t
 
 ## 2026-11-16a
 Unit edit pencil and panel on Ready Queue and TRT Stock rows (admins and Ready Queue triagers). Deployment dpl_HQARMqXasfz5EZXjhK3sBSr2YDig, file sha 9b30da1cb8e4; previous (rollback) dpl_G9tQNpK38ehnVjxTwYuKTJXEMncb. Scripts: tools/deploy/make_unit_edit.js, deploy_prod_20261116a.js, rollback_prod_20261116a.js. Test: tools/tests/test_unit_edit_live.js.
+
+## 2026-11-17a
+Visual package: top navigation with a More menu, Stats tiles, Active Jobs card layout, stylesheet layer, Important List name and tab position, "Live" labels removed, Return to Stock tab last. No database call, billing or export code added. Deployment dpl_D2KfStHCEWFzjMcZ7G2XTzhKnE7b, file sha 52a2499a2960; previous (rollback) dpl_HQARMqXasfz5EZXjhK3sBSr2YDig. Scripts: tools/deploy/make_ui_package.js, deploy_prod_20261117a.js, rollback_prod_20261117a.js.
+
+## 2026-11-17b
+Functional package from Isaac's calls (billing behaviour unchanged): Important List reason-first intake, assign and priority change, Awaiting Original Return, recharge sheet rules, KPI range, audit clinic, accounting export writes an Audit Log line, record summary before Transfer to Final QC, check-in desk and duties fallback. Ad-Hoc Return to Stock guard (canDoReturnToStock) included. Deployment dpl_4YbrgDn4EWi3h2cF4JqksaTqBvQ8, file sha 955c1887c922; previous (rollback) dpl_D2KfStHCEWFzjMcZ7G2XTzhKnE7b. verify_static: no database writes or RPCs added. Scripts: tools/deploy/make_functional_package.js, hunk_patch.js, deploy_prod_20261117b.js, rollback_prod_20261117b.js.
+Deliberately NOT shipped (staging only): compact Client History, update watcher, staging trace, serial-type prompt, tech-note author tagging, wait-delete choice, Taylor "Edit replaces Grab", carts switch and green Transfer button, the Edit link on saved Awaiting rows, unknown-replacement logging changes. Migration 97 (duties) still not applied.
