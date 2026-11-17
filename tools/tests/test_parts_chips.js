@@ -29,9 +29,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(JSON.stringify(r.groups) === JSON.stringify(['Motor', 'Push-Button', 'Electrode / Other']), 'the same group headings as before: ' + r.groups.join(' | '));
   ok(r.tags.length === 6 && r.onInit === 'cable', 'every part is listed and the saved one is selected');
   ok(r.afterHandle === 'cable, handle', 'clicking selects: ' + r.afterHandle);
-  ok(/2713/.test(JSON.stringify(r.check)) || r.check.includes('\u2713'), 'a chosen chip shows the check: ' + r.check);
+  ok(r.check.includes('\u2713'), 'a chosen chip shows the check: ' + r.check);
   ok(r.anim === 'partsCheck', 'the check animates in');
-  ok(r.offNoCheck === 'none' || r.offNoCheck === 'normal', 'an unchosen chip has no check');
+  ok(r.offNoCheck === '""', 'an unchosen chip shows an empty box');
   ok(r.offBorder === '1px', 'chips are outlined pills');
   ok(r.afterNpf === 'no-problem-found', 'no problem found still clears the others: ' + r.afterNpf);
   ok(r.afterMotor === 'motor-board', 'a real part still clears no problem found: ' + r.afterMotor);
