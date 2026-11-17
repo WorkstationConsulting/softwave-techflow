@@ -2857,36 +2857,45 @@ img, canvas, svg, video { max-width: 100%; }
 .job-inline-update .wip-label, #view-adhoc .fl, #sub-adhoc .fl { color: var(--text); font-weight: 600; }
 .parts-pool[hidden] { display: none !important; }
 .job-inline-update [id^="jp-"] { column-width: auto; }
-.parts-trigger { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 42px; padding: 7px 12px 7px 14px; border: 1px solid var(--border2); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; box-shadow: 0 1px 2px rgba(15, 23, 42, .05); }
+.parts-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 38px; padding: 0 10px 0 12px; border: 1px solid var(--border2); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 .parts-trigger:hover { background: var(--fill); }
 .parts-trigger:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.parts-trigger .pt-val { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.parts-trigger .pt-val { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .parts-trigger .pt-ph { color: var(--faint); }
-.parts-trigger .pt-chip { background: var(--navy-s2); color: var(--tint-text, var(--navy)); border-radius: 999px; padding: 3px 11px; font-size: 12.5px; font-weight: 600; }
+.parts-trigger .pt-chip { background: var(--navy-s2); color: var(--tint-text, var(--navy)); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; max-width: 130px; }
+.parts-trigger .pt-more { flex: none; font-size: 12px; font-weight: 700; color: var(--muted); }
 .parts-trigger .pt-chev { flex: none; color: var(--muted); }
 .parts-bg { position: fixed; inset: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(11, 31, 58, .5); backdrop-filter: blur(3px); }
-.parts-card { display: flex; flex-direction: column; width: min(660px, 100%); max-height: min(88vh, 780px); background: var(--surface); color: var(--text); border-radius: 24px; box-shadow: 0 24px 70px rgba(11, 31, 58, .3); overflow: hidden; }
-.parts-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 28px 16px; border-bottom: 1px solid var(--border); }
+.parts-card { display: flex; flex-direction: column; width: min(900px, 100%); max-height: min(88vh, 760px); background: var(--surface); color: var(--text); border-radius: 24px; box-shadow: 0 24px 70px rgba(11, 31, 58, .3); overflow: hidden; }
+.parts-hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 28px 14px; }
 .parts-title { font-size: 21px; font-weight: 600; letter-spacing: -.01em; color: var(--text); }
-.parts-sub { margin-top: 4px; font-size: 14px; color: var(--muted); }
+.parts-sub { margin-top: 3px; font-size: 14px; color: var(--muted); }
 .parts-x { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--border2); background: var(--surface); color: var(--text); cursor: pointer; }
 .parts-x:hover { background: var(--fill); }
-.parts-body { padding: 18px 28px 22px; overflow-y: auto; }
-.parts-mirror > div { margin-bottom: 12px !important; }
-.parts-mirror > div > div:first-child { font-size: 14px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--text) !important; margin: 4px 0 10px !important; }
-.parts-mirror .hf-btn:not(.hf-colored) { display: inline-flex; align-items: center; min-height: 40px; margin: 0 8px 8px 0 !important; padding: 8px 18px; border: 1px solid var(--border2); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 500; border-radius: var(--r-pill); cursor: pointer; }
+.parts-search { display: flex; align-items: center; gap: 8px; margin: 0 28px 14px; padding: 0 14px; height: 42px; border: 1px solid var(--border2); border-radius: 14px; background: var(--surface); color: var(--muted); }
+.parts-search:focus-within { border-color: var(--navy); }
+.parts-find { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 14px; height: 100%; }
+.parts-body { padding: 4px 28px 20px; overflow-y: auto; border-top: 1px solid var(--border); }
+.parts-mirror { column-count: 2; column-gap: 40px; padding-top: 14px; }
+.parts-mirror [hidden] { display: none !important; }
+.parts-mirror > div { break-inside: avoid; margin: 0 0 14px !important; }
+.parts-mirror > .hf-btn { column-span: all; display: flex; width: max-content; }
+.parts-mirror > .hf-btn:not(.hf-colored) { margin-bottom: 18px !important; }
+.parts-mirror > div > div:first-child { font-size: 13px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--text) !important; margin: 0 0 8px !important; }
+.parts-mirror .hf-btn:not(.hf-colored) { display: inline-flex; align-items: center; min-height: 34px; margin: 0 6px 6px 0 !important; padding: 5px 14px; border: 1px solid var(--border2); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; border-radius: var(--r-pill); cursor: pointer; }
 .parts-mirror .hf-btn:not(.hf-colored):hover { background: var(--fill); }
 .parts-mirror .hf-btn.on:not(.hf-colored) { background: var(--navy); border-color: var(--navy); color: #fff; }
-.parts-mirror .hf-btn.on:not(.hf-colored)::before { content: "\2713"; display: inline-grid; place-items: center; width: 17px; height: 17px; margin-right: 8px; border: 1.5px solid currentColor; border-radius: 50%; font-size: 10px; line-height: 1; font-weight: 700; }
-.parts-mirror .hf-btn.hf-colored { margin: 0 8px 8px 0 !important; min-height: 40px; padding: 8px 18px; font-size: 14px; }
-.parts-ft { display: flex; align-items: center; gap: 10px; padding: 16px 28px; border-top: 1px solid var(--border); }
+.parts-mirror .hf-btn.on:not(.hf-colored)::before { content: "\2713"; display: inline-grid; place-items: center; width: 15px; height: 15px; margin-right: 7px; border: 1.5px solid currentColor; border-radius: 50%; font-size: 9px; line-height: 1; font-weight: 700; }
+.parts-mirror .hf-btn.hf-colored { margin: 0 6px 6px 0 !important; min-height: 34px; padding: 5px 14px; font-size: 13px; }
+.parts-ft { display: flex; align-items: center; gap: 10px; padding: 14px 28px; border-top: 1px solid var(--border); }
 .parts-count { margin-right: auto; font-size: 13px; color: var(--muted); }
-.parts-cancel, .parts-done { min-height: 44px; padding: 0 24px; border-radius: 999px; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.parts-cancel, .parts-done { min-height: 42px; padding: 0 24px; border-radius: 999px; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
 .parts-cancel { background: var(--surface); color: var(--text); border: 1px solid var(--border2); }
 .parts-cancel:hover { background: var(--fill); }
 .parts-done { background: var(--navy); color: #fff; border: 1px solid var(--navy); }
 .parts-done:hover { background: var(--navy-h); }
-@media (max-width: 520px) { .parts-hd, .parts-body, .parts-ft { padding-left: 18px; padding-right: 18px; } }
+@media (max-width: 720px) { .parts-mirror { column-count: 1; } }
+@media (max-width: 520px) { .parts-hd, .parts-body, .parts-ft { padding-left: 18px; padding-right: 18px; } .parts-search { margin-left: 18px; margin-right: 18px; } }
 </style>
 </head>
 <body>
@@ -16589,9 +16598,9 @@ function confirmCompletionPreview(d) {
   return new Promise(resolve => {
     const old = document.getElementById('completionPreviewBg'); if (old) old.remove();
     const bg = document.createElement('div'); bg.id = 'completionPreviewBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
-    bg.innerHTML = '<div class="modal-card" style="width:520px"><div class="modal-hd"><div class="modal-title">Check this before it is sent on</div></div><div class="modal-body">'
-      + '<div style="font-size:12px;color:var(--muted)">Nothing is saved until you confirm.</div>' + completionPreviewHtml(d)
-      + '</div><div class="modal-foot"><button type="button" class="primary-action" id="cpBack" style="margin:0;flex:1">Go back and edit</button><button type="button" class="btn-g" id="cpConfirm">Confirm and send on</button></div></div>';
+    bg.innerHTML = '<div class="modal-card" style="width:520px"><div class="modal-hd"><div class="modal-title">RECORD SUMMARY</div></div><div class="modal-body">'
+      + '<div style="font-size:14px;font-weight:700;color:var(--text)">Review before confirmation</div>' + completionPreviewHtml(d)
+      + '</div><div class="modal-foot"><button type="button" class="primary-action" id="cpBack" style="margin:0;flex:1">Go back and edit</button><button type="button" class="btn-g" id="cpConfirm">Confirm service</button></div></div>';
     const done = (yes) => { bg.remove(); resolve(yes); };
     bg.addEventListener('click', (e) => { if (e.target === bg) done(false); });
     document.body.appendChild(bg);
@@ -17037,10 +17046,6 @@ async function renderActiveJobs() {
                 </div>
               </div>
             </div>
-            <div class="wip-field inline-grid single">
-              <div class="wip-label">Parts Replaced / Reason${['REPAIR','REPAIR-REFURB'].includes(currentWork) ? ' *' : ''}</div>
-              <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
-            </div>
           </div>
           <div class="wip-col" id="jcol-outgoing-${r.request_id}" style="display:${needsReplSn?'block':'none'}">
             <div class="wip-col-label">Outgoing Unit</div>
@@ -17152,7 +17157,11 @@ async function renderActiveJobs() {
              it (value="${splitTicketNotes(r).tech}") once that sign-off is
              in. -->
         ${jiField('Check-In Notes', (() => { const n = splitTicketNotes(r); return n.legacy ? '' : noteHtml(n.checkIn); })())}
-        <div class="inline-grid">
+        <div class="inline-grid inline-grid-3">
+          <div class="wip-field">
+            <div class="wip-label">Parts Replaced / Reason${['REPAIR','REPAIR-REFURB'].includes(currentWork) ? ' *' : ''}</div>
+            <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
+          </div>
           <div class="wip-field">
             <div class="wip-label">Tech Notes</div>
             <textarea class="wip-val" id="jn-${r.request_id}" placeholder="Any notes..." rows="1" style="resize:vertical;font-family:var(--mono)">${r.tech_notes||''}</textarea>
@@ -17210,7 +17219,7 @@ async function renderActiveJobs() {
               const isMtsBound = NEEDS_MTS.has(wu);
               const isRtsComplete = (wu === 'RETURN TO STOCK' || isMtsBound) && !isTrtStockRow;
               const btnText = isRtsComplete ? 'Complete service →' : toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow && isMtsBound ? 'Send to MTS →' : isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
-              const labelText = isRtsComplete ? (isMtsBound ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow && isMtsBound ? 'Sends to MTS' : isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
+              const labelText = isRtsComplete ? (isMtsBound ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow && isMtsBound ? 'Sends to MTS' : isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : '');
               const btnClick = isInternalComplete ? `checkRechargeSheetThenComplete('${r.request_id}')` : `saveInlineUpdate('${r.request_id}',true)`;
               const showCarts = cartsSendOn() && cartsReady() && (btnText === 'Transfer to Final QC →' || (isRtsComplete && !!String(r.replacement_sn || '').trim()));
               // Isaac 2026-11-06: the waiting button sits on top in green, the Final QC transfer below it in red. A TRT Stock unit going out to a clinic can only be transferred to Final QC when its priority is Overnight.
@@ -17478,7 +17487,7 @@ function onInlineWorkChange(id) {
     const isInternalComplete = isTrtStockRow && !toBacklog && !isReplacementOut && !isOtherOverride;
     const rtsC = (w === 'RETURN TO STOCK' || NEEDS_MTS.has(w)) && !isTrtStockRow;
     doneBtn.textContent = rtsC ? 'Complete service →' : toBacklog ? 'Send to Backlog →' : isInternalComplete ? 'Complete + Return to Stock →' : (isTrtStockRow ? 'Send to Stock + Billing →' : 'Transfer to Final QC →');
-    if (doneLabelEl) doneLabelEl.textContent = rtsC ? (NEEDS_MTS.has(w) ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : 'Sends to Leithan · Final QC');
+    if (doneLabelEl) doneLabelEl.textContent = rtsC ? (NEEDS_MTS.has(w) ? 'Sends the unit to MTS · billed now, no Final QC' : 'Returns the unit to TRT Stock · billed now, no Final QC') : toBacklog ? 'Sends to Backlog' : isInternalComplete ? 'Bills immediately, no Final QC required' : (isTrtStockRow ? 'Sends to Leithan · Stock + Billing' : '');
     doneBtn.setAttribute('onclick', isInternalComplete ? `checkRechargeSheetThenComplete('${id}')` : `saveInlineUpdate('${id}',true)`);
     // Outcome 'Waiting on parts' on a TRT Stock job: the same action as the blue shortcut button -- saved as unfinished, the unit goes back to TRT Stock under Needs Work.
     if (isTrtStockRow && (document.getElementById('jout-'+id)?.value || '') === 'waiting_parts|HERE') {
@@ -18529,7 +18538,8 @@ function repairTagChipsHtml(selectedCsv, containerId) {
   return partsTriggerHtml([...selected], containerId) + '<div class="parts-pool" hidden>' + (npfTag ? chip(npfTag) : '') + groupsHtml + '</div>';
 }
 function partsTriggerValueHtml(tags) {
-  return tags.length ? tags.map(t => `<span class="pt-chip">${escapeHtml(t)}</span>`).join('') : '<span class="pt-ph">Select parts or a reason</span>';
+  if (!tags.length) return '<span class="pt-ph">Select parts or a reason</span>';
+  return tags.slice(0, 2).map(t => `<span class="pt-chip">${escapeHtml(t)}</span>`).join('') + (tags.length > 2 ? `<span class="pt-more" title="${escapeHtml(tags.join(', '))}">+${tags.length - 2}</span>` : '');
 }
 function partsTriggerHtml(tags, containerId) {
   return `<button type="button" class="parts-trigger" data-parts-for="${containerId}" onclick="openPartsModal('${containerId}')" aria-haspopup="dialog"><span class="pt-val">${partsTriggerValueHtml(tags)}</span><svg class="pt-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`;
@@ -18570,11 +18580,18 @@ function openPartsModal(cid) {
   const bg = document.createElement('div'); bg.className = 'parts-bg'; bg.id = 'partsModal'; bg.dataset.cid = cid; bg.dataset.before = getRepairTags(cid);
   bg.innerHTML = '<div class="parts-card" role="dialog" aria-modal="true" aria-label="Parts Replaced / Reason">'
     + '<div class="parts-hd"><div><div class="parts-title">Parts Replaced / Reason</div><div class="parts-sub">Choose each part that was replaced, or the reason for the repair.</div></div><button type="button" class="parts-x" aria-label="Close" onclick="closePartsModal(true)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>'
+    + '<div class="parts-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" class="parts-find" placeholder="Search parts" autocomplete="off" aria-label="Search parts"></div>'
     + '<div class="parts-body"></div>'
     + '<div class="parts-ft"><span class="parts-count"></span><button type="button" class="parts-cancel" onclick="closePartsModal(true)">Cancel</button><button type="button" class="parts-done" onclick="closePartsModal(false)">Done</button></div></div>';
   const body = bg.querySelector('.parts-body'); const clone = pool.cloneNode(true); clone.removeAttribute('hidden'); clone.className = 'parts-mirror';
   clone.querySelectorAll('.hf-btn').forEach(b => { b.removeAttribute('onclick'); b.removeAttribute('data-auto'); b.setAttribute('aria-pressed', 'false'); });
   body.appendChild(clone);
+  bg.addEventListener('input', e => {
+    if (!e.target.classList || !e.target.classList.contains('parts-find')) return;
+    const q = e.target.value.trim().toLowerCase();
+    bg.querySelectorAll('.parts-mirror .hf-btn').forEach(b => { b.hidden = !!q && !(b.dataset.tag || '').toLowerCase().includes(q); });
+    bg.querySelectorAll('.parts-mirror > div').forEach(g => { g.hidden = !g.querySelector('.hf-btn:not([hidden])'); });
+  });
   bg.addEventListener('click', e => {
     if (e.target === bg) { closePartsModal(true); return; }
     const b = e.target.closest && e.target.closest('.parts-mirror .hf-btn'); if (!b) return;

@@ -51,8 +51,17 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(/handle/.test(r.summaryProgrammatic) && /cable/.test(r.summaryProgrammatic), 'a change made by code (auto-select, restore) shows in the field: ' + r.summaryProgrammatic);
   ok(r.escCloses, 'Escape closes it');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
-  // screenshot of the open dialog
-  await pg.evaluate(() => { [...document.body.children].forEach(c => { if (c.id !== 'tpanel') c.style.display = 'none'; }); document.getElementById('tpanel').style.display = 'none'; APP.data.repairParts = ['no-problem-found', 'electrode-replaced', 'cable', 'handle', 'trigger', 'display', 'lens', 'battery', 'pcb', 'cap', 'switch']; document.body.insertAdjacentHTML('beforeend', '<div id="jp-t2" style="display:none">' + repairTagChipsHtml('cable,handle', 'jp-t2') + '</div>'); openPartsModal('jp-t2'); });
+  // screenshots: the dialog with a realistic long list, and the form row
+  await pg.evaluate(() => {
+    document.getElementById('tpanel').remove(); [...document.body.children].forEach(c => { c.style.display = 'none'; });
+    const names = ['no-problem-found','motor-board','motor-housing-cracked','motor-housing-warped','motor-replaced','motor-tappet','motor-washer-installed','motor-wire-short','push-button-board','push-button-disconnected','push-button-replaced','pressure sensor w/ oil','pressure-sensor-replaced','electrode-replaced','cable','handle','trigger','display','lens','battery','pcb','cap','switch','valve-replaced','o-ring','hose','fitting-leak','housing-cracked','label-replaced','cleaned-only'];
+    APP.data.repairParts = names;
+    document.body.insertAdjacentHTML('beforeend', '<div id="tpanel2" class="job-inline-update" style="position:fixed;top:10px;left:10px;width:1000px;z-index:50;display:block;padding:20px;background:var(--surface)"><div class="inline-grid inline-grid-3"><div class="wip-field"><div class="wip-label">Parts Replaced / Reason</div><div id="jp-t3">' + repairTagChipsHtml('motor-board, cable, handle, trigger', 'jp-t3') + '</div></div><div class="wip-field"><div class="wip-label">Tech Notes</div><textarea class="wip-val" rows="1"></textarea></div><div class="wip-field"><div class="wip-label">Provider Form Link</div><input class="wip-val" placeholder="Paste the provider form URL..."></div></div></div>');
+  });
+  await pg.waitForTimeout(200); await pg.locator('#tpanel2').screenshot({ path: 'C:/tmp/parts_form.png' });
+  await pg.evaluate(() => { document.getElementById('tpanel2').style.display = 'none'; document.body.insertAdjacentHTML('beforeend', '<div id="jp-t4" style="display:none">' + repairTagChipsHtml('motor-board, cable', 'jp-t4') + '</div>'); openPartsModal('jp-t4'); });
   await pg.waitForTimeout(300); await pg.screenshot({ path: 'C:/tmp/parts_modal.png' });
+  const srch = await pg.evaluate(async () => { const i = document.querySelector('.parts-find'); i.value = 'motor'; i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => requestAnimationFrame(r)); return [...document.querySelectorAll('.parts-mirror .hf-btn')].filter(b => !b.hidden).length; });
+  ok(srch === 7, 'searching "motor" leaves only the motor parts: ' + srch);
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();

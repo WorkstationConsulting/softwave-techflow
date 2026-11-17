@@ -23,7 +23,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   });
   const open = async (id, work) => { await pg.evaluate(([id, work]) => { window.__calls.length = 0; window.__mount(id, work); window.__done = false; saveInlineUpdate(id, true).then(() => { window.__done = true; }); }, [id, work]); await pg.waitForSelector('#completionPreviewBg', { timeout: 4000 }).catch(() => null); return pg.evaluate(() => { const b = document.getElementById('completionPreviewBg'); return b ? { text: b.innerText.replace(/\s+/g, ' '), calls: window.__calls.length } : null; }); };
   const p1 = await open('SW-P1', 'CHECKED/CLEANED');
-  ok(!!p1 && /Check this before it is sent on/.test(p1.text) && /Nothing is saved until you confirm/.test(p1.text), 'sending a job on opens the preview first');
+  ok(!!p1 && /RECORD SUMMARY/.test(p1.text) && /Review before confirmation/.test(p1.text), 'sending a job on opens the preview first');
   ok(p1 && p1.calls === 0, 'nothing has been saved while the preview is open');
   ok(p1 && /Clinic Some Clinic/.test(p1.text) && /Serial OP155009911/.test(p1.text) && /Work done CHECKED\/CLEANED/.test(p1.text) && /Technician Tech A/.test(p1.text), 'it shows the clinic, serial, work done and technician as they will read in the history: ' + (p1 && p1.text.slice(0, 160)));
   ok(p1 && /Type Customer service/.test(p1.text) && /Status Billed when Final QC passes/.test(p1.text) && /Billed to Some Clinic/.test(p1.text), 'a clinic job shows a customer service line billed when Final QC passes');
