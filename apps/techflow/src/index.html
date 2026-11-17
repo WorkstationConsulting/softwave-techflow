@@ -2853,6 +2853,13 @@ img, canvas, svg, video { max-width: 100%; }
 #view-live .mini-chart-panel { align-self: start; }
 #view-live #announcementsPanel { align-self: start !important; max-height: 440px; overflow: hidden auto; }
 #announceFeed { overflow-wrap: anywhere; word-break: break-word; }
+/* Isaac 2026-11-17: Parts Replaced chips are outlined pills that fill dark with a check when chosen; the field titles on the job form are darker (were too grey) */
+.job-inline-update .wip-label, #view-adhoc .fl, #sub-adhoc .fl { color: var(--text); font-weight: 600; }
+.job-inline-update [id^="jp-"] > div > div:first-child, #quPartsTags > div > div:first-child { color: var(--text2) !important; }
+[id^="jp-"] .hf-btn:not(.hf-colored), #quPartsTags .hf-btn:not(.hf-colored) { display: inline-flex; align-items: center; min-height: 34px; padding: 6px 15px; border: 1px solid var(--border2); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 500; border-radius: var(--r-pill); }
+[id^="jp-"] .hf-btn:not(.hf-colored):hover, #quPartsTags .hf-btn:not(.hf-colored):hover { background: var(--fill); }
+[id^="jp-"] .hf-btn.on:not(.hf-colored), #quPartsTags .hf-btn.on:not(.hf-colored) { background: var(--text); border-color: var(--text); color: var(--surface); }
+[id^="jp-"] .hf-btn.on:not(.hf-colored)::before, #quPartsTags .hf-btn.on:not(.hf-colored)::before { content: "\2713"; display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 7px; border: 1.5px solid currentColor; border-radius: 50%; font-size: 9px; line-height: 1; font-weight: 700; }
 </style>
 </head>
 <body>
