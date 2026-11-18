@@ -2860,6 +2860,10 @@ img, canvas, svg, video { max-width: 100%; }
 .job-inline-update .inline-minor { display: flex; align-items: flex-start; gap: 8px; }
 .job-inline-update .inline-minor .inline-delete-job { margin: 0 !important; height: 40px; display: inline-flex; align-items: center; }
 .job-inline-update .inline-grid-3 { margin-bottom: 14px; }
+/* Isaac 2026-11-18: sidebar toggle light blue; Move to Important turns light red on hover */
+.sb-toggle { background: color-mix(in srgb, var(--navy) 14%, var(--surface)) !important; color: var(--navy) !important; }
+.sb-toggle:hover { background: color-mix(in srgb, var(--navy) 24%, var(--surface)) !important; }
+.tb-btn.board-move:hover { background: color-mix(in srgb, var(--danger) 14%, var(--surface)) !important; border-color: color-mix(in srgb, var(--danger) 45%, transparent) !important; color: var(--danger) !important; }
 /* Parts chips: outlined pills; a chosen one fills dark and a check pops in (list layout unchanged) */
 .job-inline-update [id^="jp-"] .hf-btn, #quPartsTags .hf-btn { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 13px; border: 1px solid var(--border2); background: var(--surface); color: var(--text2); border-radius: var(--r-pill); transition: background .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease), padding .18s var(--ease); }
 .job-inline-update [id^="jp-"] .hf-btn:hover, #quPartsTags .hf-btn:hover { background: var(--fill); color: var(--text); }
@@ -8288,7 +8292,8 @@ async function demoApi(action, p) {
       return {
         apps_done_today: shippedTodayRows.length,
         to_be_shipped_today: passedTodayCount || 0,
-        confirmed_shipped_today: qcdTodayCount || 0,
+        // Isaac 2026-11-18: Confirmed Shipped now means scanned out on Scan to Ship within the Day/Week/Month window (it used to repeat the QC count, pass + fail, beside the Passed count)
+        confirmed_shipped_today: D.service.filter(r => r.confirmed_shipped_at && (() => { const d = nyDateFromTs(r.confirmed_shipped_at); return d >= rangeStart && d < dayEnd; })()).length,
         in_progress: D.service.filter(r=>r.status==='In Progress').length,
         pending_final_qc: (() => { const fu = fulfilledUnderReplacementIds(D.service); return D.service.filter(r=>r.status==='Pending Final QC' && !fu.has(r.request_id) && !isStockServiceJob(r, D.service) && !replacementAlreadyShipped(r, D.service)).length; })(),
         ready_queue: D.service.filter(r=>r.status==='Checked In').length,
@@ -9831,6 +9836,18 @@ async function demoApi(action, p) {
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system',
         action:'Important Spreadsheet address edited', detail:`${before?.clinic||''}: "${before?.shipping_address||''}" → "${p.address||''}"`,
         app_sn: before?.app_sn||'', entity_type:'priority_alert'}).then(()=>{});
+      await refreshPriorityAlerts();
+      return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
+    }
+    case 'update_priority_alert_unit': {   // Isaac 2026-11-18: an admin can correct the serial or App Type of an entry after it is added
+      if (!APP.session || APP.session.role !== 'admin' || APP.session.view_only) { toast('Only an admin can edit this.'); return null; }
+      const before = D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
+      const { error } = await withRetry(() => sb.from('priority_alerts')
+        .update({app_sn: p.app_sn||null, app_type: p.app_type||null}).eq('alert_id', p.alert_id), {label:'Priority alert unit save'});
+      if (error) { toast(friendlyError(error, 'Save failed')); return null; }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system',
+        action:'Important Spreadsheet serial / app type edited', detail:`${before?.clinic||''}: serial "${before?.app_sn||''}" -> "${p.app_sn||''}", app type "${before?.app_type||''}" -> "${p.app_type||''}"`,
+        app_sn: p.app_sn||before?.app_sn||'', entity_type:'priority_alert'}).then(()=>{});
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
     }
@@ -11828,6 +11845,8 @@ function statusBadge(s, row, skipStockNote) {
   const noShip = (s === 'Shipped' && row && !skipStockNote) ? stockUnitStatusNote(row) : null;
   if (noShip) return '<span class="badge ' + noShip.cls + '">' + noShip.label.toUpperCase() + '</span>';
   if (s === 'Voided') return '<span class="badge b-fail" style="text-decoration:line-through">VOIDED</span>';
+  // Isaac 2026-11-18: after Final QC passes it the tag reads PASSED QC (hover says why); it becomes SHIPPED once the shipment is scanned (confirmed_shipped_at).
+  if (s === 'Shipped' && row && !row.confirmed_shipped_at) return '<span class="badge b-final" title="Passed Final QC. It will read Shipped once it is scanned out on Scan to Ship.">PASSED QC</span>';
   const map = {
     'Checked In':       ['b-pending', 'CHECKED IN'],
     'In Progress':      ['b-wip',     'IN PROGRESS'],
@@ -13311,9 +13330,9 @@ async function renderLiveRoom() {
     <div class="kpi kpi-primary">
       <div class="kpi-icon">${ICONS.kpiPackage}</div>
       <div class="kpi-body">
-        <div class="kpi-lbl">To Be Shipped</div>
+        <div class="kpi-lbl">Passed Final QC</div>
         <div class="kpi-val">${k.to_be_shipped_today}</div>
-        <div class="kpi-d">${qcSeries ? (kpiTrendChip(qcSeries.passed, 'vs prior week') || `Leithan passed ${LIVE_RANGE_LABEL[liveRange]}`) : `Leithan passed ${LIVE_RANGE_LABEL[liveRange]}`}</div>
+        <div class="kpi-d">${qcSeries ? (kpiTrendChip(qcSeries.passed, 'vs prior week') || `Leithan passed ${LIVE_RANGE_LABEL[liveRange]}, waiting to be scanned out or gone`) : `Leithan passed ${LIVE_RANGE_LABEL[liveRange]}, waiting to be scanned out or gone`}</div>
       </div>
       ${qcSeries ? `<div class="kpi-spark">${sparklineSvg(qcSeries.passed)}</div>` : ''}
     </div>
@@ -13322,9 +13341,8 @@ async function renderLiveRoom() {
       <div class="kpi-body">
         <div class="kpi-lbl">Confirmed Shipped</div>
         <div class="kpi-val">${k.confirmed_shipped_today}</div>
-        <div class="kpi-d">${qcSeries ? (kpiTrendChip(qcSeries.all, 'vs prior week') || `Leithan QC'd ${LIVE_RANGE_LABEL[liveRange]} (pass + fail)`) : `Leithan QC'd ${LIVE_RANGE_LABEL[liveRange]} (pass + fail)`}</div>
+        <div class="kpi-d">Scanned out on Scan to Ship ${LIVE_RANGE_LABEL[liveRange]}</div>
       </div>
-      ${qcSeries ? `<div class="kpi-spark">${sparklineSvg(qcSeries.all)}</div>` : ''}
     </div>`;
 
   // Compact per-day tiles -- shown small so Live Room stays the at-a-glance
@@ -14323,12 +14341,13 @@ function renderMwChart(mineRows) {
   const css = getComputedStyle(document.documentElement);
   const navy = css.getPropertyValue('--navy').trim() || '#2563d8', muted = css.getPropertyValue('--muted').trim() || '#666', grid = css.getPropertyValue('--divider').trim() || 'rgba(0,0,0,.08)', soft = css.getPropertyValue('--fill-2').trim() || 'rgba(0,0,0,.12)', ink = css.getPropertyValue('--text').trim() || '#111';
   const navyA = /^#[0-9a-f]{6}$/i.test(navy) ? 'rgba(' + parseInt(navy.slice(1, 3), 16) + ',' + parseInt(navy.slice(3, 5), 16) + ',' + parseInt(navy.slice(5, 7), 16) + ',.82)' : soft;
+  const tipText = css.getPropertyValue('--surface').trim() || '#fff';   // the tooltip is filled with the text colour, so its words take the page colour (white on white in dark mode before)
   if (window._mwChart) { try { window._mwChart.destroy(); } catch (e) {} }
   window._mwChart = new Chart(cv, {
     type: 'bar',
     data: { labels, datasets: [{ label: 'Sent on', data, backgroundColor: data.map((_, i) => i === hi ? navy : navyA), hoverBackgroundColor: navy, borderRadius: { topLeft: 5, topRight: 5 }, borderSkipped: 'bottom', categoryPercentage: 0.9, barPercentage: 0.72, maxBarThickness: 18 }] },
     options: { responsive: true, maintainAspectRatio: false, animation: { duration: 300 }, layout: { padding: { top: 6 } },
-      plugins: { legend: { display: false }, tooltip: { displayColors: false, backgroundColor: ink, titleColor: '#fff', bodyColor: '#fff', padding: 10, cornerRadius: 8, callbacks: { title: (it) => tips[it[0].dataIndex], label: (it) => it.parsed.y + (it.parsed.y === 1 ? ' job' : ' jobs') } } },
+      plugins: { legend: { display: false }, tooltip: { displayColors: false, backgroundColor: ink, titleColor: tipText, bodyColor: tipText, padding: 10, cornerRadius: 8, callbacks: { title: (it) => tips[it[0].dataIndex], label: (it) => it.parsed.y + (it.parsed.y === 1 ? ' job' : ' jobs') } } },
       scales: { y: { beginAtZero: true, grid: { color: grid, drawTicks: false }, border: { display: false }, ticks: { color: muted, stepSize: 2, precision: 0, maxTicksLimit: 5, padding: 8 } },
         x: { grid: { display: false }, border: { display: false }, ticks: { color: muted, maxRotation: 0, minRotation: 0, autoSkip: true, maxTicksLimit: mwRange === '30' ? 7 : 13, padding: 6 } } } }
   });
@@ -16161,7 +16180,6 @@ function renderOtherWaitingReplacements() {
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;flex-shrink:0;max-width:none">
           <button type="button" class="tb-btn dark" onclick="pickUpWaitingReplacement('${jsAttr(r.request_id)}')">Pick up &amp; add SN \u2192</button>
           ${unitEditPencil(r.request_id)}${waitDeleteButton(r.request_id)}
-          ${canMoveWaitingToReadyQueue() ? `<button type="button" class="tb-btn" style="background:transparent;color:var(--danger);border-color:color-mix(in srgb,var(--danger) 40%,transparent)" onclick="moveWaitingToReadyQueue('${jsAttr(r.request_id)}')" title="Put it at the top of the Ready Queue, flagged red, for any tech to grab">\u2192 Ready Queue (urgent)</button>` : ''}
         </div>
       </div>
     </div>`).join('');
@@ -16625,7 +16643,7 @@ function importantUnitNow(sn) {
 function importantItemsFor(userId) { return (APP.data.priorityAlerts || []).filter(a => a && !a.resolved && userId && a.picked_up_by_id === userId); }
 function importantRowHtml(a) {
   const r = importantUnitNow(a.app_sn);
-  const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') : '<span style="color:var(--muted)">Not received yet</span>';
+  const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') + ' \u00b7 ' + escapeHtml(openJobWhere(r)) : '<span style="color:var(--muted)">Not received yet</span>';
   const when = a.timestamp ? nyDateFromTs(a.timestamp) : '';
   return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger);cursor:pointer" title="Click for the details" onclick="importantShowDetails(\'' + jsAttr(a.alert_id) + '\')"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span></div>'
     + '<div class="rr-meta">' + where + '</div>'
@@ -16639,12 +16657,20 @@ function importantShowDetails(alertId) {
   const bg = document.createElement('div'); bg.id = 'importantDetailBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
   bg.innerHTML = '<div class="modal-card" style="width:480px;max-width:94vw"><div class="modal-hd"><div class="modal-title">' + escapeHtml(a.app_sn || 'No serial yet') + '</div><button type="button" class="close-btn" id="idClose">\u2715</button></div><div class="modal-body">'
     + row('Reason', a.reason) + row('Clinic', a.clinic) + row('App type', escapeHtml(a.app_type || '')) + row('Shipping priority', escapeHtml(a.priority_set || '')) + row('Cartridges', escapeHtml(a.cart_count || '')) + row('Ship to', a.shipping_address)
-    + row('Where it is now', r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') : 'Not received yet')
+    + row('Where it is now', r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') + ' \u00b7 ' + escapeHtml(openJobWhere(r)) : 'Not received yet')
+    + (r && openJobPath(r) ? row('Find it', escapeHtml(openJobPath(r))) : '')
+    + (canAssignOnBoard() ? '<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"><div style="font-size:12px;font-weight:600;margin-bottom:6px">Correct this entry (admin)</div><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="fi" id="idEditSn" style="flex:1;min-width:150px" placeholder="Serial" value="' + escapeHtml(a.app_sn || '') + '" autocomplete="off"><select class="fi" id="idEditType" style="flex:1;min-width:130px"><option value="">App type</option>' + ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o => '<option' + (a.app_type === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select><button type="button" class="btn-g" style="margin:0" onclick="importantSaveUnit(\'' + jsAttr(a.alert_id) + '\')">Save</button></div></div>' : '')
     + row('Assigned to', escapeHtml(a.picked_up_by || '')) + row('Added', escapeHtml(a.timestamp ? nyDateFromTs(a.timestamp) : '') + (a.created_by ? ' by ' + escapeHtml(a.created_by) : ''))
     + '</div><div class="modal-foot"><button type="button" class="btn-g" id="idDone" style="margin:0;flex:1">Close</button></div></div>';
   document.body.appendChild(bg);
   bg.addEventListener('click', (e) => { if (e.target === bg) bg.remove(); });
   bg.querySelector('#idClose').onclick = () => bg.remove(); bg.querySelector('#idDone').onclick = () => bg.remove();
+}
+async function importantSaveUnit(alertId) {
+  const sn = (document.getElementById('idEditSn')?.value || '').trim().toUpperCase(), ty = document.getElementById('idEditType')?.value || '';
+  const res = await api('update_priority_alert_unit', { alert_id: alertId, app_sn: sn, app_type: ty }); if (!res) return;
+  toast('Entry updated'); const bg = document.getElementById('importantDetailBg'); if (bg) bg.remove();
+  try { renderImportantSpreadsheetTable(); } catch (e) {} try { renderImportantSection(); } catch (e) {} try { renderLiveRoom(); } catch (e) {}
 }
 function importantSectionHtml(userId) {
   const items = importantItemsFor(userId);
@@ -17038,9 +17064,6 @@ async function renderActiveJobs() {
               <div class="wip-label" style="margin-top:8px">${replacementSnLabel}</div>
               <input class="wip-val" id="jrsn-${r.request_id}" list="trtStockSerials" autocomplete="off" placeholder="${isUpgrade ? 'Describe the upgrade work...' : (snOptional ? 'OP155S… if known (optional)' : 'OP155S… unit going to customer')}" value="${r.replacement_sn||''}" maxlength="120" oninput="onInlineWorkChange('${r.request_id}')">
               <div style="font-size:11px;color:var(--muted);margin-top:4px">${replacementHint}</div>
-              ${(!clinicIsTrtStock(r.clinic) && !isUpgrade) ? `<div class="wip-label" style="margin-top:8px">Outgoing unit goes to</div>
-              <select class="wip-val" id="joutsel-${r.request_id}" onchange="document.getElementById('joutwrap-${r.request_id}').style.display=this.value==='different'?'block':'none'"><option value="same">Same clinic (${r.clinic||'—'})</option><option value="different">Different clinic</option></select>
-              <div id="joutwrap-${r.request_id}" style="display:none;margin-top:6px"><input class="wip-val" id="joutclinic-${r.request_id}" placeholder="Clinic this unit is going to" autocomplete="off" oninput="suggestClinicNames('joutclinic-${r.request_id}','joutclinicResults-${r.request_id}')"><div id="joutclinicResults-${r.request_id}"></div><div id="joutclinicConfirm-${r.request_id}" style="font-size:11px;color:var(--success);margin-top:3px"></div></div>` : ''}
               <!-- Client-requested (2026-09-17, Isaac): "unknown" bypass
                    removed for Replacement/Sent to MTS -- see the matching
                    removal in saveInlineUpdate's own validation (jrsnUnknown
@@ -23543,7 +23566,7 @@ function unitIsInBuilding(appSn) {
 // "Move to Important" on a Ready Queue or Waiting on Replacements row: the add window opens with that unit's clinic and serial filled in.
 function boardMoveButton(requestId) {
   if (!canAddToBoard()) return '';
-  return '<button type="button" class="tb-btn" style="padding:3px 8px;font-size:11px" title="Put this unit on the Important List" onclick="event.stopPropagation();moveToImportant(\'' + jsAttr(requestId) + '\')">Move to Important</button>';
+  return '<button type="button" class="tb-btn board-move" style="padding:3px 8px;font-size:11px" title="Put this unit on the Important List" onclick="event.stopPropagation();moveToImportant(\'' + jsAttr(requestId) + '\')">Move to Important</button>';
 }
 function moveToImportant(requestId) {
   const r = (APP.data.service || []).find(x => x.request_id === requestId); if (!r) return;
@@ -24124,6 +24147,9 @@ function setShockUnit(btn, unit, idsCsv) {
     if (!input) return;
     input.dataset.unit = unit;
     input.placeholder = unit === '%' ? 'e.g. 42%' : 'e.g. 340,000';
+    // Isaac 2026-11-18: the automatic full-capacity value follows the unit (100% <-> 100,000); anything a person typed is left alone
+    const cur = (input.value || '').trim();
+    if (unit === '#' && cur === '100%') input.value = '100,000'; else if (unit === '%' && cur === '100,000') input.value = '100%';
   });
 }
 // idsCsv: the same comma-separated group shockUnitToggleHtml was given.
@@ -27021,7 +27047,7 @@ async function saveUnitEdit() {
 }
 // Delete on a Waiting on Replacements row (admin): which of two things. Both void the waiting record through the existing Void flow (reason + notes + audit).
 let voidAlsoClearAlertSn = '';
-function waitDeleteButton(id) { return boardMoveButton(id) + (APP.session && APP.session.role === 'admin') ? `<button type="button" class="tb-btn" style="color:var(--danger)" title="Delete from Waiting on Replacements" onclick="openWaitDelete('${jsAttr(id)}')">Delete</button>` : ''; }
+function waitDeleteButton(id) { return boardMoveButton(id) + ((APP.session && APP.session.role === 'admin') ? `<button type="button" class="tb-btn" style="color:var(--danger)" title="Delete from Waiting on Replacements" onclick="openWaitDelete('${jsAttr(id)}')">Delete</button>` : ''); }
 function openWaitDelete(id) {
   if (!APP.session || APP.session.role !== 'admin') { toast('Only an admin can delete this.'); return; }
   const r = (APP.data.service || []).find(x => x.request_id === id);
