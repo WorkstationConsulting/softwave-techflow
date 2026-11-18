@@ -14888,7 +14888,7 @@ function renderImportantSpreadsheetBody(t) {
   const addBtn = document.getElementById('csAddBtn'); if (addBtn) addBtn.style.display = canAddToBoard() ? '' : 'none';
   const techOpts = (APP.data.users || []).filter(u => u.active && u.role === 'tech' && u.user_id !== APP.session?.user_id);
   const q = (document.getElementById(t.search)?.value||'').trim().toLowerCase();
-  const all = (APP.data.priorityAlerts || []).filter(a => isAdmin || isBilling || !a.picked_up_by);
+  const all = APP.data.priorityAlerts || [];   // Isaac 2026-11-18: everyone sees every open entry, who has it and its status (a claimed entry no longer disappears for technicians)
   const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q) || (a.doctor||'').toLowerCase().includes(q)) : all;
   const countEl = document.getElementById(t.count);
   if (countEl) countEl.textContent = `${rows.length} open`;
@@ -14919,7 +14919,7 @@ function renderImportantSpreadsheetBody(t) {
       <td>${clinicCell}</td>
       <td>${addrCell}</td>
       <td>${isAdmin ? `<select class="fi" style="padding:3px 6px;font-size:11px;width:150px" onchange="saveImportantPriority('${a.alert_id}', this.value)">${Object.keys(PRIORITY_TO_DB).map(p => `<option${p === a.priority_set ? ' selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>` : priorityBadge(a.priority_set)}</td>
-      <td>${canAssignOnBoard() ? `<select class="fi" style="padding:5px 8px;font-size:13px;width:170px" onchange="assignImportantAlert('${a.alert_id}', this.value)"><option value="">Unassigned</option>${techOpts.map(u => `<option value="${u.user_id}"${u.user_id === a.picked_up_by_id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}</select>` : (a.picked_up_by||'<span style="color:var(--faint)">—</span>')}</td>
+      <td>${canAssignOnBoard() ? `<select class="fi" style="padding:5px 8px;font-size:13px;width:170px" onchange="assignImportantAlert('${a.alert_id}', this.value)"><option value="">Unassigned</option>${(a.picked_up_by_id && !techOpts.some(u => u.user_id === a.picked_up_by_id) ? techOpts.concat([{ user_id: a.picked_up_by_id, name: a.picked_up_by || 'Assigned' }]) : techOpts).map(u => `<option value="${u.user_id}"${u.user_id === a.picked_up_by_id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}</select>` : (a.picked_up_by||'<span style="color:var(--faint)">—</span>')}</td>
       <td>${importantStatusBadge(a)}</td>
       <td><div style="display:flex;gap:5px">
         ${(a.picked_up_by || isBilling)

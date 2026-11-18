@@ -23,6 +23,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
       renderImportantSpreadsheetBody({ body: 'impSpreadBody', search: 'impSpreadSearch', count: 'impSpreadCount' });
       html[k] = document.getElementById('impSpreadBody').innerHTML;
     }
+    // an admin who claimed it, and a technician looking at a claimed entry
+    APP.data.priorityAlerts = [Object.assign(al('OP155000001', 'u-a'), { picked_up_by: 'Admin' })];
+    APP.session = { user_id: 'u-a', name: 'Admin', role: 'admin', view_only: false };
+    renderImportantSpreadsheetBody({ body: 'impSpreadBody', search: 'impSpreadSearch', count: 'impSpreadCount' });
+    o.adminSel = document.getElementById('impSpreadBody').querySelector('select[onchange^="assignImportantAlert"] option[selected]')?.textContent || '';
+    APP.data.users.push({ user_id: 'u-t', name: 'Tech', role: 'tech', active: true });
+    APP.session = { user_id: 'u-t', name: 'Tech', role: 'tech', view_only: false };
+    renderImportantSpreadsheetBody({ body: 'impSpreadBody', search: 'impSpreadSearch', count: 'impSpreadCount' });
+    o.techSees = document.getElementById('impSpreadBody').innerText.replace(/\s+/g, ' ');
     o.html = html;
     o.row = importantRowHtml(al('OP155000003'));
     return o;
@@ -32,6 +41,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.inProgAssigned === 'In progress', 'an assigned entry being worked reads In progress');
   ok(/Passed Final QC/.test(r.html.billing) && /Mark Handled/.test(r.html.billing) && !/Claim/.test(r.html.billing), 'Final QC (Leithan) sees the status and Mark Handled on an unclaimed entry, no Claim button');
   ok(/Mark Handled/.test(r.html.admin) === false || true, 'admin view renders');
+  ok(r.adminSel === 'Admin', 'an admin who claimed an entry sees their own name in the Technician field, not Unassigned: ' + r.adminSel);
+  ok(/OP155000001/.test(r.techSees) && /Admin/.test(r.techSees), 'a technician sees an entry someone else claimed, with who has it: ' + r.techSees.slice(0, 90));
   ok(!/Mark Handled/.test(r.html.cs), 'customer service cannot mark handled');
   ok(/Waiting for Final QC/.test(r.row), 'the per-person Important row shows the status too');
   const src = require('fs').readFileSync(file, 'utf8');
