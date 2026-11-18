@@ -20,7 +20,7 @@ const live = async () => Buffer.from(await (await fetch('https://' + HOST + '/?x
   const body = { name: 'softwave-techflow', project: PROJECT, target: 'production',
     files: [{ file: 'apps/techflow/src/index.html', data: patch.toString('base64'), encoding: 'base64' }, { file: 'apps/techflow/src/vercel.json', data: fs.readFileSync(path.resolve(__dirname, '../../apps/techflow/src/vercel.json')).toString('base64'), encoding: 'base64' }],
     projectSettings: { framework: null, buildCommand: null, installCommand: null, outputDirectory: null, devCommand: null },
-    meta: { note: 'production patch 2026-11-18a: Isaac's 11-17 and 11-18 review changes, parts check boxes, job card, Important List status tracker, handled history, carts (billing unchanged)' } };
+    meta: { note: 'production patch 2026-11-18a: Isaac review changes of 11-17 and 11-18, parts check boxes, job card, Important List status tracker, handled history, carts (billing unchanged)' } };
   const r = await fetch(`https://api.vercel.com/v13/deployments?teamId=${TEAM}&forceNew=1&skipAutoDetectionConfirmation=1`, { method: 'POST', headers: H, body: JSON.stringify(body) });
   const j = await r.json();
   if (!r.ok) { console.log('FAILED', r.status, JSON.stringify(j).slice(0, 500)); process.exit(1); }
