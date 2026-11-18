@@ -4357,14 +4357,14 @@ img, canvas, svg, video { max-width: 100%; }
           </div>
           <div class="panel" style="margin-top:14px" id="replacedStockPanel">
             <div class="p-hd">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Awaiting Original Return</span><span class="p-meta">Replacement issued; original applicator not yet received</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Awaiting Original Return</span><span class="p-meta">Replacement issued; original applicator not yet received. Units Taylor already checked in are in Return to Stock history, with the replacement shown there.</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
               <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
           </div>
           <div class="panel" style="margin-top:14px">
             <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock history</span><span class="p-meta">the 100 newest · click a row for the details</span></div></div>
-            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th><th>Provider sheet</th></tr></thead><tbody id="rtsHistBody"></tbody></table></div>
+            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th><th>Replaced by</th><th>Provider sheet</th></tr></thead><tbody id="rtsHistBody"></tbody></table></div>
           </div>
         </div>
 
@@ -4476,7 +4476,7 @@ img, canvas, svg, video { max-width: 100%; }
             </div>
             <div class="tbl-wrap" style="max-height:300px">
               <table><thead><tr>
-                <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Handled By</th><th>Handled At</th>
+                <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Handled By</th><th>Handled At</th>
               </tr></thead><tbody id="mwImpSpreadHistoryBody"></tbody></table>
             </div>
           </div>
@@ -5978,7 +5978,7 @@ img, canvas, svg, video { max-width: 100%; }
           </div>
           <div class="tbl-wrap" style="max-height:400px">
             <table><thead><tr>
-              <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Handled By</th><th>Handled At</th>
+              <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Handled By</th><th>Handled At</th>
             </tr></thead><tbody id="impSpreadHistoryBody"></tbody></table>
           </div>
         </div>
@@ -9905,7 +9905,9 @@ async function demoApi(action, p) {
       if (error) { toast(friendlyError(error, 'Resolve failed')); return null; }
       if (!resolved || !resolved.length) { toast('Already resolved.'); await refreshPriorityAlerts(); return null; }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action:'Priority alert resolved', app_sn:resolved[0].app_sn, entity_type:'priority_alert'}).then(()=>{});
+        action:'Priority alert resolved', app_sn:resolved[0].app_sn, entity_type:'priority_alert',
+        detail: (() => { const j = importantUnitNow(resolved[0].app_sn); return j ? ('Job status when handled: ' + importantStatus({app_sn: resolved[0].app_sn}) + (j.tracking ? ' \u00b7 tracking ' + j.tracking : '') + (j.confirmed_shipped_at ? ' \u00b7 scanned out ' + nyDateFromTs(j.confirmed_shipped_at) : '')) : 'No job found for this serial'; })(),
+        request_id: (importantUnitNow(resolved[0].app_sn) || {}).request_id || null}).then(()=>{});
       await refreshPriorityAlerts();
       return true;
     }
@@ -14964,6 +14966,15 @@ const IMPORTANT_SPREADSHEET_HISTORY_TARGETS = [
   { body: 'impSpreadHistoryBody', search: 'impSpreadHistorySearch', count: 'impSpreadHistoryCount' },
   { body: 'mwImpSpreadHistoryBody', search: 'mwImpSpreadHistorySearch', count: 'mwImpSpreadHistoryCount' },
 ];
+// Isaac 2026-11-18: a handled entry shows the job it was tied to: where it got to (Passed Final QC / Shipped), when it was scanned out, the tracking number, and a link to the job.
+function importantJobCell(sn) {
+  const r = importantUnitNow(sn); if (!r) return '<span style="color:var(--faint)">No job found</span>';
+  const st = importantStatus({ app_sn: sn }), label = st === 'Open' ? plainText(r.status) : st;
+  const bits = [escapeHtml(label)];
+  if (r.confirmed_shipped_at) bits.push('scanned out ' + escapeHtml(nyDateFromTs(r.confirmed_shipped_at)));
+  if (r.tracking) bits.push('tracking ' + escapeHtml(r.tracking));
+  return '<a href="#" onclick="showWorkDoneDetails(' + "'" + jsAttr(r.request_id) + "'" + ');return false" title="Open the job">' + bits.join(' \u00b7 ') + '</a>';
+}
 function renderImportantSpreadsheetHistoryTable() {
   IMPORTANT_SPREADSHEET_HISTORY_TARGETS.forEach(renderImportantSpreadsheetHistoryBody);
 }
@@ -14980,9 +14991,10 @@ function renderImportantSpreadsheetHistoryBody(t) {
       <td style="font-size:11px">${a.app_type||'—'}</td>
       <td class="mono">${a.app_sn||'—'}</td>
       <td>${a.clinic||'Unknown'}</td>
+      <td>${importantJobCell(a.app_sn)}</td>
       <td>${a.resolved_by||'<span style="color:var(--faint)">—</span>'}</td>
       <td class="mono" style="font-size:11px;color:var(--faint)">${a.resolved_at ? new Date(a.resolved_at).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
-    </tr>`).join('') : `<tr><td colspan="6" class="empty-state compact">${q?'No matching serial or clinic':'Nothing handled yet'}</td></tr>`;
+    </tr>`).join('') : `<tr><td colspan="7" class="empty-state compact">${q?'No matching serial or clinic':'Nothing handled yet'}</td></tr>`;
 }
 // Recharge Sheet Drafts -- every REFURB job this tech has done is a
 // candidate for a recharge sheet; no separate "draft" table, derived live
@@ -21285,20 +21297,24 @@ function rtsHistLinkCell(r) {
   return '<div style="display:flex;gap:5px;align-items:center"><input class="fi" id="' + inp + '" placeholder="Paste the link (https://…)" autocomplete="off" style="min-width:170px">'
     + '<button class="tb-btn" style="padding:4px 9px;font-size:11px" onclick="rtsSaveLink(\'' + jsAttr(id) + '\',\'' + inp + '\')">Save link</button></div>';
 }
+// Isaac 2026-11-18: the units Taylor returned to stock, newest first. The history shows the first 100; Awaiting Original Return leaves out any unit that is already listed here.
+function rtsHistoryAllRows() {
+  return (APP.data.service || []).filter(r => r && historyIsLive(r) && (r.work_done || '').toUpperCase() === 'RETURN TO STOCK' && clinicIsTrtStock(r.clinic))
+    .sort((a, b) => (b.checked_in_at || b.date || '').localeCompare(a.checked_in_at || a.date || ''));
+}
 async function renderRtsHistory() {
-  try { renderReplacedStockTab(); } catch (e) { /* the merged replaced list never breaks Return to Stock */ }
+  try { await renderReplacedStockTab(); } catch (e) { /* the merged replaced list never breaks Return to Stock */ }
   const body = document.getElementById('rtsHistBody'); if (!body) return;
-  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (r.work_done || '').toUpperCase() === 'RETURN TO STOCK' && clinicIsTrtStock(r.clinic))
-    .filter(r => rtsMatchesSearch(r, rtsSearchQ()))
-    .sort((a, b) => (b.checked_in_at || b.date || '').localeCompare(a.checked_in_at || a.date || '')).slice(0, 100);
+  const rows = rtsHistoryAllRows().filter(r => rtsMatchesSearch(r, rtsSearchQ())).slice(0, 100);
   const billed = new Set(), billedOn = {};
   // Isaac 2026-11-10: the accounting export dates a line by the day it was BILLED, not the day Taylor checked the unit in, so the history shows both and they can be matched.
   if (rows.length) { try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id,billing_created_at').in('request_id', sl), rows.map(r => r.request_id)); (data || []).forEach(b => { billed.add(b.request_id); billedOn[b.request_id] = nyDateFromTs(b.billing_created_at) || ''; }); } catch (e) {} }
   body.innerHTML = rows.length ? rows.map(r => {
     const from = rtsCameFrom(r) || (returnedFromInfo(r) || {}).clinic || '';
+    const rpRow = (replacedStockRows || []).find(x => x.request_id === r.request_id), replCell = rpRow ? escapeHtml(rpRow.replaced_by_serial || 'N/A') + (rpRow.replaced_clinic ? ' <span style="color:var(--muted)">(' + escapeHtml(rpRow.replaced_clinic) + ')</span>' : '') : '<span style="color:var(--faint)">—</span>';
     const state = billed.has(r.request_id) ? 'Billed' + (billedOn[r.request_id] ? ' on ' + billedOn[r.request_id] : '') : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed');
-    return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td>' + state + '</td><td onclick="event.stopPropagation()">' + rtsHistLinkCell(r) + '</td></tr>';
-  }).join('') : '<tr><td colspan="5" class="empty-state compact">No units have been returned to stock yet</td></tr>';
+    return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td>' + state + '</td><td>' + replCell + '</td><td onclick="event.stopPropagation()">' + rtsHistLinkCell(r) + '</td></tr>';
+  }).join('') : '<tr><td colspan="6" class="empty-state compact">No units have been returned to stock yet</td></tr>';
 }
 async function renderRtsBillTab() {
   renderRtsHistory();
@@ -21440,7 +21456,8 @@ async function renderReplacedStockTab() {
   // Isaac 2026-11-18: jobs sent out as REPLACEMENT FOR APP NOT HERE whose original has not come back are their own section; everything else stays in Awaiting Original Return
   const nhJobs = new Set((APP.data.service || []).filter(x => x && historyIsLive(x) && String(x.work_done || '').toUpperCase() === 'REPLACEMENT FOR APP NOT HERE').map(x => x.request_id));
   const isNotHere = r => r._derived || (r.request_id && nhJobs.has(r.request_id) && !r.received_serial);
-  const nhRows = rows.filter(isNotHere), restRows = rows.filter(r => !isNotHere(r));
+  const histIds = new Set(rtsHistoryAllRows().slice(0, 100).map(x => x.request_id));   // a unit already in Return to Stock history (with its Replaced by) is not repeated here
+  const nhRows = rows.filter(isNotHere), restRows = rows.filter(r => !isNotHere(r) && !(r.request_id && histIds.has(r.request_id)));
   const nhBody = document.getElementById('notHereBody'), nhCount = document.getElementById('notHereCount');
   if (nhBody) nhBody.innerHTML = nhRows.length ? nhRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">No replacement is waiting on an original</td></tr>';
   if (nhCount) nhCount.textContent = String(nhRows.length);

@@ -4,7 +4,7 @@ const file = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__di
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 (async () => {
   const src = require('fs').readFileSync(file, 'utf8');
-  ok(/id="jcompliance-wrap-\$\{r\.request_id\}" style="display:block">/.test(src), 'the Compliance Items block is always displayed on a job card (not only Refurb)');
+  ok(/id="jcompliance-wrap-\$\{r\.request_id\}" style="display:block;margin-bottom:14px">/.test(src), 'the Compliance Items block is always displayed on a job card (not only Refurb)');
   ok(!/complianceWrap\.style\.display = needsElPosNow/.test(src), 'changing Work Performed or Outcome no longer hides the compliance items');
   const br = await env.playwright.chromium.launch({ executablePath: env.chromiumExe }); const pg = await br.newPage({ viewport: { width: 1200, height: 900 } }); const errs = [];
   pg.on('pageerror', e => errs.push(e.message));
