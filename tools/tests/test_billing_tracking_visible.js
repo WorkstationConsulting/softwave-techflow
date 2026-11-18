@@ -23,7 +23,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
       return { table: document.getElementById('billingTableBody').closest('table').getBoundingClientRect().width, wrap: wr.width, n: inputs.length, inputsIn: inputs.every(inside), savesIn: saves.every(inside), scrolled: wrap.scrollLeft };
     }, [raw, users, bill]);
     await pg.close();
-    ok(r.table > r.wrap, 'width ' + width + ': the table (' + Math.round(r.table) + 'px) really is wider than its panel (' + Math.round(r.wrap) + 'px), so this test is meaningful');
+    ok(r.table <= r.wrap + 1, 'width ' + width + ': the table (' + Math.round(r.table) + 'px) fits inside its panel (' + Math.round(r.wrap) + 'px) with no sideways scroll');
     ok(r.n >= 3 && r.inputsIn && r.savesIn && r.scrolled === 0, 'width ' + width + ': the tracking boxes and Save buttons are inside the visible panel without scrolling (' + r.n + ' checked)');
     ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   }

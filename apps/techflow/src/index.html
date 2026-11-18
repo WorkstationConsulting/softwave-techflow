@@ -2872,6 +2872,30 @@ img, canvas, svg, video { max-width: 100%; }
 .job-inline-update [id^="jp-"] .hf-btn.on::before, #quPartsTags .hf-btn.on::before { content: "\2713"; background: rgba(255,255,255,.18); border-color: currentColor; color: #fff; animation: partsCheck .28s var(--spring, cubic-bezier(.34,1.56,.64,1)) both; }
 .job-inline-update [id^="jp-"] .hf-btn.hf-colored, #quPartsTags .hf-btn.hf-colored { background: color-mix(in srgb, var(--pc) 14%, var(--surface)); }
 .job-inline-update [id^="jp-"] .hf-btn.hf-colored.on, #quPartsTags .hf-btn.hf-colored.on { background: var(--navy); border-color: var(--navy); box-shadow: none; font-weight: 500; }
+/* Isaac 2026-11-18: Important List tables fit the page (stacked cells, no sideways scroll) */
+table:has(#impSpreadBody), table:has(#mwImpSpreadBody), table:has(#impSpreadHistoryBody), table:has(#mwImpSpreadHistoryBody) { width: 100%; table-layout: auto; }
+.imp-cell { min-width: 0; vertical-align: top; padding: 10px 12px !important; white-space: normal !important; overflow-wrap: anywhere; }
+.imp-cell .fi { width: 100%; min-width: 0; box-sizing: border-box; }
+.imp-sn { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.imp-sub { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+.imp-faint { color: var(--faint); }
+.imp-stack { display: flex; flex-direction: column; gap: 5px; }
+.imp-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.two-col-billing { grid-template-columns: 1fr !important; }
+.two-col-billing > div:last-child { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.two-col-billing > div:last-child .panel { margin-bottom: 0 !important; }
+@media (max-width: 800px) { .two-col-billing > div:last-child { grid-template-columns: 1fr; } }
+table:has(#billingTableBody) th, table:has(#billingTableBody) td, table:has(#rtsBillBody) th, table:has(#rtsBillBody) td { padding: 10px 10px; }
+table:has(#billingTableBody) th, table:has(#billingTableBody) td { padding: 9px 7px; }
+table:has(#billingTableBody) td:nth-child(4) { max-width: 150px !important; }
+.two-col-billing > div:last-child .panel.pp { margin: 0 !important; }
+table:has(#billingTableBody) .track-edit input { width: 104px; }
+table:has(#billingTableBody) td:nth-child(6), table:has(#billingTableBody) td:nth-child(7) { font-size: 10.5px; }
+table:has(#impSpreadBody) th:nth-child(1) { width: 19%; } table:has(#impSpreadBody) th:nth-child(2) { width: 30%; } table:has(#impSpreadBody) th:nth-child(3) { width: 17%; } table:has(#impSpreadBody) th:nth-child(4) { width: 14%; } table:has(#impSpreadBody) th:nth-child(5) { width: 8%; } table:has(#impSpreadBody) th:nth-child(6) { width: 12%; }
+table:has(#mwImpSpreadBody) th:nth-child(1) { width: 19%; } table:has(#mwImpSpreadBody) th:nth-child(2) { width: 30%; } table:has(#mwImpSpreadBody) th:nth-child(3) { width: 17%; } table:has(#mwImpSpreadBody) th:nth-child(4) { width: 14%; } table:has(#mwImpSpreadBody) th:nth-child(5) { width: 8%; } table:has(#mwImpSpreadBody) th:nth-child(6) { width: 12%; }
+table:has(#impSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#impSpreadHistoryBody) th:nth-child(2) { width: 27%; } table:has(#impSpreadHistoryBody) th:nth-child(3) { width: 25%; } table:has(#impSpreadHistoryBody) th:nth-child(4) { width: 17%; } table:has(#impSpreadHistoryBody) th:nth-child(5) { width: 13%; }
+table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(2) { width: 27%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(3) { width: 25%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(4) { width: 17%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(5) { width: 13%; }
+.imp-cell a { color: var(--navy); }
 @keyframes partsCheck { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .job-inline-update [id^="jp-"] .hf-btn.on::before, #quPartsTags .hf-btn.on::before { animation: none; } }
 </style>
@@ -4464,7 +4488,7 @@ img, canvas, svg, video { max-width: 100%; }
             </div>
             <div class="tbl-wrap" style="max-height:520px">
               <table><thead><tr>
-                <th>Time Added</th><th>Sched. Date</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th>Status</th><th></th>
+                <th>Entry</th><th>Customer / Provider and address</th><th>Shipping and date</th><th>Technician</th><th>Status</th><th></th>
               </tr></thead><tbody id="mwImpSpreadBody"></tbody></table>
             </div>
           </div>
@@ -4476,7 +4500,7 @@ img, canvas, svg, video { max-width: 100%; }
             </div>
             <div class="tbl-wrap" style="max-height:300px">
               <table><thead><tr>
-                <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Handled By</th><th>Handled At</th>
+                <th>Entry</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Handled</th>
               </tr></thead><tbody id="mwImpSpreadHistoryBody"></tbody></table>
             </div>
           </div>
@@ -5955,7 +5979,7 @@ img, canvas, svg, video { max-width: 100%; }
           </div>
           <div class="tbl-wrap" style="max-height:560px">
             <table><thead><tr>
-              <th>Time Added</th><th>Sched. Date</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th>Status</th><th></th>
+              <th>Entry</th><th>Customer / Provider and address</th><th>Shipping and date</th><th>Technician</th><th>Status</th><th></th>
             </tr></thead><tbody id="impSpreadBody"></tbody></table>
           </div>
         </div>
@@ -5978,7 +6002,7 @@ img, canvas, svg, video { max-width: 100%; }
           </div>
           <div class="tbl-wrap" style="max-height:400px">
             <table><thead><tr>
-              <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Handled By</th><th>Handled At</th>
+              <th>Entry</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Handled</th>
             </tr></thead><tbody id="impSpreadHistoryBody"></tbody></table>
           </div>
         </div>
@@ -14901,7 +14925,7 @@ function renderImportantSpreadsheetBody(t) {
   bodyEl.innerHTML = rows.length ? rows.map(a => {
     const addrId = `impAddr-${t.body}-${a.alert_id}`;
     const addrCell = isAdmin
-      ? `<input class="fi" style="padding:3px 6px;font-size:11px;width:150px" id="${addrId}" value="${a.shipping_address||''}" placeholder="Shipping address…" onchange="saveImportantSpreadsheetAddress('${a.alert_id}', this.value)">`
+      ? `<input class="fi" style="padding:3px 6px;font-size:11px" id="${addrId}" value="${a.shipping_address||''}" placeholder="Shipping address…" onchange="saveImportantSpreadsheetAddress('${a.alert_id}', this.value)">`
       : `<span style="font-size:11px;color:var(--text2)">${a.shipping_address||'<span style="color:var(--faint)">—</span>'}</span>`;
     // Client-requested (2026-08-15 call): admins can also edit the
     // customer/provider name here, same pattern as Address above --
@@ -14909,31 +14933,30 @@ function renderImportantSpreadsheetBody(t) {
     // cases).
     const clinicId = `impClinic-${t.body}-${a.alert_id}`;
     const clinicCell = isAdmin
-      ? `<input class="fi" style="padding:3px 6px;font-size:11px;width:130px" id="${clinicId}" value="${a.clinic||''}" placeholder="Customer / clinic…" onchange="saveImportantSpreadsheetClinic('${a.alert_id}', this.value)">`
+      ? `<input class="fi" style="padding:3px 6px;font-size:11px" id="${clinicId}" value="${a.clinic||''}" placeholder="Customer / clinic…" onchange="saveImportantSpreadsheetClinic('${a.alert_id}', this.value)">`
       : (a.clinic||'Unknown');
     // Client-requested (2026-08-15 call): move an entry to a specific date
     // (e.g. one that missed the 2:30 PM cutoff, rolling to the next day's
     // sheet) -- admin-only, same as Address/Customer edits above.
     const dateCell = isAdmin
-      ? `<input class="fi" type="date" style="padding:3px 6px;font-size:11px;width:130px" value="${a.scheduled_date||''}" onchange="saveImportantSpreadsheetDate('${a.alert_id}', this.value)">`
+      ? `<input class="fi" type="date" style="padding:3px 6px;font-size:11px" value="${a.scheduled_date||''}" onchange="saveImportantSpreadsheetDate('${a.alert_id}', this.value)">`
       : `<span style="font-size:11px;color:var(--text2)">${a.scheduled_date||'—'}</span>`;
+    const added = a.timestamp ? new Date(a.timestamp).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '\u2014';
+    const assignCell = canAssignOnBoard() ? `<select class="fi" onchange="assignImportantAlert('${a.alert_id}', this.value)"><option value="">Unassigned</option>${(a.picked_up_by_id && !techOpts.some(u => u.user_id === a.picked_up_by_id) ? techOpts.concat([{ user_id: a.picked_up_by_id, name: a.picked_up_by || 'Assigned' }]) : techOpts).map(u => `<option value="${u.user_id}"${u.user_id === a.picked_up_by_id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}</select>` : (a.picked_up_by||'<span style="color:var(--faint)">\u2014</span>');
+    const prioCell = isAdmin ? `<select class="fi" onchange="saveImportantPriority('${a.alert_id}', this.value)">${Object.keys(PRIORITY_TO_DB).map(p => `<option${p === a.priority_set ? ' selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>` : priorityBadge(a.priority_set);
     return `<tr>
-      <td class="mono" style="font-size:11px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
-      <td>${dateCell}</td>
-      <td style="font-size:11px">${a.app_type||'—'}</td>
-      <td class="mono" style="cursor:pointer" title="Click for the details" onclick="importantShowDetails('${a.alert_id}')">${a.app_sn||'—'}${a.reason ? `<div style="font-family:inherit;font-size:10px;color:var(--muted);margin-top:2px">${a.reason}</div>` : ''}</td>
-      <td>${clinicCell}</td>
-      <td>${addrCell}</td>
-      <td>${isAdmin ? `<select class="fi" style="padding:3px 6px;font-size:11px;width:150px" onchange="saveImportantPriority('${a.alert_id}', this.value)">${Object.keys(PRIORITY_TO_DB).map(p => `<option${p === a.priority_set ? ' selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>` : priorityBadge(a.priority_set)}</td>
-      <td>${canAssignOnBoard() ? `<select class="fi" style="padding:5px 8px;font-size:13px;width:170px" onchange="assignImportantAlert('${a.alert_id}', this.value)"><option value="">Unassigned</option>${(a.picked_up_by_id && !techOpts.some(u => u.user_id === a.picked_up_by_id) ? techOpts.concat([{ user_id: a.picked_up_by_id, name: a.picked_up_by || 'Assigned' }]) : techOpts).map(u => `<option value="${u.user_id}"${u.user_id === a.picked_up_by_id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}</select>` : (a.picked_up_by||'<span style="color:var(--faint)">—</span>')}</td>
-      <td>${importantStatusBadge(a)}</td>
-      <td><div style="display:flex;gap:5px">
-        ${(!a.picked_up_by && (!isBilling || canFinalQC())) ? `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim →</button>` : ''}
+      <td class="imp-cell" style="cursor:pointer" title="Click for the details" onclick="importantShowDetails('${a.alert_id}')"><div class="mono imp-sn">${a.app_sn||'\u2014'}</div><div class="imp-sub">${a.app_type||''}${a.reason ? ` \u00b7 ${a.reason}` : ''}</div><div class="imp-sub imp-faint">${added}</div></td>
+      <td class="imp-cell"><div class="imp-stack">${clinicCell}${addrCell}</div></td>
+      <td class="imp-cell"><div class="imp-stack">${prioCell}${dateCell}</div></td>
+      <td class="imp-cell">${assignCell}</td>
+      <td class="imp-cell">${importantStatusBadge(a)}</td>
+      <td class="imp-cell"><div class="imp-actions">
+        ${(!a.picked_up_by && (!isBilling || canFinalQC())) ? `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim \u2192</button>` : ''}
         ${((a.picked_up_by || isBilling) && (isAdmin || canFinalQC())) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : ''}
         ${isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;color:var(--danger);border-color:var(--danger)" onclick="confirmDeleteImportantSpreadsheetAlert('${a.alert_id}')">Delete</button>` : ''}
       </div></td>
     </tr>`;
-  }).join('') : `<tr><td colspan="10" class="empty-state compact">${q?'No matching serial or clinic':'No open shipments right now'}</td></tr>`;
+  }).join('') : `<tr><td colspan="6" class="empty-state compact">${q?'No matching serial or clinic':'No open shipments right now'}</td></tr>`;
 }
 async function resolveImportantSpreadsheetAlert(alertId) {
   const result = await api('resolve_priority_alert', {alert_id: alertId});
@@ -15009,16 +15032,14 @@ function renderImportantSpreadsheetHistoryBody(t) {
   const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q) || (a.doctor||'').toLowerCase().includes(q)) : all;
   const countEl = document.getElementById(t.count);
   if (countEl) countEl.textContent = `${rows.length} handled`;
+  const fmt = (ts) => ts ? new Date(ts).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '\u2014';
   bodyEl.innerHTML = rows.length ? rows.map(a => `<tr>
-      <td class="mono" style="font-size:11px;color:var(--faint)">${a.timestamp ? new Date(a.timestamp).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
-      <td style="font-size:11px">${a.app_type||'—'}</td>
-      <td class="mono">${a.app_sn||'—'}</td>
-      <td>${a.clinic||'Unknown'}</td>
-      <td>${importantJobCell(a.app_sn)}</td>
-      <td>${importantCartTrackingCell(a)}</td>
-      <td>${a.resolved_by||'<span style="color:var(--faint)">—</span>'}</td>
-      <td class="mono" style="font-size:11px;color:var(--faint)">${a.resolved_at ? new Date(a.resolved_at).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '—'}</td>
-    </tr>`).join('') : `<tr><td colspan="8" class="empty-state compact">${q?'No matching serial or clinic':'Nothing handled yet'}</td></tr>`;
+      <td class="imp-cell"><div class="mono imp-sn">${a.app_sn||'\u2014'}</div><div class="imp-sub">${a.app_type||''}</div><div class="imp-sub imp-faint">Added ${fmt(a.timestamp)}</div></td>
+      <td class="imp-cell">${a.clinic||'Unknown'}</td>
+      <td class="imp-cell">${importantJobCell(a.app_sn)}</td>
+      <td class="imp-cell">${importantCartTrackingCell(a)}</td>
+      <td class="imp-cell"><div>${a.resolved_by||'<span style="color:var(--faint)">\u2014</span>'}</div><div class="imp-sub imp-faint">${fmt(a.resolved_at)}</div></td>
+    </tr>`).join('') : `<tr><td colspan="5" class="empty-state compact">${q?'No matching serial or clinic':'Nothing handled yet'}</td></tr>`;
 }
 // Recharge Sheet Drafts -- every REFURB job this tech has done is a
 // candidate for a recharge sheet; no separate "draft" table, derived live
@@ -21361,10 +21382,10 @@ async function renderRtsBillTab() {
       + '<td>' + (from ||'<span style="color:var(--muted)">no clinic typed</span>') + '</td>'
       + '<td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td>'
       + '<td>' + replText + '</td>'
-      + '<td><input class="fi" id="rtsq-' + escapeHtml(id) + '" value="' + (r.shock_reported || '') + '" placeholder="optional" inputmode="numeric" autocomplete="off" style="width:105px"></td>'
-      + '<td><input class="fi" id="rtsh-' + escapeHtml(id) + '" value="' + (r.shock_actual || '') + '" placeholder="required" inputmode="numeric" autocomplete="off" style="width:105px"></td>'
-      + '<td><input class="fi" id="rtsl-' + escapeHtml(id) + '" value="' + (r.provider_form_link || '') + '" placeholder="Paste the provider sheet link (https://…)" style="min-width:220px"></td>'
-      + '<td style="white-space:nowrap"><button class="tb-btn" style="padding:4px 9px;font-size:11px" onclick="rtsSaveLink(\'' + jsAttr(id) + '\')">Save link</button> <button class="primary-action" style="margin:0;padding:5px 10px;font-size:11px" onclick="rtsBill(\'' + jsAttr(id) + '\')">Return to stock and bill</button></td></tr>';
+      + '<td><input class="fi" id="rtsq-' + escapeHtml(id) + '" value="' + (r.shock_reported || '') + '" placeholder="optional" inputmode="numeric" autocomplete="off" style="width:92px"></td>'
+      + '<td><input class="fi" id="rtsh-' + escapeHtml(id) + '" value="' + (r.shock_actual || '') + '" placeholder="required" inputmode="numeric" autocomplete="off" style="width:92px"></td>'
+      + '<td><input class="fi" id="rtsl-' + escapeHtml(id) + '" value="' + (r.provider_form_link || '') + '" placeholder="Paste the provider sheet link (https://…)" style="width:100%;min-width:120px;box-sizing:border-box"></td>'
+      + '<td><div class="imp-actions"><button class="tb-btn" style="padding:4px 9px;font-size:11px" onclick="rtsSaveLink(\'' + jsAttr(id) + '\')">Save link</button> <button class="primary-action" style="margin:0;padding:5px 10px;font-size:11px" onclick="rtsBill(\'' + jsAttr(id) + '\')">Return to stock and bill</button></div></td></tr>';
   }).join('');
   rows.forEach(r => { try { wireShockFieldFormatting('rtsh-' + r.request_id); wireShockFieldFormatting('rtsq-' + r.request_id); } catch (e) {} });
   if (!canDoReturnToStock()) body.querySelectorAll('input,button').forEach(e => { e.disabled = true; });   // switched off for anyone who is not allowed (nobody else sees the tab)
