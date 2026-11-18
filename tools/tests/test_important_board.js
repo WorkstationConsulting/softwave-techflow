@@ -89,15 +89,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.open_ua === undefined && r['open_u-a'] === false && /customer service and admins/.test(r['toast_u-a'] || ''), 'a technician cannot add an entry and is told who can: ' + r['toast_u-a']);
   ok(r['open_u-l'] === false, 'Final QC (billing) cannot add an entry');
   ok(r['open_u-adm'] === true && r['open_u-cs'] === true, 'admins and customer service can open the add window');
-  ok(JSON.stringify(r.reasons) === JSON.stringify(['HERE', 'REPLACING APP HERE', 'REPLACING APP NOT HERE', 'NEW APPLICATOR', 'USED APPLICATOR', 'REPLACING APPLICATOR LOST IN TRANSIT']), 'the six reasons: ' + JSON.stringify(r.reasons));
+  ok(JSON.stringify(r.reasons) === JSON.stringify(['HERE', 'REPLACING APP HERE', 'REPLACING APP NOT HERE', 'NEW APPLICATOR', 'USED APPLICATOR', 'REPLACING APPLICATOR LOST IN TRANSIT', 'CARTS']), 'the reasons, with CARTS last: ' + JSON.stringify(r.reasons));
   ok(/Pick a reason/.test(r.noReasonToast || '') && r.insertedBefore === 0, 'no reason, nothing saved: ' + r.noReasonToast);
   ok(r.added.length === 1 && r.added[0] === 'OP155666001|REPLACING APP NOT HERE — lost in transit last week', 'a serial that is not here yet is saved with its reason and note: ' + JSON.stringify(r.added) + JSON.stringify(r.addToasts));
-  ok(r.adminSelect && r.adminOptions.includes('Tech A') && r.adminOptions.includes('Tech B') && !r.adminOptions.includes('Leithan'), 'an admin gets an assign list of technicians: ' + JSON.stringify(r.adminOptions));
+  ok(r.adminSelect && r.adminOptions.includes('Tech A') && r.adminOptions.includes('Tech B') && r.adminOptions.includes('Leithan'), 'an admin gets an assign list of technicians and Final QC (Leithan): ' + JSON.stringify(r.adminOptions));
   ok(r.reasonShownInTable, 'the reason is shown in the board table');
   ok(!r.csSelect && r.csAddBtn, 'customer service sees the add button but no assign list');
   ok(r.csAssignedAnyway === null, 'customer service cannot assign even by calling it directly');
   ok(r.assigned === 'u-b' && r.jobStillTechB === 'Tech B' && r.unassigned === null, 'an admin can assign and take back; assigning does not touch the job');
-  ok(r.leithanRows >= 3 && r.leithanClaim === false && r.leithanAdd === false && r.leithanNav === true, 'Final QC sees the whole board and the menu entry, with no Claim and no add button: rows ' + r.leithanRows);
+  ok(r.leithanRows >= 3 && r.leithanClaim === true && r.leithanAdd === false && r.leithanNav === true, 'Final QC sees the whole board and the menu entry, can Claim, and has no add button: rows ' + r.leithanRows);
   ok(r.techA.alpha && r.techA.notHere && r.techA.reason && !r.techA.other, 'a technician sees only their own assigned entries with where the unit is now: ' + JSON.stringify(r.techA));
   ok(r.adminView, 'an admin sees each technician entries under their jobs');
   ok(r.redCard && r.plainCard, 'a unit on the board is light red on the Active Jobs card, and plain when it is not');

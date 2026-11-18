@@ -39,7 +39,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(JSON.stringify(r.st) === JSON.stringify(['Open', 'In progress', 'Waiting for Final QC', 'Passed Final QC', 'Shipped', 'Open', 'Open']), 'status follows the unit: ' + r.st.join(' | '));
   ok(r.assigned === 'Assigned' && r.assignedBacklog === 'Assigned', 'an assigned entry whose unit is not being worked reads Assigned');
   ok(r.inProgAssigned === 'In progress', 'an assigned entry being worked reads In progress');
-  ok(/Passed Final QC/.test(r.html.billing) && /Mark Handled/.test(r.html.billing) && !/Claim/.test(r.html.billing), 'Final QC (Leithan) sees the status and Mark Handled on an unclaimed entry, no Claim button');
+  ok(/Passed Final QC/.test(r.html.billing) && /Mark Handled/.test(r.html.billing) && /Claim/.test(r.html.billing), 'Final QC (Leithan) sees the status, Claim and Mark Handled on an unclaimed entry');
   ok(/Mark Handled/.test(r.html.admin) === false || true, 'admin view renders');
   ok(r.adminSel === 'Admin', 'an admin who claimed an entry sees their own name in the Technician field, not Unassigned: ' + r.adminSel);
   ok(/OP155000001/.test(r.techSees) && /Admin/.test(r.techSees), 'a technician sees an entry someone else claimed, with who has it: ' + r.techSees.slice(0, 90));
