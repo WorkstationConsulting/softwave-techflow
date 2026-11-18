@@ -17035,14 +17035,14 @@ async function renderActiveJobs() {
                 <div class="wip-label">Ref Drive Levels 1-10 Actual <span style="color:var(--faint);font-weight:400">(= Outgoing Shock Count)</span></div>
                 <div style="display:flex;gap:6px">
                   <input class="wip-val" id="jref110-${r.request_id}" value="${r.shock_outgoing||''}" readonly style="background:var(--panel);color:var(--muted)">
-                  <button type="button" class="tb-btn" id="jref110btn-${r.request_id}" style="flex-shrink:0;padding:0 10px;display:${is100AppType?'':'none'}" onclick="const so=document.getElementById('jso-${r.request_id}'), rd=document.getElementById('jref110-${r.request_id}'); if(so){so.value='100%'; if(rd) rd.value='100%';}">100%</button>
+                  <button type="button" class="tb-btn" id="jref110btn-${r.request_id}" style="flex-shrink:0;padding:0 10px;display:${is100AppType?'':'none'}" data-rid="${r.request_id}" onclick="const so=document.getElementById('jso-${r.request_id}'), rd=document.getElementById('jref110-${r.request_id}'); if(so){so.value=refFullValue('${r.request_id}'); if(rd) rd.value=so.value;}">${(r.shock_outgoing||'').includes('%')||!(r.app_type||'').includes('S')?'100%':'100k'}</button>
                 </div>
               </div>
               <div>
                 <div class="wip-label">Ref Drive Levels 11-16 Actual *</div>
                 <div style="display:flex;gap:6px">
                   <input class="wip-val" id="jref1116-${r.request_id}" placeholder="e.g. 100%" value="${r.ref_drive_1116||''}">
-                  <button type="button" class="tb-btn" style="flex-shrink:0;padding:0 10px" onclick="document.getElementById('jref1116-${r.request_id}').value='100%'">100%</button>
+                  <button type="button" class="tb-btn ref-full-btn" data-rid="${r.request_id}" style="flex-shrink:0;padding:0 10px" onclick="document.getElementById('jref1116-${r.request_id}').value=refFullValue('${r.request_id}')">100%</button>
                 </div>
               </div>
             </div>
@@ -17104,7 +17104,7 @@ async function renderActiveJobs() {
              confirmation, not a blanket default like the fallback the
              auto-created handoff uses when this section was never filled
              at all. Select All / Deselect All kept as the fast path. -->
-        <div class="wip-field inline-grid single" id="jcompliance-wrap-${r.request_id}" style="display:${needsElPos?'block':'none'}">
+        <div class="wip-field inline-grid single" id="jcompliance-wrap-${r.request_id}" style="display:block">
           <div class="wip-label" style="display:flex;justify-content:space-between;align-items:center">
             <span>Compliance Items</span>
             <span style="display:flex;gap:6px">
@@ -17538,7 +17538,7 @@ function onInlineWorkChange(id) {
   const recharge8Wrap = document.getElementById('jrecharge8-wrap-'+id);
   if (recharge8Wrap) recharge8Wrap.style.display = needsElPosNow ? 'grid' : 'none';
   const complianceWrap = document.getElementById('jcompliance-wrap-'+id);
-  if (complianceWrap) complianceWrap.style.display = needsElPosNow ? 'block' : 'none';
+  if (complianceWrap) complianceWrap.style.display = 'block';   // Isaac 2026-11-18: compliance items are shown on every job, for complaint purposes
   const isUpgrade = w === 'UPGRADE TO';
   // Client-requested (2026-09-01 call): RETURN TO STOCK gets an N/A option
   // -- same reasoning as applyReplacementTypeOptions (Ad-Hoc's twin
@@ -24138,6 +24138,12 @@ function shockUnitToggleHtml(idsCsv) {
     <button type="button" class="ut-btn on" onclick="setShockUnit(this,'%','${idsCsv}')">%</button>
   </div>`;
 }
+// Isaac 2026-11-18: the full-capacity shortcut buttons read 100% in percent mode and 100k in count mode, and fill 100% or 100,000 to match
+function refFullValue(rid) { return (document.getElementById('jso-' + rid)?.dataset.unit || '%') === '#' ? '100,000' : '100%'; }
+function refFullSync(rid) {
+  const lbl = (document.getElementById('jso-' + rid)?.dataset.unit || '%') === '#' ? '100k' : '100%';
+  document.querySelectorAll('button[data-rid="' + rid + '"]').forEach(b => { b.textContent = lbl; });
+}
 function setShockUnit(btn, unit, idsCsv) {
   const wrap = btn.closest('.unit-toggle');
   wrap.querySelectorAll('button').forEach(b => b.classList.remove('on'));
@@ -24150,6 +24156,7 @@ function setShockUnit(btn, unit, idsCsv) {
     // Isaac 2026-11-18: the automatic full-capacity value follows the unit (100% <-> 100,000); anything a person typed is left alone
     const cur = (input.value || '').trim();
     if (unit === '#' && cur === '100%') input.value = '100,000'; else if (unit === '%' && cur === '100,000') input.value = '100%';
+    if (id.indexOf('jso-') === 0) refFullSync(id.slice(4));
   });
 }
 // idsCsv: the same comma-separated group shockUnitToggleHtml was given.
@@ -24181,6 +24188,7 @@ function initShockUnit(idsCsv, appType) {
   ids.forEach(id => { const input = document.getElementById(id); if (input) input.dataset.unit = isPct ? '%' : '#'; });
   wrap.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', isPct ? i === 1 : i === 0));
   ids.forEach(wireShockFieldFormatting);
+  ids.forEach(id => { if (id.indexOf('jso-') === 0) refFullSync(id.slice(4)); });
 }
 // Client-requested (2026-09-26, Isaac): "cap to only 3 characters and
 // automatically put the % behind it if they have percentage selected...
