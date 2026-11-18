@@ -3839,6 +3839,7 @@ img, canvas, svg, video { max-width: 100%; }
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important List</div>
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
+          <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
           <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
           <!-- Client-requested (2026-09-01 call, per the handbook's own
@@ -3862,7 +3863,6 @@ img, canvas, svg, video { max-width: 100%; }
           <div class="stab" id="stabConfirmedShipped" onclick="setSub(this,'sub-confirmedshipped')">Confirmed Shipped <span class="stab-badge" id="confirmedShippedCount">0</span></div>
           <div class="stab" id="stabCreditHold" style="display:none" onclick="setSub(this,'sub-credithold')">Credit Hold <span class="stab-badge" id="creditHoldTabCount">0</span></div>
           <div class="stab" id="stabRcDrafts" onclick="setSub(this,'sub-rcdrafts')">Recharge Drafts <span class="stab-badge" id="rcDraftsCount">0</span></div>
-          <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
         </div>
 
         <div class="subview on" id="sub-ready">
@@ -4348,6 +4348,12 @@ img, canvas, svg, video { max-width: 100%; }
               <input type="text" id="rtsSearch" placeholder="Search serial, clinic or replacement…" autocomplete="off" oninput="renderRtsBillTab()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:210px">
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Replacement</th><th>Reported shock</th><th>Actual shock *</th><th>Provider sheet link</th><th></th></tr></thead><tbody id="rtsBillBody"></tbody></table></div>
+          </div>
+          <div class="panel" style="margin-top:14px" id="notHerePanel">
+            <div class="p-hd">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Replacements for apps not here</span><span class="p-meta">We sent a replacement; the clinic's original unit has not come in yet</span><span class="p-meta" style="flex-basis:100%">Every job finished as Replacement for App Not Here waits here. The original serial stays blank until Taylor types the one the clinic sends back. Nothing here changes billing.</span><span class="p-meta mono" style="font-size:11px" id="notHereCount">—</span></div>
+            </div>
+            <div class="tbl-wrap"><table><thead><tr><th>Clinic</th><th>Original serial</th><th>Replacement sent</th><th>Replacement went to</th><th>Done by</th><th>Date</th></tr></thead><tbody id="notHereBody"></tbody></table></div>
           </div>
           <div class="panel" style="margin-top:14px" id="replacedStockPanel">
             <div class="p-hd">
@@ -10925,6 +10931,7 @@ const NAV_SECTIONS = {
       // tab but no sidebar item). Removing it from either of THOSE would
       // have cut off real access, not just trimmed a duplicate.
       {id:'tickets',icon:'tickets',label:'Tickets'},
+      {id:'cs',      icon:'spreadsheet',label:'Important List'},   // Isaac 2026-11-18: moved from Workflow into Operations
       // Client-requested (2026-09-26, Isaac): "is there a simple way we can
       // add for the tech manager(Terence) to be able to see a list of what
       // each person worked on at the end of each day". Terrance is role
@@ -10935,7 +10942,6 @@ const NAV_SECTIONS = {
     ]},
     { section: 'WORKFLOW', items: [
       {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
-      {id:'cs',      icon:'spreadsheet',label:'Important List'},
       // Repair/MTS Log nav entry hidden per request -- the repair_forms
       // table and every existing DHR record stay intact in Supabase, this
       // just removes the ability to navigate to or create new entries.
@@ -10956,6 +10962,7 @@ const NAV_SECTIONS = {
     { section: 'OPERATIONS', items: [
       {id:'live',    icon:'live',label:'Live Room'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
+      {id:'cs',      icon:'spreadsheet',label:'Important List'},
     ]},
     // Client-requested (2026-09-01, urgent): "billing" (Leithan's real
     // role) never had a WORKFLOW section or a recharge nav item at all --
@@ -10971,7 +10978,6 @@ const NAV_SECTIONS = {
     // duplicate destination.
     { section: 'WORKFLOW', items: [
       {id:'recharge',icon:'recharge',label:'Recharge Sheet'},
-      {id:'cs',      icon:'spreadsheet',label:'Important List'},
     ]},
     { section: 'RECORDS', items: [
       {id:'seriallookup', icon:'scan',label:'Lookup'},
@@ -11004,8 +11010,6 @@ const NAV_SECTIONS = {
     { section: 'OPERATIONS', items: [
       {id:'live',    icon:'live',label:'Live Room'},
       {id:'tickets', icon:'tickets',label:'Tickets'},
-    ]},
-    { section: 'WORKFLOW', items: [
       {id:'cs',      icon:'spreadsheet',label:'Important List'},
     ]},
     { section: 'RECORDS', items: [
@@ -21416,8 +21420,16 @@ async function renderReplacedStockTab() {
   replacedStockRows = data || [];
   const rq = rtsSearchQ();
   const rows = waitingOriginalRows(replacedStockRows).concat(replacedStockRows).filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q))).filter(r => !rq || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => String(v || '').toLowerCase().includes(rq)));
-  if (countEl) countEl.textContent = String(replacedStockRows.length + waitingOriginalRows(replacedStockRows).length);
-  body.innerHTML = rows.length ? rows.map(r => r._derived ? '<tr style="background:var(--flag-s)"><td>' + escapeHtml(r.received_from_clinic || '\u2014') + '</td><td><input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Clinic serial (when given)" style="width:150px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveWaitingOriginalSerial(\'' + jsAttr(String(r.id).slice(2)) + '\')">Save</button></td><td class="mono">' + escapeHtml(r.replaced_by_serial) + '</td><td>' + escapeHtml(r.replaced_clinic || '\u2014') + '</td><td>' + escapeHtml(r._by) + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>' : '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) + ' <a href="#" data-rid="' + escapeHtml(String(r.id)) + '" style="font-size:11px" onclick="editReplacedSerial(&quot;' + jsAttr(String(r.id)) + '&quot;);return false">Edit</a>' : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>').join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
+  const rowHtml = r => r._derived ? '<tr style="background:var(--flag-s)"><td>' + escapeHtml(r.received_from_clinic || '\u2014') + '</td><td><input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Clinic serial (when given)" style="width:150px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveWaitingOriginalSerial(\'' + jsAttr(String(r.id).slice(2)) + '\')">Save</button></td><td class="mono">' + escapeHtml(r.replaced_by_serial) + '</td><td>' + escapeHtml(r.replaced_clinic || '\u2014') + '</td><td>' + escapeHtml(r._by) + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>' : '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) + ' <a href="#" data-rid="' + escapeHtml(String(r.id)) + '" style="font-size:11px" onclick="editReplacedSerial(&quot;' + jsAttr(String(r.id)) + '&quot;);return false">Edit</a>' : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>';
+  // Isaac 2026-11-18: jobs sent out as REPLACEMENT FOR APP NOT HERE whose original has not come back are their own section; everything else stays in Awaiting Original Return
+  const nhJobs = new Set((APP.data.service || []).filter(x => x && historyIsLive(x) && String(x.work_done || '').toUpperCase() === 'REPLACEMENT FOR APP NOT HERE').map(x => x.request_id));
+  const isNotHere = r => r._derived || (r.request_id && nhJobs.has(r.request_id) && !r.received_serial);
+  const nhRows = rows.filter(isNotHere), restRows = rows.filter(r => !isNotHere(r));
+  const nhBody = document.getElementById('notHereBody'), nhCount = document.getElementById('notHereCount');
+  if (nhBody) nhBody.innerHTML = nhRows.length ? nhRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">No replacement is waiting on an original</td></tr>';
+  if (nhCount) nhCount.textContent = String(nhRows.length);
+  body.innerHTML = restRows.length ? restRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
+  if (countEl) countEl.textContent = String(restRows.length);
 }
 async function submitCheckIn(dest, skipClinicConfirm=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
