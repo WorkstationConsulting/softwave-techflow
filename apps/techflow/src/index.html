@@ -4464,7 +4464,7 @@ img, canvas, svg, video { max-width: 100%; }
             </div>
             <div class="tbl-wrap" style="max-height:520px">
               <table><thead><tr>
-                <th>Time Added</th><th>Sched. Date</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
+                <th>Time Added</th><th>Sched. Date</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th>Status</th><th></th>
               </tr></thead><tbody id="mwImpSpreadBody"></tbody></table>
             </div>
           </div>
@@ -5955,7 +5955,7 @@ img, canvas, svg, video { max-width: 100%; }
           </div>
           <div class="tbl-wrap" style="max-height:560px">
             <table><thead><tr>
-              <th>Time Added</th><th>Sched. Date</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th></th>
+              <th>Time Added</th><th>Sched. Date</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th>Status</th><th></th>
             </tr></thead><tbody id="impSpreadBody"></tbody></table>
           </div>
         </div>
@@ -14918,14 +14918,15 @@ function renderImportantSpreadsheetBody(t) {
       <td>${addrCell}</td>
       <td>${isAdmin ? `<select class="fi" style="padding:3px 6px;font-size:11px;width:150px" onchange="saveImportantPriority('${a.alert_id}', this.value)">${Object.keys(PRIORITY_TO_DB).map(p => `<option${p === a.priority_set ? ' selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>` : priorityBadge(a.priority_set)}</td>
       <td>${canAssignOnBoard() ? `<select class="fi" style="padding:5px 8px;font-size:13px;width:170px" onchange="assignImportantAlert('${a.alert_id}', this.value)"><option value="">Unassigned</option>${techOpts.map(u => `<option value="${u.user_id}"${u.user_id === a.picked_up_by_id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}</select>` : (a.picked_up_by||'<span style="color:var(--faint)">—</span>')}</td>
+      <td>${importantStatusBadge(a)}</td>
       <td><div style="display:flex;gap:5px">
-        ${a.picked_up_by
-          ? (isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : '')
+        ${(a.picked_up_by || isBilling)
+          ? ((isAdmin || canFinalQC()) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : '')
           : (isBilling ? '' : `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim →</button>`)}
         ${isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;color:var(--danger);border-color:var(--danger)" onclick="confirmDeleteImportantSpreadsheetAlert('${a.alert_id}')">Delete</button>` : ''}
       </div></td>
     </tr>`;
-  }).join('') : `<tr><td colspan="8" class="empty-state compact">${q?'No matching serial or clinic':'No open shipments right now'}</td></tr>`;
+  }).join('') : `<tr><td colspan="10" class="empty-state compact">${q?'No matching serial or clinic':'No open shipments right now'}</td></tr>`;
 }
 async function resolveImportantSpreadsheetAlert(alertId) {
   const result = await api('resolve_priority_alert', {alert_id: alertId});
@@ -16645,11 +16646,26 @@ function importantUnitNow(sn) {
   return rows.sort((a, b) => String(b.checked_in_at || b.date || '').localeCompare(String(a.checked_in_at || a.date || '')))[0] || null;
 }
 function importantItemsFor(userId) { return (APP.data.priorityAlerts || []).filter(a => a && !a.resolved && userId && a.picked_up_by_id === userId); }
+// Isaac 2026-11-18: the status is the tracker until Leithan closes the entry. Open -> Assigned -> In progress -> Waiting for Final QC -> Passed Final QC -> Shipped (only once scanned out).
+function importantStatus(a) {
+  const r = importantUnitNow(a.app_sn), st = r ? String(r.status || '') : '';
+  if (st === 'Shipped') return r.confirmed_shipped_at ? 'Shipped' : 'Passed Final QC';
+  if (st === 'Pending Tracking') return 'Passed Final QC';
+  if (st === 'Pending Final QC') return 'Waiting for Final QC';
+  if (st === 'Failed QC') return 'Failed Final QC';
+  if (st === 'In Progress') return 'In progress';
+  if (a.picked_up_by_id || a.picked_up_by) return 'Assigned';
+  return 'Open';
+}
+function importantStatusBadge(a) {
+  const t = importantStatus(a), cls = { 'Shipped': 'b-shipped', 'Passed Final QC': 'b-pass', 'In progress': 'b-wip', 'Assigned': 'b-final', 'Waiting for Final QC': 'b-final', 'Failed Final QC': 'b-fail' }[t] || 'b-pending';
+  return '<span class="badge ' + cls + '" title="Stays on the list until Final QC marks it handled">' + escapeHtml(t) + '</span>';
+}
 function importantRowHtml(a) {
   const r = importantUnitNow(a.app_sn);
   const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') + ' \u00b7 ' + escapeHtml(openJobWhere(r)) : '<span style="color:var(--muted)">Not received yet</span>';
   const when = a.timestamp ? nyDateFromTs(a.timestamp) : '';
-  return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger);cursor:pointer" title="Click for the details" onclick="importantShowDetails(\'' + jsAttr(a.alert_id) + '\')"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span></div>'
+  return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger);cursor:pointer" title="Click for the details" onclick="importantShowDetails(\'' + jsAttr(a.alert_id) + '\')"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span> ' + importantStatusBadge(a) + '</div>'
     + '<div class="rr-meta">' + where + '</div>'
     + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">' + (a.clinic ? a.clinic + ' \u00b7 ' : '') + 'Added ' + escapeHtml(when) + (a.created_by ? ' by ' + escapeHtml(a.created_by) : '') + '</div></div></div>';
 }
@@ -16660,7 +16676,7 @@ function importantShowDetails(alertId) {
   const old = document.getElementById('importantDetailBg'); if (old) old.remove();
   const bg = document.createElement('div'); bg.id = 'importantDetailBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
   bg.innerHTML = '<div class="modal-card" style="width:480px;max-width:94vw"><div class="modal-hd"><div class="modal-title">' + escapeHtml(a.app_sn || 'No serial yet') + '</div><button type="button" class="close-btn" id="idClose">\u2715</button></div><div class="modal-body">'
-    + row('Reason', a.reason) + row('Clinic', a.clinic) + row('App type', escapeHtml(a.app_type || '')) + row('Shipping priority', escapeHtml(a.priority_set || '')) + row('Cartridges', escapeHtml(a.cart_count || '')) + row('Ship to', a.shipping_address)
+    + row('Reason', a.reason) + row('Status', importantStatusBadge(a)) + row('Clinic', a.clinic) + row('App type', escapeHtml(a.app_type || '')) + row('Shipping priority', escapeHtml(a.priority_set || '')) + row('Cartridges', escapeHtml(a.cart_count || '')) + row('Ship to', a.shipping_address)
     + row('Where it is now', r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') + ' \u00b7 ' + escapeHtml(openJobWhere(r)) : 'Not received yet')
     + (r && openJobPath(r) ? row('Find it', escapeHtml(openJobPath(r))) : '')
     + (canAssignOnBoard() ? '<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"><div style="font-size:12px;font-weight:600;margin-bottom:6px">Correct this entry (admin)</div><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="fi" id="idEditSn" style="flex:1;min-width:150px" placeholder="Serial" value="' + escapeHtml(a.app_sn || '') + '" autocomplete="off"><select class="fi" id="idEditType" style="flex:1;min-width:130px"><option value="">App type</option>' + ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o => '<option' + (a.app_type === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select><button type="button" class="btn-g" style="margin:0" onclick="importantSaveUnit(\'' + jsAttr(a.alert_id) + '\')">Save</button></div></div>' : '')
@@ -17100,30 +17116,6 @@ async function renderActiveJobs() {
           <div class="wip-label">MTS Reason</div>
           <input class="wip-val" id="jmr-${r.request_id}" placeholder="Short in motor wires..." value="${r.mts_reason||''}">
         </div>
-        <!-- Client-requested (2026-09-02 call): the Recharge Sheet's own
-             Compliance Items section, added here for REFURB/REPAIR-REFURB
-             so a tech doesn't have to separately visit that screen for
-             it. Starts unchecked on a job that's never had this touched
-             (r.compliance_* is null/falsy) -- explicit per-tech
-             confirmation, not a blanket default like the fallback the
-             auto-created handoff uses when this section was never filled
-             at all. Select All / Deselect All kept as the fast path. -->
-        <div class="wip-field inline-grid single" id="jcompliance-wrap-${r.request_id}" style="display:block">
-          <div class="wip-label" style="display:flex;justify-content:space-between;align-items:center">
-            <span>Compliance Items</span>
-            <span style="display:flex;gap:6px">
-              <button type="button" class="tb-btn" style="padding:0 8px;font-size:11px" onclick="document.querySelectorAll('#jcompliance-wrap-${r.request_id} input[type=checkbox]').forEach(c=>c.checked=true)">Select All</button>
-              <button type="button" class="tb-btn" style="padding:0 8px;font-size:11px" onclick="document.querySelectorAll('#jcompliance-wrap-${r.request_id} input[type=checkbox]').forEach(c=>c.checked=false)">Deselect All</button>
-            </span>
-          </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:4px">
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompCleaning-${r.request_id}" checked> Cleaning</label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompFunctionCheck-${r.request_id}" checked> Function Check</label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompCartridge-${r.request_id}" checked> Cartridge</label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompTesting-${r.request_id}" checked> Testing / Calibration</label>
-            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompPackaging-${r.request_id}" checked> Packaging / Shipping</label>
-          </div>
-        </div>
         <!-- Client-requested (2026-09-13 call, in-person): moved down here
              from up near Shipment Priority -- "where it was initially." -->
         <!-- Client-reported (2026-09-26, Isaac): "for the tech notes and
@@ -17161,6 +17153,30 @@ async function renderActiveJobs() {
         <div class="wip-field" style="margin-bottom:14px">
           <div class="wip-label">Parts Replaced / Reason${['REPAIR','REPAIR-REFURB'].includes(currentWork) ? ' *' : ''}</div>
           <div id="jp-${r.request_id}">${repairTagChipsHtml(r.parts_replaced, 'jp-'+r.request_id)}</div>
+        </div>
+        <!-- Client-requested (2026-09-02 call): the Recharge Sheet's own
+             Compliance Items section, added here for REFURB/REPAIR-REFURB
+             so a tech doesn't have to separately visit that screen for
+             it. Starts unchecked on a job that's never had this touched
+             (r.compliance_* is null/falsy) -- explicit per-tech
+             confirmation, not a blanket default like the fallback the
+             auto-created handoff uses when this section was never filled
+             at all. Select All / Deselect All kept as the fast path. -->
+        <div class="wip-field inline-grid single" id="jcompliance-wrap-${r.request_id}" style="display:block;margin-bottom:14px">
+          <div class="wip-label" style="display:flex;justify-content:space-between;align-items:center">
+            <span>Compliance Items</span>
+            <span style="display:flex;gap:6px">
+              <button type="button" class="tb-btn" style="padding:0 8px;font-size:11px" onclick="document.querySelectorAll('#jcompliance-wrap-${r.request_id} input[type=checkbox]').forEach(c=>c.checked=true)">Select All</button>
+              <button type="button" class="tb-btn" style="padding:0 8px;font-size:11px" onclick="document.querySelectorAll('#jcompliance-wrap-${r.request_id} input[type=checkbox]').forEach(c=>c.checked=false)">Deselect All</button>
+            </span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:4px">
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompCleaning-${r.request_id}" checked> Cleaning</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompFunctionCheck-${r.request_id}" checked> Function Check</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompCartridge-${r.request_id}" checked> Cartridge</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompTesting-${r.request_id}" checked> Testing / Calibration</label>
+            <label style="display:flex;align-items:center;gap:5px;font-size:11px;cursor:pointer"><input type="checkbox" id="jcompPackaging-${r.request_id}" checked> Packaging / Shipping</label>
+          </div>
         </div>
         <div class="inline-grid inline-grid-3">
           <div class="wip-field">
