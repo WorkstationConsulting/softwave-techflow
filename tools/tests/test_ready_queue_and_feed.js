@@ -57,7 +57,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     return out;
   }, { users });
   await b.close();
-  ok(r.techBtn === 0 && r.adminBtn === 1, 'the "Ready Queue (urgent)" button is for admins only (tech sees ' + r.techBtn + ', admin sees ' + r.adminBtn + ')');
+  ok(r.techBtn === 0 && r.adminBtn === 0, 'the "Ready Queue (urgent)" button is gone from the Waiting list (Isaac 2026-11-18: it is Move to Important now): ' + r.techBtn + '/' + r.adminBtn);
   ok(r.move.calls[0] === 'update_status:Checked In:unassigned' && r.move.calls.some(c => c.startsWith('add_priority_alert')), 'the job goes to the Ready Queue unassigned and is flagged: ' + JSON.stringify(r.move.calls));
   ok(r.move.alert && r.move.alert.app_sn === 'OP155S99R001' ? true : (r.move.alert && /ZZ TEST & CLINIC/.test(r.move.alert.clinic) && /Ready Queue/.test(r.move.alert.reason)), 'the flag carries the real clinic name (not the escaped one) and says why: ' + JSON.stringify(r.move.alert && { clinic: r.move.alert.clinic, reason: r.move.alert.reason }));
   ok(r.move.clears.some(c => c.grabbed_at === null && c.pre_grab_status === null), 'its grab details are cleared');
