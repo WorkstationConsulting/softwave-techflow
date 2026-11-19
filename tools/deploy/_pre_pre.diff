@@ -1,0 +1,1363 @@
+diff --git "a/C:\\Users\\user\\AppData\\Local\\Temp\\pp-4brfRy/a" "b/C:\\Users\\user\\AppData\\Local\\Temp\\pp-4brfRy/b"
+index 8ccb3cd..9ddf6ee 100644
+--- "a/C:\\Users\\user\\AppData\\Local\\Temp\\pp-4brfRy/a"
++++ "b/C:\\Users\\user\\AppData\\Local\\Temp\\pp-4brfRy/b"
+@@ -8 +8,3 @@
+-
++<!-- Preconnect: opens the DNS/TCP/TLS connection to each CDN origin before
++     the browser actually requests anything from it, in parallel with
++     everything else -- pure network-layer win, no behavior/order change. -->
+@@ -13,3 +15,18 @@
+-
+-
+-
++<!-- Was a @import inside the <style> block below -- the browser couldn't
++     discover it until it had already fetched and started parsing that
++     stylesheet, adding a serial round-trip before any text could render in
++     the right font. A <link> here is found immediately by the browser's
++     preload scanner, in parallel with everything else. Same font, same URL,
++     just discovered earlier. -->
++<!-- Client-requested (2026-08-16): Inter as the ONLY typeface in the app
++     was the single biggest "AI-generated" tell found in the design audit
++     -- it's the exact font Anthropic's own frontend design guidance names
++     as the one to avoid, precisely because it's every AI tool's safe
++     default. Archivo added as a second voice for real headline moments
++     only (page titles, the sidebar wordmark) -- Inter stays for body/UI/
++     table text, where a plain workhorse face is genuinely the right call,
++     not a compromise. -->
++<!-- Inter 300 dropped (2026-08-16, load-time investigation) -- confirmed
++     zero uses of font-weight:300 anywhere in this file, so it was a whole
++     extra font file downloaded on every single page load for a weight
++     nothing ever rendered in. -->
+@@ -637 +654,29 @@ input, select, textarea { font-family: var(--font); }
+-
++.tb-btn, .btn-g { box-sizing: border-box; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
++.btn-g { min-height: 36px; }
++td:has(button[onclick*="sortTriageRow"]) { white-space: nowrap; text-align: right; width: 1%; }
++table:has(button[onclick*="sortTriageRow"]) { table-layout: auto; width: 100%; }
++table:has(button[onclick*="sortTriageRow"]) th:first-child, table:has(button[onclick*="sortTriageRow"]) td:first-child { width: 18% !important; word-break: break-word; }
++table:has(button[onclick*="sortTriageRow"]) th:last-child { width: 1% !important; }
++table:has(#heldTabBody) { table-layout: fixed; width: 100%; }
++table:has(#heldTabBody) th:nth-child(1) { width: 25% !important; } table:has(#heldTabBody) th:nth-child(2) { width: 15% !important; } table:has(#heldTabBody) th:nth-child(3) { width: 6% !important; } table:has(#heldTabBody) th:nth-child(4) { width: 14% !important; } table:has(#heldTabBody) th:nth-child(5) { width: 40% !important; }
++table:has(#heldTabBody) td:last-child { text-align: right; }
++
++td div:has(button[onclick*="sortTriageRow"]) { flex-wrap: nowrap !important; }
++td:has(button[onclick*="sortTriageRow"]) > div { display: inline-flex !important; vertical-align: middle; margin-right: 6px; }
++td:has(button[onclick*="sortTriageRow"]) .tb-btn, td:has(button[onclick*="sortTriageRow"]) .icon-btn { vertical-align: middle; }
++#sub-history .p-hd { flex-wrap: wrap; row-gap: 10px; }
++#sub-history .history-filters { flex: 1 1 100%; margin-left: 0 !important; display: flex; flex-wrap: wrap; gap: 6px; }
++.hf-btn { min-height: 28px; display: inline-flex; align-items: center; }
++.audit-filter-btn { gap: 5px; padding: 4px 11px; line-height: 1.2; }
++div:has(> .audit-filter-btn) { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 14px; }
++#view-billing .gs-tag { min-height: 28px; display: inline-flex; align-items: center; }
++#view-billing select, #view-billing input[type="date"] { min-height: 36px; box-sizing: border-box; }
++#view-billing .btn-g { min-height: 36px; }
++.void-rules { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px 18px; }
++.void-rules > div > div:first-child { font-family: var(--font) !important; text-transform: none !important; letter-spacing: 0 !important; font-size: 12px !important; font-weight: 650 !important; color: var(--text) !important; }
++#view-admin .panel, #view-mywork .subview > .panel { margin-bottom: 16px; }
++.gs-tag + .btn-g, .gs-tag + .tb-btn, .gs-tag + button { margin-left: 8px; }
++.audit-filter-btn { box-sizing: border-box; min-height: 28px; display: inline-flex; align-items: center; }
++#view-billing > div[style*="display:flex"], #view-billing div[style*="display:flex;gap:8px;align-items:center"] { flex-wrap: wrap; row-gap: 8px; }
++.tb-btn.btn-teal { background: #0f766e; border-color: #0f766e; color: #fff; }
++.tb-btn.btn-teal:hover { background: #115e59; border-color: #115e59; }
+@@ -875 +920,2 @@ body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
+-.hs-scroll { overflow: auto; height: calc(100vh - 300px); min-height: 160px; }
++.hs-scroll { overflow: scroll; height: calc(100vh - 300px); min-height: 160px; scrollbar-width: auto; scrollbar-color: var(--muted) var(--fill); }
++.hs-scroll::-webkit-scrollbar { height: 14px; width: 14px; } .hs-scroll::-webkit-scrollbar-track { background: var(--fill); } .hs-scroll::-webkit-scrollbar-thumb { background: var(--muted); border-radius: 8px; border: 3px solid var(--fill); }
+@@ -911,0 +958 @@ body.leithan-recharge-mode .rc-leithan-only { display: block !important; }
++.page:has(.hs-panel.hs-full) .topbar { z-index: 0; }
+@@ -928,0 +976,11 @@ mark { background: var(--mark-bg); color: var(--mark-fg); border-radius: 2px; pa
++.hs-compact .hs-table th, .hs-compact .hs-table td { padding: 5px 8px; font-size: 11.5px; line-height: 1.3; }
++.hs-compact .hs-table thead th { padding: 7px 8px; font-size: 11px; }
++.hs-compact .hs-table .hs-wrap { min-width: 0; max-width: none; font-size: 11px; }
++.hs-compact .hs-table .rr-meta { font-size: 9.5px; }
++.hs-actions .tb-btn.on { background: var(--navy-s); border-color: transparent; color: var(--navy); }
++details.hs-colmenu { position: relative; display: inline-block; }
++details.hs-colmenu > summary { list-style: none; cursor: pointer; }
++details.hs-colmenu > summary::-webkit-details-marker { display: none; }
++.hs-colbox { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 190px; max-height: 340px; overflow: auto; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
++.hs-colbox label { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; white-space: nowrap; }
++.hs-colbox .tb-btn { margin-top: 6px; }
+@@ -966,0 +1025,9 @@ details.fqc-fold:not([open]) > summary.fqc-day-hd { margin-bottom: 0; }
++#historyDetailModalBody .tl-date { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
++#historyDetailModalBody .tl-title { font-size: 16px; }
++#historyDetailModalBody .tl-sub { font-size: 14px; margin-top: 3px; }
++#historyDetailModalBody .tl-notes-toggle { font-size: 13px; margin-top: 6px; }
++#historyDetailModalBody .tl-item { padding: 14px 16px; }
++#historyDetailModalBody .tl-dot { width: 8px; height: 8px; margin-top: 6px; }
++#historyDetailModalBody .tl-body > div[style*="font-size:12px;font-weight:600"] { font-size: 15px !important; }
++#historyDetailModalBody .detail-meta { font-size: 14px; }
++#historyDetailModalBody .badge { font-size: 12px; }
+@@ -1337 +1404 @@ canvas { max-width: 100%; }
+-.tb-btn.btn-teal{background:#0f766e;border-color:#0f766e;color:#fff}.tb-btn.btn-teal:hover{background:#115e59;border-color:#115e59}</style>
++</style>
+@@ -2050,0 +2118,27 @@ img, canvas, svg, video { max-width: 100%; }
++table:has(#impSpreadBody), table:has(#mwImpSpreadBody), table:has(#impSpreadHistoryBody), table:has(#mwImpSpreadHistoryBody) { width: 100%; table-layout: auto; }
++.imp-cell { min-width: 0; vertical-align: top; padding: 10px 12px !important; white-space: normal !important; overflow-wrap: anywhere; }
++.imp-cell .fi { width: 100%; min-width: 0; box-sizing: border-box; }
++.imp-sn { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
++.imp-sub { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
++.imp-faint { color: var(--faint); }
++.imp-stack { display: flex; flex-direction: column; gap: 5px; }
++.imp-actions { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; }
++.imp-actions .tb-btn { white-space: nowrap; flex: none; }
++@media (max-width: 900px) { .imp-actions { flex-wrap: wrap; } }
++#impSpreadSearch, #impSpreadHistorySearch, #mwImpSpreadSearch, #mwImpSpreadHistorySearch { width: 270px !important; max-width: 100%; }
++#impSpreadCount, #impSpreadHistoryCount, #mwImpSpreadCount, #mwImpSpreadHistoryCount { white-space: nowrap; padding: 0 6px 0 2px; }
++.two-col-billing { grid-template-columns: 1fr !important; }
++.two-col-billing > div:last-child { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
++.two-col-billing > div:last-child .panel { margin-bottom: 0 !important; }
++@media (max-width: 800px) { .two-col-billing > div:last-child { grid-template-columns: 1fr; } }
++table:has(#billingTableBody) th, table:has(#billingTableBody) td, table:has(#rtsBillBody) th, table:has(#rtsBillBody) td { padding: 10px 10px; }
++table:has(#billingTableBody) th, table:has(#billingTableBody) td { padding: 9px 7px; }
++table:has(#billingTableBody) td:nth-child(4) { max-width: 150px !important; }
++.two-col-billing > div:last-child .panel.pp { margin: 0 !important; }
++table:has(#billingTableBody) .track-edit input { width: 104px; }
++table:has(#billingTableBody) td:nth-child(6), table:has(#billingTableBody) td:nth-child(7) { font-size: 10.5px; }
++table:has(#impSpreadBody) th:nth-child(1) { width: 19%; } table:has(#impSpreadBody) th:nth-child(2) { width: 25%; } table:has(#impSpreadBody) th:nth-child(3) { width: 15%; } table:has(#impSpreadBody) th:nth-child(4) { width: 13%; } table:has(#impSpreadBody) th:nth-child(5) { width: 9%; } table:has(#impSpreadBody) th:nth-child(6) { width: 19%; }
++table:has(#mwImpSpreadBody) th:nth-child(1) { width: 19%; } table:has(#mwImpSpreadBody) th:nth-child(2) { width: 25%; } table:has(#mwImpSpreadBody) th:nth-child(3) { width: 15%; } table:has(#mwImpSpreadBody) th:nth-child(4) { width: 13%; } table:has(#mwImpSpreadBody) th:nth-child(5) { width: 9%; } table:has(#mwImpSpreadBody) th:nth-child(6) { width: 19%; }
++table:has(#impSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#impSpreadHistoryBody) th:nth-child(2) { width: 27%; } table:has(#impSpreadHistoryBody) th:nth-child(3) { width: 25%; } table:has(#impSpreadHistoryBody) th:nth-child(4) { width: 17%; } table:has(#impSpreadHistoryBody) th:nth-child(5) { width: 13%; }
++table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(2) { width: 27%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(3) { width: 25%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(4) { width: 17%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(5) { width: 13%; }
++.imp-cell a { color: var(--navy); }
+@@ -2057 +2151,13 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Client-requested (2026-08-17): on every reload, the login screen
++     visibly flashed for a moment before swapping to whatever screen the
++     tech actually had open -- #loginScreen has no default display:none,
++     it's just always the first thing painted, and only gets hidden once
++     the async Supabase session check (INITIAL_SESSION, see
++     onAuthStateChange) resolves and decides whether to reveal it or
++     #app. That gap, however brief, is exactly what read as "not
++     premium." Rather than touching #loginScreen's own default
++     visibility (real risk of breaking its character-animation init,
++     which assumes it's already in the DOM and visible), this sits on
++     top of both at a higher z-index, showing a plain branded moment
++     instead of the wrong screen -- hidden once that INITIAL_SESSION
++     branch has made its real decision (see the end of that handler). -->
+@@ -2062 +2168,6 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Client-requested (2026-08-17): visible feedback while a screen's
++     data is loading, not just a static/stale view sitting there until
++     Supabase responds. Fixed to the viewport (not .page) so it's
++     visible immediately on navigation, before any destination screen
++     has even rendered. Shown/hidden around goTo()'s data refresh --
++     the one place every screen switch already passes through. -->
+@@ -2065 +2176 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- ============= LOGIN ============= -->
+@@ -2068 +2179 @@ img, canvas, svg, video { max-width: 100%; }
+-  
++  <!-- ── LEFT PANEL — Brand + Characters ── -->
+@@ -2070 +2181 @@ img, canvas, svg, video { max-width: 100%; }
+-    
++    <!-- Ambient blobs -->
+@@ -2074 +2185 @@ img, canvas, svg, video { max-width: 100%; }
+-    
++    <!-- Brand header -->
+@@ -2077 +2188 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- SoftWave / Workstation Consulting logo mark -->
+@@ -2091 +2202 @@ img, canvas, svg, video { max-width: 100%; }
+-    
++    <!-- Animated characters stage -->
+@@ -2094 +2205 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Blue tall rectangle — back left -->
+@@ -2107 +2218 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Charcoal tall rectangle — back middle -->
+@@ -2120 +2231 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Teal/green semicircle — front left -->
+@@ -2133 +2244 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Light blue/slate tall rounded — front right -->
+@@ -2144 +2255 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Mouth line -->
+@@ -2150 +2261 @@ img, canvas, svg, video { max-width: 100%; }
+-    
++    <!-- Footer links -->
+@@ -2158 +2269 @@ img, canvas, svg, video { max-width: 100%; }
+-  
++  <!-- ── RIGHT PANEL — Auth ── -->
+@@ -2162 +2273 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- SSO / method selection view -->
+@@ -2167 +2278 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Microsoft SSO (primary — for admin/management) -->
+@@ -2169 +2280 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Microsoft logo -->
+@@ -2181 +2292 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Email magic link -->
+@@ -2190 +2301 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Technician PIN -->
+@@ -2206 +2317 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Email link view -->
+@@ -2216 +2327,6 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Password sign-in -- for shared/kiosk devices (e.g. a shop-floor
++             TV) that can't click a magic link each time a session needs
++             re-establishing. Deliberately understated (small muted link,
++             not a real form field on the main view) so regular staff keep
++             using magic link; only relevant to whoever's setting up a
++             device like that. -->
+@@ -2231 +2347,4 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Set New Password -- shown when a PASSWORD_RECOVERY auth event
++           fires (i.e. the device just landed here via a reset-password
++           email link, see onAuthStateChange/sendPasswordResetEmail). Not
++           reachable via any nav click; only this one auth event opens it. -->
+@@ -2242 +2361 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Technician PIN view -->
+@@ -2246 +2365 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Step 1: pick person -->
+@@ -2253 +2372 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Step 2: enter password -->
+@@ -2269,4 +2388,19 @@ img, canvas, svg, video { max-width: 100%; }
+-
+-
+-
+-
++<!-- Client-requested (2026-08-17): removed the old #pinOverlay numeric-
++     keypad "4-digit PIN" sign-in UI entirely -- it was already fully
++     dead (nothing ever added .show to it; #lsTechView above is the real,
++     active sign-in flow and has been password-based, with a proper text
++     input, this whole time), and it even hardcoded a "9521" bypass PIN
++     that was never actually reachable. "Do passwords only" -- removing
++     dead PIN-flavored code, not just relabeling it. -->
++
++<!-- ============= MODALS ============= -->
++<!-- Client-requested (2026-09-08, later call): "it should pop up the
++     recharge sheet for them to fill it out... it'll go to the draft...
++     a similar like a pop-up window" -- gates Complete + Return to Stock
++     on REFURB/REPAIR-REFURB TRT Stock jobs having a real recharge_
++     generations row on file yet (same check saveQuickUpdate's Final QC
++     path already uses for normal customer jobs, see completeInternalStock/
++     checkRechargeSheetThenComplete), instead of building a second,
++     parallel copy of the entire multi-section Recharge Sheet form inside
++     a modal -- reuses the proven rcFillFromDraft prefill+navigate flow
++     Final QC's own modal already relies on for the identical need. -->
+@@ -2288,2 +2422,12 @@ img, canvas, svg, video { max-width: 100%; }
+-
+-
++<!-- Client-requested (2026-09-08 call): "Make each Final QC row open the
++     complete service order... have a button that says view details for
++     the popup instead of them clicking on the whole row because clicking
++     on the row is how he does the electrical safety test currently."
++     Deliberately a separate button + separate modal from the existing
++     row-click (toggleLeithanElecRow) rather than reusing it. -->
++<!-- Client-requested (2026-09-08 call, reiterated 2026-09-09): Client
++     History's detail view "isn't justifying the screen" -- was a small
++     sidebar panel only. Same content, same renderTimelineEvent markup
++     (see showAppHistory), just also shown full-size here so nothing
++     needs scrolling in a cramped 300px column to read a unit's whole
++     service history. -->
+@@ -2291 +2435,6 @@ img, canvas, svg, video { max-width: 100%; }
+-  
++  <!-- Client-requested (2026-09-09, real staging test): "expandable like
++       with a resize cursor" -- native CSS resize handle (bottom-right
++       corner), not a custom drag implementation. min-width/min-height
++       stop it collapsing to nothing; overflow:auto (both axes, not just
++       overflow-y) is required for resize to actually work in every
++       browser. -->
+@@ -2306 +2455 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Merge ticket A into ticket B (client-requested 2026-09-25, Isaac). -->
+@@ -2341 +2490,8 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-09-25, Isaac): "add a typo option for
++               leithan along side the cosmetic or functional, so he can change
++               the serial numbers". A typo is NOT a quality failure: it does not
++               go back to the technician, it does not write a qc_events fail row
++               (which would dent First Pass Yield for a keyboard slip), and the
++               job stays exactly where it is so Leithan can pass it straight
++               after. It writes a correction_record, the same audit trail the
++               Admin correction tool already uses. -->
+@@ -2345 +2501,2 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Isaac 2026-10-05: send a unit back to its technician for something that is not a quality failure (a duplicate,
++               a TRT Stock unit entered wrongly). It does not count as a failed QC and does not touch billing. -->
+@@ -2409 +2566,4 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Client-requested (2026-09-14, Isaac): "if i add another clinic name...
++     if i didn't check and i saved it, it would cause conflict." Confirm-
++     before-save when the typed/picked Clinic disagrees with this exact
++     serial's own most recent prior check-in -- see checkInClinicConflict. -->
+@@ -2423 +2583,3 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Client-requested (2026-08-19): purely informational block, no bypass --
++     replaces the old silent auto-claim in Ad-Hoc Entry when a scanned/typed
++     serial is already sitting unclaimed in the Ready Queue. -->
+@@ -2437,2 +2599,7 @@ img, canvas, svg, video { max-width: 100%; }
+-
+-
++<!-- Job Intake Details (client-requested 2026-08-27): read-only view of
++     what Taylor captured at check-in, opened by clicking a Ready Queue row
++     (anywhere except the Grab button itself -- see renderReadyQueueBody).
++     Lets a tech understand why a unit is here before claiming it, without
++     asking Taylor or hunting the paper provider sheet. -->
++<!-- One technician’s jobs for one shop day (2026-09-26, Isaac). Rows open
++     the same Work Done details everyone else sees; nothing is editable here. -->
+@@ -2458 +2625,7 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Client-requested (2026-09-13 call, in-person): "if someone grabs an
++     app from TRT stock that's already been checked in... it should have a
++     modal view of most recent update, who worked on it last and what they
++     did to it." Purely informational, same treatment as alreadyReadyModal
++     above -- pops right after a successful Grab From Stock so the tech
++     sees this unit's real history before diving in, no extra click added
++     to the grab itself. -->
+@@ -2469 +2642,4 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Delete Active Job -- typed confirmation (client-requested 2026-08-27:
++     a bare "Delete this job" link next to Return to Ready Queue was a
++     misclick risk on a permanent, unrecoverable action). Replaces the old
++     plain confirm() dialog. -->
+@@ -2487 +2663,8 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Delete Important Spreadsheet entry -- client-requested (2026-09-02
++     screenshot): "add a delete option... a confirm delete? modal when
++     it's clicked" for entries admins add to the Important Spreadsheet.
++     A plain Yes/No confirm (not the typed-confirmation pattern above --
++     that one's for a job someone may already be mid-work on; this is a
++     tracking-sheet row, lower stakes, matching what was actually asked
++     for). Admin-gated the same as every other Important Spreadsheet
++     mutation (edit fields, Mark Handled). -->
+@@ -2511 +2694,7 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Client-reported (2026-09-26, Isaac): "you forgot the S in OP155S
++             for the S app types" / "now it's showing [nothing] for 100 app
++             type selection too" -- both symptoms, one cause: this field
++             never got the same SN-prefix wiring the other four App Type
++             selectors got the same day (Ad-Hoc, Check-In, My Work Check-In,
++             Replacement). Not an S-specific bug -- applySnTypePrefix was
++             simply never called here at all, for any type. -->
+@@ -2514 +2703,5 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Client-requested (2026-08-16, resolves the earlier "don't let
++           them add a priority app without a serial number, unless it's a
++           cart" ask): applicators now require an SN, carts stay optional
++           -- with an override checkbox for the legitimate case where it's
++           genuinely not known yet (see submitPriority). -->
+@@ -2522 +2715,4 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Client-requested (2026-08-13 followup): only meaningful once a
++           specific unit is named -- mirrors prCartCountWrap's show/hide
++           pattern above. Answering "Yes" gets checked against Backlog
++           status on submit; "No"/unanswered gets no extra validation. -->
+@@ -2575 +2771,3 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Only shown when a sheet already exists for this exact type+serial
++           (Refurb Count > 1) -- makes explicit this creates ANOTHER PDF on
++           top of the ones already generated, not a silent auto-regenerate. -->
+@@ -2577 +2775,3 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Client-requested (2026-08-19): edit-a-past-generation flow. This
++           still inserts a brand-new row -- the original is never touched --
++           just linked back via edited_from_id and badged "✎ Edited". -->
+@@ -2606 +2806,9 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Client-requested (2026-09-10, Isaac): "can we make it like a pop up?"
++     -- the inline banner at the top of My Active Jobs (renderActiveJobs
++     Announcements) was easy to miss if a tech didn't scroll up, or had
++     other cards already open above it. Same modal shell every other
++     popup in this app already uses (modal-bg/modal-card/.show,
++     closeModal) rather than inventing new overlay styling. Shows
++     automatically the moment there's something un-acked -- see
++     renderActiveJobsAnnouncements -- no button to open it manually,
++     there's nothing to show until a real announcement exists. -->
+@@ -2647 +2855 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- ============= APP ============= -->
+@@ -2656 +2864,7 @@ img, canvas, svg, video { max-width: 100%; }
+-    
++    <!-- Client-requested (2026-08-17): moved from a plain sibling of
++         .page (its own flex row, never actually overlapping anything) to
++         .page's own first child with position:sticky -- the frosted-
++         glass effect (see .topbar.scrolled) needs real content passing
++         underneath it to be visible at all, which only happens if the
++         topbar shares .page's scroll context instead of sitting outside
++         it. -->
+@@ -2672 +2886,2 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- View Only banner (client-requested 2026-08-15) -- shown for
++           accounts with the View Only toggle set (Team Management). -->
+@@ -2676 +2891 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Config banner: Supabase Auth is live, but operational data (service requests, billing, etc.) isn't wired to Supabase yet -->
+@@ -2680 +2895,4 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Client-requested (2026-09-07 call, Isaac): "if she doesn't
++           download for a certain day she can get notified" -- Amanda-only,
++           shown on login/session-resume (see checkAmandaExportGaps in
++           startSession). Same visual treatment as viewOnlyBanner above. -->
+@@ -2687 +2905 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- LIVE ROOM -->
+@@ -2702 +2920 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Analytics -->
+@@ -2704,3 +2922,40 @@ img, canvas, svg, video { max-width: 100%; }
+-          
+-          
+-          
++          <!-- Client correction (2026-08-16): back to a donut with
++               click-a-legend-item-to-filter (Chart.js's default
++               legend.onClick already does exactly this, unmodified below).
++               The clipping bug that caused the brief switch to a bar chart
++               (Chart.js clips its own canvas-rendered legend text at the
++               container edge, so "REPLACEMENT FOR APP NOT HERE" rendered
++               as "REPLACEMENT FOR APP N") is fixed by feeding it short
++               display labels (WT_SHORT, see renderLiveCharts) instead of
++               the raw DB values -- same fix, without giving up the donut. -->
++          <!-- Client-requested (2026-08-18): "fill in that space by
++               pushing the service order feed up" -- the empty-looking gap
++               circled wasn't a layout bug, it's genuinely this much
++               reserved chart height (140px) with axis labels but no real
++               bars/slices to show yet on a freshly-reset database.
++               Trimmed to 105px -- still fine once real data accumulates,
++               just less wasted space while it's this quiet.
++               Client-requested (2026-08-18, client text thread):
++               the 105px trim alone still left a visible gap, circled again.
++               Fix: Operational Notices + Failed QC move down to fill that
++               gap (grid-area notices/failedqc, row 2 under the charts);
++               Priority Alerts spans both rows on the right (grid-area
++               alerts, align-self:stretch) so it reads as one tall column
++               instead of a short panel floating above whitespace.
++               Client-requested (2026-08-24): "replace operational notices
++               with the priority alert tab" was clarified same-day to mean
++               a straight position SWAP, not a removal -- "put operation
++               notices where priority alerts was and vice versa." Operational
++               Notices now takes the tall right column (grid-area notices,
++               align-self:stretch); Priority Alerts drops to the row-2 slot
++               alongside Failed QC (grid-area priority) -- exactly the
++               reverse of the 2026-08-18 layout above. Failed QC's own
++               position/width is unchanged either way. -->
++          <!-- Client-reported (2026-08-27, call): "the NT is hiding" --
++               diagnosed correctly himself: the donut+legend combo needed
++               more usable width than this panel's normal 20px side padding
++               left it, so a legend label longer than plain "Replacement"
++               (see WT_SHORT above) got clipped at the canvas edge, reading
++               as a duplicate. Right padding trimmed specifically on this
++               panel (donut sits left, legend needs the room on the right)
++               -- other mini-chart-panels are untouched. -->
+@@ -2709 +2964,11 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Client-requested (2026-09-09, real staging test): "the
++                 space there is too much" -- .chart-container's shared
++                 width:100% stretched this canvas to the full panel
++                 width, but the doughnut's own diameter is capped by the
++                 105px height, so Chart.js centered it inside a much
++                 wider box than it needed, leaving a big gap before the
++                 right-side legend. Capped to a width that hugs the
++                 doughnut + legend's actual content instead -- scoped to
++                 this one chart-container (inline style beats the shared
++                 class), chartShippedTrend's sibling chart (no legend,
++                 genuinely wants the full width) is untouched. -->
+@@ -2716 +2981,3 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-08-24): swapped with Operational
++               Notices' old spot -- Priority Alerts is now the row-2 short
++               panel, not the tall column. -->
+@@ -2726 +2993,4 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-08-24): brought back -- 2026-08-24's
++               earlier "replace" was clarified same-day to mean a swap, not
++               a removal. Now the tall right column (was Priority Alerts'
++               spot). -->
+@@ -2736 +3006,2 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Order feed — logistics table. Full width now that the alert
++             panels moved up into live-charts-row above. -->
+@@ -2759 +3030 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- MY WORK -->
+@@ -2824,2 +3095,11 @@ img, canvas, svg, video { max-width: 100%; }
+-        
+-        
++        <!-- Client-requested (2026-08-27): the group-label dividers
++             (Queue/Entry/Records/Paperwork/Reference) added earlier the
++             same day read as broken/dead buttons since they look tab-like
++             but aren't clickable -- removed. Tabs themselves keep the same
++             grouped ORDER (still Ready/Active/Backlog together, etc.),
++             just without the non-interactive header text breaking up the
++             row. -->
++        <!-- Client-requested (2026-08-27, call): Backlog was sitting right
++             after My Active Jobs, ahead of Ad-Hoc Entry -- moved to the
++             very end of the tab strip (after Important Spreadsheet), since
++             it's the least-frequently-needed of these for daily use. -->
+@@ -2835 +3115,5 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-09-01 call, per the handbook's own
++               "waiting on a replacement" framing): tab display label only
++               -- 'Backlog' as a status value/id (stabBacklog, sub-backlog,
++               setSub target, DB status string) is untouched, same
++               display-only rename pattern as RTS -> TRT Stock earlier. -->
+@@ -2837 +3121,6 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-09-10 pt 2, Isaac): Taylor gets a
++               dedicated Credit Hold tab (she can technically see it via the
++               Held tab's filter, but she wanted the same standalone visual
++               view the other buckets have). Taylor-only, wired in the same
++               forEach that hides her other tabs. -->
++          <div class="stab" id="stabReplacedStock" style="display:none" onclick="setSub(this,'sub-replacedstock')">Awaiting Original Return</div>
+@@ -2840 +3129,4 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-08-17): "add the confirmed shipped
++               tab to the bottom for everyone to see" -- no visibility
++               restriction (unlike Backlog/Check-In above, this one's open
++               to every role). -->
+@@ -2851 +3143,2 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- Client-requested (2026-09-03, Isaac): "filter by date" on
++                   every applicator-list screen -- see matchesDateFilter. -->
+@@ -2861 +3154,8 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Client-requested (2026-08-30 call): Stats sat in a narrow
++             280px sidebar next to Active Jobs -- once its short content
++             ended, scrolling past it left a tall empty gap in that column
++             while Active Jobs kept going in the wider one. Moved above,
++             full-width, same responsive tile-row pattern Live Room's KPI
++             strip already uses (repeat(auto-fit,minmax(...))), so it's one
++             compact row instead of a stacked 2x2 block eating vertical
++             space Active Jobs could use. -->
+@@ -2863 +3163,8 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-09-10, Isaac): "any operational
++               updates that's added shows at the techs active jobs window
++               for them to be able to close it out," later "can we make it
++               like a pop up?" Reuses the existing Live Room announcements
++               feature/table/ack-dismiss actions entirely (see
++               renderAnnouncements) -- rendered into activeJobsAnnounceModal
++               (see the modal block near announceModal) instead of an
++               inline banner here now. -->
+@@ -2869 +3176 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Isaac 2026-10-19: my own waiting replacements, then a drop-down of what the other techs are waiting on, any tech can pick one up. Under Active Jobs, as before. The sidebar item "Replacements" scrolls here. -->
+@@ -2889,2 +3196,8 @@ img, canvas, svg, video { max-width: 100%; }
+-          
+-          
++          <!-- Client-requested (2026-09-08, later call): a divider below
++               Active Jobs, separate from Backlog, for anything sent here
++               via "Don't Have It Yet" (Replacement/Sent to MTS with no
++               unit on hand yet) -- see renderWaitingReplacement(). -->
++          <!-- Item 11 (2026-09-27 call, Isaac): the TRT Stock / To MTS / Credit
++               Hold / OOO panel again, at the bottom of Active Jobs, showing
++               only what THIS account worked on. The panel under My Work > TRT
++               is unchanged and still shows everyone. -->
+@@ -2919 +3232,11 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Client-requested (2026-08-19): "merge ad hoc and quick update,
++             put most of the quick update fields in the ad hoc" -- this is
++             now the one place a tech logs an applicator, new walk-in or
++             continuing a job already in progress. The old separate Quick
++             Update panel (previously above, in sub-active) is gone; its
++             fields live here now under their original qu* ids. Manufacturing
++             Date was dropped per the same request, not carried over.
++             ahSn/ahType/ahClinic/ahNotes now do double duty as the identity
++             + notes fields for both create and update (see doAhLookup/
++             saveQuickUpdate) -- the old duplicate quAppSn/quAppType/
++             quClinicName/quNote fields are gone. -->
+@@ -2924 +3247,3 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Client-requested (2026-09-25 call, Isaac): a one-line yellow nudge so nobody Ad-Hocs a unit that is
++                 already in the Ready Queue and mistypes its serial. Uses the app's own warning tokens so it
++                 reads in every theme. -->
+@@ -2929 +3254,7 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Client-requested (2026-09-03 call, "I meant Ad-Hoc
++                     Entry"): same bypass as Check-In -- see ciSnUnknown.
++                     Client-requested (2026-09-09, later feedback): a TRT
++                     Stock unit's own serial is never unknown -- it's the
++                     one thing identifying which physical unit is in
++                     stock -- so this bypass is hidden for it (see
++                     updateTrtStockFieldHints). -->
+@@ -2937 +3268,3 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Client-requested (2026-09-17, Isaac): near-duplicate
++                     serial nudge -- see findNearDuplicateSn/
++                     updateSnNearDuplicateHint. -->
+@@ -2945 +3278,9 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- Client-reported (2026-09-04, Amanda -- billing export is
++                   missing Dr Name on every row): Ad-Hoc Entry, the screen
++                   techs actually use to log real repair work, never had a
++                   Doctor Name field at all -- Taylor's Check-In forms are
++                   the only place it was ever captured. Optional (not *),
++                   matching this whole form's "don't slow techs down"
++                   pattern (App Type/Priority are the only required fields
++                   here) -- an empty Dr Name still exports blank, same as
++                   today, just no longer structurally impossible to fill in. -->
+@@ -2947 +3288,7 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- Client-requested (2026-09-08 call): a TRT Stock unit has
++                   no doctor -- Doctor Name is replaced by these two
++                   checkboxes whenever Clinic Name reads "TRT Stock" (see
++                   updateTrtStockFieldHints), and whichever is checked
++                   ("RTS" or "TRT Owned") is what's written into the
++                   doctor_name column/billing export in Doctor Name's
++                   place. Mirrored in ciTrtDoctorWrap/mwCiTrtDoctorWrap. -->
+@@ -2957 +3304,5 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- Client-requested (2026-08-27): Shock Reported/Arrival Condition
++                   are intake data that belongs to Check-In -- only meaningful
++                   the first time a serial is ever logged. Hidden/locked here
++                   once onAhSnLookupResolved() finds this serial already has a
++                   record (see that function for exactly which case counts). -->
+@@ -2961 +3312,6 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Options come from the admin-manageable work_types table
++                     (see refreshWorkTypesAndParts/renderWorkDoneSelects) --
++                     this starting option is just the pre-load placeholder.
++                     Left blank on a brand-new walk-in (nothing's been done
++                     yet); fills in automatically when continuing a job that
++                     already has one. -->
+@@ -2966 +3322,7 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- Client-requested (2026-09-08 call): Ad-Hoc/Quick Update
++                   gets the same Work Performed + Outcome split Active Jobs
++                   already has -- quWorkDone above stays in the DOM, hidden,
++                   auto-computed from these two (legacyWorkDoneFromParts)
++                   exactly like jw-${id} does, so every existing
++                   toggleWorkFields()/saveQuickUpdate() rule that already
++                   reads quWorkDone keeps working completely unchanged. -->
+@@ -2980 +3342,7 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Client-requested (2026-09-08 call): options are
++                     narrowed to MTS/Upgrade/Scrap when Clinic Name reads
++                     "TRT Stock" -- this static list is the non-TRT-Stock
++                     default; updateTrtStockFieldHints('ah') rebuilds it
++                     live off outcomeOptionsHtml() whenever the Clinic
++                     Name field changes (and once on page init/continuing
++                     an existing job, same as the other two hint sites). -->
+@@ -2990 +3358,7 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- Client-requested (2026-08-27): same two-column "this
++                   unit / outgoing unit" treatment as Active Jobs' inline
++                   editor -- see that template's identical comment for the
++                   full reasoning. grid-column:1/-1 breaks this out of the
++                   surrounding form's own 2-up field grid so it can run its
++                   own internal 2-column split (or collapse to 1 under
++                   700px / when nothing needs a replacement). -->
+@@ -3000,0 +3375 @@ img, canvas, svg, video { max-width: 100%; }
++                  <div class="fg" id="quElPosWrap" style="margin:0;display:none"><label class="fl">El_Pos <span style="color:var(--faint);font-weight:400">(Recharge Sheet §12) *</span></label><input class="fi" id="quElPos" placeholder="21000" inputmode="numeric" autocomplete="off" oninput="this.value=this.value.replace(/\D/g,'')"></div>
+@@ -3005 +3380 @@ img, canvas, svg, video { max-width: 100%; }
+-                  
++                  <!-- Replacement SN — shows for any replacement type + BAD CHIP + RETURN TO STOCK + REPAIR-SENT TO MTS. -->
+@@ -3011 +3386,3 @@ img, canvas, svg, video { max-width: 100%; }
+-                    
++                    <!-- Client-requested (2026-09-17, Isaac): "unknown"
++                         bypass removed for Replacement/Sent to MTS -- see
++                         saveQuickUpdate's matching removal. -->
+@@ -3013 +3390,8 @@ img, canvas, svg, video { max-width: 100%; }
+-                    
++                    <!-- Client-requested (2026-09-08, later call): a real
++                         unit isn't always on hand yet for Replacement/Sent
++                         to MTS -- instead of blocking the save outright,
++                         this lands the job in the new Waiting for
++                         Replacement section instead. Shown only for the
++                         two work types Isaac actually named (see
++                         NEEDS_WAITING_REPLACEMENT_OPTION) -- not a general
++                         bypass of every SN requirement in this form. -->
+@@ -3016 +3400,5 @@ img, canvas, svg, video { max-width: 100%; }
+-                  
++                  <!-- Client-requested (2026-08-24): using a TRT Stock unit to
++                       fulfill a Replacement/Replacement For App Not Here --
++                       record what was actually done to the stock unit itself,
++                       and which real clinic it's going out to (this job's own
++                       Clinic field just says "TRT Stock"). -->
+@@ -3033 +3421 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- MTS fields — shows for REPAIR-SENT TO MTS -->
+@@ -3039 +3427 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- SCRAP note -->
+@@ -3047 +3435,25 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- SUPERSEDED (2026-09-08, later call same day): the
++                   Customer Service/Internal TRT Stock toggle tabs
++                   described below are gone -- Isaac asked for them
++                   removed; typing "TRT Stock" into Clinic Name (like any
++                   other clinic name) is what now drives TRT-stock mode,
++                   via clinicIsTrtStock()/updateTrtStockFieldHints('ah'),
++                   same mechanism the ci/mwCi Check-In screens already
++                   used. ahServiceContext itself is gone too. Comment left
++                   for the "why Service Context existed at all" history --
++                   the reasoning (real work capture, not skip-all-
++                   workflow) still holds, it's just not a toggle anymore.
++                   Client-requested (2026-09-08 call, "Final Service Event,
++                   Billing, Final QC & Ad-Hoc Logic" spec, §8B): the old
++                   checkbox meant "skip the repair/Final QC workflow
++                   entirely" -- too broad, and the real reason it broke
++                   billing for internal TRT Stock work (a technician doing
++                   real REFURB/REPAIR on a stock unit had no way to say so
++                   -- it either went through the full customer pipeline or
++                   skipped ALL workflow). Service Context now only changes
++                   WHO the job is for (a real customer vs. no customer,
++                   internal stock) -- Work Performed, Actual/Outgoing
++                   Shock, Parts/Reason, Tech Notes, Provider Form, and the
++                   real Final QC/Billing pipeline all still apply exactly
++                   the same either way (§8C: "It should not mean skip all
++                   workflow automatically"). -->
+@@ -3061 +3473,2 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Client-requested (2026-09-08 call): "show all services
++                     done by each tech not just the ones that went to QC." -->
+@@ -3063 +3476,6 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Client-requested (2026-09-15, Isaac): "you forgot to put
++                     all options... under the technicians my history tab...
++                     only showing their work under each sub section." Same
++                     category filters Client History already has (see
++                     setHistFilter/searchHistory), just scoped to this
++                     tech's own jobs instead of a shop-wide search. -->
+@@ -3070 +3488 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Item 11: the TRT section's own tabs, scoped to this tech. -->
+@@ -3079 +3497 @@ img, canvas, svg, video { max-width: 100%; }
+-            <div class="tbl-wrap"><table><thead><tr><th>Clinic</th><th>App SN</th><th>Work</th><th>Status</th><th>Checked In</th><th>Last Service</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
++            <div class="tbl-wrap"><table><thead><tr><th>Clinic</th><th>App SN</th><th>Replacement SN</th><th>Work</th><th>Status</th><th>Checked In</th><th>Last Service</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
+@@ -3083 +3501,5 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Client correction (2026-08-16): TRT Stock/To MTS/Credit
++             Hold/OOO folded under the Backlog tab as a second panel,
++             rather than living in their own separate My Work tab -- the
++             filter sub-tab mechanism itself (setHeldFilter/renderHeldTab)
++             is unchanged, just relocated. -->
+@@ -3107 +3529,9 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Client-requested (2026-09-13 call, in-person, screenshot):
++                 the scan/Check In from MTS row used to sit on its own row
++                 below the tabs, at the LEFT edge -- "looks like a search
++                 button" there, easy to mistake for the panel's real
++                 search box above. Merged onto the same row as the tabs
++                 now, right-aligned, so tabs and this action read as two
++                 distinct groups on one row instead of an ambiguous extra
++                 row. flex-wrap so it drops to its own line rather than
++                 overflowing on a narrow screen. -->
+@@ -3116 +3546,3 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- Client-requested (2026-08-16): scan-based check-in for
++                   units physically back from MTS -- looks up an open "To
++                   MTS" record by serial and flips it to Returned from MTS. -->
+@@ -3118 +3550,10 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Client-requested (2026-09-14, quick follow-up): "too
++                     big, should sit in 1 line... button shouldn't be
++                     small." .fi defaults to width:100%, growing to fill
++                     whatever space was left after the tab strip -- wide
++                     enough on some window sizes to force the button onto
++                     its own wrapped line. min-width:0 lets the input
++                     actually shrink (flex-shrink alone can't override a
++                     100% width basis); flex-shrink:0 + white-space:nowrap
++                     on the button keeps IT full-size and on one line no
++                     matter how much the input compresses. -->
+@@ -3131 +3572,3 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Client-requested (2026-08-17): renamed from "General
++                 Backlog" -- Clinic column (and everything else about this
++                 table) unchanged, just the title. -->
+@@ -3219 +3662 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Isaac 2026-11-11: apps back from MTS (repaired) are checked in here, next to checking in new apps. Pick the unit from the list of what is at MTS, or scan/type its serial. -->
+@@ -3234 +3677,2 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Client-requested (2026-09-03 call): same bypass as the
++                     Admin Check-In copy above -- see ciSnUnknown. -->
+@@ -3249 +3693,2 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- Not actually required (see submitCheckInMyWork) -- the *
++                   was misleading, dropped per client request 2026-08-13. -->
+@@ -3268,0 +3714 @@ img, canvas, svg, video { max-width: 100%; }
++              <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Provider Form Link <span style="color:var(--faint);font-weight:400">(optional, one link per unit)</span></label><input class="fi" id="mwCiProviderLink" placeholder="https://…" autocomplete="off"></div>
+@@ -3291 +3737 @@ img, canvas, svg, video { max-width: 100%; }
+-                <th>Time Added</th><th>Sched. Date</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th>Status</th><th></th>
++                <th>Entry</th><th>Customer / Provider and address</th><th>Shipping and date</th><th>Technician</th><th>Status</th><th></th>
+@@ -3303 +3749 @@ img, canvas, svg, video { max-width: 100%; }
+-                <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Handled By</th><th>Handled At</th>
++                <th>Entry</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Handled</th>
+@@ -3320 +3766,7 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-08-20): "put the techs recharge sheets
++               generated history under their recharge sheet draft tab" --
++               this tech's own past generations, same row shape as Recent
++               Generations on the Recharge Sheet screen (see
++               renderRechargeHistory) but scoped to just them. Clicking a
++               row still opens the same detail modal (re-download/Edit
++               both work unchanged). -->
+@@ -3380 +3832 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- ADMIN PANEL -->
+@@ -3387 +3839,10 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Client-requested (2026-09-10, Isaac): "View only mode where
++             admins can go to the admin panel and they can click a
++             dropdown to see all the current active jobs in a specific
++             techs view." Read-only by design -- no inputs, no Save/Grab
++             buttons -- this is a look-in, not another place to edit a
++             job (that stays My Active Jobs, the tech's own screen).
++             Admin-only, same isFullAdmin gate as Check-In/Triage below
++             (Leithan/a delegated tech land on this same renderAdmin()
++             view scoped down, per the comment above -- this isn't for
++             them). -->
+@@ -3401 +3862 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Check-In -->
+@@ -3410 +3871,4 @@ img, canvas, svg, video { max-width: 100%; }
+-              
++              <!-- Client-requested (2026-09-03 call): same "Click here if
++                   App SN unknown" bypass Replacement SN already has, now on
++                   the original check-in serial too -- not mandatory when
++                   checked, see submitCheckIn. -->
+@@ -3425 +3889,2 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Not actually required (see submitCheckIn) -- the * was
++                 misleading, dropped per client request 2026-08-13. -->
+@@ -3442 +3907,8 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Client-requested (2026-09-04, Taylor): "is there a way to log
++                 TRT stock from MTS separately since certain categories are
++                 N/A, like ship time, carts, shock count" -- these 3 were
++                 never actually required (checked submitCheckIn directly),
++                 just visually present and confusing. Reacts live off the
++                 Clinic field the same way the SWID/Doctor/Email auto-fill
++                 already does -- no new upfront toggle, matches the existing
++                 "type/pick the clinic, the form reacts" pattern. -->
+@@ -3445,0 +3918 @@ img, canvas, svg, video { max-width: 100%; }
++            <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Provider Form Link <span style="color:var(--faint);font-weight:400">(optional, one link per unit)</span></label><input class="fi" id="ciProviderLink" placeholder="https://…" autocomplete="off"></div>
+@@ -3459 +3932,9 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-09-11, Isaac/Taylor): "how can Taylor
++               see what she checked in for the day... add a list of all she
++               checks in for the day also for her." Own check-ins, one date
++               at a time (defaults to today), each row showing real date +
++               time (not just time -- her own complaint: "shouldn't just
++               have the time, but date and time"), same oldest/latest sort
++               toggle pattern as the Needs Sorting panel right below.
++               Works for anyone checking units in, not just Taylor -- scoped
++               to the logged-in user's own checked_in_by. -->
+@@ -3472 +3953,3 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Needs Sorting -- cascaded: grouped by Clinic, then App SN,
++               matching the master tracking sheet's organization instead of
++               a flat one-row-per-unit table -->
+@@ -3477 +3960,7 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Client-requested (2026-09-11, Isaac): "add the filter for
++                     all the other sections too, with date and time just like
++                     the My Check-Ins tab... make sure they all have the
++                     app/clinic search fields." Same pattern as My Check-Ins:
++                     serial+clinic search, a date picker (blank = show
++                     everything, this is a backlog not a daily log), and the
++                     existing oldest/latest toggle. -->
+@@ -3481 +3970,4 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Client-requested (2026-09-03, Isaac): "add a small arrow
++                     next to 32 waiting... that when clicked it inverts it
++                     from oldest to latest to latest to oldest" -- toggles
++                     triageSortAscending and re-renders. -->
+@@ -3487 +3979 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Out of Order -->
+@@ -3505 +3997 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- TRT Stock (renamed from RTS/Returned to Stock, 2026-08-16) -->
+@@ -3526 +4018 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Final QC (Room QC stage removed -- techs send straight here) -->
+@@ -3538 +4030,14 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-09-10, Isaac, replacing the Recharge
++               History button above -- it wasn't working and the button
++               itself removed per direct request): "make it so he can
++               cascade the current final qc list and add another list
++               where all that he's done is there and he can cascade that
++               too." Both lists now expand inline per row (see
++               toggleFinalQcDetailRow, reuses the exact same
++               buildFinalQcDetailHtml content the old View Details modal
++               already built -- just inline instead of a popup) instead of
++               a separate history feature tied to one narrow data source.
++               This list is Leithan's own real Final QC history -- every
++               qc_events row he's ever performed, not just today's -- so
++               nothing "disappears from his view" the way the original
++               2026-08-27 request described. -->
+@@ -3550 +4055,4 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-09-10 pt 2, Isaac): "a separate list of
++               all overnight shipments sent out / QC'd by Leithan." Final-QC
++               passes by Leithan on Overnight-priority units, most recent
++               first. Same canFinalHere gate as the panels above. -->
+@@ -3562 +4070,2 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Awaiting Shipping — Perry only. Passed Final QC, not yet boxed
++               up / tracking entered. -->
+@@ -3573 +4082,10 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-09-08 call): "another activity feed
++               title 'passed QC' for Leithan that basically allows him to
++               see all the ones he's passed or failed for the day. Because
++               after he does one it's basically gone from his view." The
++               shared Activity Feed below is unfiltered, system-wide, and
++               only ever shows the last 8 entries -- Leithan's own pass/
++               fail actions scroll off it within minutes on a busy day.
++               This is its own dedicated fetch (renderPassedQcToday),
++               scoped to just this user's own QC actions today, not a
++               slice of the shared feed's already-limited window. -->
+@@ -3578 +4096,4 @@ img, canvas, svg, video { max-width: 100%; }
+-                
++                <!-- Client-requested (2026-09-08, later call): "you added
++                     the arrow here but it's not functional... filter by
++                     latest to oldest" -- real working sort toggle now,
++                     see sortPassedQcToday(). -->
+@@ -3585 +4106 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Activity Feed -->
+@@ -3593,2 +4114,10 @@ img, canvas, svg, video { max-width: 100%; }
+-      
+-      
++      <!-- KPI DASHBOARD -->
++      <!-- Client-requested (2026-08-24): "add another tab with all stored
++           weekly history/KPI ... sortable my week and month and quarter of
++           all essential KPIs ... cascadable". Week/Month/Quarter toggle,
++           one row per period, click a row to drill into its sub-periods
++           (a Quarter row expands into its Months, a Month row into its
++           Weeks) -- same kpi_period_summary RPC each time, just a
++           narrower bucket. See docs/LIVE_ROOM_KPI_FORMULAS.md for what
++           each column actually means; these are the same formulas,
++           bucketed by period instead of today/this-week. -->
+@@ -3622 +4151 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 1. Production Throughput & Part Drivers -->
+@@ -3646 +4175 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 2. First Pass Yield & QC Performance -->
+@@ -3688 +4217 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 3. Live Backlog Visibility -->
+@@ -3721 +4250 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 4. Live Production Calendar -->
+@@ -3728 +4257 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- CLIENT HISTORY -->
+@@ -3733 +4261,0 @@ img, canvas, svg, video { max-width: 100%; }
+-            
+@@ -3737 +4265,4 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- VLOOKUP -- exact match on ONE chosen field, real Excel VLOOKUP
++             semantics (pick the lookup column, type the exact key, get back
++             that one record's full row) as opposed to the fuzzy multi-match
++             search below it. -->
+@@ -3760 +4291,6 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Client-requested (2026-09-03, Isaac): 3 more quick filters,
++                 same setHistFilter mechanism as the 4 above. apps (the
++                 search-result rows) are per-applicator aggregates, not raw
++                 service_requests -- these 3 check APP.data.service for a
++                 matching live row per app_sn, same source searchHistory
++                 already has loaded. -->
+@@ -3763,0 +4300 @@ img, canvas, svg, video { max-width: 100%; }
++            <select id="histPartFilter" onchange="setHistPart(this.value)" title="Show only units that had this part replaced" style="margin-left:8px;padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--bg);color:var(--text)"><option value="">Any part</option></select>
+@@ -3767 +4304,3 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- The master-sheet table lives here, full width. It used to render
++             inside the 310px list column below, which is no place for sixteen
++             columns. -->
+@@ -3780 +4319 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- BILLING LOG -->
+@@ -3786,2 +4325,10 @@ img, canvas, svg, video { max-width: 100%; }
+-            
+-            
++            <!-- Client-requested (2026-09-10, Isaac): date range can filter
++                 by when Leithan passed Final QC, not just when the work
++                 finished. -->
++            <!-- Client-requested (2026-09-11, Isaac): "it should show for the
++                 day it was QC'd... the export should be based off the date
++                 it passed final QC" -- now the default (was 'by Work
++                 Completed'). Work-completed date is still on every row, as
++                 its own separate "Date Completed" column (see
++                 accountingRowFields) -- nothing lost, just no longer the
++                 thing the date range filters/sorts on by default. -->
+@@ -3795 +4342,3 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Client-requested (2026-09-08): filter by Billing Status.
++                 Needs Review removed (2026-09-10, Isaac) -- only Ready vs
++                 In Progress now. -->
+@@ -3801,0 +4351 @@ img, canvas, svg, video { max-width: 100%; }
++            <div style="flex-basis:100%;height:0" aria-hidden="true"></div>
+@@ -3808 +4358,6 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Client-requested (2026-09-07, billing export spec): "for
++             operational troubleshooting so leadership can immediately see
++             whether a short export is caused by workflow backlog versus a
++             data/export bug" -- exactly the manual investigation this
++             session already did by hand for the 9/4 "only 9 records"
++             question, now a real on-screen answer. -->
+@@ -3816 +4371,7 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Client-requested (2026-09-08 call): "remove the app script and
++             shared secret / accounting sheet sync tab on the billing log
++             page" -- the underlying wiring (saveBillingSyncConfig,
++             pushFinalQcRowToAccountingSheet's fire-and-forget push) stays
++             defined but no longer reachable from the UI, harmless since
++             loadBillingSyncConfig now never finds a saved config to push
++             to. Panel removed, not deleted, in case it's ever needed again. -->
+@@ -3846 +4407 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- RECHARGE SHEET -->
+@@ -3852 +4413 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 1. Customer -->
+@@ -3877 +4438 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 2. Electrode -->
+@@ -3897 +4458 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 3. Cartridge -->
+@@ -3910 +4471 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 4. Technician -->
+@@ -3917 +4478,3 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Electrical Safety backfill notice (2026-09-25, Isaac). Hidden
++                 unless this serial really is going out as a replacement with no
++                 §10 on record. -->
+@@ -3923 +4486 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 5. Shipping -->
+@@ -3946 +4509 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 6. Function Check -->
+@@ -3955 +4518 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 7. Electrical Safety §10 -->
+@@ -3963 +4526,10 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Client-requested (2026-09-03, Isaac): "add a preset field for
++                 Leithan for the device name and device serial number" -- the
++                 rcSavePreset/rcLoadPreset('elecsafety') machinery already
++                 existed and was already auto-loaded silently on every form
++                 reset (see rcResetForm's rcLoadPreset('elecsafety', true)),
++                 same as electrode/refdrive below -- this panel was just
++                 missing the button those two already have, so it was
++                 impossible to ever save a preset into it in the first place.
++                 Same tester every time, so Leithan (or anyone) types it once,
++                 hits Save preset, and it's there on every future sheet. -->
+@@ -3966 +4538,4 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Client-requested (2026-08-31 call): full test names instead
++                 of the bare PE-R/NC/SFC shorthand -- same fix and same
++                 reasoning as the Leithan-only panel below (see that one's
++                 comment for where the full names came from). -->
+@@ -3979 +4554,4 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Leithan-only: click-to-sign (client-requested 2026-08-27, "similar
++             to how DocuSign click to sign is for Leithan"). Hidden entirely
++             outside leithan-recharge-mode via the CSS rule next to
++             .rc-tech-only. -->
+@@ -3989 +4567 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 8. Full Reference Drive §12 -->
+@@ -4008 +4586 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- 9. Compliance Items -->
+@@ -4029 +4607 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Generate -->
+@@ -4035 +4613 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Recent Generations -->
+@@ -4053 +4631 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- REPAIR / MTS FORM -->
+@@ -4065 +4643 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Form list -->
+@@ -4068 +4646 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Active repair form — full cascaded -->
+@@ -4071 +4649 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Header info -->
+@@ -4085 +4663 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Section 1: Fault -->
+@@ -4131 +4709 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Section 2: Additional Info / Repair at SWTRT -->
+@@ -4154 +4732 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Section 3: Parts needed -->
+@@ -4189 +4767 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Section 4: MTS Decision -->
+@@ -4219 +4797 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Section 5: Tech notes -->
+@@ -4234 +4812 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- AUDIT LOG -->
+@@ -4247 +4825 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Immutable notice -->
+@@ -4253 +4831 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- KPIs -->
+@@ -4256 +4834 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Filters -->
+@@ -4273 +4851 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Log — flat list, no card wrapper -->
+@@ -4288 +4866,6 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Client-requested (2026-09-07 call, Isaac): "add a section at
++               the bottom of audit log to sort the days or ranges which
++               days you want to export" -- any range, 1 day up through
++               however wide, independent of the month filter above (which
++               drives the on-screen view + the existing CSV/PDF buttons'
++               "whatever's loaded" fallback). -->
+@@ -4306 +4889 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- TICKETS -->
+@@ -4321 +4904 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- KPI row -->
+@@ -4324 +4907 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Filters + search -->
+@@ -4345 +4928 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Ticket list -->
+@@ -4351 +4934 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Detail / New form -->
+@@ -4361 +4944 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- New ticket modal -->
+@@ -4423 +5006 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- VOID / CORRECTION MODAL -->
+@@ -4486 +5069,7 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Client-requested (2026-08-17): admin-only quick edit for Backlog
++           entries. Clinic Name/Work Done only, not App SN/SWID -- both of
++           those carry real foreign-key constraints (service_requests.app_sn
++           -> applicators.app_sn, service_requests.swid -> customers.swid)
++           that would need an upsert-if-missing step to edit safely without
++           risking a failed save; left out of this pass rather than half-
++           building it, not silently dropped. -->
+@@ -4503 +5092 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Isaac 2026-10-20: one edit panel for a unit that is sorted, queued or in TRT Stock. Doctor and email are saved on the clinic's customer record (shared by all its units). -->
+@@ -4528,0 +5118 @@ img, canvas, svg, video { max-width: 100%; }
++      <!-- Isaac 2026-11-10 call: a small question mark next to Active Jobs opens the FAQ (text written by Isaac, kept in sync with what the buttons do). -->
+@@ -4553 +5143,16 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Isaac 2026-10-20: Delete on a Waiting on Replacements row asks which of two things. -->
++      <div class="modal-bg" id="waitDeleteModal">
++        <div class="modal-card" style="width:460px;max-width:94vw">
++          <div class="modal-hd"><div class="modal-title">Delete from Waiting on Replacements</div><button class="close-btn" onclick="closeModal('waitDeleteModal')">✕</button></div>
++          <div class="modal-body">
++            <input type="hidden" id="wdRequestId">
++            <div id="wdDesc" style="font-weight:600;margin-bottom:10px"></div>
++            <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:12px">Both choices void this waiting record. It stays in the database and the Audit Log, and you will be asked for a reason and a note on the next step.</div>
++            <button class="btn-g" style="width:100%;margin-bottom:8px;text-align:left;padding:10px 12px" onclick="waitDeleteChoose(false)"><b>Remove from Waiting on Replacements only</b><br><span style="font-size:11px;color:var(--muted)">Anything on the Important Spreadsheet for this serial stays.</span></button>
++            <button class="btn-g" style="width:100%;text-align:left;padding:10px 12px" onclick="waitDeleteChoose(true)"><b>Remove and also clear it from the Important Spreadsheet</b><br><span style="font-size:11px;color:var(--muted)">Also marks this serial's open Important Spreadsheet entries as handled.</span></button>
++            <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px" id="wdLinkBox"><div style="font-weight:600;font-size:12px;margin-bottom:6px">Already replaced? Link it instead of voiding</div><select class="fi" id="wdLinkTo" style="width:100%;margin-bottom:6px"></select><button class="btn-p" style="width:100%;margin:0" onclick="waitLinkToReplacement()">Link to the replacement (nothing is voided)</button></div>
++          </div>
++        </div>
++      </div>
++
++      <!-- View-only accounts for outside people (Isaac 2026-10-27, migration 88). They sign in with their own email and a password set here; no email link is sent. -->
+@@ -4573 +5178,19 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Client-reported bug (2026-08-17): "it's not letting me add a new
++           user" -- the underlying admin_upsert_user RPC and INSERT tested
++           clean directly against the DB, so this wasn't a server-side bug;
++           the only step between clicking Save and the account existing was
++           a native window.prompt() for the admin PIN, which browsers
++           increasingly block/suppress outright (especially during screen-
++           sharing/recording, exactly the situation an investor demo is).
++           Replaced with an in-app modal, consistent with every other
++           confirmation in this app.
++           Client follow-up (same day): switched from the 4-digit PIN to
++           the admin's real Supabase Auth account password -- verified via
++           signInWithPassword() against whatever email this device is
++           currently signed in as, not yet per-technician (most accounts
++           don't have their own linked email/password yet -- that's the
++           separate "tie each user to their SoftWave email" ask, deferred).
++           Admins without a password set on their account will get a clear
++           error here rather than being silently blocked. confirmAdminPassword()
++           below returns a Promise (password string or null on cancel), same
++           shape the old confirmAdminPin()/prompt() had. -->
+@@ -4589 +5212 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- IMPORTANT SPREADSHEET (was Customer Service Dashboard) -->
+@@ -4605 +5228 @@ img, canvas, svg, video { max-width: 100%; }
+-              <th>Time Added</th><th>Sched. Date</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Address</th><th>Shipping</th><th>Technician</th><th>Status</th><th></th>
++              <th>Entry</th><th>Customer / Provider and address</th><th>Shipping and date</th><th>Technician</th><th>Status</th><th></th>
+@@ -4609 +5232,9 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Client-requested (2026-08-15 call): entries were disappearing
++             for good once marked handled -- a real history, mirroring
++             Billing's history pattern, showing when each was added and
++             when/by whom it was resolved.
++             Bug found 2026-08-17 (client-reported "cards touching"): this
++             panel and Open Alerts above had no space between them --
++             .panel carries no margin of its own in this app, top-level
++             .view content needs it added explicitly per panel (unlike
++             .subview, which now gets it systemically -- see that class). -->
+@@ -4620 +5251 @@ img, canvas, svg, video { max-width: 100%; }
+-              <th>Time Added</th><th>Equipment Type</th><th>SN</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Handled By</th><th>Handled At</th>
++              <th>Entry</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Handled</th>
+@@ -4626 +5257,8 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- SCAN TO SHIP -- Perry-only. Replaces the old manual Box & Ship
++           form: one field for the UPS tracking # (scanned off the actual
++           shipping label on the box, not the applicator's own barcode --
++           see extractScannedTracking), auto-validated against units already
++           Shipped (reported the moment Final QC passed, tracking # captured
++           then too -- see openFinalQc) but not yet physically confirmed.
++           Wrong/unknown/already-confirmed tracking # -> "Incorrect tracking
++           number", nothing else to fill in. -->
+@@ -4641 +5279,6 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- autocomplete="off" is load-bearing, not boilerplate: browsers
++                 restore checkbox state across a reload, and this box being
++                 silently re-ticked stops scanShipFilterInput reading the
++                 barcode at all (it returns early when checked). Found ticked
++                 on a fresh staging load, 2026-09-30, with nothing in the code
++                 setting it. -->
+@@ -4648 +5291,3 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Isaac 2026-09-29: confirmed shipments, in their own card above the
++             queue, sectioned by the day they were verified -- the same layout
++             as the Final QC queue. -->
+@@ -4667,2 +5312,9 @@ img, canvas, svg, video { max-width: 100%; }
+-      
+-      
++      <!-- SERIAL LOOKUP -- client-requested (2026-08-11 call), built for
++           Leithan: scan/type an applicator serial and it isolates just
++           that one record instead of a search results list, staying
++           pinned on screen until Clear is clicked or a new search
++           replaces it. -->
++      <!-- Tech Activity (2026-09-26, Isaac, for Terrance). Read-only.
++           The shop day ends at 5pm: anything completed after that counts
++           toward the next day, which is why this never says "today" without
++           showing the date it means. -->
+@@ -4689 +5341,4 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Replacements workspace (2026-10-03, Isaac's architecture brief). Off unless the ledger flag is on
++           (?ledger=1 once, remembered in this browser), admin only, and the 83 database change must be applied.
++           Every button calls one database command that checks who you are, that nothing changed since you loaded
++           the case, and that a retry cannot do it twice. Nothing here edits a service record, Final QC or billing. -->
+@@ -4775 +5430 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Log call modal -->
+@@ -4836 +5491 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- VOID / CORRECTION SYSTEM -->
+@@ -4848 +5503 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Compliance notice — flat, no card -->
+@@ -4854,2 +5509,2 @@ img, canvas, svg, video { max-width: 100%; }
+-        
+-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px;padding-bottom:20px;border-bottom:1px solid var(--border)">
++        <!-- Rules — flat text with divider, no cards -->
++        <div class="void-rules" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:20px">
+@@ -4877 +5532 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Voided records — flat table -->
+@@ -4879 +5534 @@ img, canvas, svg, video { max-width: 100%; }
+-            <div class="section-hd">
++            <div class="section-hd" style="margin-bottom:12px">
+@@ -4885 +5540 @@ img, canvas, svg, video { max-width: 100%; }
+-                <table><thead><tr><th>Timestamp</th><th>App SN</th><th>Voided By</th><th>Reason</th><th>Was</th></tr></thead>
++                <table><thead><tr><th>Timestamp</th><th>App SN</th><th>Clinic</th><th>Voided By</th><th>Reason</th><th>Notes</th><th>Was</th></tr></thead>
+@@ -4891 +5546 @@ img, canvas, svg, video { max-width: 100%; }
+-          
++          <!-- Corrections — flat table + isolated form container -->
+@@ -4904 +5559 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Correction form — ONLY container on this screen per spec -->
+@@ -4932 +5587 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- TEAM MGMT -->
+@@ -4942 +5597 @@ img, canvas, svg, video { max-width: 100%; }
+-            
++            <!-- Role cards -->
+@@ -4969 +5624,5 @@ img, canvas, svg, video { max-width: 100%; }
+-        
++        <!-- Work Types / Parts Replaced -- admin-manageable lists (migration
++             37) instead of hardcoded arrays. New/removed entries show up
++             everywhere the picker is used (Quick Update, Active Jobs) and
++             in the existing KPI charts automatically, since those already
++             group by whatever value appears in the data. -->
+@@ -4991,3 +5650,3 @@ img, canvas, svg, video { max-width: 100%; }
+-    </div>
+-  </div>
+-</div>
++    </div><!-- /page -->
++  </div><!-- /main -->
++</div><!-- /app -->
+@@ -5002 +5661,6 @@ img, canvas, svg, video { max-width: 100%; }
+-    
++    <!-- Client-requested (2026-08-17): "it's capped at 4 characters,
++         change the syntax to just a regular password" -- check_tech_pin
++         (what this value is verified against at sign-in) already does a
++         plain bcrypt comparison against whatever string it's given, no
++         4-digit assumption baked in server-side, so this was purely a
++         client-side UI restriction. -->
+@@ -5012 +5676,4 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Client-requested (2026-09-16, Isaac): Ready Queue sort options
++           (Credit Hold/Needs Sorting/Out of Order/straight to TRT Stock)
++           tied to a real, reassignable permission -- not admin role, not
++           hardcoded to Taylor's name. -->
+@@ -5015 +5682 @@ img, canvas, svg, video { max-width: 100%; }
+-        Can sort Ready Queue (Credit Hold / Needs Sorting / Out of Order / TRT Stock)
++        Intake desk (Taylor's role): Check-In, Credit Hold, sort and edit units in Needs Sorting / Ready Queue / TRT Stock, "Edit" instead of Grab, no electrical safety test
+@@ -5017 +5684,4 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Added 2026-09-29. users.can_stage_ship already existed and was
++           loaded on every sign-in, but had no toggle and was read nowhere --
++           the shipping job was keyed on the name 'Perry' instead, so renaming
++           that account took shipping down mid-day. This is the real control. -->
+@@ -5022 +5692,3 @@ img, canvas, svg, video { max-width: 100%; }
+-      
++      <!-- Client-requested (2026-08-15 call): "View Only" for accounts like
++           the Operational Director -- can see statuses without making
++           changes. -->
+@@ -5034 +5706,10 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Moved here from <head>, right before the script that needs them, in the
++     same order -- was blocking the browser from parsing/painting any of the
++     HTML above until this JS finished downloading and running. Nothing
++     above this point (all plain HTML/CSS) touches Chart or supabase, so
++     this changes nothing about when the app becomes usable, only how soon
++     the page itself becomes visible while that happens.
++     xlsx (~700KB) and pdf-lib (~350KB) are NOT here -- they're only used by
++     Excel/CSV import, Google Sheet sync, and Recharge Sheet PDF generation,
++     none of which run on login. They're lazy-loaded on demand instead, see
++     ensureXLSX()/ensurePDFLib() below -- most sessions never pay for either. -->
+@@ -5038 +5719,8 @@ img, canvas, svg, video { max-width: 100%; }
+-
++<!-- Client-requested (2026-09-26): error monitoring, tuned
++     to stay real-bugs-only and stay inside the free-tier quota (~5,000
++     events/month). This is Sentry's "Loader Script" (the project's own key
++     is baked into the script URL below, generated from the Sentry onboarding
++     wizard) -- customized via window.sentryOnLoad, which MUST be defined
++     before the loader tag runs so it is ready the instant the SDK loads.
++     tracesSampleRate is 0 (no performance tracing/replay -- error-only), so
++     the whole free quota goes to actual crashes. -->

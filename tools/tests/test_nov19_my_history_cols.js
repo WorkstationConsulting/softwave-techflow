@@ -25,7 +25,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(a1 && /PASSED QC/i.test(a1[4]) && !/SHIPPED/i.test(a1[4]), 'passed, not scanned: reads PASSED QC: ' + (a1 && a1[4]));
   ok(a2 && /SHIPPED/i.test(a2[4]), 'scanned out: reads SHIPPED: ' + (a2 && a2[4]));
   const src = require('fs').readFileSync(file, 'utf8');
-  ok(/'Passed Final QC' : \(r\.status \|\| ''\)/.test(src), 'the Client History status label says Passed Final QC until the shipment is confirmed');
+  ok(/['"]Passed Final QC['"]\s*:\s*\(?r\.status/.test(src), 'the Client History status label says Passed Final QC until the shipment is confirmed');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });
