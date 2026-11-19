@@ -9,7 +9,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1300);
   const r = await pg.evaluate(async () => {
     const o = {}; window.toast = () => {}; const writes = []; const store = { auditInserts: [], exports: [], blobs: [] };
-    APP.data.users = [{ user_id: 'u-am', name: 'Amanda', role: 'billing', active: true }, { user_id: 'u-is', name: 'Isaac', role: 'admin', active: true }];
+    APP.data.users = [{ user_id: 'u-am', name: 'Amanda', role: 'billing', active: true }, { user_id: 'u-is', name: 'Isaac', role: 'admin', active: true }, { user_id: 'u-ad', name: 'Other Admin', role: 'admin', active: true }];
+    APP.data.tabAccess = { 'u-is': { user_id: 'u-is', extra_tabs: ['amanda_exports'], hidden_tabs: [] } };
     const mk = (id, sn, clinic, wc) => Object.assign(mapServiceRow({ request_id: id, app_sn: sn, clinic_name: clinic, doctor_name: 'Dr, "Quote" Lee', swid: 1, status: 'shipped', app_type: '100 APP', checked_in_at: '2026-11-12T15:00:00Z', work_completed_at: wc, work_done: 'REFURB', tech_notes: 'line one\nline two, with comma', voided: false }, {}), { billed_date: wc.slice(0, 10), billing_status: 'READY', db_billing_status: 'READY', tracking: '1Z999' });
     APP.data.service = [mk('A', 'OP155000001', 'Clinic A', '2026-11-12T16:00:00Z'), mk('B', 'OP155000002', 'Clinic B', '2026-11-12T17:00:00Z')];
     const origBlob = window.Blob; URL.createObjectURL = (b) => { store.blobs.push(b); return 'blob:x'; }; URL.revokeObjectURL = () => {}; let downloads = 0; HTMLAnchorElement.prototype.click = () => { downloads++; };
@@ -37,6 +38,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     document.querySelectorAll('.view').forEach(v => v.classList.remove('on')); const v = document.getElementById('view-billing'); v.classList.add('on'); v.style.display = 'block'; document.body.classList.add('app-on');
     const panel = () => document.getElementById('exportViewerPanel');
     APP.session = { user_id: 'u-am', name: 'Amanda', role: 'billing', view_only: false }; APP.ui.exportViewLoaded = false; renderBillingTable(); o.hiddenForBilling = panel().style.display === 'none';
+    APP.session = { user_id: 'u-ad', name: 'Other Admin', role: 'admin', view_only: false }; APP.ui.exportViewLoaded = false; renderBillingTable(); o.hiddenForOtherAdmin = panel().style.display === 'none';
+    o.catalog = tabCatalog().some(c => c.id === 'amanda_exports' && c.label === 'Amanda export'); o.noMenuItem = !JSON.stringify(applyTabAccess(NAV_SECTIONS.admin, 'u-is')).includes('Amanda export'); o.title = document.querySelector('#exportViewerPanel .p-title').textContent;
     APP.session = { user_id: 'u-is', name: 'Isaac', role: 'admin', view_only: false }; APP.ui.exportViewLoaded = false; renderBillingTable(); await new Promise(r => setTimeout(r, 400));
     o.rows = [...document.querySelectorAll('#exportViewerBody tbody tr')].map(t => t.innerText.replace(/\s+/g, ' ').trim());
     const writesBefore = writes.length; const insertsBefore = audit.length;
@@ -50,7 +53,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.snapSaved, 'exporting keeps a copy of the file');
   ok(r.sameAsFile, 'the kept copy is exactly the downloaded file (' + r.meta + ')');
   ok(r.parsedKeepsQuotes && r.parsedKeepsNewline && r.fileLines === 2, 'the file reads back correctly (quotes, commas and line breaks inside a cell): ' + r.fileLines + ' lines');
-  ok(r.hiddenForBilling, 'the panel is hidden for a non-admin');
+  ok(r.hiddenForBilling && r.hiddenForOtherAdmin, 'the panel is hidden for Amanda and for any other admin who has not been given it');
+  ok(r.catalog && r.noMenuItem && r.title === 'Amanda export', 'it is a switch in Who sees which tabs (not a menu item) and the section says Amanda export: ' + r.title);
   ok(r.rows.length === 1 && /Amanda/.test(r.rows[0]) && /View exported file/.test(r.rows[0]), 'Isaac sees Amanda\'s export with View exported file: ' + (r.rows || []).join(' | '));
   ok(r.opened && r.shownLines === 2 && r.headerCols > 25, 'View exported file shows the exact lines and columns that were exported (' + r.shownLines + ' lines, ' + r.headerCols + ' columns)');
   ok(r.readOnly && r.downloads === 1, 'looking at it writes nothing and downloads nothing (the one download is Amanda\'s own export)');

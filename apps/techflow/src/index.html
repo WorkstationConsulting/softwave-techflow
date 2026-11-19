@@ -5132,7 +5132,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           <div id="billingDiagResult" style="padding:0 12px 12px"><div style="font-size:11px;color:var(--faint)">↑ Pick a date above to see that day's pipeline</div></div>
         </div>
         <div class="panel" id="exportViewerPanel" style="margin-bottom:11px;display:none">
-          <div class="p-hd"><span class="p-title">Accounting exports</span><span class="p-meta" id="exportViewerMeta">view only</span><button type="button" class="tb-btn" style="margin-left:auto;padding:3px 10px;font-size:11px" onclick="loadExportViewer()">Refresh</button></div>
+          <div class="p-hd"><span class="p-title">Amanda export</span><span class="p-meta" id="exportViewerMeta">view only</span><button type="button" class="tb-btn" style="margin-left:auto;padding:3px 10px;font-size:11px" onclick="loadExportViewer()">Refresh</button></div>
           <div id="exportViewerBody"></div>
           <div id="exportViewerLines"></div>
         </div>
@@ -10710,7 +10710,7 @@ function startSession(u, colorIdx=0) {
   // login/session-resume, same as every other name-gated startup behavior
   // in this function.
   loadUserDuties().then(() => { if (hasDuty((APP.data.users || []).find(x => x.user_id === u.user_id) || u, 'audit_export')) checkAmandaExportGaps(); });
-  tabAccessLoad().then((changed) => { if (changed) rebuildNavKeepView(); });
+  tabAccessLoad().then((changed) => { if (changed) rebuildNavKeepView(); try { exportViewerInit(); } catch (e) {} });
   buildNav(); goTo('live');
 }
 
@@ -11087,6 +11087,7 @@ async function tabAccessLoad() {
 function tabCatalog() {
   const seen = new Map();
   Object.values(NAV_SECTIONS).forEach(secs => secs.forEach(sec => sec.items.forEach(it => { if (!it.href && !it.action && !seen.has(it.id)) seen.set(it.id, { id: it.id, label: it.label, icon: it.icon }); })));
+  seen.set(AMANDA_EXPORT_TAB, { id: AMANDA_EXPORT_TAB, label: 'Amanda export', icon: 'billing', switchOnly: true });   // not a menu item: it switches on the Amanda export section of the Billing Log for that person
   return [...seen.values()];
 }
 function tabsForRole(role) {
@@ -11101,7 +11102,7 @@ function applyTabAccess(sections, userId) {
   let out = sections.map(sec => ({ ...sec, items: sec.items.filter(it => !hidden.has(it.id)) })).filter(sec => sec.items.length);
   if (!out.some(sec => sec.items.some(i => !i.href && !i.action))) out = sections; // nothing real left: ignore the hiding rather than strand someone
   const present = new Set(out.flatMap(sec => sec.items.map(i => i.id)));
-  const cat = tabCatalog(), added = extra.filter(id => !present.has(id)).map(id => cat.find(c => c.id === id)).filter(Boolean);
+  const cat = tabCatalog(), added = extra.filter(id => !present.has(id)).map(id => cat.find(c => c.id === id)).filter(c => c && !c.switchOnly);
   if (added.length) out = [...out, { section: 'ADDED FOR YOU', items: added }];
   return out;
 }
@@ -27749,7 +27750,9 @@ setInterval(exportBannerTick, 60000); setTimeout(exportBannerTick, 3000);
 // Isaac 2026-11-19: a read-only view of what Amanda exports. Each accounting export is recorded in audit_log_exports (who, when, the date range). Exports made since this release also write an audit line
 // (line count, date basis, status filter, file name), which is joined on when found. For any export this rebuilds the lines with the same range so Isaac can read them on screen. It changes nothing and downloads
 // nothing. The downloaded file itself is not stored, so the lines are rebuilt from today's data; older exports do not record the date basis or status filter, so those two can be chosen above the lines.
-function exportViewerAllowed() { return !!APP.session && APP.session.role === 'admin'; }
+// Only the person who has been given "Amanda export" in Team > Who sees which tabs (Isaac). It is a per-person switch, not a role and not a name check, so an admin without it sees nothing.
+const AMANDA_EXPORT_TAB = 'amanda_exports';
+function exportViewerAllowed() { const a = APP.session && tabAccessFor(APP.session.user_id); return !!(a && (a.extra_tabs || []).includes(AMANDA_EXPORT_TAB)); }
 function exportViewerParse(detail) {
   const parts = String(detail || '').split(' · '); const rows = parseInt(parts[0], 10);
   const basis = /by QC pass/.test(parts[2] || '') ? 'qc' : (/by work completed/.test(parts[2] || '') ? 'completed' : '');
