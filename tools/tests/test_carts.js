@@ -73,6 +73,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   // use the real api(): reload the page-level function from source
   await pg.reload({ waitUntil: 'load' }); await pg.waitForTimeout(2000);
   const res = await pg.evaluate(async ([users, raw]) => {
+    window.cartsSendOn = () => true;   // the page was reloaded: switch it on again to test the database call itself (the real app has it off, see test_nov19_carts_closed.js)
     const me = users.find(u => u.name === 'Isaac'); APP.data.users = users; APP.deviceAuthed = false;
     APP.session = { user_id: me.user_id, name: me.name, initials: me.initials, role: me.role, colorIdx: 0, view_only: false };
     APP.data.service = raw.map(r => mapServiceRow(r, {}));

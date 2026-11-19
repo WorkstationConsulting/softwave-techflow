@@ -8864,6 +8864,7 @@ async function demoApi(action, p) {
     case 'update_status': {
       const patch = {};
       if (p.status === 'Done') { patch.status = 'pending_final_qc'; patch.work_completed_at = new Date().toISOString(); } // Room QC stage removed -- straight to Final QC
+      else if (p.status === 'Waiting for Carts' && !cartsSendOn()) { toast('Sending to Waiting on Carts is switched off.'); return null; }
       else if (p.status === 'Waiting for Carts') { const nowIso = new Date().toISOString(); patch.status = 'waiting_carts'; patch.work_completed_at = nowIso; patch.waiting_carts_at = nowIso; patch.waiting_carts_by = APP.session.user_id; }
       else if (p.status) patch.status = STATUS_TO_DB[p.status] || p.status;
       if (p.work_done) {
@@ -9231,6 +9232,7 @@ async function demoApi(action, p) {
       return rel || [];
     }
     case 'final_qc_to_carts': {
+      if (!cartsSendOn()) { toast('Sending to Waiting on Carts is switched off.'); return null; }
       // Only a unit still waiting in Final QC. The wait is dated from when the service was finished (the unit has really been waiting since then).
       const { data: cur, error: curErr } = await sb.from('service_requests').select('status,app_sn,work_completed_at').eq('request_id', p.request_id).single();
       if (curErr || !cur) { toast(friendlyError(curErr, 'Move to Waiting on Carts failed')); return null; }
@@ -13164,6 +13166,7 @@ function renderLeithanOvernightListBody() {
 // accounting-sheet push every other Final QC pass gets, just routed to
 // TRT Stock instead of shipped.
 async function sendFinalQcToCarts(requestId, appSn) {
+  if (!cartsSendOn()) { toast('Sending to Waiting on Carts is switched off.'); return; }
   if (!confirm('Move ' + (appSn || requestId) + ' to Waiting on Carts?\n\nIt is still waiting on carts, so it leaves your Final QC list. Confirm it in the Waiting on Carts tab when the carts are in and it comes straight back here. Nothing is billed or failed.')) return;
   const res = await api('final_qc_to_carts', { request_id: requestId });
   if (res) toast((appSn || requestId) + ' moved to Waiting on Carts');
@@ -15883,6 +15886,7 @@ function renderCartsTab() {
   if (kp) kp.innerHTML = kpi(rows.length, 'Waiting now') + kpi(longest == null ? '\u2014' : fmtWaitDur(longest), 'Longest waiting') + kpi(avg == null ? '\u2014' : fmtWaitDur(avg), 'Avg wait on carts');
 }
 async function confirmWaitingOnCarts(id) {
+  if (!cartsSendOn()) { toast('Sending to Waiting on Carts is switched off.'); return; }
   const cw = ((document.getElementById('jw-' + id) || {}).value || (APP.data.service.find(r => r.request_id === id) || {}).work_done || '').toUpperCase();
   const goesOut = cw === 'RETURN TO STOCK' || NEEDS_MTS.has(cw);
   if (!confirm(goesOut
@@ -18120,7 +18124,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   const rtsComplete = markDone && wu === 'RETURN TO STOCK' && !clinicIsTrtStock(srForTrtReplCheck?.clinic);
   if (rtsComplete && !replSn) { toast('Add the replacement serial first. The unit goes into TRT Stock only once a replacement is attached. No replacement yet? Use the Don’t Have It Yet button.'); document.getElementById('jrsn-'+id)?.focus(); return; }
   if (rtsComplete && replSn && !replType) { toast('Pick the App Type for the replacement unit ' + replSn.toUpperCase()); return; }
-  if (markDone && !rtsComplete) params.status = (waitCarts && cartsReady()) ? 'Waiting for Carts' : 'Done';
+  if (markDone && !rtsComplete) params.status = (waitCarts && cartsSendOn() && cartsReady()) ? 'Waiting for Carts' : 'Done';
   let statusOverridden = false;
   // Save Update only saves (Isaac 2026-10-09): scrap and send-to-MTS move the job only from the Send button, never from a plain save.
   if (markDone && NEEDS_SCRAP.has(wu)) { params.status = 'Out of Order'; statusOverridden = true; }
@@ -18211,7 +18215,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   }
   await recordDesignUpdates(id, designChoices);
   if (rtsComplete) {
-    const rtsDone = await api('complete_return_to_stock', {request_id: id, user: APP.session.name, wait_carts: !!(waitCarts && cartsReady())});
+    const rtsDone = await api('complete_return_to_stock', {request_id: id, user: APP.session.name, wait_carts: !!(waitCarts && cartsSendOn() && cartsReady())});
     if (!rtsDone) {
       if (inlineSaveBtn) { inlineSaveBtn.disabled = false; inlineSaveBtn.textContent = inlineSaveBtn.dataset.origText || inlineSaveBtn.textContent; }
       renderActiveJobs(); return; // the case already said why
@@ -18232,7 +18236,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     // not already set, so a unit that goes to MTS, returns and goes again keeps
     // the first send, which is what the column documents.
     sb.from('service_requests').update({sent_to_mts_at: new Date().toISOString()}).eq('request_id', id).is('sent_to_mts_at', null).then(()=>{}, ()=>{});
-    await mtsReplacementFulfillment(id, !!(waitCarts && cartsReady()));
+    await mtsReplacementFulfillment(id, !!(waitCarts && cartsSendOn() && cartsReady()));
     logAudit('mts','Sent to MTS Germany',`App: ${sr?.app_sn||''} · ${document.getElementById('jmr-'+id)?.value||''}`,id,sr?.app_sn||'',APP.session.name);
   }
   // Client-requested (2026-09-01 call): Transfer to Final QC on a
@@ -21949,11 +21953,11 @@ async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, prior
   const nowIso = new Date().toISOString();
   const row = Object.assign({
     swid: swid ?? 1, clinic_name: clinic, doctor_name: doctor || null, app_sn: null, app_type: appType, series: seriesFromSn(rn),
-    priority: priority || 'regular', requested_priority: priority || 'regular', status: (waitCarts && cartsReady()) ? 'waiting_carts' : 'pending_final_qc',
+    priority: priority || 'regular', requested_priority: priority || 'regular', status: (waitCarts && cartsSendOn() && cartsReady()) ? 'waiting_carts' : 'pending_final_qc',
     checked_in_by: APP.session.user_id, technician: APP.session.user_id, work_done: 'REPLACEMENT FOR APP NOT HERE',
     tech_notes: notes, check_in_notes: notes, replacement_sn: rn, outgoing_service_job_id: stockJobId || null,
     work_completed_at: nowIso, electrode_serial: 'N/A', entry_source: 'ad_hoc',
-  }, (waitCarts && cartsReady()) ? { waiting_carts_at: nowIso, waiting_carts_by: APP.session.user_id } : {}, deriveWorkPerformedOutcome('REPLACEMENT FOR APP NOT HERE', notes));
+  }, (waitCarts && cartsSendOn() && cartsReady()) ? { waiting_carts_at: nowIso, waiting_carts_by: APP.session.user_id } : {}, deriveWorkPerformedOutcome('REPLACEMENT FOR APP NOT HERE', notes));
   const { data, error } = await withRetry(() => sb.from('service_requests').insert(row).select().single(), {label:'Replacement to Final QC'});
   if (error || !data) { toast(friendlyError(error, 'The replacement could not be sent to Final QC. Add it by hand: ad-hoc entry, Replacement for app not here, serial ' + rn)); return null; }
   closeStockRecordForReplacement(rn);
@@ -21966,7 +21970,7 @@ async function makeReplacementFinalQcEntry({ fromId, clinic, swid, doctor, prior
   }).select(), {label:'Fulfillment line'});
   if (bErr) toast('Replacement ' + rn + ' is in Final QC, but its no-charge line could not be saved. Do not pass it until it is checked, or the clinic could be charged twice.');
   sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
-    action: (waitCarts && cartsReady()) ? 'Replacement waiting on carts (fulfillment, no second charge)' : 'Replacement sent to Final QC (fulfillment, no second charge)', detail: rn + ' for ' + clinic, request_id:data.request_id, app_sn:null, entity_type:'service_request'}).then(()=>{});
+    action: (waitCarts && cartsSendOn() && cartsReady()) ? 'Replacement waiting on carts (fulfillment, no second charge)' : 'Replacement sent to Final QC (fulfillment, no second charge)', detail: rn + ' for ' + clinic, request_id:data.request_id, app_sn:null, entity_type:'service_request'}).then(()=>{});
   return data;
 }
 // Sent to MTS with a replacement serial (Isaac 2026-10-07): the clinic's own line stays billable and names the replacement; the replacement goes to Final QC with no new charge.
