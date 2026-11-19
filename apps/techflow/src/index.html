@@ -5131,6 +5131,11 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           </div>
           <div id="billingDiagResult" style="padding:0 12px 12px"><div style="font-size:11px;color:var(--faint)">↑ Pick a date above to see that day's pipeline</div></div>
         </div>
+        <div class="panel" id="exportViewerPanel" style="margin-bottom:11px;display:none">
+          <div class="p-hd"><span class="p-title">Accounting exports</span><span class="p-meta" id="exportViewerMeta">view only</span><button type="button" class="tb-btn" style="margin-left:auto;padding:3px 10px;font-size:11px" onclick="loadExportViewer()">Refresh</button></div>
+          <div id="exportViewerBody"></div>
+          <div id="exportViewerLines"></div>
+        </div>
         <!-- Client-requested (2026-09-08 call): "remove the app script and
              shared secret / accounting sheet sync tab on the billing log
              page" -- the underlying wiring (saveBillingSyncConfig,
@@ -23450,6 +23455,7 @@ async function renderBilling() {
 }
 
 function renderBillingTable() {
+  try { exportViewerInit(); } catch (e) {}
   const q = (document.getElementById('billingSearch')?.value||'').toLowerCase();
   // Bug fix (2026-09-08): this filter predates Phase 5 of the Final
   // Service Event/Billing redesign (Internal TRT Stock completion),
@@ -27710,6 +27716,68 @@ function exportBannerDismiss() { try { localStorage.setItem(EXPORT_BANNER_DONE, 
 async function exportBannerDownload() { await exportTodayDraft(); exportBannerDismiss(); }
 function exportBannerToggle(on) { try { localStorage.setItem(EXPORT_BANNER_KEY, on ? '1' : '0'); localStorage.removeItem(EXPORT_BANNER_DONE); } catch (e) {} exportBannerTick(); }
 setInterval(exportBannerTick, 60000); setTimeout(exportBannerTick, 3000);
+
+// Isaac 2026-11-19: a read-only view of what Amanda exports. Each accounting export is recorded in audit_log_exports (who, when, the date range). Exports made since this release also write an audit line
+// (line count, date basis, status filter, file name), which is joined on when found. For any export this rebuilds the lines with the same range so Isaac can read them on screen. It changes nothing and downloads
+// nothing. The downloaded file itself is not stored, so the lines are rebuilt from today's data; older exports do not record the date basis or status filter, so those two can be chosen above the lines.
+function exportViewerAllowed() { return !!APP.session && APP.session.role === 'admin'; }
+function exportViewerParse(detail) {
+  const parts = String(detail || '').split(' · '); const rows = parseInt(parts[0], 10);
+  const basis = /by QC pass/.test(parts[2] || '') ? 'qc' : (/by work completed/.test(parts[2] || '') ? 'completed' : '');
+  const status = ['READY', 'IN PROGRESS', 'CONFIRMED'].includes(parts[3]) ? parts[3] : '';
+  return { rows: isNaN(rows) ? null : rows, basis, status, file: parts[parts.length - 1] || '' };
+}
+function exportViewerInit() {
+  const p = document.getElementById('exportViewerPanel'); if (!p) return;
+  p.style.display = exportViewerAllowed() ? '' : 'none';
+  if (exportViewerAllowed() && !APP.ui.exportViewLoaded) { APP.ui.exportViewLoaded = true; loadExportViewer(); }
+}
+async function loadExportViewer() {
+  const body = document.getElementById('exportViewerBody'); if (!body || !exportViewerAllowed()) return;
+  body.innerHTML = '<div style="padding:12px;font-size:12px;color:var(--muted)">Loading…</div>';
+  let ex = [], lines = [];
+  try {
+    const r1 = await sb.from('audit_log_exports').select('exported_by,exported_at,range_start,range_end').eq('export_type', 'accounting').order('exported_at', { ascending: false }).limit(80);
+    if (r1.error) throw r1.error; ex = r1.data || [];
+    const r2 = await sb.from('audit_log').select('created_at,actor,detail').eq('action', 'Accounting export downloaded').order('created_at', { ascending: false }).limit(200);
+    lines = (r2 && !r2.error && r2.data) || [];   // the richer line is a bonus: a failed read never hides the list
+  } catch (e) { body.innerHTML = '<div style="padding:12px;font-size:12px;color:var(--danger)">Could not load the export list. Press Refresh.</div>'; return; }
+  const used = new Set();
+  APP.ui.exportViewRows = ex.map(x => {
+    const t = new Date(x.exported_at).getTime();
+    const k = lines.findIndex((l, i) => !used.has(i) && l.actor === x.exported_by && Math.abs(new Date(l.created_at).getTime() - t) < 120000);
+    if (k >= 0) used.add(k);
+    const extra = k >= 0 ? exportViewerParse(lines[k].detail) : { rows: null, basis: '', status: '', file: '' };
+    return Object.assign({ at: x.exported_at, by: techIdToName(x.exported_by) || 'Unknown', from: x.range_start || '', to: x.range_end || '' }, extra);
+  });
+  const fmt = (ts) => new Date(ts).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const meta = document.getElementById('exportViewerMeta'); if (meta) meta.textContent = APP.ui.exportViewRows.length ? 'last ' + APP.ui.exportViewRows.length + ' exports · view only' : 'view only';
+  body.innerHTML = APP.ui.exportViewRows.length
+    ? '<div class="tbl-wrap" style="max-height:340px;overflow:auto"><table><thead><tr><th>Exported</th><th>By</th><th>Date range</th><th>Dated by</th><th>Status</th><th>Lines</th><th>File</th><th></th></tr></thead><tbody>'
+      + APP.ui.exportViewRows.map((x, i) => '<tr><td class="mono" style="font-size:11px">' + fmt(x.at) + '</td><td>' + x.by + '</td><td class="mono" style="font-size:11px">' + escapeHtml((x.from || 'start') + ' to ' + (x.to || 'today')) + '</td><td>' + (x.basis === 'qc' ? 'Final QC pass' : x.basis === 'completed' ? 'Work completed' : '<span style="color:var(--faint)">not recorded</span>') + '</td><td>' + (x.basis ? escapeHtml(x.status || 'All') : '<span style="color:var(--faint)">not recorded</span>') + '</td><td>' + (x.rows == null ? '<span style="color:var(--faint)">—</span>' : x.rows) + '</td><td style="font-size:11px;color:var(--muted);overflow-wrap:anywhere">' + escapeHtml(x.file) + '</td><td><button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px" onclick="exportViewerShow(' + i + ')">View lines</button></td></tr>').join('')
+      + '</tbody></table></div>'
+    : '<div class="empty-state compact">No accounting export has been recorded yet</div>';
+}
+function exportViewerShow(i, basisArg, statusArg) {
+  const x = (APP.ui.exportViewRows || [])[i], out = document.getElementById('exportViewerLines'); if (!x || !out || !exportViewerAllowed()) return;
+  const basis = basisArg || x.basis || 'qc', status = statusArg !== undefined ? statusArg : (x.status || '');
+  let rows = getAccountingRows(x.from, x.to, basis);
+  if (status === 'CONFIRMED') rows = rows.filter(r => r._confirmedShipped); else if (status) rows = rows.filter(r => r.billing_status === status);
+  const same = x.rows == null || (basis === x.basis && status === (x.status || '') && x.rows === rows.length);
+  const MAX = 500, shown = rows.slice(0, MAX);
+  const cell = (v) => escapeHtml(exportCellText(v || ''));
+  const sel = 'padding:4px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel)';
+  out.innerHTML = '<div style="padding:10px 14px;border-top:1px solid var(--border)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:13px">' + escapeHtml(x.file || ((x.from || 'start') + ' to ' + (x.to || 'today'))) + '</b>'
+    + '<select style="' + sel + '" onchange="exportViewerShow(' + i + ',this.value,document.getElementById(\'exportViewerStatus\').value)" id="exportViewerBasis"><option value="qc"' + (basis === 'qc' ? ' selected' : '') + '>Dated by Final QC pass</option><option value="completed"' + (basis === 'completed' ? ' selected' : '') + '>Dated by work completed</option></select>'
+    + '<select style="' + sel + '" onchange="exportViewerShow(' + i + ',document.getElementById(\'exportViewerBasis\').value,this.value)" id="exportViewerStatus">' + [['', 'All statuses'], ['READY', 'Ready only'], ['IN PROGRESS', 'In Progress only'], ['CONFIRMED', 'Confirmed shipped only']].map(o => '<option value="' + o[0] + '"' + (status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>'
+    + '<span class="imp-sub" style="margin:0">' + rows.length + ' line' + (rows.length === 1 ? '' : 's') + (x.rows == null ? '' : ' · the export said ' + x.rows) + '</span>'
+    + '<button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px;margin-left:auto" onclick="document.getElementById(\'exportViewerLines\').innerHTML=\'\'">Close</button></div>'
+    + '<div class="imp-sub" style="margin:0 0 8px">Read only. The file that was downloaded is not kept, so these lines are rebuilt from today’s records for the same dates' + (x.basis ? '' : ' (this older export did not record its date basis or status filter, so pick them above)') + (same ? '.' : '; the count differs from the export because records changed since, or this export used other settings, or the dates fall outside what this screen has loaded.') + '</div>'
+    + '<div class="tbl-wrap" style="max-height:60vh;overflow:auto"><table><thead><tr>' + ACCOUNTING_HEADERS.map((h, k) => '<th>' + escapeHtml(k === 0 ? (basis === 'qc' ? 'Date (QC’d)' : 'Date (Work Completed)') : h) + '</th>').join('') + '</tr></thead><tbody>'
+    + (shown.length ? shown.map(r => '<tr>' + ACCOUNTING_KEYS.map(k => '<td style="font-size:11px;white-space:nowrap">' + cell(r[k]) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + ACCOUNTING_KEYS.length + '" class="empty-state compact">No lines match these settings now</td></tr>')
+    + '</tbody></table></div>' + (rows.length > MAX ? '<div class="imp-sub">Showing the first ' + MAX + ' of ' + rows.length + '.</div>' : '') + '</div>';
+  if (basisArg === undefined) out.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
 
 async function exportAccountingSheet(opts) {
   // opts (optional): settings passed in directly, so the 5 pm banner works even when the Billing screen has not been opened.
