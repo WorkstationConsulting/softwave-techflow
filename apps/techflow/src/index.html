@@ -2880,7 +2880,11 @@ table:has(#impSpreadBody), table:has(#mwImpSpreadBody), table:has(#impSpreadHist
 .imp-sub { font-size: 11px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
 .imp-faint { color: var(--faint); }
 .imp-stack { display: flex; flex-direction: column; gap: 5px; }
-.imp-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.imp-actions { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; }
+.imp-actions .tb-btn { white-space: nowrap; flex: none; }
+@media (max-width: 900px) { .imp-actions { flex-wrap: wrap; } }
+#impSpreadSearch, #impSpreadHistorySearch, #mwImpSpreadSearch, #mwImpSpreadHistorySearch { width: 270px !important; max-width: 100%; }
+#impSpreadCount, #impSpreadHistoryCount, #mwImpSpreadCount, #mwImpSpreadHistoryCount { white-space: nowrap; padding: 0 6px 0 2px; }
 .two-col-billing { grid-template-columns: 1fr !important; }
 .two-col-billing > div:last-child { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
 .two-col-billing > div:last-child .panel { margin-bottom: 0 !important; }
@@ -2891,8 +2895,8 @@ table:has(#billingTableBody) td:nth-child(4) { max-width: 150px !important; }
 .two-col-billing > div:last-child .panel.pp { margin: 0 !important; }
 table:has(#billingTableBody) .track-edit input { width: 104px; }
 table:has(#billingTableBody) td:nth-child(6), table:has(#billingTableBody) td:nth-child(7) { font-size: 10.5px; }
-table:has(#impSpreadBody) th:nth-child(1) { width: 19%; } table:has(#impSpreadBody) th:nth-child(2) { width: 30%; } table:has(#impSpreadBody) th:nth-child(3) { width: 17%; } table:has(#impSpreadBody) th:nth-child(4) { width: 14%; } table:has(#impSpreadBody) th:nth-child(5) { width: 8%; } table:has(#impSpreadBody) th:nth-child(6) { width: 12%; }
-table:has(#mwImpSpreadBody) th:nth-child(1) { width: 19%; } table:has(#mwImpSpreadBody) th:nth-child(2) { width: 30%; } table:has(#mwImpSpreadBody) th:nth-child(3) { width: 17%; } table:has(#mwImpSpreadBody) th:nth-child(4) { width: 14%; } table:has(#mwImpSpreadBody) th:nth-child(5) { width: 8%; } table:has(#mwImpSpreadBody) th:nth-child(6) { width: 12%; }
+table:has(#impSpreadBody) th:nth-child(1) { width: 19%; } table:has(#impSpreadBody) th:nth-child(2) { width: 25%; } table:has(#impSpreadBody) th:nth-child(3) { width: 15%; } table:has(#impSpreadBody) th:nth-child(4) { width: 13%; } table:has(#impSpreadBody) th:nth-child(5) { width: 9%; } table:has(#impSpreadBody) th:nth-child(6) { width: 19%; }
+table:has(#mwImpSpreadBody) th:nth-child(1) { width: 19%; } table:has(#mwImpSpreadBody) th:nth-child(2) { width: 25%; } table:has(#mwImpSpreadBody) th:nth-child(3) { width: 15%; } table:has(#mwImpSpreadBody) th:nth-child(4) { width: 13%; } table:has(#mwImpSpreadBody) th:nth-child(5) { width: 9%; } table:has(#mwImpSpreadBody) th:nth-child(6) { width: 19%; }
 table:has(#impSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#impSpreadHistoryBody) th:nth-child(2) { width: 27%; } table:has(#impSpreadHistoryBody) th:nth-child(3) { width: 25%; } table:has(#impSpreadHistoryBody) th:nth-child(4) { width: 17%; } table:has(#impSpreadHistoryBody) th:nth-child(5) { width: 13%; }
 table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(2) { width: 27%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(3) { width: 25%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(4) { width: 17%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(5) { width: 13%; }
 .imp-cell a { color: var(--navy); }
