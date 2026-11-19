@@ -21,7 +21,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
       { alert_id: 'h3', timestamp: '2026-11-17T15:00:00Z', created_by: 'x', clinic: 'Gone', app_sn: 'OP155999999', app_type: '100 APP', resolved_by: 'Leithan', resolved_at: '2026-11-18T15:00:00Z' }];
     document.body.insertAdjacentHTML('beforeend', '<table><tbody id="impSpreadHistoryBody"></tbody></table><input id="impSpreadHistorySearch"><span id="impSpreadHistoryCount"></span>');
     renderImportantSpreadsheetHistoryBody({ body: 'impSpreadHistoryBody', search: 'impSpreadHistorySearch', count: 'impSpreadHistoryCount' });
-    o.hist = [...document.querySelectorAll('#impSpreadHistoryBody tr')].map(t => t.innerText.replace(/\s+/g, ' '));
+    o.hist = [...document.querySelectorAll('#impSpreadHistoryBody tr.imp-dayrow')].map(t => t.innerText.replace(/\s+/g, ' '));
     // return to stock history / awaiting original return
     const rows = [
       { id: 1, request_id: 'T1', received_serial: 'OP155000201', received_from_clinic: 'Clinic D', replaced_by_serial: 'OP155000777', replaced_clinic: 'Clinic D', created_at: '2026-11-17T16:00:00Z' },  // same unit as T1 -> shown in RTS history only

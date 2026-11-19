@@ -33,7 +33,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     document.body.insertAdjacentHTML('beforeend', '<table><tbody id="impSpreadHistoryBody"></tbody></table><input id="impSpreadHistorySearch"><span id="impSpreadHistoryCount"></span>');
     APP.session = { user_id: 'u-b', name: 'Leithan', role: 'billing', view_only: false };
     renderImportantSpreadsheetHistoryBody({ body: 'impSpreadHistoryBody', search: 'impSpreadHistorySearch', count: 'impSpreadHistoryCount' });
-    const rows = [...document.querySelectorAll('#impSpreadHistoryBody tr')]; o.cartRowInput = !!rows[0].querySelector('input[id^="ctk-"]'); o.appRowInput = !!rows[1].querySelector('input[id^="ctk-"]');
+    const rows = [...document.querySelectorAll('#impSpreadHistoryBody tr.imp-dayrow')]; o.cartRowInput = !!rows[0].querySelector('input[id^="ctk-"]'); o.appRowInput = !!rows[1].querySelector('input[id^="ctk-"]');
     // saving the tracking writes one audit line and shows it
     const inserted = []; sb.from = () => ({ insert: async (x) => { inserted.push(x); return { error: null }; } });
     document.getElementById('ctk-h1').value = '1z999aa10123456784'; await saveCartTracking('h1');
