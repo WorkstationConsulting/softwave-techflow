@@ -12250,6 +12250,41 @@ function sortFinalQcByDateSentToQc(rows) {
 let leithanElecOpenId = null;
 const leithanElecSigned = {}; // request_id -> {at, by, byName}
 const leithanElecComplete = new Set(); // request_ids that generated successfully -- gates Final + Bill
+// Isaac 2026-11-19: a TRT Stock unit that goes out as a replacement after a refurb needs its own Electrical Safety on ITS recharge sheet. The Final QC row for the outgoing replacement
+// (its own work is "REPLACEMENT FOR APP NOT HERE") asks Leithan for it, and what he enters is written to the stock unit's sheet (backfilled onto an existing one, or a new sheet when there is none).
+function finalQcStockRefurbJob(r) {
+  if (!r || !r.replacement_sn || !r.outgoing_service_job_id) return null;
+  if (['REFURB', 'REPAIR-REFURB'].includes((r.work_done || '').toUpperCase())) return null;   // its own refurb: the normal rule applies
+  const j = (APP.data.service || []).find(x => x && x.request_id === r.outgoing_service_job_id && !x.voided);
+  return j && ['REFURB', 'REPAIR-REFURB'].includes((j.work_done || '').toUpperCase()) ? j : null;
+}
+const finalQcElecHave = {};   // serial -> true when a complete recharge sheet with Electrical Safety readings is on file; false when not; 'loading' while asked
+function finalQcNeedsElec(r) {
+  if (['REFURB', 'REPAIR-REFURB'].includes((r.work_done || '').toUpperCase())) return true;
+  if (!finalQcStockRefurbJob(r)) return false;
+  return finalQcElecHave[(r.replacement_sn || '').trim().toUpperCase()] !== true;
+}
+// The row the recharge sheet is built from: the stock unit's own refurb job and serial, under TRT Stock, for a replacement row; the row itself otherwise.
+function finalQcSheetRow(r) {
+  const j = finalQcStockRefurbJob(r); if (!j) return r;
+  return Object.assign({}, r, { app_sn: r.replacement_sn, clinic: 'TRT Stock', swid: '', shock_actual: j.shock_actual || '', el_pos: j.el_pos || '', parts_replaced: j.parts_replaced || '' });
+}
+async function finalQcElecKick(rows) {
+  const want = [...new Set((rows || []).filter(r => finalQcStockRefurbJob(r)).map(r => (r.replacement_sn || '').trim().toUpperCase()).filter(sn => sn && finalQcElecHave[sn] === undefined))];
+  if (!want.length) return;
+  want.forEach(sn => { finalQcElecHave[sn] = 'loading'; });
+  let changed = false;
+  try {
+    const { data, error } = await sb.from('recharge_generations').select('app_sn,form_snapshot,generated_at').in('app_sn', want).eq('status', 'complete').order('generated_at', { ascending: false });
+    want.forEach(sn => {
+      // a failed lookup never blocks the shop floor (same rule as replacementSnNeedsElecBackfill)
+      const mine = (data || []).filter(x => (x.app_sn || '').toUpperCase() === sn);
+      const have = error ? true : mine.some(x => ((x.form_snapshot || {}).elecTest || []).some(v => (v || '').toString().trim()));
+      finalQcElecHave[sn] = have; changed = true;
+    });
+  } catch (e) { want.forEach(sn => { finalQcElecHave[sn] = true; }); changed = true; }
+  if (changed) { try { renderFinalQcList(); } catch (e) {} }
+}
 // Client-reported (2026-08-27) "doesn't generate the sheet" -- real cause,
 // not the PDF pipeline: renderFinalQcList() fully rebuilds every row's
 // HTML from scratch (search box input, the realtime-driven refresh built
@@ -12340,7 +12375,7 @@ function leithanElecFieldsHtml(r) {
   const inp = 'width:100%;font-size:11px;padding:3px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface);color:var(--text);box-sizing:border-box';
   const lbl = 'display:block;font-size:11px;color:var(--muted);margin-bottom:2px;text-transform:uppercase;letter-spacing:.02em';
   return `<div id="leithanElec-${id}" style="display:${isOpen?'block':'none'};margin:6px 0 0;padding:8px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--panel)">
-      <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-bottom:6px">Electrical Safety (§10) — ${r.app_sn||''}</div>
+      <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-bottom:6px">Electrical Safety (§10) — ${finalQcSheetRow(r).app_sn||''}${finalQcSheetRow(r) !== r ? ' (TRT Stock unit, goes on its recharge sheet)' : ''}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
         <div><label style="${lbl}">Device Serial</label><input style="${inp}" id="led-${id}" value="${esc(d.deviceSerial)}" oninput="leithanElecSaveDraft('${id}')"></div>
         <div><label style="${lbl}">Measurement Device</label><input style="${inp}" id="lem-${id}" value="${esc(d.measurementDevice)}" oninput="leithanElecSaveDraft('${id}')"></div>
@@ -12420,8 +12455,9 @@ function rcHandoffFromParams(params) {
 }
 async function leithanElecGenerate(id) {
   if (leithanElecGenerating) return;
-  const r = finalQcCache.find(x => x.request_id === id);
-  if (!r) return;
+  const r0 = finalQcCache.find(x => x.request_id === id);
+  if (!r0) return;
+  const r = finalQcSheetRow(r0);   // for a replacement made from a TRT Stock refurb, the sheet is the stock unit's
   const signed = leithanElecSigned[id];
   if (!signed) { toast('Sign off before generating.'); return; }
   leithanElecGenerating = true;
@@ -12448,7 +12484,15 @@ async function leithanElecGenerate(id) {
       .select('*').eq('app_sn', r.app_sn).eq('status', 'pending_electrical_safety')
       .order('generated_at', {ascending:false}).limit(1);
     const pending = pendingRows && pendingRows[0];
-    const input = pending ? { ...pending.form_snapshot } : {
+    // A stock unit that already has a finished sheet with no Electrical Safety gets it backfilled onto that sheet (no second sheet, no extra refurb count).
+    let done = null;
+    if (!pending && r !== r0) {
+      const { data: doneRows } = await sb.from('recharge_generations').select('*').eq('app_sn', r.app_sn).eq('status', 'complete').order('generated_at', {ascending:false}).limit(1);
+      const d0 = doneRows && doneRows[0];
+      if (d0 && !(((d0.form_snapshot || {}).elecTest) || []).some(v => (v || '').toString().trim())) done = d0;
+    }
+    const base = pending || done;
+    const input = base ? { ...base.form_snapshot } : {
       applicatorType: type, applicatorSerial: serial,
       appSn: r.app_sn || '', swid: r.swid && String(r.swid) !== '0' ? String(r.swid) : '', customerName: r.clinic || '',
       // Client-requested (2026-09-02 call): same Actual-Shock-Count
@@ -12520,9 +12564,9 @@ async function leithanElecGenerate(id) {
     // Only meaningful when a real handoff exists -- a job with no
     // pending row (TRT Stock's direct-generate path, or one predating
     // this flow) has no tech stamp to preserve, same as before.
-    if (pending) {
-      input.techStampDate = pending.form_snapshot?.technicianDate || '';
-      input.techStampInitials = pending.form_snapshot?.technicianInitials || '';
+    if (base) {
+      input.techStampDate = base.form_snapshot?.technicianDate || '';
+      input.techStampInitials = base.form_snapshot?.technicianInitials || '';
     }
     input.technicianDate = localDateStr();
     input.technicianInitials = APP.session.initials || signed.byName || APP.session.name || '';
@@ -12535,6 +12579,9 @@ async function leithanElecGenerate(id) {
     input.elecTest = ['le29','le30','le100','le31','le32'].map(p => document.getElementById(p+'-'+id)?.value.trim() || '');
     rcNormalizeSerial(input); // see rcNormalizeSerial -- input may carry a stale/hand-typed serial from a pending handoff snapshot
 
+    if (done) {
+      input.refurbCount = done.refurb_count || input.refurbCount;   // the same sheet, so the refurb count does not move
+    } else {
     const { data: countData, error: incErr } = await withRetry(
       () => sb.rpc('increment_refurb_count', { p_applicator_type: input.applicatorType, p_applicator_serial: input.applicatorSerial }),
       {label:'Recharge counter'}
@@ -12542,6 +12589,7 @@ async function leithanElecGenerate(id) {
     if (incErr) { toast('Could not update recharge counter: ' + incErr.message); return; }
     input.refurbCount = countData.count;
     input.refurbSinceDate = rcFormatDate(countData.since);
+    }
     const templateBytes = await rcTemplateBytes();
     const pdfDoc = await rcFillPdf(templateBytes, input);
     const outBytes = await pdfDoc.save();
@@ -12570,12 +12618,12 @@ async function leithanElecGenerate(id) {
       refurb_count: input.refurbCount, status: 'complete', form_snapshot: input,
       signed_by: signed.by, signed_by_name: signed.byName, signed_at: signed.at,
     };
-    const { error: genErr } = pending
-      ? await sb.from('recharge_generations').update(genPayload).eq('id', pending.id)
+    const { error: genErr } = base
+      ? await sb.from('recharge_generations').update(genPayload).eq('id', base.id)
       : await sb.from('recharge_generations').insert({ ...genPayload, technician: APP.session.user_id });
     if (genErr) { toast(friendlyError(genErr, 'PDF downloaded, but saving the generation record failed')); return; }
     await logAudit('work', 'Recharge sheet generated',
-      `${filename} · refurb #${input.refurbCount} · Leithan electrical safety sign-off${pending?' · from tech handoff':''}`, '', input.applicatorSerial, APP.session.name);
+      `${filename} · refurb #${input.refurbCount} · Leithan electrical safety sign-off${pending?' · from tech handoff':''}${done?' · Electrical Safety backfilled onto the existing TRT Stock sheet':''}${r !== r0 ? ' · for the replacement going out on ' + (r0.service_display_id || r0.request_id) : ''}`, '', input.applicatorSerial, APP.session.name);
     leithanElecComplete.add(id);
     toast(`✓ Recharge sheet generated & signed for ${r.app_sn}`);
     renderFinalQcList(); // rebuilds this row -- Final + Bill unlocks now
@@ -12903,6 +12951,7 @@ function renderFinalQcList() {
   // fields completed + signed off before it can ship -- Final + Bill is
   // disabled until leithanElecComplete has this request_id. Everyone
   // else's Final QC list (Taylor, Terence, billing role) is unaffected.
+  if (hasElecSafetyAccess()) finalQcElecKick(finalQcCache);
   finalQcListEl.innerHTML = finalQcNoticesHtml(finalQcCache) + (filtered.length === 0
     ? `<div class="empty-state">${q ? 'No matching serial or clinic' : 'No pending Final QC'}</div>`
     : finalQcBoardFirst(filtered, r => {
@@ -12915,7 +12964,7 @@ function renderFinalQcList() {
         // the Final QC Queue itself) -- Leithan (role 'billing') is still
         // covered, and so is Alex or anyone else granted can_final_qc.
         const isLeithan = hasElecSafetyAccess();
-        const needsElecSafety = isLeithan && ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase());
+        const needsElecSafety = isLeithan && finalQcNeedsElec(r);
         const elecDone = leithanElecComplete.has(r.request_id);
         const finalBtnLocked = needsElecSafety && !elecDone;
         // Client-requested (2026-09-08 call): "the outgoing serial should
@@ -13188,12 +13237,13 @@ function buildFinalQcDetailHtml(r) {
   // QC") -- not a separate, possibly-drifting rule. "Completed by/date"
   // isn't tracked as its own field anywhere in this schema -- omitted
   // rather than shown as a fake placeholder.
-  const dhrRequired = ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase());
-  const dhrComplete = !!(r.el_pos && r.ref_drive_110 && r.ref_drive_1116);
+  const stockRefurbJob = finalQcStockRefurbJob(r);   // a replacement made from a TRT Stock refurb: the stock unit's own sheet is what is required (Isaac 2026-11-19)
+  const dhrRequired = ['REFURB','REPAIR-REFURB'].includes((r.work_done||'').toUpperCase()) || !!stockRefurbJob;
+  const dhrComplete = stockRefurbJob ? finalQcElecHave[(r.replacement_sn || '').trim().toUpperCase()] === true : !!(r.el_pos && r.ref_drive_110 && r.ref_drive_1116);
   const isLeithan = hasElecSafetyAccess();
   const elecStatus = !dhrRequired ? '' : (leithanElecComplete.has(r.request_id) ? 'Complete' : (isLeithan ? 'Required — not yet done' : 'Required (status only tracked for Leithan\'s own session)'));
   const dhrRows = [
-    jiField('Recharge/DHR Required?', dhrRequired ? 'Yes (REFURB/REPAIR-REFURB)' : 'No'),
+    jiField('Recharge/DHR Required?', dhrRequired ? (stockRefurbJob ? 'Yes (the TRT Stock unit\u2019s refurb sheet)' : 'Yes (REFURB/REPAIR-REFURB)') : 'No'),
     jiField('Recharge/DHR Status', dhrRequired ? (dhrComplete ? 'Complete' : 'Incomplete') : ''),
     jiField('Electrical Safety Status', elecStatus),
   ].join('');
@@ -20499,7 +20549,7 @@ function renderMyHistory() {
           ? `TRT Stock<div class="rr-meta" style="font-size:10px;font-weight:400">used for replacement for ${(returnedFromInfo(stockFor) || {}).clinic || stockFor.clinic || 'a clinic'}</div>`
           : origin ? `${r.clinic}<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ${origin.clinic}${origin.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(origin.replacedBy) : ''}</div>` : r.clinic;
         return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
-        <td>${clinicCell}</td><td class="sn">${r.app_sn}</td><td class="sn">${(r.replacement_sn || '').trim() ? escapeHtml(r.replacement_sn) : '<span style="color:var(--faint)">\u2014</span>'}</td>
+        <td>${clinicCell}</td><td class="sn">${r.app_sn}</td><td class="sn">${((r.replacement_sn || '').trim() && !(usedAsReplJob && (usedAsReplJob.replacement_sn || '').trim().toUpperCase() === (r.app_sn || '').trim().toUpperCase())) ? escapeHtml(r.replacement_sn) : '<span style="color:var(--faint)">\u2014</span>'}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.date||'—'}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.work_completed_at ? nyDateFromTs(r.work_completed_at) : r.sent_to_mts_at ? nyDateFromTs(r.sent_to_mts_at) : '—'}</td>
