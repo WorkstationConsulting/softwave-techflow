@@ -11087,7 +11087,6 @@ async function tabAccessLoad() {
 function tabCatalog() {
   const seen = new Map();
   Object.values(NAV_SECTIONS).forEach(secs => secs.forEach(sec => sec.items.forEach(it => { if (!it.href && !it.action && !seen.has(it.id)) seen.set(it.id, { id: it.id, label: it.label, icon: it.icon }); })));
-  seen.set(AMANDA_EXPORT_TAB, { id: AMANDA_EXPORT_TAB, label: 'Amanda export', icon: 'billing', switchOnly: true });   // not a menu item: it switches on the Amanda export section of the Billing Log for that person
   return [...seen.values()];
 }
 function tabsForRole(role) {
@@ -11158,7 +11157,7 @@ async function saveTabAccess() {
   for (const u of users) {
     const d = tabDraftFor(u);
     const { error } = await sb.rpc('set_user_tab_access', { p_actor: APP.session.user_id, p_user: u.user_id, p_hidden: [...d.hidden], p_extra: [...d.extra] });
-    if (error) { failed++; toast(friendlyError(error, 'Could not save ' + u.name + '\u2019s tabs')); } else { done++; sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system', action:'Tab access changed', detail: u.name + ': hidden ' + ([...d.hidden].join(', ') || 'none') + ' \u00b7 added ' + ([...d.extra].join(', ') || 'none'), entity_type:'user'}).then(() => {}, () => {}); }
+    if (error) { failed++; toast(friendlyError(error, 'Could not save ' + u.name + '\u2019s tabs')); } else { done++; sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system', action:'Tab access changed', detail: u.name + ': hidden ' + ([...d.hidden].join(', ') || 'none') + ' \u00b7 added ' + ([...d.extra].filter(x => x !== AMANDA_EXPORT_TAB).join(', ') || 'none'), entity_type:'user'}).then(() => {}, () => {}); }
   }
   await tabAccessLoad(); APP.ui.tabDraft = {};
   renderTabAccessPanel(); rebuildNavKeepView();
@@ -27750,8 +27749,8 @@ setInterval(exportBannerTick, 60000); setTimeout(exportBannerTick, 3000);
 // Isaac 2026-11-19: a read-only view of what Amanda exports. Each accounting export is recorded in audit_log_exports (who, when, the date range). Exports made since this release also write an audit line
 // (line count, date basis, status filter, file name), which is joined on when found. For any export this rebuilds the lines with the same range so Isaac can read them on screen. It changes nothing and downloads
 // nothing. The downloaded file itself is not stored, so the lines are rebuilt from today's data; older exports do not record the date basis or status filter, so those two can be chosen above the lines.
-// Only the person who has been given "Amanda export" in Team > Who sees which tabs (Isaac). It is a per-person switch, not a role and not a name check, so an admin without it sees nothing.
-const AMANDA_EXPORT_TAB = 'amanda_exports';
+// Only the one person whose access row carries the hidden "amanda_exports" entry (Isaac). It is a per-person switch, not a role and not a name check, and it is not shown anywhere in the Team screen, so an admin without it sees nothing and cannot tell it exists.
+const AMANDA_EXPORT_TAB = 'amanda_exports';   // set by hand in the database for one person (see docs); deliberately NOT a column in Who sees which tabs, so no one else can see or switch it
 function exportViewerAllowed() { const a = APP.session && tabAccessFor(APP.session.user_id); return !!(a && (a.extra_tabs || []).includes(AMANDA_EXPORT_TAB)); }
 function exportViewerParse(detail) {
   const parts = String(detail || '').split(' · '); const rows = parseInt(parts[0], 10);
@@ -27808,7 +27807,8 @@ function exportViewerShow(i, basisArg, statusArg) {
     + '<select style="' + sel + '" onchange="exportViewerShow(' + i + ',this.value,document.getElementById(\'exportViewerStatus\').value)" id="exportViewerBasis"><option value="qc"' + (basis === 'qc' ? ' selected' : '') + '>Dated by Final QC pass</option><option value="completed"' + (basis === 'completed' ? ' selected' : '') + '>Dated by work completed</option></select>'
     + '<select style="' + sel + '" onchange="exportViewerShow(' + i + ',document.getElementById(\'exportViewerBasis\').value,this.value)" id="exportViewerStatus">' + [['', 'All statuses'], ['READY', 'Ready only'], ['IN PROGRESS', 'In Progress only'], ['CONFIRMED', 'Confirmed shipped only']].map(o => '<option value="' + o[0] + '"' + (status === o[0] ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select>'
     + '<span class="imp-sub" style="margin:0">' + rows.length + ' line' + (rows.length === 1 ? '' : 's') + (x.rows == null ? '' : ' · the export said ' + x.rows) + '</span>'
-    + '<button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px;margin-left:auto" onclick="document.getElementById(\'exportViewerLines\').innerHTML=\'\'">Close</button></div>'
+    + '<button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px;margin-left:auto" onclick="exportViewerDownloadRebuilt(' + i + ')">Download as a file</button>'
+    + '<button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px" onclick="document.getElementById(\'exportViewerLines\').innerHTML=\'\'">Close</button></div>'
     + '<div class="imp-sub" style="margin:0 0 8px">Read only. The file that was downloaded is not kept, so these lines are rebuilt from today’s records for the same dates' + (x.basis ? '' : ' (this older export did not record its date basis or status filter, so pick them above)') + (same ? '.' : '; the count differs from the export because records changed since, or this export used other settings, or the dates fall outside what this screen has loaded.') + '</div>'
     + '<div class="tbl-wrap" style="max-height:60vh;overflow:auto"><table><thead><tr>' + ACCOUNTING_HEADERS.map((h, k) => '<th>' + escapeHtml(k === 0 ? (basis === 'qc' ? 'Date (QC’d)' : 'Date (Work Completed)') : h) + '</th>').join('') + '</tr></thead><tbody>'
     + (shown.length ? shown.map(r => '<tr>' + ACCOUNTING_KEYS.map(k => '<td style="font-size:11px;white-space:nowrap">' + cell(r[k]) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + ACCOUNTING_KEYS.length + '" class="empty-state compact">No lines match these settings now</td></tr>')
@@ -27866,6 +27866,16 @@ async function exportViewerOpenFile(i) {
     + (shown.length ? shown.map(r => '<tr>' + head.map((h, k) => '<td style="font-size:11px;white-space:nowrap">' + escapeHtml(r[k] || '') + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + (head.length || 1) + '" class="empty-state compact">The file has no lines</td></tr>')
     + '</tbody></table></div>' + (body.length > MAX ? '<div class="imp-sub">Showing the first ' + MAX + ' of ' + body.length + '. Download a copy to see them all.</div>' : '') + '</div>';
   out.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function exportViewerDownloadRebuilt(i) {
+  const x = (APP.ui.exportViewRows || [])[i]; if (!x || !exportViewerAllowed()) return;
+  const basis = (document.getElementById('exportViewerBasis') || {}).value || x.basis || 'qc', status = (document.getElementById('exportViewerStatus') || {}).value || '';
+  let rows = getAccountingRows(x.from, x.to, basis);
+  if (status === 'CONFIRMED') rows = rows.filter(r => r._confirmedShipped); else if (status) rows = rows.filter(r => r.billing_status === status);
+  const head = ACCOUNTING_HEADERS.slice(); head[0] = basis === 'qc' ? 'Date (QC\u2019d)' : 'Date (Work Completed)';
+  const csv = [head.join(','), ...rows.map(r => ACCOUNTING_KEYS.map(k => '"' + exportCellText(r[k] || '').replace(/"/g, '""') + '"').join(','))].join('\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a'); a.href = url;
+  a.download = 'Rebuilt_Accounting_' + (x.from || 'start') + '_to_' + (x.to || 'today') + (basis === 'qc' ? '_by-QC-pass' : '_by-work-completed') + (status ? '_' + status.toLowerCase().replace(/ /g, '-') : '') + '.csv'; a.click(); URL.revokeObjectURL(url);
 }
 function exportViewerDownloadCopy() {
   const c = APP.ui.exportViewCsv; if (!c || !exportViewerAllowed()) return;

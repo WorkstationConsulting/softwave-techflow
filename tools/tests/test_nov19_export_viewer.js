@@ -36,15 +36,17 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     o.fileLines = exportCsvParse(fileText).length - 1; o.parsedKeepsQuotes = exportCsvParse(fileText).flat().some(c => /Dr, "Quote" Lee/.test(c)); o.parsedKeepsNewline = exportCsvParse(fileText).flat().some(c => /line one\nline two, with comma/.test(c));
     // Isaac opens it
     document.querySelectorAll('.view').forEach(v => v.classList.remove('on')); const v = document.getElementById('view-billing'); v.classList.add('on'); v.style.display = 'block'; document.body.classList.add('app-on');
+    store.exports.forEach(e => { e.range_start = '2026-11-12'; e.range_end = '2026-11-12'; });   // the dates the file was made for
     const panel = () => document.getElementById('exportViewerPanel');
     APP.session = { user_id: 'u-am', name: 'Amanda', role: 'billing', view_only: false }; APP.ui.exportViewLoaded = false; renderBillingTable(); o.hiddenForBilling = panel().style.display === 'none';
     APP.session = { user_id: 'u-ad', name: 'Other Admin', role: 'admin', view_only: false }; APP.ui.exportViewLoaded = false; renderBillingTable(); o.hiddenForOtherAdmin = panel().style.display === 'none';
-    o.catalog = tabCatalog().some(c => c.id === 'amanda_exports' && c.label === 'Amanda export'); o.noMenuItem = !JSON.stringify(applyTabAccess(NAV_SECTIONS.admin, 'u-is')).includes('Amanda export'); o.title = document.querySelector('#exportViewerPanel .p-title').textContent;
+    o.catalog = !JSON.stringify(tabCatalog()).includes('Amanda') && !JSON.stringify(tabCatalog()).includes('amanda_exports'); { APP.session = { user_id: 'u-ad', name: 'Other Admin', role: 'admin', view_only: false }; const u = APP.data.users.find(x => x.user_id === 'u-is'); const d = tabDraftFor(u); o.draftKeeps = d.extra.has('amanda_exports'); o.tableHasNoTrace = !(document.getElementById('tabAccessPanel') ? document.getElementById('tabAccessPanel').innerHTML : '').includes('Amanda export'); const csvSrc = exportTabAccessCsv.toString(); o.csvNoTrace = !/amanda/i.test(csvSrc); o.logFilters = /x !== AMANDA_EXPORT_TAB/.test(saveTabAccess.toString()); } o.noMenuItem = !JSON.stringify(applyTabAccess(NAV_SECTIONS.admin, 'u-is')).includes('Amanda export'); o.title = document.querySelector('#exportViewerPanel .p-title').textContent;
     APP.session = { user_id: 'u-is', name: 'Isaac', role: 'admin', view_only: false }; APP.ui.exportViewLoaded = false; renderBillingTable(); await new Promise(r => setTimeout(r, 400));
     o.rows = [...document.querySelectorAll('#exportViewerBody tbody tr')].map(t => t.innerText.replace(/\s+/g, ' ').trim());
     const writesBefore = writes.length; const insertsBefore = audit.length;
     await exportViewerOpenFile(0); const lt = document.getElementById('exportViewerLines');
     o.opened = /exactly what was downloaded/.test(lt.innerText) && /Clinic A/.test(lt.innerText) && /Clinic B/.test(lt.innerText); o.shownLines = lt.querySelectorAll('tbody tr').length; o.headerCols = lt.querySelectorAll('thead th').length;
+    exportViewerShow(0); { const before = store.blobs.length; exportViewerDownloadRebuilt(0); const b = store.blobs[store.blobs.length - 1]; o.rebuiltFile = store.blobs.length === before + 1 && b ? (await b.text()).replace(/^﻿/, '') : ''; }
     o.readOnly = writes.length === writesBefore && audit.length === insertsBefore; o.downloads = downloads;
     // the Audit Log screen leaves the file copies out
     o.auditSrc = /neq\('action','Accounting export snapshot'\)/.test(refreshAuditLog.toString()) && /neq\('action','Accounting export snapshot'\)/.test(fetchAuditEntriesForMonth.toString());
@@ -54,10 +56,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.sameAsFile, 'the kept copy is exactly the downloaded file (' + r.meta + ')');
   ok(r.parsedKeepsQuotes && r.parsedKeepsNewline && r.fileLines === 2, 'the file reads back correctly (quotes, commas and line breaks inside a cell): ' + r.fileLines + ' lines');
   ok(r.hiddenForBilling && r.hiddenForOtherAdmin, 'the panel is hidden for Amanda and for any other admin who has not been given it');
-  ok(r.catalog && r.noMenuItem && r.title === 'Amanda export', 'it is a switch in Who sees which tabs (not a menu item) and the section says Amanda export: ' + r.title);
+  ok(r.catalog && r.noMenuItem && r.tableHasNoTrace && r.csvNoTrace && r.logFilters && r.draftKeeps && r.title === 'Amanda export', 'no trace in Who sees which tabs (no column, not in its download, not in its change log line), a save keeps the hidden entry, and the section says Amanda export: ' + r.title);
   ok(r.rows.length === 1 && /Amanda/.test(r.rows[0]) && /View exported file/.test(r.rows[0]), 'Isaac sees Amanda\'s export with View exported file: ' + (r.rows || []).join(' | '));
   ok(r.opened && r.shownLines === 2 && r.headerCols > 25, 'View exported file shows the exact lines and columns that were exported (' + r.shownLines + ' lines, ' + r.headerCols + ' columns)');
-  ok(r.readOnly && r.downloads === 1, 'looking at it writes nothing and downloads nothing (the one download is Amanda\'s own export)');
+  ok(r.rebuiltFile.split(String.fromCharCode(10))[0].split(',').length === 31 && /Clinic A/.test(r.rebuiltFile), 'an older export can be downloaded as a file too (rebuilt, 31 columns)');
+  ok(r.readOnly, 'looking at it writes nothing to the database');
   ok(r.auditSrc, 'the Audit Log screen and its exports leave the file copies out');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
