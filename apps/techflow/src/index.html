@@ -11070,6 +11070,7 @@ const CRUMBS = {live:'Live Room',mywork:'My Work',admin:'Admin Panel',history:'C
 // user_tab_access (migration 86): per person, hidden_tabs removes menu items, extra_tabs adds menu items their role does not have, can_manage marks who may change it.
 // This only decides what is in the SIDE MENU. It is not a security wall: every signed-in company login can still read the same data, and a hidden screen can still be opened by anyone who knows how.
 // Without the table (or with no row for a person) the menu is exactly what the role gets by default.
+const AMANDA_EXPORT_TAB = 'amanda_exports';   // set by hand in the database for one person (see docs); deliberately NOT a column in Who sees which tabs, so no one else can see or switch it
 function tabAccessReady() { return !!APP.tabAccessReady; }
 function tabAccessFor(userId) { return (APP.data.tabAccess || {})[userId] || null; }
 function isTabAccessManager() { const me = tabAccessFor(APP.session && APP.session.user_id); return !!(me && me.can_manage); }
@@ -27750,7 +27751,6 @@ setInterval(exportBannerTick, 60000); setTimeout(exportBannerTick, 3000);
 // (line count, date basis, status filter, file name), which is joined on when found. For any export this rebuilds the lines with the same range so Isaac can read them on screen. It changes nothing and downloads
 // nothing. The downloaded file itself is not stored, so the lines are rebuilt from today's data; older exports do not record the date basis or status filter, so those two can be chosen above the lines.
 // Only the one person whose access row carries the hidden "amanda_exports" entry (Isaac). It is a per-person switch, not a role and not a name check, and it is not shown anywhere in the Team screen, so an admin without it sees nothing and cannot tell it exists.
-const AMANDA_EXPORT_TAB = 'amanda_exports';   // set by hand in the database for one person (see docs); deliberately NOT a column in Who sees which tabs, so no one else can see or switch it
 function exportViewerAllowed() { const a = APP.session && tabAccessFor(APP.session.user_id); return !!(a && (a.extra_tabs || []).includes(AMANDA_EXPORT_TAB)); }
 function exportViewerParse(detail) {
   const parts = String(detail || '').split(' · '); const rows = parseInt(parts[0], 10);
