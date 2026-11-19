@@ -4252,7 +4252,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
                 <button class="hf-btn" id="myHistFilterOoo" onclick="setMyHistoryFilter('ooo')">OOO</button>
               </div>
             </div>
-            <div class="tbl-wrap"><table><thead><tr><th>Clinic</th><th>App SN</th><th>Work</th><th>Status</th><th>Checked In</th><th>Last Service</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
+            <div class="tbl-wrap"><table><thead><tr><th>Clinic</th><th>App SN</th><th>Replacement SN</th><th>Work</th><th>Status</th><th>Checked In</th><th>Last Service</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
           </div>
         </div>
 
@@ -20443,7 +20443,7 @@ function renderMyHistory() {
   // offer no button. Display only; same strict rule as the Final QC board (fulfilledUnderReplacementIds).
   const fulfilledMap = fulfilledUnderReplacementIds(APP.data.service);
   document.getElementById('myHistoryBody').innerHTML = h.length === 0
-    ? '<tr><td colspan="7" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
+    ? '<tr><td colspan="8" style="text-align:center;color:var(--faint);padding:24px">No history yet</td></tr>'
     : h.map(r => {
         // Client-requested (2026-09-08, later call): a TRT Stock unit
         // consumed as a replacement should read "Used for Replacement"
@@ -20477,7 +20477,7 @@ function renderMyHistory() {
           ? `TRT Stock<div class="rr-meta" style="font-size:10px;font-weight:400">used for replacement for ${(returnedFromInfo(stockFor) || {}).clinic || stockFor.clinic || 'a clinic'}</div>`
           : origin ? `${r.clinic}<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ${origin.clinic}${origin.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(origin.replacedBy) : ''}</div>` : r.clinic;
         return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
-        <td>${clinicCell}</td><td class="sn">${r.app_sn}</td>
+        <td>${clinicCell}</td><td class="sn">${r.app_sn}</td><td class="sn">${(r.replacement_sn || '').trim() ? escapeHtml(r.replacement_sn) : '<span style="color:var(--faint)">\u2014</span>'}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.date||'—'}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.work_completed_at ? nyDateFromTs(r.work_completed_at) : r.sent_to_mts_at ? nyDateFromTs(r.sent_to_mts_at) : '—'}</td>
@@ -22923,7 +22923,7 @@ function historyFields(r, all, ix) {
   const via = (usedFor && !r.tracking) ? wentOut.ids.map(id => all.find(x => x.request_id === id)).find(x => x && x.tracking) : null;
   return {
     usedFor,
-    statusLabel: (r.status === 'Pending Final QC' && finalQcShippedVia(r)) ? finalQcShippedLabel(r) : (r.status === 'Shipped' && stockNote) ? stockNote.label : (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status === 'Shipped' && !r.tracking && !r.confirmed_shipped_at) ? 'No tracking on file' : (r.status || ''),
+    statusLabel: (r.status === 'Pending Final QC' && finalQcShippedVia(r)) ? finalQcShippedLabel(r) : (r.status === 'Shipped' && stockNote) ? stockNote.label : (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status === 'Shipped' && !r.tracking && !r.confirmed_shipped_at) ? 'No tracking on file' : (r.status === 'Shipped' && !r.confirmed_shipped_at && !clinicIsTrtStock(r.clinic || '')) ? 'Passed Final QC' : (r.status || ''),
     clinic: usedFor ? 'TRT Stock' : (r.clinic || ''), date: r.date || '', appSn: r.app_sn || '',
     shocks,
     // A percentage over 100 cannot be true (17 records have one, e.g. "100000%"). It is
@@ -22954,7 +22954,7 @@ function historyVisitHtml(r, all, ix) {
   return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')">
     <td>${f.clinic}${f.cameFrom ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ' + f.cameFrom.clinic + (f.cameFrom.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(f.cameFrom.replacedBy) : '') + '</div>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.date)}</td>
-    <td style="white-space:nowrap">${f.statusLabel !== r.status ? '<span class="badge ' + (/^Awaiting/.test(f.statusLabel) ? 'b-final' : /^(Not shipped|No tracking)/.test(f.statusLabel) ? 'b-pending' : 'b-shipped') + '">' + escapeHtml(f.statusLabel).toUpperCase() + '</span>' : statusBadge(r.status, r, true)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
+    <td style="white-space:nowrap">${f.statusLabel !== r.status ? '<span class="badge ' + (/^(Awaiting|Passed Final QC)/.test(f.statusLabel) ? 'b-final' : /^(Not shipped|No tracking)/.test(f.statusLabel) ? 'b-pending' : 'b-shipped') + '">' + escapeHtml(f.statusLabel).toUpperCase() + '</span>' : statusBadge(r.status, r, true)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
     <td style="white-space:nowrap">${f.billed.label ? '<span class="badge ' + (f.billed.date ? 'b-shipped' : 'b-pending') + '">' + escapeHtml(f.billed.label).toUpperCase() + '</span>' + (f.billed.date ? '<div class="rr-meta mono" style="font-size:10px">' + escapeHtml(f.billed.date) + '</div>' : '') : ''}</td>
     <td class="mono">${escapeHtml(f.appSn)}${f.appSn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
     <td class="mono hs-text" style="text-align:right">${f.shocks}${f.shocksDoubt ? ' <span style="color:var(--warning);font-family:var(--sans);font-size:10px" title="A percentage cannot be over 100. Check the original record.">(check)</span>' : ''}</td>

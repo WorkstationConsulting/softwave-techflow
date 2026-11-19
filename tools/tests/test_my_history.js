@@ -72,7 +72,7 @@ const q = async (sql) => {
   ok('header has Checked In and Last Service', src.includes('<th>Checked In</th><th>Last Service</th>'));
   // Check MY HISTORY's own empty state, not any colspan anywhere in the file.
   const emptyRow = /<tr><td colspan="(\d+)"[^>]*>No history yet<\/td><\/tr>/.exec(src);
-  ok('My History empty state spans the new column count', emptyRow && emptyRow[1] === '7', emptyRow ? 'colspan=' + emptyRow[1] : 'not found');
+  ok('My History empty state spans the new column count', emptyRow && emptyRow[1] === '8', emptyRow ? 'colspan=' + emptyRow[1] : 'not found');
   const worked = rows.filter(r => r.work_completed_at).length;
   console.log('        rows that will show a real Last Service date:', worked, 'of', rows.length);
 
