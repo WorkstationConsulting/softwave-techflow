@@ -8034,7 +8034,7 @@ async function refreshAuditLog(append=false) {
   const monthVal = document.getElementById('auditMonthFilter')?.value || '';
   const isFiltered = auditFilter !== 'all' || !!monthVal || !!q;
 
-  let query = sb.from('audit_log').select('*').order('created_at',{ascending:false});
+  let query = sb.from('audit_log').select('*').neq('action','Accounting export snapshot').order('created_at',{ascending:false});
   if (auditFilter !== 'all') query = query.eq('category', auditFilter);
   if (monthVal) {
     const [y,m] = monthVal.split('-').map(Number);
@@ -8076,7 +8076,7 @@ async function refreshAuditLog(append=false) {
   auditLoadedCount = APP.data.auditEntries.length;
   auditHasMore = !isFiltered && mapped.length === pageCap;
 
-  const { count } = await sb.from('audit_log').select('*', {count:'exact', head:true});
+  const { count } = await sb.from('audit_log').select('*', {count:'exact', head:true}).neq('action','Accounting export snapshot');
   auditTotalCount = count ?? auditLoadedCount;
 }
 
@@ -12572,6 +12572,10 @@ async function leithanElecGenerate(id) {
     if (base) {
       input.techStampDate = base.form_snapshot?.technicianDate || '';
       input.techStampInitials = base.form_snapshot?.technicianInitials || '';
+    } else if (r !== r0) {
+      // a new sheet for a TRT Stock unit: the refurb stamp is the technician who refurbed it, not Leithan (Isaac 2026-11-19)
+      const sj = finalQcStockRefurbJob(r0); const su = sj && (APP.data.users || []).find(x => x.name === sj.technician);
+      if (su && su.initials) { input.techStampInitials = su.initials; input.techStampDate = sj.work_completed_at ? nyDateFromTs(sj.work_completed_at) : ''; }
     }
     input.technicianDate = localDateStr();
     input.technicianInitials = APP.session.initials || signed.byName || APP.session.name || '';
@@ -21591,6 +21595,29 @@ async function renderReplacedStockTab() {
   body.innerHTML = restRows.length ? restRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
   if (countEl) countEl.textContent = String(restRows.length);
 }
+// Isaac 2026-11-19: a unit that passed Final QC for a clinic but was never confirmed shipped (so it never left) and is now being checked in again. Whoever checks it in is told, can carry on only by confirming,
+// and the check-in note says so, so the billing line and the export carry it. Nothing about the clinic's record or its billing is changed here.
+function passedNotShippedInfo(sn) {
+  const s = String(sn || '').trim().toUpperCase(); if (!s) return null;
+  const mine = (APP.data.service || []).filter(r => r && historyIsLive(r) && ((r.app_sn || '').trim().toUpperCase() === s || (r.replacement_sn || '').trim().toUpperCase() === s));
+  const newest = mine.slice().sort((a, b) => String(b.checked_in_at || b.date || '').localeCompare(String(a.checked_in_at || a.date || '')))[0];
+  // only when the unit's newest record is the passed one: a unit already checked in again since is not asked twice
+  if (!newest || newest.status !== 'Shipped' || newest.confirmed_shipped_at || newest.priority === 'Pickup' || clinicIsTrtStock(newest.clinic || '')) return null;
+  if (!(newest.qc_final === 'pass' || newest.tracking)) return null;
+  return { id: newest.service_display_id || newest.request_id, clinic: plainText(newest.clinic) || 'a clinic', date: newest.date || '', tracking: newest.tracking || '' };
+}
+function passedNotShippedAsk(sn) {
+  const i = passedNotShippedInfo(sn); if (!i) return null;
+  const ok = confirm(sn + ' passed Final QC for ' + i.clinic + (i.date ? ' (' + i.date + ')' : '') + ' but was never confirmed shipped out' + (i.tracking ? ' (tracking ' + i.tracking + ')' : '') + '.\n\nChecking it in puts a unit that passed Final QC back into the building. Only carry on if this unit really came back.\n\nCheck it in anyway?');
+  return ok ? i : 'cancel';
+}
+function passedNotShippedNote(i, typed) {
+  const n = 'Internal unit: it passed Final QC for ' + i.clinic + ' (' + i.id + ') but never went out.';
+  return typed && String(typed).trim() ? String(typed).trim() + ' \u00b7 ' + n : n;
+}
+async function passedNotShippedLog(i, sn, result) {
+  try { await logAudit('work', 'Checked in a unit that passed Final QC but never went out', sn + ' passed Final QC for ' + i.clinic + ' (' + i.id + ') and was not confirmed shipped. Checked in again with the person confirming it.', (result && result.request_id) || '', sn, APP.session.name); } catch (e) {}
+}
 async function submitCheckIn(dest, skipClinicConfirm=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
   if (dest !== 'rts') rtsReplacedInfo = null;
@@ -21637,6 +21664,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
     const priorClinic = checkInClinicConflict(sn, clinicTyped);
     if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckIn(dest, true)); return; }
   }
+  const pns = sn ? passedNotShippedAsk(sn) : null; if (pns === 'cancel') return;
   const ciClinicTyped = document.getElementById('ciClinic').value.trim();
   const rtsNoOrigin = dest === 'rts' && (!ciClinicTyped || clinicIsTrtStock(ciClinicTyped));
   const btns = ['ciSubmitBtn','ciBtnOoo','ciBtnRts','ciBtnSorting','ciBtnCreditHold'].map(id => document.getElementById(id));
@@ -21655,10 +21683,10 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
       cartridges: document.getElementById('ciCartridges').value,
       shock_reported:document.getElementById('ciShock').value,
       manufacturing_date: document.getElementById('ciMfgDate').value || null,
-      notes:document.getElementById('ciNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('ciProviderLink')?.value.trim() || '',
+      notes: pns ? passedNotShippedNote(pns, document.getElementById('ciNotes').value) : document.getElementById('ciNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('ciProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest, hold_billing: dest === 'rts' && await billingHoldReady()});
-    if (!result) return; await logClinicReplacedStock(result, 'ci'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
+    if (!result) return; if (pns) await passedNotShippedLog(pns, sn, result); await logClinicReplacedStock(result, 'ci'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes','ciProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
     delete CHECKIN_AUTOFILL_TRACK.ci;
@@ -22144,6 +22172,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
     const priorClinic = checkInClinicConflict(sn, clinicTyped);
     if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckInMyWork(dest, true)); return; }
   }
+  const pns = sn ? passedNotShippedAsk(sn) : null; if (pns === 'cancel') return;
   const btns = ['mwCiSubmitBtn','mwCiBtnOoo','mwCiBtnRts','mwCiBtnSorting','mwCiBtnCreditHold'].map(id => document.getElementById(id));
   if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the buttons submits the same form
   btns.forEach(b => { if (b) b.disabled = true; });
@@ -22160,10 +22189,10 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
       cartridges: document.getElementById('mwCiCartridges').value,
       shock_reported:document.getElementById('mwCiShock').value,
       manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
-      notes:document.getElementById('mwCiNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('mwCiProviderLink')?.value.trim() || '',
+      notes: pns ? passedNotShippedNote(pns, document.getElementById('mwCiNotes').value) : document.getElementById('mwCiNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('mwCiProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest, hold_billing: dest === 'rts' && await billingHoldReady()});
-    if (!result) return; await logClinicReplacedStock(result, 'mwCi'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
+    if (!result) return; if (pns) await passedNotShippedLog(pns, sn, result); await logClinicReplacedStock(result, 'mwCi'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes','mwCiProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
     delete CHECKIN_AUTOFILL_TRACK.mwCi;
@@ -24569,7 +24598,7 @@ async function fetchAuditEntriesForMonth(monthVal) {
   const [y,m] = monthVal.split('-').map(Number);
   // audit_log holds 6,267 rows (4,899 this month alone). Asking for 20,000
   // returned 1,000 -- this export was losing roughly 80% of a month.
-  const { data, error } = await fetchAllRows(() => sb.from('audit_log').select('*')
+  const { data, error } = await fetchAllRows(() => sb.from('audit_log').select('*').neq('action','Accounting export snapshot')
     .gte('created_at', monthVal+'-01').lt('created_at', localDateStr(new Date(y, m, 1)))
     .order('created_at', {ascending:true}));
   if (error) { toast(friendlyError(error, 'Export fetch failed')); return null; }
@@ -27735,26 +27764,31 @@ function exportViewerInit() {
 async function loadExportViewer() {
   const body = document.getElementById('exportViewerBody'); if (!body || !exportViewerAllowed()) return;
   body.innerHTML = '<div style="padding:12px;font-size:12px;color:var(--muted)">Loading…</div>';
-  let ex = [], lines = [];
+  let ex = [], lines = [], snaps = [];
   try {
     const r1 = await sb.from('audit_log_exports').select('exported_by,exported_at,range_start,range_end').eq('export_type', 'accounting').order('exported_at', { ascending: false }).limit(80);
     if (r1.error) throw r1.error; ex = r1.data || [];
     const r2 = await sb.from('audit_log').select('created_at,actor,detail').eq('action', 'Accounting export downloaded').order('created_at', { ascending: false }).limit(200);
     lines = (r2 && !r2.error && r2.data) || [];   // the richer line is a bonus: a failed read never hides the list
+    const r3 = await sb.from('audit_log').select('created_at,actor').eq('action', 'Accounting export snapshot').order('created_at', { ascending: false }).limit(200);   // only when and who: the file itself is fetched when opened
+    snaps = (r3 && !r3.error && r3.data) || [];
   } catch (e) { body.innerHTML = '<div style="padding:12px;font-size:12px;color:var(--danger)">Could not load the export list. Press Refresh.</div>'; return; }
-  const used = new Set();
+  const used = new Set(), usedSnap = new Set();
   APP.ui.exportViewRows = ex.map(x => {
     const t = new Date(x.exported_at).getTime();
     const k = lines.findIndex((l, i) => !used.has(i) && l.actor === x.exported_by && Math.abs(new Date(l.created_at).getTime() - t) < 120000);
     if (k >= 0) used.add(k);
-    const extra = k >= 0 ? exportViewerParse(lines[k].detail) : { rows: null, basis: '', status: '', file: '' };
+    const si = snaps.findIndex((l, i) => !usedSnap.has(i) && l.actor === x.exported_by && Math.abs(new Date(l.created_at).getTime() - t) < 120000);
+    if (si >= 0) usedSnap.add(si);
+    const extra0 = k >= 0 ? exportViewerParse(lines[k].detail) : { rows: null, basis: '', status: '', file: '' };
+    const extra = Object.assign({}, extra0, { snapAt: si >= 0 ? snaps[si].created_at : '', snapActor: si >= 0 ? snaps[si].actor : '' });
     return Object.assign({ at: x.exported_at, by: techIdToName(x.exported_by) || 'Unknown', from: x.range_start || '', to: x.range_end || '' }, extra);
   });
   const fmt = (ts) => new Date(ts).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const meta = document.getElementById('exportViewerMeta'); if (meta) meta.textContent = APP.ui.exportViewRows.length ? 'last ' + APP.ui.exportViewRows.length + ' exports · view only' : 'view only';
   body.innerHTML = APP.ui.exportViewRows.length
     ? '<div class="tbl-wrap" style="max-height:340px;overflow:auto"><table><thead><tr><th>Exported</th><th>By</th><th>Date range</th><th>Dated by</th><th>Status</th><th>Lines</th><th>File</th><th></th></tr></thead><tbody>'
-      + APP.ui.exportViewRows.map((x, i) => '<tr><td class="mono" style="font-size:11px">' + fmt(x.at) + '</td><td>' + x.by + '</td><td class="mono" style="font-size:11px">' + escapeHtml((x.from || 'start') + ' to ' + (x.to || 'today')) + '</td><td>' + (x.basis === 'qc' ? 'Final QC pass' : x.basis === 'completed' ? 'Work completed' : '<span style="color:var(--faint)">not recorded</span>') + '</td><td>' + (x.basis ? escapeHtml(x.status || 'All') : '<span style="color:var(--faint)">not recorded</span>') + '</td><td>' + (x.rows == null ? '<span style="color:var(--faint)">—</span>' : x.rows) + '</td><td style="font-size:11px;color:var(--muted);overflow-wrap:anywhere">' + escapeHtml(x.file) + '</td><td><button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px" onclick="exportViewerShow(' + i + ')">View lines</button></td></tr>').join('')
+      + APP.ui.exportViewRows.map((x, i) => '<tr><td class="mono" style="font-size:11px">' + fmt(x.at) + '</td><td>' + x.by + '</td><td class="mono" style="font-size:11px">' + escapeHtml((x.from || 'start') + ' to ' + (x.to || 'today')) + '</td><td>' + (x.basis === 'qc' ? 'Final QC pass' : x.basis === 'completed' ? 'Work completed' : '<span style="color:var(--faint)">not recorded</span>') + '</td><td>' + (x.basis ? escapeHtml(x.status || 'All') : '<span style="color:var(--faint)">not recorded</span>') + '</td><td>' + (x.rows == null ? '<span style="color:var(--faint)">—</span>' : x.rows) + '</td><td style="font-size:11px;color:var(--muted);overflow-wrap:anywhere">' + escapeHtml(x.file) + '</td><td style="white-space:nowrap">' + (x.snapAt ? '<button type="button" class="tb-btn dark" style="padding:3px 10px;font-size:11px" onclick="exportViewerOpenFile(' + i + ')">View exported file</button>' : '<button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px" title="This export was made before copies were kept, so the lines are rebuilt from today’s records" onclick="exportViewerShow(' + i + ')">Rebuild lines</button>') + '</td></tr>').join('')
       + '</tbody></table></div>'
     : '<div class="empty-state compact">No accounting export has been recorded yet</div>';
 }
@@ -27777,6 +27811,62 @@ function exportViewerShow(i, basisArg, statusArg) {
     + (shown.length ? shown.map(r => '<tr>' + ACCOUNTING_KEYS.map(k => '<td style="font-size:11px;white-space:nowrap">' + cell(r[k]) + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + ACCOUNTING_KEYS.length + '" class="empty-state compact">No lines match these settings now</td></tr>')
     + '</tbody></table></div>' + (rows.length > MAX ? '<div class="imp-sub">Showing the first ' + MAX + ' of ' + rows.length + '.</div>' : '') + '</div>';
   if (basisArg === undefined) out.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+// A copy of every accounting export is kept at the moment it is downloaded (the exact CSV text, compressed), as one audit line named "Accounting export snapshot". Isaac reads that copy in the Billing Log.
+// The Audit Log screen and its exports leave these lines out, because each one holds a whole file.
+async function exportSnapshotSave(csv, meta) {
+  try {
+    let enc = 'plain', data = csv;
+    if (typeof CompressionStream !== 'undefined' && typeof Blob !== 'undefined') {
+      const stream = new Blob([new TextEncoder().encode(csv)]).stream().pipeThrough(new CompressionStream('gzip'));
+      const buf = new Uint8Array(await new Response(stream).arrayBuffer()); let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      data = btoa(bin); enc = 'gzip-b64';
+    }
+    const { error } = await sb.from('audit_log').insert({ actor: APP.session && APP.session.user_id || null, role_at_time: APP.session && APP.session.role || null, category: 'system', action: 'Accounting export snapshot', detail: JSON.stringify(Object.assign({ v: 1, enc, data }, meta)) });
+    return !error;
+  } catch (e) { return false; }   // a failed copy never undoes the download that already happened
+}
+async function exportSnapshotDecode(detail) {
+  const o = JSON.parse(detail);
+  if (o.enc !== 'gzip-b64') return { meta: o, csv: o.data || '' };
+  const bin = atob(o.data); const bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  return { meta: o, csv: text };
+}
+function exportCsvParse(text) {
+  const rows = []; let row = [], cell = '', q = false; const s = String(text || '').replace(/^﻿/, '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; } else if (c !== '\r') cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+async function exportViewerOpenFile(i) {
+  const x = (APP.ui.exportViewRows || [])[i], out = document.getElementById('exportViewerLines'); if (!x || !out || !exportViewerAllowed()) return;
+  out.innerHTML = '<div style="padding:12px 14px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)">Opening the exported file…</div>';
+  let snap;
+  try {
+    const { data, error } = await sb.from('audit_log').select('detail').eq('action', 'Accounting export snapshot').eq('created_at', x.snapAt).eq('actor', x.snapActor).limit(1);
+    if (error || !data || !data[0]) throw new Error('missing');
+    snap = await exportSnapshotDecode(data[0].detail);
+  } catch (e) { out.innerHTML = '<div style="padding:12px 14px;border-top:1px solid var(--border);font-size:12px;color:var(--danger)">Could not open the kept copy of this export.</div>'; return; }
+  const table = exportCsvParse(snap.csv), head = table[0] || [], body = table.slice(1).filter(r => r.length > 1 || (r[0] || '') !== '');
+  const MAX = 500, shown = body.slice(0, MAX); APP.ui.exportViewCsv = { csv: snap.csv, file: snap.meta.file || x.file || 'accounting-export.csv' };
+  out.innerHTML = '<div style="padding:10px 14px;border-top:1px solid var(--border)"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><b style="font-size:13px">' + escapeHtml(APP.ui.exportViewCsv.file) + '</b>'
+    + '<span class="imp-sub" style="margin:0">exactly what was downloaded · ' + body.length + ' line' + (body.length === 1 ? '' : 's') + ' · ' + escapeHtml(x.by) + ' · ' + new Date(x.at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '</span>'
+    + '<button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px;margin-left:auto" onclick="exportViewerDownloadCopy()">Download a copy</button>'
+    + '<button type="button" class="tb-btn" style="padding:3px 10px;font-size:11px" onclick="document.getElementById(\'exportViewerLines\').innerHTML=\'\'">Close</button></div>'
+    + '<div class="tbl-wrap" style="max-height:60vh;overflow:auto"><table><thead><tr>' + head.map(h => '<th>' + escapeHtml(h) + '</th>').join('') + '</tr></thead><tbody>'
+    + (shown.length ? shown.map(r => '<tr>' + head.map((h, k) => '<td style="font-size:11px;white-space:nowrap">' + escapeHtml(r[k] || '') + '</td>').join('') + '</tr>').join('') : '<tr><td colspan="' + (head.length || 1) + '" class="empty-state compact">The file has no lines</td></tr>')
+    + '</tbody></table></div>' + (body.length > MAX ? '<div class="imp-sub">Showing the first ' + MAX + ' of ' + body.length + '. Download a copy to see them all.</div>' : '') + '</div>';
+  out.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function exportViewerDownloadCopy() {
+  const c = APP.ui.exportViewCsv; if (!c || !exportViewerAllowed()) return;
+  const url = URL.createObjectURL(new Blob(['﻿' + c.csv], { type: 'text/csv;charset=utf-8' })); const a = document.createElement('a'); a.href = url; a.download = c.file; a.click(); URL.revokeObjectURL(url);
 }
 
 async function exportAccountingSheet(opts) {
@@ -27828,6 +27918,8 @@ async function exportAccountingSheet(opts) {
   // record with whatever range was actually used (today, if neither
   // from/to was picked, same fallback the filename already uses).
   recordAuditExport(from || localDateStr(), to || localDateStr(), 'accounting');
+  // Isaac 2026-11-19: keep the exact file so it can be read on Isaac's screen (Billing Log > Accounting exports)
+  exportSnapshotSave(csv, { file: a.download, from: from || '', to: to || '', basis, status: statusFilter || '', rows: rows.length }).then(() => {}, () => {});
 }
 
 // Client-requested (2026-09-07, billing export spec): "a small billing-

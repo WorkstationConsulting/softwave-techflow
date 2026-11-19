@@ -10,9 +10,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const r = await pg.evaluate(async () => {
     const o = {}; window.toast = (m) => { (window.__t = window.__t || []).push(String(m)); }; window.logAudit = async () => {};
     APP.session = { user_id: 'u-l', name: 'Leithan', role: 'billing', can_final_qc: true, view_only: false, initials: 'LL' };
-    APP.data.users = [{ user_id: 'u-l', name: 'Leithan', role: 'billing', active: true, can_final_qc: true }];
+    APP.data.users = [{ user_id: 'u-l', name: 'Leithan', role: 'billing', active: true, can_final_qc: true }, { user_id: 'u-i', name: 'Isaac', role: 'admin', active: true, initials: 'IS' }];
     const mk = (id, sn, status, clinic, db, row) => Object.assign(mapServiceRow(Object.assign({ request_id: id, app_sn: sn, clinic_name: clinic, doctor_name: 'Dr', swid: 1, status, app_type: '100 APP', checked_in_at: '2026-11-17T15:00:00Z', voided: false }, db || {}), {}), row || {});
-    const job = mk('S1', 'OP155002046', 'shipped', 'TRT Stock', { work_done: 'REFURB' }, { shock_actual: '100%', el_pos: '5', parts_replaced: 'lock nipple' });
+    const job = mk('S1', 'OP155002046', 'shipped', 'TRT Stock', { work_done: 'REFURB' }, { shock_actual: '100%', el_pos: '5', parts_replaced: 'lock nipple', technician: 'Isaac', work_completed_at: '2026-11-19T15:43:00Z' });
     const out = mk('F1', '', 'pending_final_qc', 'Active Life Chiropractic', { work_done: 'REPLACEMENT FOR APP NOT HERE', replacement_sn: 'OP155002046', outgoing_service_job_id: 'S1' });
     const plain = mk('F2', '', 'pending_final_qc', 'Other Clinic', { work_done: 'REPLACEMENT FOR APP NOT HERE', replacement_sn: 'OP155009999' });
     const own = mk('O1', 'OP155006451', 'pending_final_qc', 'MUV', { work_done: 'REFURB' });
@@ -42,7 +42,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     leithanElecSigned['F1'] = { at: new Date().toISOString(), by: 'u-l', byName: 'Leithan' };
     // (a) no sheet yet: a new sheet for the stock unit under TRT Stock, counter moves
     await leithanElecGenerate('F1');
-    const w1 = calls.filter(c => c.table === 'recharge_generations' && c.op !== 'select'); o.a = { n: w1.length, op: w1[0] && w1[0].op, sn: w1[0] && w1[0].payload && w1[0].payload.app_sn, cust: w1[0] && w1[0].payload && w1[0].payload.form_snapshot.customerName, elec: w1[0] && w1[0].payload.form_snapshot.elecTest.join(','), counter, done: leithanElecComplete.has('F1') };
+    const w1 = calls.filter(c => c.table === 'recharge_generations' && c.op !== 'select'); o.a = { n: w1.length, op: w1[0] && w1[0].op, sn: w1[0] && w1[0].payload && w1[0].payload.app_sn, cust: w1[0] && w1[0].payload && w1[0].payload.form_snapshot.customerName, stamp: w1[0] && w1[0].payload.form_snapshot.techStampInitials, elec: w1[0] && w1[0].payload.form_snapshot.elecTest.join(','), counter, done: leithanElecComplete.has('F1') };
     // (b) a finished sheet without Electrical Safety exists: it is updated in place, counter does not move
     leithanElecComplete.delete('F1'); calls.length = 0; counter = 0;
     existing = { id: 'row-9', app_sn: 'OP155002046', status: 'complete', refurb_count: 4, form_snapshot: { applicatorType: 'OP155', applicatorSerial: '2046', appSn: 'OP155002046', customerName: 'TRT Stock', elecTest: ['', '', '', '', ''], technicianDate: '2026-11-19', technicianInitials: 'IS' } };
@@ -56,7 +56,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.needsWhenHave === false, 'it stops asking once the stock unit has Electrical Safety on file');
   ok(r.sheet === 'OP155002046|TRT Stock|100%|lock nipple', 'the sheet is built for the stock unit under TRT Stock: ' + r.sheet);
   ok(/Yes \(the TRT Stock unit.s refurb sheet\)/.test(r.dhr), 'Recharge/DHR Required reads Yes for the TRT Stock unit sheet: ' + r.dhr.slice(0, 120));
-  ok(r.a.n === 1 && r.a.op === 'insert' && r.a.sn === 'OP155002046' && r.a.cust === 'TRT Stock' && r.a.elec === '1,1,1,1,1' && r.a.counter === 1 && r.a.done, 'no sheet yet: one new sheet for the stock unit with Leithan\'s readings: ' + JSON.stringify(r.a));
+  ok(r.a.n === 1 && r.a.op === 'insert' && r.a.sn === 'OP155002046' && r.a.cust === 'TRT Stock' && r.a.stamp === 'IS' && r.a.elec === '1,1,1,1,1' && r.a.counter === 1 && r.a.done, 'no sheet yet: one new sheet for the stock unit with Leithan\'s readings: ' + JSON.stringify(r.a));
   ok(r.b.n === 1 && r.b.op === 'update' && /row-9/.test(r.b.id) && r.b.refurb === 4 && r.b.elec === '1,1,1,1,1' && r.b.counter === 0 && r.b.techInit === 'IS', 'a finished sheet without readings is backfilled in place (same refurb count, tech stamp kept): ' + JSON.stringify(r.b));
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

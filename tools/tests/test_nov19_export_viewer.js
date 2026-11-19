@@ -1,4 +1,5 @@
-// Isaac 2026-11-19: admins see a read-only list of Amanda's accounting exports on the Billing Log, and can read the lines of any one. Nothing is written or downloaded.
+// Isaac 2026-11-19: what Amanda exports is kept (the exact file) and shown on Isaac's side, in the Billing Log, admins only, read only.
+// Runs the real export function with the database stubbed: the kept copy must equal the downloaded file, the viewer must show it, and nothing else may be written.
 const path = require('path'); const env = require('../lib/env');
 const file = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname, '../../apps/techflow/src/index.html');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
@@ -7,29 +8,53 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   pg.on('pageerror', e => { if (!/reading 'ready_queue'/.test(e.message)) errs.push(e.message); });
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1300);
   const r = await pg.evaluate(async () => {
-    const o = {}; window.toast = () => {}; const writes = []; let downloads = 0; HTMLAnchorElement.prototype.click = () => { downloads++; };
+    const o = {}; window.toast = () => {}; const writes = []; const store = { auditInserts: [], exports: [], blobs: [] };
     APP.data.users = [{ user_id: 'u-am', name: 'Amanda', role: 'billing', active: true }, { user_id: 'u-is', name: 'Isaac', role: 'admin', active: true }];
-    const mk = (id, sn, clinic, wc) => Object.assign(mapServiceRow({ request_id: id, app_sn: sn, clinic_name: clinic, doctor_name: 'Dr', swid: 1, status: 'shipped', app_type: '100 APP', checked_in_at: '2026-11-12T15:00:00Z', work_completed_at: wc, work_done: 'REFURB', voided: false }, {}), { billed_date: wc.slice(0, 10), billing_status: 'READY', db_billing_status: 'READY', tracking: '1Z999' });
-    APP.data.service = [mk('A', 'OP155000001', 'Clinic A', '2026-11-12T16:00:00Z'), mk('B', 'OP155000002', 'Clinic B', '2026-11-12T17:00:00Z'), mk('C', 'OP155000003', 'Clinic C', '2026-11-20T17:00:00Z')];
-    const exp = [{ exported_by: 'u-am', exported_at: '2026-11-13T22:05:00Z', range_start: '2026-11-12', range_end: '2026-11-12' }, { exported_by: 'u-am', exported_at: '2026-11-10T22:05:00Z', range_start: '2026-11-09', range_end: '2026-11-09' }];
-    const lines = [{ created_at: '2026-11-13T22:05:30Z', actor: 'u-am', detail: '2 rows · 2026-11-12 to 2026-11-12 · by QC pass · READY · SoftWave_Accounting_x.csv' }];
-    sb.from = (t) => { const q = new Proxy({}, { get: (_, k) => { if (k === 'then') return (res) => res({ data: t === 'audit_log_exports' ? exp : lines, error: null }); if (['insert', 'update', 'delete', 'upsert'].includes(k)) return (...a) => { writes.push(t + ':' + k); return q; }; return () => q; } }); return q; };
+    const mk = (id, sn, clinic, wc) => Object.assign(mapServiceRow({ request_id: id, app_sn: sn, clinic_name: clinic, doctor_name: 'Dr, "Quote" Lee', swid: 1, status: 'shipped', app_type: '100 APP', checked_in_at: '2026-11-12T15:00:00Z', work_completed_at: wc, work_done: 'REFURB', tech_notes: 'line one\nline two, with comma', voided: false }, {}), { billed_date: wc.slice(0, 10), billing_status: 'READY', db_billing_status: 'READY', tracking: '1Z999' });
+    APP.data.service = [mk('A', 'OP155000001', 'Clinic A', '2026-11-12T16:00:00Z'), mk('B', 'OP155000002', 'Clinic B', '2026-11-12T17:00:00Z')];
+    const origBlob = window.Blob; URL.createObjectURL = (b) => { store.blobs.push(b); return 'blob:x'; }; URL.revokeObjectURL = () => {}; let downloads = 0; HTMLAnchorElement.prototype.click = () => { downloads++; };
+    window.designUpdateExportColumns = async () => ({ headers: [], values: [] });
+    // the stubbed database: exports table, audit lines
+    const audit = [];
+    sb.from = (t) => { const st = { t, f: [], op: 'select', payload: null }; const q = new Proxy({}, { get: (_, k) => {
+      if (k === 'then') return (res) => {
+        if (st.op === 'insert') { if (t === 'audit_log') audit.push(st.payload); else if (t === 'audit_log_exports') store.exports.push(st.payload); else writes.push(t); return res({ data: null, error: null }); }
+        if (t === 'audit_log_exports') return res({ data: store.exports.map((e, i) => ({ exported_by: e.exported_by, exported_at: '2026-11-13T22:05:00Z', range_start: e.range_start, range_end: e.range_end })), error: null });
+        if (t === 'audit_log') { const act = (st.f.find(x => x[0] === 'eq' && x[1][0] === 'action') || [0, []])[1][1]; const rowsOf = audit.filter(a => a.action === act).map(a => Object.assign({ created_at: '2026-11-13T22:05:10Z' }, a)); return res({ data: rowsOf, error: null }); }
+        return res({ data: [], error: null }); };
+      if (k === 'insert') return (p) => { st.op = 'insert'; st.payload = p; return q; };
+      if (['update', 'delete', 'upsert'].includes(k)) return () => { writes.push(t + ':' + k); return q; };
+      return (...a) => { st.f.push([k, a]); return q; }; } }); return q; };
+    // Amanda exports
+    APP.session = { user_id: 'u-am', name: 'Amanda', role: 'billing', view_only: false };
+    document.body.insertAdjacentHTML('beforeend', '<input id="acctExportFrom" value="2026-11-12"><input id="acctExportTo" value="2026-11-12"><select id="acctExportDateBasis"><option value="qc" selected>q</option></select><select id="acctExportStatusFilter"><option value="READY" selected>r</option></select>');
+    await exportAccountingSheet(); await new Promise(r => setTimeout(r, 400));
+    const fileBlob = store.blobs[0]; const fileText = fileBlob ? (await fileBlob.text()).replace(/^﻿/, '') : '';
+    const snap = audit.find(a => a.action === 'Accounting export snapshot'); o.snapSaved = !!snap && snap.category === 'system';
+    const dec = snap ? await exportSnapshotDecode(snap.detail) : { csv: null, meta: {} }; o.sameAsFile = dec.csv === fileText && fileText.length > 100; o.meta = [dec.meta.rows, dec.meta.basis, dec.meta.status, dec.meta.enc].join('|');
+    o.fileLines = exportCsvParse(fileText).length - 1; o.parsedKeepsQuotes = exportCsvParse(fileText).flat().some(c => /Dr, "Quote" Lee/.test(c)); o.parsedKeepsNewline = exportCsvParse(fileText).flat().some(c => /line one\nline two, with comma/.test(c));
+    // Isaac opens it
     document.querySelectorAll('.view').forEach(v => v.classList.remove('on')); const v = document.getElementById('view-billing'); v.classList.add('on'); v.style.display = 'block'; document.body.classList.add('app-on');
     const panel = () => document.getElementById('exportViewerPanel');
     APP.session = { user_id: 'u-am', name: 'Amanda', role: 'billing', view_only: false }; APP.ui.exportViewLoaded = false; renderBillingTable(); o.hiddenForBilling = panel().style.display === 'none';
-    APP.session = { user_id: 'u-is', name: 'Isaac', role: 'admin', view_only: false }; APP.ui.exportViewLoaded = false; renderBillingTable(); await new Promise(r => setTimeout(r, 300));
-    o.shown = panel().style.display !== 'none'; const tr = [...document.querySelectorAll('#exportViewerBody tbody tr')].map(t => t.innerText.replace(/\s+/g, ' ').trim()); o.tr = tr;
-    exportViewerShow(0); const lt = document.getElementById('exportViewerLines'); o.lines0 = lt.querySelectorAll('tbody tr').length; o.said = /the export said 2/.test(lt.innerText); o.cellA = /Clinic A/.test(lt.innerText) && /Clinic B/.test(lt.innerText) && !/Clinic C/.test(lt.innerText);
-    o.sameAsExport = getAccountingRows('2026-11-12', '2026-11-12', 'qc').filter(r => r.billing_status === 'READY').length === o.lines0;
-    exportViewerShow(1); o.old = /did not record its date basis/.test(document.getElementById('exportViewerLines').innerText); exportViewerShow(1, 'completed', ''); o.changed = /No lines match/.test(document.getElementById('exportViewerLines').innerText) ? 0 : 1;
-    o.writes = writes.length; o.downloads = downloads; return o;
+    APP.session = { user_id: 'u-is', name: 'Isaac', role: 'admin', view_only: false }; APP.ui.exportViewLoaded = false; renderBillingTable(); await new Promise(r => setTimeout(r, 400));
+    o.rows = [...document.querySelectorAll('#exportViewerBody tbody tr')].map(t => t.innerText.replace(/\s+/g, ' ').trim());
+    const writesBefore = writes.length; const insertsBefore = audit.length;
+    await exportViewerOpenFile(0); const lt = document.getElementById('exportViewerLines');
+    o.opened = /exactly what was downloaded/.test(lt.innerText) && /Clinic A/.test(lt.innerText) && /Clinic B/.test(lt.innerText); o.shownLines = lt.querySelectorAll('tbody tr').length; o.headerCols = lt.querySelectorAll('thead th').length;
+    o.readOnly = writes.length === writesBefore && audit.length === insertsBefore; o.downloads = downloads;
+    // the Audit Log screen leaves the file copies out
+    o.auditSrc = /neq\('action','Accounting export snapshot'\)/.test(refreshAuditLog.toString()) && /neq\('action','Accounting export snapshot'\)/.test(fetchAuditEntriesForMonth.toString());
+    return o;
   });
+  ok(r.snapSaved, 'exporting keeps a copy of the file');
+  ok(r.sameAsFile, 'the kept copy is exactly the downloaded file (' + r.meta + ')');
+  ok(r.parsedKeepsQuotes && r.parsedKeepsNewline && r.fileLines === 2, 'the file reads back correctly (quotes, commas and line breaks inside a cell): ' + r.fileLines + ' lines');
   ok(r.hiddenForBilling, 'the panel is hidden for a non-admin');
-  ok(r.shown && r.tr.length === 2 && /Amanda/.test(r.tr[0]) && /Final QC pass/.test(r.tr[0]) && /READY/.test(r.tr[0]) && /SoftWave_Accounting_x\.csv/.test(r.tr[0]), 'an admin sees who exported, the range, and the richer line joined on when there is one: ' + (r.tr || []).join(' | '));
-  ok(/not recorded/.test(r.tr[1]), 'an older export that recorded no basis says so');
-  ok(r.lines0 === 2 && r.cellA && r.said && r.sameAsExport, 'View lines rebuilds the lines for that range with the export\'s own row builder (' + r.lines0 + ' lines, the export said 2)');
-  ok(r.old && r.changed === 0, 'an older export lets the date basis and status be chosen (no lines match that day with those settings)');
-  ok(r.writes === 0 && r.downloads === 0, 'nothing is written and nothing is downloaded');
+  ok(r.rows.length === 1 && /Amanda/.test(r.rows[0]) && /View exported file/.test(r.rows[0]), 'Isaac sees Amanda\'s export with View exported file: ' + (r.rows || []).join(' | '));
+  ok(r.opened && r.shownLines === 2 && r.headerCols > 25, 'View exported file shows the exact lines and columns that were exported (' + r.shownLines + ' lines, ' + r.headerCols + ' columns)');
+  ok(r.readOnly && r.downloads === 1, 'looking at it writes nothing and downloads nothing (the one download is Amanda\'s own export)');
+  ok(r.auditSrc, 'the Audit Log screen and its exports leave the file copies out');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });
