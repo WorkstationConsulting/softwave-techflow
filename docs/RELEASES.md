@@ -76,6 +76,19 @@ Visual package: top navigation with a More menu, Stats tiles, Active Jobs card l
 Functional package from Isaac's calls (billing behaviour unchanged): Important List reason-first intake, assign and priority change, Awaiting Original Return, recharge sheet rules, KPI range, audit clinic, accounting export writes an Audit Log line, record summary before Transfer to Final QC, check-in desk and duties fallback. Ad-Hoc Return to Stock guard (canDoReturnToStock) included. Deployment dpl_4YbrgDn4EWi3h2cF4JqksaTqBvQ8, file sha 955c1887c922; previous (rollback) dpl_D2KfStHCEWFzjMcZ7G2XTzhKnE7b. verify_static: no database writes or RPCs added. Scripts: tools/deploy/make_functional_package.js, hunk_patch.js, deploy_prod_20261117b.js, rollback_prod_20261117b.js.
 Deliberately NOT shipped (staging only): compact Client History, update watcher, staging trace, serial-type prompt, tech-note author tagging, wait-delete choice, Taylor "Edit replaces Grab", carts switch and green Transfer button, the Edit link on saved Awaiting rows, unknown-replacement logging changes. Migration 97 (duties) still not applied.
 
+## 2026-11-19b
+
+Pushed with Tobiloba's go ("i give you the go ahead to push live"). Deployment dpl_DZxd3GyvUJxaXiee3spDBiUEuJis, file sha 274144e61ede; previous (rollback) dpl_72s5s55aQfBRdvxDbTHnixQFiZNL (file 32e1164b0d34). Scripts: tools/deploy/make_prod_20261119b.js (base commit 69a7c5f), deploy_prod_20261119b.js, rollback_prod_20261119b.js.
+
+What changed: Final QC asks for Electrical Safety on a replacement made from a TRT Stock refurb and writes it to the stock unit's own recharge sheet (backfilled onto an existing sheet, or a new one under TRT Stock with the refurbing technician's initials); Recharge/DHR Required reads Yes for it; Important List handled history has a drop-down per day; My History hides an old replacement serial on a unit's own stock job; check-in warns when a unit passed Final QC but was never confirmed shipped (confirm to carry on, note added to the check-in, audit entry); every accounting export now keeps an exact copy (audit line "Accounting export snapshot", left out of the Audit Log screen and its exports) and the "Amanda export" section of the Billing Log shows and downloads them, for one person only.
+
+Amanda export is switched on per person by a hidden entry in user_tab_access.extra_tabs ("amanda_exports"). It is not a column in Who sees which tabs, not in that screen's download and not in its change-log line. It is NOT switched on for anyone yet: run the UPDATE in the reply to Tobiloba to give it to Isaac.
+
+Not shipped (still staging only): carts switch and green Transfer, Waiting list delete choice, Edit link on Awaiting rows, update watcher, staging trace, part filter, grouped Service History, Add to Important in Client History, serial-type prompt, tech-note author tagging.
+
+Checks on the patched file: edit list proved byte for byte on the old build; verify_static and verify_browser pass; ESLint identical to live (no-undef zero); click audit only the three Recharge compliance buttons that already fail on live; new tests pass on the patched file and on the live file after the deploy. New database writes use tables and calls the app already used: an audit line per export (copy of the file), and recharge_generations insert/update for the TRT Stock unit at Final QC.
+
+
 ## 2026-11-19a
 
 Pushed with Tobiloba's go ("push these changes"). Deployment dpl_72s5s55aQfBRdvxDbTHnixQFiZNL, file sha 32e1164b0d34; previous (rollback) dpl_o4TejyYte54VkUQPWQTDZysR8mgm (file 63a5f56aecfa). Scripts: tools/deploy/make_prod_20261119a.js (base commit 1b7be33), deploy_prod_20261119a.js, rollback_prod_20261119a.js.
