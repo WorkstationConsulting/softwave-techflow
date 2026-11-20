@@ -17922,6 +17922,11 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   const w = document.getElementById('jw-'+id)?.value||'';
   const wu = w.toUpperCase();
   if (wu === 'RETURN TO STOCK' && !canDoReturnToStock()) { toast(RTS_TECH_BLOCK_MSG, 7000); return; }
+  // Isaac 2026-11-20: a pressure sensor with oil is a repair, so the work cannot be saved as a plain REFURB with that part chosen.
+  if (markDone && wu === 'REFURB' && OIL_SENSOR_TAG.test(getRepairTags('jp-'+id))) {
+    toast('A pressure sensor with oil is a repair as well as a refurb: choose Repair + Refurb, not Refurb.');
+    return;
+  }
   const replSn = document.getElementById('jrsn-'+id)?.value.trim()||'';
   let replType = document.getElementById('jrat-'+id)?.value||'';
   // The replacement unit's App Type is not asked for on a stock return, but the server only claims/links the replacement
@@ -19085,6 +19090,10 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
 
   const quElPosVal = document.getElementById('quElPos')?.value.trim() || '';
   if (markDone && ['REFURB','REPAIR-REFURB'].includes(w) && !quElPosVal) { toast('El_Pos is required for a Refurb before it goes to Final QC (it prints on the Recharge Sheet).'); document.getElementById('quElPos')?.focus(); return; }
+  if (markDone && w === 'REFURB' && OIL_SENSOR_TAG.test(getRepairTags('quPartsTags'))) {   // Isaac 2026-11-20: same rule as the Active Jobs card
+    toast('A pressure sensor with oil is a repair as well as a refurb: choose Repair + Refurb, not Refurb.');
+    return;
+  }
   const providerLink = document.getElementById('quProviderLink')?.value.trim()||'';
   if (markDone && !providerLink && !skipProviderCheck) {
     openNoProviderFormConfirm(id, sr?.app_sn||'', () => saveQuickUpdate(markDone, true));
@@ -21617,6 +21626,10 @@ async function renderReplacedStockTab() {
 }
 // Isaac 2026-11-19: a unit that passed Final QC for a clinic but was never confirmed shipped (so it never left) and is now being checked in again. Whoever checks it in is told, can carry on only by confirming,
 // and the check-in note says so, so the billing line and the export carry it. Nothing about the clinic's record or its billing is changed here.
+// Isaac 2026-11-20: a Return to Stock check-in with no clinic typed is usually a unit back from MTS; it should say "From MTS" (the export showed Unknown). Asked once; cancelling leaves the origin blank as before.
+function rtsFromMtsAsk() {
+  return confirm('No clinic was typed.\n\nIs this unit back from MTS?\n\nOK records it as "From MTS". Cancel leaves the origin blank.');
+}
 function passedNotShippedInfo(sn) {
   const s = String(sn || '').trim().toUpperCase(); if (!s) return null;
   const mine = (APP.data.service || []).filter(r => r && historyIsLive(r) && ((r.app_sn || '').trim().toUpperCase() === s || (r.replacement_sn || '').trim().toUpperCase() === s));
@@ -21686,7 +21699,8 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
   }
   const pns = sn ? passedNotShippedAsk(sn) : null; if (pns === 'cancel') return;
   const ciClinicTyped = document.getElementById('ciClinic').value.trim();
-  const rtsNoOrigin = dest === 'rts' && (!ciClinicTyped || clinicIsTrtStock(ciClinicTyped));
+  const fromMts = dest === 'rts' && (!ciClinicTyped || clinicIsTrtStock(ciClinicTyped)) && rtsFromMtsAsk();
+  const rtsNoOrigin = dest === 'rts' && !fromMts && (!ciClinicTyped || clinicIsTrtStock(ciClinicTyped));
   const btns = ['ciSubmitBtn','ciBtnOoo','ciBtnRts','ciBtnSorting','ciBtnCreditHold'].map(id => document.getElementById(id));
   if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the buttons submits the same form
   btns.forEach(b => { if (b) b.disabled = true; });
@@ -21695,7 +21709,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
   if (clickedBtn) clickedBtn.textContent = 'Checking in…';
   try {
     const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ciSwid').value.trim(),
-      clinic:document.getElementById('ciClinic').value.trim(),
+      clinic: fromMts ? 'MTS' : document.getElementById('ciClinic').value.trim(),
       app_type: appType,
       doctor, email,
       priority: clinicIsTrtStock(document.getElementById('ciClinic').value) ? 'N/A' : document.getElementById('ciPrio').value, // Isaac 2026-11-09: every TRT Stock unit is N/A for shipping priority, set automatically.
@@ -22193,6 +22207,8 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
     if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckInMyWork(dest, true)); return; }
   }
   const pns = sn ? passedNotShippedAsk(sn) : null; if (pns === 'cancel') return;
+  const mwClinicTyped = document.getElementById('mwCiClinic').value.trim();
+  const fromMts = dest === 'rts' && (!mwClinicTyped || clinicIsTrtStock(mwClinicTyped)) && rtsFromMtsAsk();
   const btns = ['mwCiSubmitBtn','mwCiBtnOoo','mwCiBtnRts','mwCiBtnSorting','mwCiBtnCreditHold'].map(id => document.getElementById(id));
   if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the buttons submits the same form
   btns.forEach(b => { if (b) b.disabled = true; });
@@ -22201,7 +22217,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
   if (clickedBtn) clickedBtn.textContent = 'Checking in…';
   try {
     const result = await api('check_in', {app_sn:sn, swid:document.getElementById('mwCiSwid').value.trim(),
-      clinic:document.getElementById('mwCiClinic').value.trim(),
+      clinic: fromMts ? 'MTS' : document.getElementById('mwCiClinic').value.trim(),
       app_type: appType,
       doctor, email,
       priority: clinicIsTrtStock(document.getElementById('mwCiClinic').value) ? 'N/A' : document.getElementById('mwCiPrio').value, // Isaac 2026-11-09: every TRT Stock unit is N/A for shipping priority, set automatically.
