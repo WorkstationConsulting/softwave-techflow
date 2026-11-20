@@ -5889,8 +5889,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           <div class="modal-hd"><div class="modal-title">TechFlow FAQ</div><button class="close-btn" onclick="closeModal('faqModal')">✕</button></div>
           <div class="modal-body" style="max-height:70vh;overflow:auto;font-size:13px;line-height:1.55">
             <div style="font-weight:700;color:var(--navy);margin:2px 0 6px">Service Completion</div>
-            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Waiting on Carts:</b> Use for regular completed service jobs. Place the applicator on the Waiting on Carts rack for the person responsible for adding carts.</div>
-            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Transfer to Final:</b> Use for important service jobs only. The technician must personally place the completed applicator on the Final QC rack.</div>
+                        <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Transfer to Final:</b> Use for important service jobs only. The technician must personally place the completed applicator on the Final QC rack.</div>
             <div style="font-weight:700;color:var(--navy);margin:14px 0 6px">TRT Stock Outcomes</div>
             <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Service Complete &ndash; Back to Stock:</b> Select when the applicator is fully serviced, has no issues, and is 100% ready for replacement use.</div>
             <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Waiting for Parts from MTS &ndash; Back to Stock:</b> Select when the applicator is faulty, incomplete, or cannot be repaired due to missing parts or recurring issues. It moves to Needs Work/Review, and your technician notes appear in red for visibility.</div>
@@ -11225,9 +11224,10 @@ function buildNav() {
   const cartsNavItem = { id: 'cartsnav', icon: 'truck', label: 'Waiting on Carts', action: () => { goTo('mywork'); setTimeout(() => { const el = document.getElementById('stabCarts'); if (el) { el.style.display = ''; openMwTab('stabCarts', 'sub-carts'); renderCartsTab(); } }, 60); } };
   // Isaac 2026-10-19: "Replacements" in the sidebar, under Waiting on Carts. It opens My Work on Active Jobs, scrolled to My Replacements and the other techs' drop-down.
   const replNavItem = { id: 'replnav', icon: 'swap', label: 'Waiting on Replacements', action: () => { goTo('mywork'); setTimeout(() => { openMwTab('stabActive', 'sub-active'); try { renderWaitingReplacement(); } catch (e) {} const t = document.getElementById('waitingReplacementSection'), o = document.getElementById('otherWaitingSection'); const el = (t && t.style.display !== 'none') ? t : o; if (el && el.style.display !== 'none') el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else toast('Nothing is waiting for a replacement right now.'); }, 80); } };
+  const navExtra = cartsListViewer() ? [cartsNavItem, replNavItem] : [replNavItem];   // Waiting on Carts is only for admins and Final QC now
   sections = sections.some(sec => sec.section === 'WORKFLOW')
-    ? sections.map(sec => sec.section === 'WORKFLOW' ? { ...sec, items: [...sec.items, cartsNavItem, replNavItem] } : sec)
-    : [...sections, { section: 'WORKFLOW', items: [cartsNavItem, replNavItem] }];
+    ? sections.map(sec => sec.section === 'WORKFLOW' ? { ...sec, items: [...sec.items, ...navExtra] } : sec)
+    : [...sections, { section: 'WORKFLOW', items: navExtra }];
   sections = applyTabAccess(sections, APP.session.user_id);
   nav.innerHTML = '';
   sections.forEach(sec => {
@@ -15859,10 +15859,12 @@ function cartsAvgWaitMs() {
 }
 function toggleCartRow(id, on) { if (on) cartsSel.add(id); else cartsSel.delete(id); renderCartsTab(); }
 function toggleCartsAll(on) { cartsWaitingRows().forEach(r => { if (on) cartsSel.add(r.request_id); else cartsSel.delete(r.request_id); }); renderCartsTab(); }
+// Who may still see the Waiting on Carts list while it is cleared out (Isaac 2026-11-19): admins and Final QC, so a technician never meets a Waiting on Carts name and thinks a job can go there.
+function cartsListViewer() { return !!APP.session && (APP.session.role === 'admin' || (typeof canFinalQC === 'function' && canFinalQC())); }
 function renderCartsTab() {
   const tab = document.getElementById('stabCarts'); if (!tab) return;
-  const ready = cartsReady(), rows = cartsWaitingRows();
-  tab.style.display = (ready || rows.length) ? '' : 'none';
+  const rows = cartsWaitingRows();
+  tab.style.display = (cartsListViewer() && rows.length) ? '' : 'none';
   const badge = document.getElementById('cartsTabCount'); if (badge) badge.textContent = rows.length;
   const body = document.getElementById('cartsTabBody'); if (!body) return;
   [...cartsSel].forEach(id => { if (!rows.some(r => r.request_id === id)) cartsSel.delete(id); });
@@ -17396,7 +17398,7 @@ async function renderActiveJobs() {
               const isFinalQcBtn = btnText === 'Transfer to Final QC →' || (isTrtStockRow && isReplacementOut && !isInternalComplete && !isRtsComplete && !toBacklog);
               // Isaac 2026-11-09: the 'Overnight only' rule is removed; a TRT Stock unit going out can be sent to Final QC at any priority.
               // Isaac 2026-11-09 (call): TRT Stock jobs get ONE button. The Outcome picks what it does (Waiting on Parts from MTS turns it into the Needs Work button, see onInlineWorkChange), so the separate blue shortcut is gone.
-              const cartsBtn = `<button type="button" class="inline-done inline-carts" id="jcarts-${r.request_id}" style="${showCarts ? '' : 'display:none;'}margin-bottom:8px;background:#1f8a4c;color:#fff;border:1px solid #1f8a4c" onclick="confirmWaitingOnCarts('${r.request_id}')">Service completed: waiting on carts</button>`;
+              const cartsBtn = cartsSendOn() ? `<button type="button" class="inline-done inline-carts" id="jcarts-${r.request_id}" style="${showCarts ? '' : 'display:none;'}margin-bottom:8px;background:#1f8a4c;color:#fff;border:1px solid #1f8a4c" onclick="confirmWaitingOnCarts('${r.request_id}')">Service completed: waiting on carts</button>` : '';   // not even a hidden button while sending to carts is switched off (Isaac 2026-11-19)
               const doneStyle = isFinalQcBtn ? ' style="background:#1f8a4c;border-color:#1f8a4c;color:#fff"' : '';   // green (Isaac 2026-11-14)
               return `${cartsBtn}<button class="inline-done" id="jdone-${r.request_id}"${doneStyle} onclick="${btnClick}">${btnText}</button>
             <div class="inline-done-label" id="jdoneLabel-${r.request_id}">${labelText}</div>`;
