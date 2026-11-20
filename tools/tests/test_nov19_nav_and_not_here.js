@@ -21,17 +21,17 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     sb.from = () => { const q = new Proxy({}, { get: (_, k) => k === 'then' ? (res) => res({ data: rows, error: null }) : () => q }); return q; };
     await renderReplacedStockTab();
     o.nh = document.getElementById('notHereBody').innerText.replace(/\s+/g, ' '); o.rest = document.getElementById('replacedStockBody').innerText.replace(/\s+/g, ' ');
-    o.nhCount = document.getElementById('notHereCount').textContent; o.restCount = document.getElementById('replacedStockCount').textContent;
+    o.restTitle = document.querySelector('#replacedStockPanel .p-title').textContent; o.nhHidden = document.getElementById('notHerePanel').style.display === 'none'; o.nhCount = (document.getElementById('notHereCount')||{}).textContent; o.restCount = document.getElementById('replacedStockCount').textContent;
     return o;
   });
   ok(r.nav.admin.join() === 'OPERATIONS' && r.nav.billing.join() === 'OPERATIONS' && r.nav.cs.join() === 'OPERATIONS', 'Important List is under Operations for admin, billing and customer service: ' + JSON.stringify(r.nav));
   ok(!(r.empty || []).length, 'no side-menu section is left empty: ' + (r.empty || []).join());
   ok(r.rtsIdx > r.checkIdx && r.rtsIdx < r.total - 3, 'Return to Stock tab is no longer last (position ' + (r.rtsIdx + 1) + ' of ' + r.total + ')');
-  ok(/OP155009101/.test(r.nh) && /Clinic Alpha/.test(r.nh), 'a replacement-for-app-not-here job with no row yet is listed in its own section (original blank)');
-  ok(/OP155009102/.test(r.nh), 'a recorded row linked to a not-here job with the original still blank is in the section');
-  ok(!/OP155009777|OP155009103/.test(r.nh), 'a Taylor check-in row and a plain replacement are not in the not-here section');
-  ok(/OP155009777/.test(r.rest) && /OP155009103/.test(r.rest) && !/OP155009101|OP155009102/.test(r.rest), 'Awaiting Original Return keeps its own rows and no longer repeats the not-here ones');
-  ok(r.nhCount === '2' && r.restCount === '2', 'counts match: ' + r.nhCount + ' / ' + r.restCount);
+  // 2026-11-20 (Isaac): one list again, titled Awaiting Original Return - Replacement for App Not Here, because the original serials are not all known
+  ok(/OP155009101/.test(r.rest) && /Clinic Alpha/.test(r.rest) && /OP155009102/.test(r.rest), 'the replacements for apps not here are in the one Awaiting Original Return list (original blank)');
+  ok(/OP155009777/.test(r.rest) && /OP155009103/.test(r.rest), 'the Taylor check-in rows and the other rows are in the same list');
+  ok(r.restCount === '4', 'one count for the whole list: ' + r.restCount);
+  ok(/Replacement for App Not Here/.test(r.restTitle) && r.nhHidden, 'the list is titled Awaiting Original Return - Replacement for App Not Here and the separate section is hidden: ' + r.restTitle);
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

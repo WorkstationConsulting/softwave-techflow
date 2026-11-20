@@ -4382,7 +4382,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Replacement</th><th>Reported shock</th><th>Actual shock *</th><th>Provider sheet link</th><th></th></tr></thead><tbody id="rtsBillBody"></tbody></table></div>
           </div>
-          <div class="panel" style="margin-top:14px" id="notHerePanel">
+          <div class="panel" style="margin-top:14px;display:none" id="notHerePanel">
             <div class="p-hd">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Replacements for apps not here</span><span class="p-meta">We sent a replacement; the clinic's original unit has not come in yet</span><span class="p-meta" style="flex-basis:100%">Every job finished as Replacement for App Not Here waits here. The original serial stays blank until Taylor types the one the clinic sends back. Nothing here changes billing.</span><span class="p-meta mono" style="font-size:11px" id="notHereCount">—</span></div>
             </div>
@@ -4390,7 +4390,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           </div>
           <div class="panel" style="margin-top:14px" id="replacedStockPanel">
             <div class="p-hd">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Awaiting Original Return</span><span class="p-meta">Replacement issued; original applicator not yet received. Units Taylor already checked in are in Return to Stock history, with the replacement shown there.</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Awaiting Original Return – Replacement for App Not Here</span><span class="p-meta">Replacement issued; original applicator not yet received. Units Taylor already checked in are in Return to Stock history, with the replacement shown there.</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
               <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
@@ -21618,11 +21618,10 @@ async function renderReplacedStockTab() {
   const isNotHere = r => r._derived || (r.request_id && nhJobs.has(r.request_id) && !r.received_serial);
   const histIds = new Set(rtsHistoryAllRows().slice(0, 100).map(x => x.request_id));   // only units still listed as Return to Stock leave this list; a unit worked or sent out since stays here too   // a unit already in Return to Stock history (with its Replaced by) is not repeated here
   const nhRows = rows.filter(isNotHere), restRows = rows.filter(r => !isNotHere(r) && !(r.request_id && histIds.has(r.request_id)));
-  const nhBody = document.getElementById('notHereBody'), nhCount = document.getElementById('notHereCount');
-  if (nhBody) nhBody.innerHTML = nhRows.length ? nhRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">No replacement is waiting on an original</td></tr>';
-  if (nhCount) nhCount.textContent = String(nhRows.length);
-  body.innerHTML = restRows.length ? restRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
-  if (countEl) countEl.textContent = String(restRows.length);
+  // one list: the replacements for apps not here and the other awaiting rows together (Isaac 2026-11-20: the original serials are not all known, so they are not split)
+  const awaitingRows = nhRows.concat(restRows).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  body.innerHTML = awaitingRows.length ? awaitingRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
+  if (countEl) countEl.textContent = String(awaitingRows.length);
 }
 // Isaac 2026-11-19: a unit that passed Final QC for a clinic but was never confirmed shipped (so it never left) and is now being checked in again. Whoever checks it in is told, can carry on only by confirming,
 // and the check-in note says so, so the billing line and the export carry it. Nothing about the clinic's record or its billing is changed here.
