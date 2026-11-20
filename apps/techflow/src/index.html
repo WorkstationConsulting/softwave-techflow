@@ -5157,6 +5157,10 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
               <th>Date</th><th>Service ID</th><th>SWID</th><th>Clinic</th><th>App SN</th><th>Reported shock</th><th>Actual shock</th><th>Type</th><th>Work</th><th>Tech</th><th>Tracking</th><th></th>
             </tr></thead><tbody id="billingTableBody"></tbody></table></div>
           </div>
+          <div class="panel" id="rtsHistBillingPanel">
+            <div class="p-hd"><span class="p-title">Return to Stock history</span><span class="p-meta">Every unit Taylor returned to stock, and whether it has been billed</span></div>
+            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th><th>Replaced by</th><th>Provider sheet</th></tr></thead><tbody id="rtsHistBodyBilling"></tbody></table></div>
+          </div>
           <div>
             <div class="panel" style="margin-bottom:12px">
               <div class="p-hd"><span class="p-title">Pending Tracking #</span><span class="p-meta warn" id="pendingTrackCount">0</span></div>
@@ -21475,17 +21479,19 @@ function rtsHistoryRowsFull() {
 }
 async function renderRtsHistory() {
   try { await renderReplacedStockTab(); } catch (e) { /* the merged replaced list never breaks Return to Stock */ }
-  const body = document.getElementById('rtsHistBody'); if (!body) return;
+  const body = document.getElementById('rtsHistBody'), body2 = document.getElementById('rtsHistBodyBilling'); if (!body && !body2) return;
+  APP.ui.rtsHistAt = Date.now();
   const rows = rtsHistoryRowsFull().filter(r => rtsMatchesSearch(r, rtsSearchQ())).slice(0, 100);
   const billed = new Set(), billedOn = {};
   // Isaac 2026-11-10: the accounting export dates a line by the day it was BILLED, not the day Taylor checked the unit in, so the history shows both and they can be matched.
   if (rows.length) { try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id,billing_created_at').in('request_id', sl), rows.map(r => r.request_id)); (data || []).forEach(b => { billed.add(b.request_id); billedOn[b.request_id] = nyDateFromTs(b.billing_created_at) || ''; }); } catch (e) {} }
-  body.innerHTML = rows.length ? rows.map(r => {
+  const histHtml = rows.length ? rows.map(r => {
     const from = (r._fromClinic ? escapeHtml(r._fromClinic) : '') || rtsCameFrom(r) || (returnedFromInfo(r) || {}).clinic || '';
     const rpRow = (replacedStockRows || []).find(x => x.request_id === r.request_id), replCell = rpRow ? escapeHtml(rpRow.replaced_by_serial || 'N/A') + (rpRow.replaced_clinic ? ' <span style="color:var(--muted)">(' + escapeHtml(rpRow.replaced_clinic) + ')</span>' : '') : '<span style="color:var(--faint)">—</span>';
-    const state = (billed.has(r.request_id) ? 'Billed' + (billedOn[r.request_id] ? ' on ' + billedOn[r.request_id] : '') : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed')) + (r._later ? '<div class="imp-sub" style="margin-top:2px">Since then: ' + escapeHtml(r._later) + '</div>' : '');
+    const state = (billed.has(r.request_id) ? 'Billed' + (billedOn[r.request_id] ? ' on ' + billedOn[r.request_id] : '') : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed'));
     return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td>' + state + '</td><td>' + replCell + '</td><td onclick="event.stopPropagation()">' + rtsHistLinkCell(r) + '</td></tr>';
   }).join('') : '<tr><td colspan="6" class="empty-state compact">No units have been returned to stock yet</td></tr>';
+  if (body) body.innerHTML = histHtml; if (body2) body2.innerHTML = histHtml;
 }
 async function renderRtsBillTab() {
   renderRtsHistory();
@@ -23530,6 +23536,7 @@ async function renderBilling() {
 }
 
 function renderBillingTable() {
+  if (!APP.ui.rtsHistAt || Date.now() - APP.ui.rtsHistAt > 30000) { APP.ui.rtsHistAt = Date.now(); try { renderRtsHistory(); } catch (e) {} }   // the Return to Stock history under the table (not on every keystroke)
   try { exportViewerInit(); } catch (e) {}
   const q = (document.getElementById('billingSearch')?.value||'').toLowerCase();
   // Bug fix (2026-09-08): this filter predates Phase 5 of the Final
@@ -27526,6 +27533,9 @@ function stockUsedForClinic(r) {
 }
 // A unit Taylor logged as "Returned from MTS", or returned to stock from MTS, that has had no work of its own since (it is still a plain Return to Stock record). Isaac 2026-11-20: these are not billable and Amanda does not
 // need them in the export or the Billing Log; they stay in Taylor's history and in TRT Stock. Once a technician works the unit the record becomes real work and is exported like any other.
+function isUnfinishedStockWork(r) {
+  return !!r && r.billing_type === 'TRT_STOCK_SERVICE' && ['In Progress', 'Checked In', 'Failed QC'].includes(r.status) && String(r.work_done || '').toUpperCase() !== 'RETURN TO STOCK' && String(r.bill_work_done || '').toUpperCase() === 'RETURN TO STOCK';
+}
 function isMtsReturnRecord(r) {
   if (!r || String(r.work_done || '').toUpperCase() !== 'RETURN TO STOCK') return false;
   return /^Returned from MTS/i.test(String(r.check_in_notes || '')) || /Returned to TRT Stock from MTS(?![A-Za-z])/i.test(String(r.tech_notes || ''));
@@ -27748,10 +27758,12 @@ function getAccountingRows(from, to, basis) {
     .filter(r => r.status !== 'Voided' && !isMtsReturnRecord(r))
     .filter(r => { const d = dateOf(r); return (!from || d >= from) && (!to || d <= to); })
     .flatMap(r => {
-      const row = accountingRowFields(r);
-      if (basis === 'qc' && r.billed_date) row.date = r.billed_date;
       const rts = rtsOriginLine(r);
       if (rts && basis === 'qc' && r.billed_date) rts.date = r.billed_date;
+      // a TRT Stock unit that is still being worked (in Active Jobs or the Ready Queue) has no finished service yet: its record carries Taylor's Return to Stock line, so only that line is exported until the work is completed
+      if (isUnfinishedStockWork(r)) return rts ? [rts] : [];
+      const row = accountingRowFields(r);
+      if (basis === 'qc' && r.billed_date) row.date = r.billed_date;
       return rts ? [rts, row] : [row];
     });
 }

@@ -16,9 +16,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     return o;
   });
   ok(r.hist.length === 3, 'all three returns are in the history, including the two whose record was worked or sent out: ' + r.hist.length);
-  ok(r.hist.some(x => /OP155000002/.test(x) && /Live Free Chiro/.test(x) && /Since then: sent out to Advanced Therapy and Performance/.test(x)), 'a returned unit later sent out says so and still names the clinic it came from');
-  ok(r.hist.some(x => /OP155000003/.test(x) && /Orlando Spine/.test(x) && /Since then: worked as REFURB/.test(x)), 'a returned unit later worked says what it became');
-  ok(r.hist.some(x => /OP155000001/.test(x) && !/Since then/.test(x)), 'a unit still listed as Return to Stock reads as before');
+  ok(r.hist.some(x => /OP155000002/.test(x) && /Live Free Chiro/.test(x)) && !r.hist.some(x => /Since then/.test(x)), 'a returned unit that moved on still names the clinic it came from, and there is no Since then text (Isaac 2026-11-20)');
+  ok(r.hist.some(x => /OP155000003/.test(x) && /Orlando Spine/.test(x)), 'a returned unit later worked is still listed with where it came from');
+  ok(r.hist.some(x => /OP155000001/.test(x)), 'a unit still listed as Return to Stock reads as before');
   ok(/OP155000002/.test(r.rest) && /OP155000003/.test(r.rest) && !/OP155000001/.test(r.rest), 'Awaiting Original Return still repeats nothing that is plainly in the history, and still lists the ones that moved on');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
