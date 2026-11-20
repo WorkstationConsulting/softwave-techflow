@@ -28,7 +28,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.cartsBtnHidden === true, 'the "waiting on carts" button is not offered on a job going to Final QC');
   ok(/Transfer to Final QC/.test(r.doneText || '') && /1f8a4c/i.test(r.doneStyle), 'Transfer to Final QC is the one button and it is green: ' + r.doneText + ' | ' + r.doneStyle);
   const src = require('fs').readFileSync(file, 'utf8');
-  ok(/cartsSendOn\(\) && cartsReady\(\)\) \? `<button class="qc-btn" onclick="sendFinalQcToCarts/.test(src) || /cartsSendOn\(\)&&cartsReady\(\)\?`<button class="qc-btn"/.test(src.replace(/\s+/g, '')), 'the Final QC list gates its "send to carts" button on the same switch');
+  ok(/cartsSendOn\(\) && cartsReady\(\)\) \? `<button class="qc-btn" onclick="sendFinalQcToCarts/.test(src) || /cartsSendOn\(\)&&cartsReady\(\)\?`<buttonclass="qc-btn"/.test(src.replace(/\s+/g, '')), 'the Final QC list gates its "send to carts" button on the same switch');
   ok(r.tabFns, 'the Waiting on Carts tab code is still there for jobs already waiting');
   ok(!r.renderErr && errs.length === 0, 'no errors ' + (r.renderErr || '') + errs.slice(0, 2).join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);

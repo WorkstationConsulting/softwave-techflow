@@ -76,6 +76,17 @@ Visual package: top navigation with a More menu, Stats tiles, Active Jobs card l
 Functional package from Isaac's calls (billing behaviour unchanged): Important List reason-first intake, assign and priority change, Awaiting Original Return, recharge sheet rules, KPI range, audit clinic, accounting export writes an Audit Log line, record summary before Transfer to Final QC, check-in desk and duties fallback. Ad-Hoc Return to Stock guard (canDoReturnToStock) included. Deployment dpl_4YbrgDn4EWi3h2cF4JqksaTqBvQ8, file sha 955c1887c922; previous (rollback) dpl_D2KfStHCEWFzjMcZ7G2XTzhKnE7b. verify_static: no database writes or RPCs added. Scripts: tools/deploy/make_functional_package.js, hunk_patch.js, deploy_prod_20261117b.js, rollback_prod_20261117b.js.
 Deliberately NOT shipped (staging only): compact Client History, update watcher, staging trace, serial-type prompt, tech-note author tagging, wait-delete choice, Taylor "Edit replaces Grab", carts switch and green Transfer button, the Edit link on saved Awaiting rows, unknown-replacement logging changes. Migration 97 (duties) still not applied.
 
+## 2026-11-20a
+
+Pushed with Tobiloba's go ("push it live, you have my go ahead"). Deployment dpl_hWTbqprUJ4cRqMv7PgtyipRu3S1G, file sha 75c57d5b90cf; previous (rollback) dpl_DZxd3GyvUJxaXiee3spDBiUEuJis (file 274144e61ede). Scripts: tools/deploy/make_prod_20261120a.js (base commit ef29b05), deploy_prod_20261120a.js, rollback_prod_20261120a.js.
+
+What changed: sending an app to Waiting on Carts is switched off everywhere (Isaac 2026-11-14 and 2026-11-19). The Final QC "Waiting on carts" button and the job card button are gone (the job card one is not in the page at all), the Outcome guide no longer mentions it, and the functions and the two database calls behind them refuse and write nothing. The Waiting on Carts tab and menu item now show only to admins and Final QC, and only while something is waiting, so the tab disappears by itself once Leithan clears the list; units already waiting are untouched (move back and send to Final QC still work). Transfer to Final QC is green (Isaac 2026-11-14). Production had none of the switch before: cartsSendOn was added, and its gates were put into renderActiveJobs, onInlineWorkChange, renderFinalQcList and saveInlineUpdate as literal replacements because those statements carry other held-back features on live.
+
+Not shipped (still staging only): update watcher, staging trace, part filter, grouped Service History, Add to Important in Client History, serial-type prompt, tech-note author tagging, Waiting list delete choice, Edit link on Awaiting rows.
+
+Checks on the patched file: edit list proved on the old build; verify_static and verify_browser pass; ESLint identical to live; click audit only the three Recharge compliance buttons that already fail on live; carts tests pass on the patched file and on the live file after the deploy. No database write added or removed.
+
+
 ## 2026-11-19b
 
 Pushed with Tobiloba's go ("i give you the go ahead to push live"). Deployment dpl_DZxd3GyvUJxaXiee3spDBiUEuJis, file sha 274144e61ede; previous (rollback) dpl_72s5s55aQfBRdvxDbTHnixQFiZNL (file 32e1164b0d34). Scripts: tools/deploy/make_prod_20261119b.js (base commit 69a7c5f), deploy_prod_20261119b.js, rollback_prod_20261119b.js.
