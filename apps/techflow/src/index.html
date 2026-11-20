@@ -21480,7 +21480,7 @@ function rtsHistoryAllRows() {
 // it dropped out (8 of the last 23 returns). Every return that Taylor's check-in logged (clinic_replaced_stock) is now kept, listed with what happened to the record since.
 function rtsHistoryRowsFull() {
   const base = rtsHistoryAllRows(), have = new Set(base.map(r => r.request_id));
-  const extra = (replacedStockRows || []).filter(x => x && x.request_id && x.received_serial && !have.has(x.request_id)).map(x => {
+  const extra = (rtsReplacedRows() || []).filter(x => x && x.request_id && x.received_serial && !have.has(x.request_id)).map(x => {
     const rec = (APP.data.service || []).find(r => r && r.request_id === x.request_id);
     if (rec && !historyIsLive(rec)) return null;
     let later = 'the record is not loaded on this screen';
@@ -21572,6 +21572,7 @@ async function rtsBill(id, inputId, shockId, reportedId) {
   await refreshServiceData(); renderRtsBillTab(); await renderRtsInline();
 }
 let replacedStockRows = [];
+function rtsReplacedRows() { return replacedStockRows; }   // lets the history builder above read the list without using the variable before its declaration
 // A replacement went out for an app that is not here and the clinic's serial is unknown: one list row, received serial blank, linked to the replacement job. Never breaks the save.
 async function logUnknownReplacement(requestId, clinic, replacementSn, expectedSerial) {
   try {
