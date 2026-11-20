@@ -19771,6 +19771,17 @@ function triageActionButtons(requestId, here) {
   return `<div style="display:flex;gap:5px;flex-wrap:wrap">${claim}${holds}</div>`;
 }
 
+// Isaac 2026-11-20: moving a record to TRT Stock from Held Units / Needs Sorting used to leave its clinic name as it was, and the database bills a stocked record under that name. A unit back from MTS has no clinic (it was "Unknown"),
+// so it was billed as a customer service line under Unknown, and that line then stuck when the unit was later worked as stock. A record with no real clinic, or a unit back from MTS, is now named TRT Stock as it moves,
+// so it bills as a TRT Stock line, and the note keeps where it came from. A record that has a real clinic name is left exactly as before.
+function rtsSortStockName(row) {
+  if (!row || clinicIsTrtStock(row.clinic || '')) return {};
+  const unknown = /^\s*(unknown|n\/a|none)?\s*$/i.test(plainText(row.clinic || ''));
+  const fromMts = /^Returned from MTS/i.test(String(row.check_in_notes || ''));
+  if (!unknown && !fromMts) return {};
+  const old = exportCellText(row.tech_notes || '').trim(), note = fromMts ? 'Returned to TRT Stock from MTS' : '';
+  return Object.assign({ clinic_name: 'TRT Stock' }, note && !/Returned to TRT Stock from/i.test(old) ? { tech_notes: old ? old + ' | ' + note : note } : {});
+}
 async function sortTriageRow(requestId, dest) {
   const row = APP.data.service.find(r => r.request_id === requestId);
   if (!row) return;
@@ -19823,7 +19834,7 @@ async function sortTriageRow(requestId, dest) {
   else if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = sorterIsTaylor
     ? { status: 'checked_in', ...unclaimed, work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) }
     : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), pre_grab_status: claimFromStatus, work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
-  else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK', ...deriveWorkPerformedOutcome('RETURN TO STOCK', row.tech_notes) };
+  else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK', ...deriveWorkPerformedOutcome('RETURN TO STOCK', row.tech_notes), ...rtsSortStockName(row) };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
   else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
   else if (dest === 'NEEDS_SORTING') update = { status: 'needs_sorting' };
@@ -23531,7 +23542,7 @@ function renderBillingTable() {
   // billing_entries record, regardless of how it got created, so it
   // catches exactly the cases the two legacy conditions miss without
   // changing what already showed up.
-  const rows = APP.data.service.filter(r => r.qc_final==='pass'||r.status==='Shipped'||billingLineReady(r));
+  const rows = APP.data.service.filter(r => (r.qc_final==='pass'||r.status==='Shipped'||billingLineReady(r)) && !isMtsReturnRecord(r));
   const filtered = q ? rows.filter(r => [r.swid,r.clinic,r.app_sn,r.technician,r.request_id,r.service_display_id].some(v => (v||'').toLowerCase().includes(q))) : rows;
   document.getElementById('billingCount').textContent = filtered.length+' records';
   // A stock unit that went out as a clinic's replacement is billed as TRT Stock work; say so here the same way Client History does.
@@ -27513,11 +27524,20 @@ function stockUsedForClinic(r) {
   if (!r.clinic || clinicIsTrtStock(r.clinic) || returnedUnitBillClinic(r) || rtsCheckInOrigin(r)) return '';
   return r.clinic;
 }
+// A unit Taylor logged as "Returned from MTS", or returned to stock from MTS, that has had no work of its own since (it is still a plain Return to Stock record). Isaac 2026-11-20: these are not billable and Amanda does not
+// need them in the export or the Billing Log; they stay in Taylor's history and in TRT Stock. Once a technician works the unit the record becomes real work and is exported like any other.
+function isMtsReturnRecord(r) {
+  if (!r || String(r.work_done || '').toUpperCase() !== 'RETURN TO STOCK') return false;
+  return /^Returned from MTS/i.test(String(r.check_in_notes || '')) || /Returned to TRT Stock from MTS(?![A-Za-z])/i.test(String(r.tech_notes || ''));
+}
 // Export wording for the Outcome of a TRT Stock service line. A stock unit that was refurbished or cleaned is never a "Return to TRT Stock" for accounting: that wording is only for a unit Taylor checks in and bills from the Return to Stock tab (work done RETURN TO STOCK). Wording only.
 function stockServiceOutcome(r, outcomeLabel) {
   if (r.billing_type !== 'TRT_STOCK_SERVICE' || String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK' || outcomeLabel !== 'Return to TRT Stock') return outcomeLabel;
   const to = stockUsedForClinic(r);
-  return to && r.status === 'Shipped' ? 'TRT Stock unit - sent out to ' + to : 'TRT Stock service complete - back in TRT Stock';
+  if (!(to && r.status === 'Shipped')) return 'TRT Stock service complete - back in TRT Stock';
+  // Isaac 2026-11-20: marked shipped is not shipped. It says sent out only once the shipment is confirmed (on this record, or on the replacement record it went out on).
+  const confirmed = !!r.confirmed_shipped_at || (APP.data.service || []).some(x => x && x.request_id !== r.request_id && x.outgoing_service_job_id === r.request_id && !x.voided && x.confirmed_shipped_at);
+  return confirmed ? 'TRT Stock unit - sent out to ' + to : 'TRT Stock unit - passed, not yet confirmed out to ' + to;
 }
 function accountingRowFields(r) {
   const shockPair = shockPercentPair(r.shock_actual, r.shock_outgoing, r.app_type);   // rows saved before the form added the % sign
@@ -27725,7 +27745,7 @@ function getAccountingRows(from, to, basis) {
     ? r => r.billed_date || ''
     : r => nyDateFromTs(r.work_completed_at) || r.date;
   return APP.data.service
-    .filter(r => r.status !== 'Voided')
+    .filter(r => r.status !== 'Voided' && !isMtsReturnRecord(r))
     .filter(r => { const d = dateOf(r); return (!from || d >= from) && (!to || d <= to); })
     .flatMap(r => {
       const row = accountingRowFields(r);
