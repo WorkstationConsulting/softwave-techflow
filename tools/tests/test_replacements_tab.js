@@ -67,7 +67,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   }, { users });
   await b.close();
   const i = r.sidebar.findIndex(x => /^Waiting on Carts/.test(x)), j = r.sidebar.findIndex(x => /^Waiting on Replacements/.test(x));
-  ok(i >= 0 && j === i + 1, 'LEFT SIDEBAR: "Waiting on Replacements" sits immediately under "Waiting on Carts" (' + r.sidebar.filter(x => /Waiting on Carts|Waiting on Replacements/.test(x)).join(' > ') + ')');
+  // since 2026-11-20 the Waiting on Carts item is only for admins and Final QC, so a technician's menu has Waiting on Replacements and no Waiting on Carts at all
+  ok(j >= 0 && i === -1, 'LEFT SIDEBAR: a technician sees "Waiting on Replacements" and no "Waiting on Carts" (' + r.sidebar.filter(x => /Waiting on Carts|Waiting on Replacements/.test(x)).join(' > ') + ')');
   ok(!r.tabRowHasReplacements, 'it is NOT a tab in the My Work tab row');
   ok(r.sections.mine && r.sections.other && !r.sections.feedPanelInActive, 'My Replacements and the Other Techs drop-down are under My Active Jobs');
   ok(r.afterNav.mywork && r.afterNav.activeOn && r.afterNav.mineShown, 'clicking the sidebar item opens My Work on My Active Jobs, at My Replacements');

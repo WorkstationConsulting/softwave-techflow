@@ -21440,17 +21440,30 @@ function rtsHistoryAllRows() {
   return (APP.data.service || []).filter(r => r && historyIsLive(r) && (r.work_done || '').toUpperCase() === 'RETURN TO STOCK' && clinicIsTrtStock(r.clinic))
     .sort((a, b) => (b.checked_in_at || b.date || '').localeCompare(a.checked_in_at || a.date || ''));
 }
+// Isaac 2026-11-20: a unit returned to stock stayed in the history only while its record still said RETURN TO STOCK under TRT Stock. Once a technician worked that same record (REFURB, REPAIR...) or it went out to a clinic,
+// it dropped out (8 of the last 23 returns). Every return that Taylor's check-in logged (clinic_replaced_stock) is now kept, listed with what happened to the record since.
+function rtsHistoryRowsFull() {
+  const base = rtsHistoryAllRows(), have = new Set(base.map(r => r.request_id));
+  const extra = (replacedStockRows || []).filter(x => x && x.request_id && x.received_serial && !have.has(x.request_id)).map(x => {
+    const rec = (APP.data.service || []).find(r => r && r.request_id === x.request_id);
+    if (rec && !historyIsLive(rec)) return null;
+    let later = 'the record is not loaded on this screen';
+    if (rec) later = (rec.status === 'Shipped' && !clinicIsTrtStock(rec.clinic || '')) ? 'sent out to ' + plainText(rec.clinic) : (String(rec.work_done || '').toUpperCase() ? 'worked as ' + String(rec.work_done).toUpperCase() : 'worked') + ' \u00b7 ' + plainText(rec.status || '');
+    return Object.assign({}, rec || { request_id: x.request_id }, { app_sn: x.received_serial, checked_in_at: x.created_at, date: nyDateFromTs(x.created_at), _later: later, _fromClinic: x.received_from_clinic || '' });
+  }).filter(Boolean);
+  return base.concat(extra).sort((a, b) => (b.checked_in_at || b.date || '').localeCompare(a.checked_in_at || a.date || ''));
+}
 async function renderRtsHistory() {
   try { await renderReplacedStockTab(); } catch (e) { /* the merged replaced list never breaks Return to Stock */ }
   const body = document.getElementById('rtsHistBody'); if (!body) return;
-  const rows = rtsHistoryAllRows().filter(r => rtsMatchesSearch(r, rtsSearchQ())).slice(0, 100);
+  const rows = rtsHistoryRowsFull().filter(r => rtsMatchesSearch(r, rtsSearchQ())).slice(0, 100);
   const billed = new Set(), billedOn = {};
   // Isaac 2026-11-10: the accounting export dates a line by the day it was BILLED, not the day Taylor checked the unit in, so the history shows both and they can be matched.
   if (rows.length) { try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id,billing_created_at').in('request_id', sl), rows.map(r => r.request_id)); (data || []).forEach(b => { billed.add(b.request_id); billedOn[b.request_id] = nyDateFromTs(b.billing_created_at) || ''; }); } catch (e) {} }
   body.innerHTML = rows.length ? rows.map(r => {
-    const from = rtsCameFrom(r) || (returnedFromInfo(r) || {}).clinic || '';
+    const from = (r._fromClinic ? escapeHtml(r._fromClinic) : '') || rtsCameFrom(r) || (returnedFromInfo(r) || {}).clinic || '';
     const rpRow = (replacedStockRows || []).find(x => x.request_id === r.request_id), replCell = rpRow ? escapeHtml(rpRow.replaced_by_serial || 'N/A') + (rpRow.replaced_clinic ? ' <span style="color:var(--muted)">(' + escapeHtml(rpRow.replaced_clinic) + ')</span>' : '') : '<span style="color:var(--faint)">—</span>';
-    const state = billed.has(r.request_id) ? 'Billed' + (billedOn[r.request_id] ? ' on ' + billedOn[r.request_id] : '') : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed');
+    const state = (billed.has(r.request_id) ? 'Billed' + (billedOn[r.request_id] ? ' on ' + billedOn[r.request_id] : '') : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed')) + (r._later ? '<div class="imp-sub" style="margin-top:2px">Since then: ' + escapeHtml(r._later) + '</div>' : '');
     return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td>' + state + '</td><td>' + replCell + '</td><td onclick="event.stopPropagation()">' + rtsHistLinkCell(r) + '</td></tr>';
   }).join('') : '<tr><td colspan="6" class="empty-state compact">No units have been returned to stock yet</td></tr>';
 }
@@ -21594,7 +21607,7 @@ async function renderReplacedStockTab() {
   // Isaac 2026-11-18: jobs sent out as REPLACEMENT FOR APP NOT HERE whose original has not come back are their own section; everything else stays in Awaiting Original Return
   const nhJobs = new Set((APP.data.service || []).filter(x => x && historyIsLive(x) && String(x.work_done || '').toUpperCase() === 'REPLACEMENT FOR APP NOT HERE').map(x => x.request_id));
   const isNotHere = r => r._derived || (r.request_id && nhJobs.has(r.request_id) && !r.received_serial);
-  const histIds = new Set(rtsHistoryAllRows().slice(0, 100).map(x => x.request_id));   // a unit already in Return to Stock history (with its Replaced by) is not repeated here
+  const histIds = new Set(rtsHistoryAllRows().slice(0, 100).map(x => x.request_id));   // only units still listed as Return to Stock leave this list; a unit worked or sent out since stays here too   // a unit already in Return to Stock history (with its Replaced by) is not repeated here
   const nhRows = rows.filter(isNotHere), restRows = rows.filter(r => !isNotHere(r) && !(r.request_id && histIds.has(r.request_id)));
   const nhBody = document.getElementById('notHereBody'), nhCount = document.getElementById('notHereCount');
   if (nhBody) nhBody.innerHTML = nhRows.length ? nhRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">No replacement is waiting on an original</td></tr>';
