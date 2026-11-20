@@ -19778,8 +19778,18 @@ function triageActionButtons(requestId, here) {
 // Isaac 2026-11-20: moving a record to TRT Stock from Held Units / Needs Sorting used to leave its clinic name as it was, and the database bills a stocked record under that name. A unit back from MTS has no clinic (it was "Unknown"),
 // so it was billed as a customer service line under Unknown, and that line then stuck when the unit was later worked as stock. A record with no real clinic, or a unit back from MTS, is now named TRT Stock as it moves,
 // so it bills as a TRT Stock line, and the note keeps where it came from. A record that has a real clinic name is left exactly as before.
-function rtsSortStockName(row) {
+function rtsHasRealClinic(row) {
+  if (!row || clinicIsTrtStock(row.clinic || '')) return false;
+  return !/^\s*(unknown|n\/a|none)?\s*$/i.test(plainText(row.clinic || '')) && !/^Returned from MTS/i.test(String(row.check_in_notes || ''));
+}
+// replacedYes: for a record with a real clinic name, the answer to "has that clinic already been replaced?" (Isaac 2026-11-20): Yes moves it as TRT Stock (renamed, origin kept in the note); No keeps its name.
+function rtsSortStockName(row, replacedYes) {
   if (!row || clinicIsTrtStock(row.clinic || '')) return {};
+  if (rtsHasRealClinic(row)) {
+    if (!replacedYes) return {};
+    const oldN = exportCellText(row.tech_notes || '').trim(), noteN = 'Returned to TRT Stock from ' + plainText(row.clinic);
+    return Object.assign({ clinic_name: 'TRT Stock' }, /Returned to TRT Stock from/i.test(oldN) ? {} : { tech_notes: oldN ? oldN + ' | ' + noteN : noteN });
+  }
   const unknown = /^\s*(unknown|n\/a|none)?\s*$/i.test(plainText(row.clinic || ''));
   const fromMts = /^Returned from MTS/i.test(String(row.check_in_notes || ''));
   if (!unknown && !fromMts) return {};
@@ -19789,6 +19799,8 @@ function rtsSortStockName(row) {
 async function sortTriageRow(requestId, dest) {
   const row = APP.data.service.find(r => r.request_id === requestId);
   if (!row) return;
+  let rtsReplacedYes = false;
+  if (dest === 'RTS' && rtsHasRealClinic(row)) rtsReplacedYes = confirm('Has ' + plainText(row.clinic) + ' already been given a replacement?\n\nOK = Yes, already replaced: this unit goes into TRT Stock.\nCancel = No, it is going back to the same clinic: it keeps its name.');
   let update;
   // Phase 2 (dual-write) of the Work Done schema split -- see
   // deriveWorkPerformedOutcome's own comment. row.tech_notes read from the
@@ -19838,7 +19850,7 @@ async function sortTriageRow(requestId, dest) {
   else if (dest === 'REFURB' || dest === 'REPAIR' || dest === 'REPAIR-REFURB' || dest === 'UPGRADE TO') update = sorterIsTaylor
     ? { status: 'checked_in', ...unclaimed, work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) }
     : { status: 'in_progress', technician: APP.session.user_id, grabbed_at: new Date().toISOString(), pre_grab_status: claimFromStatus, work_done: dest, ...deriveWorkPerformedOutcome(dest, row.tech_notes) };
-  else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK', ...deriveWorkPerformedOutcome('RETURN TO STOCK', row.tech_notes), ...rtsSortStockName(row) };
+  else if (dest === 'RTS') update = { status: 'stocked', work_done: 'RETURN TO STOCK', ...deriveWorkPerformedOutcome('RETURN TO STOCK', row.tech_notes), ...rtsSortStockName(row, rtsReplacedYes) };
   else if (dest === 'OOO') update = { status: 'out_of_order' };
   else if (dest === 'CREDIT_HOLD') update = { status: 'credit_hold' };
   else if (dest === 'NEEDS_SORTING') update = { status: 'needs_sorting' };
@@ -27545,9 +27557,8 @@ function stockServiceOutcome(r, outcomeLabel) {
   if (r.billing_type !== 'TRT_STOCK_SERVICE' || String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK' || outcomeLabel !== 'Return to TRT Stock') return outcomeLabel;
   const to = stockUsedForClinic(r);
   if (!(to && r.status === 'Shipped')) return 'TRT Stock service complete - back in TRT Stock';
-  // Isaac 2026-11-20: marked shipped is not shipped. It says sent out only once the shipment is confirmed (on this record, or on the replacement record it went out on).
-  const confirmed = !!r.confirmed_shipped_at || (APP.data.service || []).some(x => x && x.request_id !== r.request_id && x.outgoing_service_job_id === r.request_id && !x.voided && x.confirmed_shipped_at);
-  return confirmed ? 'TRT Stock unit - sent out to ' + to : 'TRT Stock unit - passed, not yet confirmed out to ' + to;
+  // Isaac 2026-11-20: a stock service line says only TRT Stock (not "sent out to <clinic>", confirmed or not).
+  return 'TRT Stock';
 }
 function accountingRowFields(r) {
   const shockPair = shockPercentPair(r.shock_actual, r.shock_outgoing, r.app_type);   // rows saved before the form added the % sign
@@ -27742,13 +27753,13 @@ const ACCOUNTING_KEYS = [
 // (2026-09-10, Isaac): "billing should be everything Leithan QC'd today."
 // Taylor's Return to Stock check-in is its own line on the export, under the clinic the unit came from, whatever happened to the same record afterwards (Isaac 2026-11-13). The record is one row in the database, so when a technician has since serviced the unit
 // (work done is no longer RETURN TO STOCK) the export adds that line next to the service line. It carries no technician, no shipping and no parts; it is the check-in desk's line. Returns null when the record has no such line.
-function rtsOriginLine(r) {
+function rtsOriginLine(r, allowNoOrigin) {
   if (!r || r.billing_type !== 'TRT_STOCK_SERVICE' || String(r.bill_work_done || '').toUpperCase() !== 'RETURN TO STOCK' || String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK') return null;
   const m = /Came from ([^|]+)/.exec(r.check_in_notes || r.tech_notes || ''); const origin = m ? m[1].trim() : '';
-  if (!origin || clinicIsTrtStock(origin)) return null;
+  if (!allowNoOrigin && (!origin || clinicIsTrtStock(origin))) return null;
   const rr = Object.assign({}, r, { clinic: 'TRT Stock', work_done: 'RETURN TO STOCK', work_performed: null, outcome: null, shipment_context: null, technician: '', shock_reported: escapeHtml(r.bill_reported == null ? '' : r.bill_reported), shock_actual: escapeHtml(r.bill_actual == null ? '' : r.bill_actual), shock_outgoing: '', tracking: '', cartridges_sent: '', cartridges_received: '', parts_replaced: '', replacement_sn: '', destination_clinic_name: '', destination_swid: '', destination_doctor: '', outgoing_service_job_id: '', tech_notes: '' });
   const row = accountingRowFields(rr);
-  return row.clinic === origin || row.clinic === rtsCheckInOrigin(rr) ? row : null;
+  return allowNoOrigin || row.clinic === origin || row.clinic === rtsCheckInOrigin(rr) ? row : null;
 }
 function getAccountingRows(from, to, basis) {
   const dateOf = basis === 'qc'
@@ -27761,7 +27772,7 @@ function getAccountingRows(from, to, basis) {
       const rts = rtsOriginLine(r);
       if (rts && basis === 'qc' && r.billed_date) rts.date = r.billed_date;
       // a TRT Stock unit that is still being worked (in Active Jobs or the Ready Queue) has no finished service yet: its record carries Taylor's Return to Stock line, so only that line is exported until the work is completed
-      if (isUnfinishedStockWork(r)) return rts ? [rts] : [];
+      if (isUnfinishedStockWork(r)) { const own = rts || rtsOriginLine(r, true); if (own && basis === 'qc' && r.billed_date) own.date = r.billed_date; return own ? [own] : []; }
       const row = accountingRowFields(r);
       if (basis === 'qc' && r.billed_date) row.date = r.billed_date;
       return rts ? [rts, row] : [row];

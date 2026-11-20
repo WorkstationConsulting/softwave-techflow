@@ -24,16 +24,16 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     o.unconfirmed = stockLine(false, false); o.confirmedOwn = stockLine(true, false); o.confirmedViaReplacement = stockLine(false, true);
     // sorting to stock
     o.nameUnknown = rtsSortStockName(mtsA); o.nameMts = rtsSortStockName(mk('E', 'OP155000020', 'needs_sorting', 'Unknown', 'CHECKED/CLEANED', { check_in_notes: 'Returned from MTS (repaired).' }));
-    o.nameReal = rtsSortStockName(mk('F', 'OP155000021', 'needs_sorting', 'Real Chiropractic', 'CHECKED/CLEANED', {})); o.nameStock = rtsSortStockName(mtsB);
+    const realRow = mk('F', 'OP155000021', 'needs_sorting', 'Real Chiropractic', 'CHECKED/CLEANED', {}); o.nameReal = rtsSortStockName(realRow, false); o.realYes = rtsSortStockName(realRow, true); o.hasReal = rtsHasRealClinic(realRow); o.hasUnknown = rtsHasRealClinic(mtsA); o.nameStock = rtsSortStockName(mtsB);
     return o;
   });
   ok(JSON.stringify(r.isMts) === '[true,true,false,false]', 'only a plain Return to Stock record with a returned-from-MTS note is treated as an MTS return (not one a tech has worked, not another clinic\'s return): ' + JSON.stringify(r.isMts));
   ok(!r.exportSns.includes('OP155000001') && !r.exportSns.includes('OP155000002') && r.exportSns.includes('OP155000003') && r.exportSns.includes('OP155000004'), 'the export leaves out the MTS returns and keeps everything else: ' + r.exportSns.join(','));
   ok(!r.billErr && !/OP155000001|OP155000002/.test(r.billingSns), 'the Billing Log leaves them out too ' + (r.billErr || ''));
-  ok(/passed, not yet confirmed out to Advanced Therapy/.test(r.unconfirmed), 'a stock unit marked shipped but not confirmed reads passed, not yet confirmed out: ' + r.unconfirmed);
-  ok(/^TRT Stock unit - sent out to Advanced Therapy/.test(r.confirmedOwn) && /^TRT Stock unit - sent out to Advanced Therapy/.test(r.confirmedViaReplacement), 'it reads sent out once the shipment is confirmed, on its own record or on the replacement it went out on');
+  ok(r.unconfirmed === 'TRT Stock', 'a stock service line that went out says only TRT Stock, confirmed or not: ' + r.unconfirmed);
+  ok(r.confirmedOwn === 'TRT Stock' && r.confirmedViaReplacement === 'TRT Stock', 'the same when the shipment is confirmed');
   ok(r.nameUnknown.clinic_name === 'TRT Stock' && /Returned to TRT Stock from MTS/.test(r.nameUnknown.tech_notes || '') && r.nameMts.clinic_name === 'TRT Stock', 'sorting an Unknown / back-from-MTS record to stock names it TRT Stock and notes MTS: ' + JSON.stringify(r.nameUnknown));
-  ok(Object.keys(r.nameReal).length === 0 && Object.keys(r.nameStock).length === 0, 'a record with a real clinic name, or one already named TRT Stock, is left exactly as before');
+  ok(Object.keys(r.nameReal).length === 0 && Object.keys(r.nameStock).length === 0, 'a record with a real clinic name (answer No / not asked), or one already named TRT Stock, keeps its name'); ok(r.realYes.clinic_name === 'TRT Stock' && /Returned to TRT Stock from Real Chiropractic/.test(r.realYes.tech_notes || '') && r.hasReal === true && r.hasUnknown === false, 'a real clinic with the answer Yes (already replaced) moves as TRT Stock and keeps its name in the note: ' + JSON.stringify(r.realYes));
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

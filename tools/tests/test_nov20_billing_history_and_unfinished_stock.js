@@ -13,7 +13,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const working = mk('W', 'OP155002634', 'in_progress', 'TRT Stock', 'REFURB', { check_in_notes: 'Came from Orlando Resorts Spine and Body' });
     const finished = mk('F', 'OP155000777', 'stocked', 'TRT Stock', 'REFURB', { tech_notes: 'Returned to TRT Stock from Some Clinic' });
     const plainRts = mk('P', 'OP155000888', 'stocked', 'TRT Stock', 'RETURN TO STOCK', { tech_notes: 'Returned to TRT Stock from Other Clinic' }, { bill_work_done: 'RETURN TO STOCK' });
-    APP.data.service = [working, finished, plainRts];
+    const noOrigin = mk('N', 'OP155000999', 'in_progress', 'TRT Stock', 'REFURB', {}, {}); APP.data.service = [working, finished, plainRts, noOrigin];
     o.unfinished = [isUnfinishedStockWork(working), isUnfinishedStockWork(finished), isUnfinishedStockWork(plainRts)];
     const rows = getAccountingRows('', '', 'qc'); o.lines = rows.map(x => x.app_sn + '|' + x.work_done + '|' + x.clinic);
     // history under the Billing Log
