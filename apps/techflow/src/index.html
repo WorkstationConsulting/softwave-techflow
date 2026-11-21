@@ -2034,7 +2034,7 @@ canvas { max-width: 100%; }
 /* ── base ── */
 html, body { font-family: var(--font); font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; background: var(--bg); color: var(--text); }
 ::selection { background: var(--navy-s2); }
-input, textarea, select { caret-color: var(--navy); }
+input, textarea, select { caret-color: var(--navy); color: var(--text); }   /* Isaac 2026-11-21: typed text was black on dark backgrounds in some search fields; element-level so any rule that sets its own colour still wins */
 input[type="checkbox"], input[type="radio"], input[type="range"], progress { accent-color: var(--navy); }
 :focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 .mono { letter-spacing: -.01em; }
@@ -3935,7 +3935,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
                renderAnnouncements) -- rendered into activeJobsAnnounceModal
                (see the modal block near announceModal) instead of an
                inline banner here now. -->
-          <div class="sh" style="margin-top:0">Stats · Today</div>
+          <div class="sh" style="margin-top:0;display:flex;align-items:center;gap:10px"><span id="myStatsTitle">Stats · Today</span><span class="unit-toggle" id="myStatsRange" role="group" aria-label="Stats period"><button type="button" class="ut-btn on" data-r="day" onclick="setMyStatsRange('day')">Today</button><button type="button" class="ut-btn" data-r="week" onclick="setMyStatsRange('week')">7 days</button><button type="button" class="ut-btn" data-r="all" onclick="setMyStatsRange('all')">All time</button></span></div>
           <div id="myStats" style="margin-bottom:18px"></div>
           <div class="p-title" style="margin:22px 0 10px;display:flex;align-items:center;gap:8px">Active Jobs <button type="button" class="tb-btn" id="faqBtn" title="What do the outcomes and buttons do?" aria-label="FAQ: how outcomes work" onclick="document.getElementById('faqModal').classList.add('show')" style="height:24px;padding:0 10px 0 4px;border-radius:12px;font-size:12px;font-weight:600;line-height:1;display:inline-flex;align-items:center;gap:6px"><span style="width:16px;height:16px;border-radius:50%;background:var(--navy);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700">?</span>FAQ</button></div>
           <div id="activeJobs"></div>
@@ -4283,7 +4283,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
                 <span class="p-meta">held units · not in the Ready Queue</span>
                 <span class="p-meta mono" style="font-size:11px" id="heldTabCount">—</span>
               </div>
-              <input type="text" id="heldSearch" placeholder="Search held units — serial or clinic…" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:180px">
+              <input type="text" id="heldSearch" placeholder="Search held units — serial or clinic…" oninput="renderHeldTab()" style="padding:6px 10px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:12px;background:var(--panel);outline:none;width:340px;max-width:100%">
               <input type="date" id="heldDateFilter" oninput="renderHeldTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none">
               <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="setDateFilterToday('heldDateFilter','renderHeldTab')">Today</button>
               <button class="tb-btn" style="padding:5px 8px;font-size:11px" onclick="clearDateFilter('heldDateFilter','renderHeldTab')">Clear</button>
@@ -4319,7 +4319,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
                      100% width basis); flex-shrink:0 + white-space:nowrap
                      on the button keeps IT full-size and on one line no
                      matter how much the input compresses. -->
-                <input class="fi" id="mtsReturnSn" placeholder="Scan or type serial to check in from MTS…" style="max-width:180px;min-width:0;flex:1" onkeydown="if(event.key==='Enter')checkInReturnedFromMts()">
+                <input class="fi" id="mtsReturnSn" placeholder="Scan or type serial to check in from MTS…" style="max-width:380px;min-width:0;flex:1" onkeydown="if(event.key==='Enter')checkInReturnedFromMts()">
                 <button class="tb-btn dark" style="flex-shrink:0;white-space:nowrap" onclick="checkInReturnedFromMts()">Check In from MTS →</button>
               </div>
             </div>
@@ -16884,6 +16884,7 @@ function finalQcBoardFirst(rows, rowHtml) {
   const rest = rows.filter(r => !on.includes(r));
   return '<div class="fqc-day" style="border-left:3px solid #1f8a4c"><div class="fqc-day-hd" style="background:rgba(31,138,76,.12)"><span>On the Important board</span><span class="fqc-day-n">' + on.length + '</span></div>' + on.map(rowHtml).join('') + '</div>' + (rest.length ? finalQcGroupedHtml(rest, rowHtml) : '');
 }
+function setMyStatsRange(r) { APP.ui = APP.ui || {}; APP.ui.myStatsRange = r; try { renderActiveJobs(); } catch (e) {} }
 async function renderActiveJobs() {
   if (!APP.session) return;   // the screen can be asked to draw a moment after the person signs out or the session is lost (seen in the error tracker)
   importantRefresh(false);   // the Important list under the jobs; loads on its own and never holds the jobs up
@@ -16904,18 +16905,25 @@ async function renderActiveJobs() {
   const myAllJobs = APP.data.service.filter(r => r.technician===me);
   const shippedJobs = myAllJobs.filter(r => r.status==='Shipped');
   const everFailedJobs = myAllJobs.filter(r => r.qc_final_ever_failed);
+  // Isaac 2026-11-21: the Shipped and Failed tiles can be read for today, the last 7 days or all time (they used to be all time under a "Today" title).
+  const range = (APP.ui && APP.ui.myStatsRange) || 'day', todayStat = nyDateFromTs(new Date().toISOString()), weekAgo = nyDateFromTs(new Date(Date.now() - 6 * 86400000).toISOString());
+  const shipDay = r => r.sent_out_at_raw ? nyDateFromTs(r.sent_out_at_raw) : (r.shipped_date || '');
+  const shippedInRange = range === 'all' ? shippedJobs : shippedJobs.filter(r => { const d = shipDay(r); return range === 'day' ? d === todayStat : d >= weekAgo; });
+  const failedInRange = range === 'day' ? myAllJobs.filter(r => r.qc_final_failed_today) : everFailedJobs;
+  const rangeCap = range === 'day' ? 'today' : range === 'week' ? 'last 7 days' : 'all time';
   const stats = {
-    done: shippedJobs.length,
+    done: shippedInRange.length,
     inProg: active.length,
     pending: pending.length,
-    failed: everFailedJobs.length,
+    failed: failedInRange.length,
   };
   const statTile = (cls, label, value, cap, color) => `<div class="stat-tile ${cls}"><div class="st-label">${label}</div><div class="st-num"${color ? ` style="color:${color}"` : ''}>${value}</div><div class="st-cap">${cap}</div></div>`;
   document.getElementById('myStats').innerHTML =
-    statTile('lead', 'Shipped', stats.done, 'jobs sent out', '') +
+    statTile('lead', 'Shipped', stats.done, 'jobs sent out · ' + rangeCap, '') +
     statTile('', 'In Progress', stats.inProg, 'on your list now', 'var(--warn)') +
     statTile('', 'Pending QC', stats.pending, 'waiting for Final QC', 'var(--navy)') +
-    statTile('', 'Failed', stats.failed, 'sent back by QC', 'var(--danger)');
+    statTile('', 'Failed', stats.failed, 'sent back by QC · ' + (range === 'day' ? 'today' : 'all time'), 'var(--danger)');
+  { const t = document.getElementById('myStatsTitle'); if (t) t.textContent = 'Stats \u00b7 ' + (range === 'day' ? 'Today' : range === 'week' ? 'Last 7 days' : 'All time'); document.querySelectorAll('#myStatsRange button').forEach(b => b.classList.toggle('on', b.dataset.r === range)); }
 
   // First Pass Yield · TODAY (bug fix, 2026-09-13 call -- Isaac: "showing
   // checks and 2 failed when it's supposed to be 0... should reset per day
