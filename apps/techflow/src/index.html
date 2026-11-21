@@ -1954,6 +1954,10 @@ canvas { max-width: 100%; }
 .qi-age { font-weight: 600; }
 .qi-age.warn { color: var(--warning); }
 .qi-age.bad { color: var(--danger); }
+/* Isaac 2026-11-21: the Return to Stock history is compact: tighter rows in a fixed-height scroll area, header stays visible */
+.rts-compact{max-height:360px;overflow-y:auto}
+.rts-compact table th{position:sticky;top:0;background:var(--panel);z-index:1}
+.rts-compact table td,.rts-compact table th{padding-top:5px;padding-bottom:5px;font-size:12px;line-height:1.25}
 </style>
 <style id="design-v2">
 /* ═════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -3869,12 +3873,13 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
         <div class="subtabs">
           <div class="stab on" id="stabReady" onclick="setSub(this,'sub-ready')">Ready Queue <span class="stab-badge" id="readyCount">0</span></div>
           <div class="stab" id="stabActive" onclick="setSub(this,'sub-active')">My Active Jobs <span class="stab-badge" id="activeCount">0</span></div>
+          <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important List</div>
+          <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
+          <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
-          <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
-          <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
-          <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
+          <div class="stab" id="stabReplacedStock" style="display:none" onclick="setSub(this,'sub-replacedstock')">Waiting Return <span class="stab-badge" id="waitingReturnTabCount">0</span></div>
           <!-- Client-requested (2026-09-01 call, per the handbook's own
                "waiting on a replacement" framing): tab display label only
                -- 'Backlog' as a status value/id (stabBacklog, sub-backlog,
@@ -3886,7 +3891,6 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
                Held tab's filter, but she wanted the same standalone visual
                view the other buckets have). Taylor-only, wired in the same
                forEach that hides her other tabs. -->
-          <div class="stab" id="stabReplacedStock" style="display:none" onclick="setSub(this,'sub-replacedstock')">Awaiting Original Return</div>
           <div class="stab" id="stabScrapped" style="display:none" onclick="setSub(this,'sub-scrapped')">Scrapped <span class="stab-badge" id="scrappedTabCount">0</span></div>
           <div class="stab" id="stabCarts" style="display:none" onclick="setSub(this,'sub-carts')">Waiting on Carts <span class="stab-badge" id="cartsTabCount">0</span></div>
           <!-- Client-requested (2026-08-17): "add the confirmed shipped
@@ -4250,11 +4254,6 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
                 <button class="hf-btn" id="myHistFilterCheckedInToday" onclick="setMyHistoryFilter('checked_in_today')">Checked In Today</button>
                 <!-- Item 11: the TRT section's own tabs, scoped to this tech. -->
                 <button class="hf-btn" id="myHistFilterTrtStock" onclick="setMyHistoryFilter('trt_stock')">TRT Stock</button>
-                <button class="hf-btn" id="myHistFilterBacklog" onclick="setMyHistoryFilter('backlog')">Backlog</button>
-                <button class="hf-btn" id="myHistFilterHeldUnits" onclick="setMyHistoryFilter('held_units')">Held Units</button>
-                <button class="hf-btn" id="myHistFilterReturnedFromMts" onclick="setMyHistoryFilter('returned_from_mts')">Returned from MTS</button>
-                <button class="hf-btn" id="myHistFilterCreditHold" onclick="setMyHistoryFilter('credit_hold')">Credit Hold</button>
-                <button class="hf-btn" id="myHistFilterOoo" onclick="setMyHistoryFilter('ooo')">OOO</button>
               </div>
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Clinic</th><th>App SN</th><th>Replacement SN</th><th>Work</th><th>Status</th><th>Checked In</th><th>Last Service</th><th></th></tr></thead><tbody id="myHistoryBody"></tbody></table></div>
@@ -4388,16 +4387,19 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
             </div>
             <div class="tbl-wrap"><table><thead><tr><th>Clinic</th><th>Original serial</th><th>Replacement sent</th><th>Replacement went to</th><th>Done by</th><th>Date</th></tr></thead><tbody id="notHereBody"></tbody></table></div>
           </div>
-          <div class="panel" style="margin-top:14px" id="replacedStockPanel">
-            <div class="p-hd">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Awaiting Original Return – Replacement for App Not Here</span><span class="p-meta">Replacement issued; original applicator not yet received. Units Taylor already checked in are in Return to Stock history, with the replacement shown there.</span><span class="p-meta" style="flex-basis:100%">A blank serial means the clinic got a replacement but we do not know which unit it sent back. When Taylor checks that unit in (Return to Stock, "replaced by" this serial) this row fills itself, and the check-in carries the shock count and the billing.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
-              <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
-            </div>
-            <div class="tbl-wrap"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
+          <div class="panel" style="margin-top:14px" id="rtsHistPanel">
+            <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock history</span><span class="p-meta">the 100 newest · click a row for the details</span></div><input type="text" id="rtsHistSearch" placeholder="Search serial, clinic or replacement…" autocomplete="off" oninput="renderRtsHistory()" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:210px"></div>
+            <div class="tbl-wrap rts-compact"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th><th>Replaced by</th><th>Provider sheet</th></tr></thead><tbody id="rtsHistBody"></tbody></table></div>
           </div>
-          <div class="panel" style="margin-top:14px">
-            <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Return to Stock history</span><span class="p-meta">the 100 newest · click a row for the details</span></div></div>
-            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th><th>Replaced by</th><th>Provider sheet</th></tr></thead><tbody id="rtsHistBody"></tbody></table></div>
+        </div>
+
+        <div class="subview" id="sub-replacedstock">
+          <div class="panel" id="replacedStockPanel">
+            <div class="p-hd" style="cursor:pointer" role="button" tabindex="0" aria-expanded="true" id="replacedStockHd" onclick="toggleWaitingReturn(event)" onkeydown="if(event.key==='Enter'){toggleWaitingReturn(event)}">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title"><span id="waitingReturnArrow" style="display:inline-block;width:14px;color:var(--muted)">▾</span>Waiting Return</span><span class="p-meta">We sent a replacement and the clinic's original unit has not come in yet. Only units still waiting are listed. When Taylor checks the original in, it leaves this list.</span><span class="p-meta mono" style="font-size:11px" id="replacedStockCount">—</span></div>
+              <input type="text" id="replacedStockSearch" placeholder="Search clinic or serial…" oninput="renderReplacedStockTab()" onclick="event.stopPropagation()" style="padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px">
+            </div>
+            <div class="tbl-wrap" id="waitingReturnBody"><table><thead><tr><th>Received from</th><th>Serial received</th><th>Replaced by</th><th>Replacement went to</th><th>Checked in by</th><th>Date</th></tr></thead><tbody id="replacedStockBody"></tbody></table></div>
           </div>
         </div>
 
@@ -5159,7 +5161,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           </div>
           <div class="panel" id="rtsHistBillingPanel">
             <div class="p-hd"><span class="p-title">Return to Stock history</span><span class="p-meta">Every unit Taylor returned to stock, and whether it has been billed</span></div>
-            <div class="tbl-wrap"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th><th>Replaced by</th><th>Provider sheet</th></tr></thead><tbody id="rtsHistBodyBilling"></tbody></table></div>
+            <div class="tbl-wrap rts-compact"><table><thead><tr><th>Serial</th><th>Came from</th><th>Checked in</th><th>Status</th><th>Replaced by</th><th>Provider sheet</th></tr></thead><tbody id="rtsHistBodyBilling"></tbody></table></div>
           </div>
           <div>
             <div class="panel" style="margin-bottom:12px">
@@ -10678,7 +10680,7 @@ function startSession(u, colorIdx=0) {
   // replacement) units. Opened to admin too rather than building a
   // parallel admin-only view.
   const stabBacklogEl = document.getElementById('stabBacklog');
-  if (stabBacklogEl) stabBacklogEl.style.display = (isIntakeDesk(u) || u.role === 'tech' || u.role === 'admin') ? '' : 'none';
+  if (stabBacklogEl) stabBacklogEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';   // Isaac 2026-11-21: plain technicians no longer see Held Units
   const stabScrappedEl = document.getElementById('stabScrapped');
   if (stabScrappedEl) stabScrappedEl.style.display = (isIntakeDesk(u) || u.role === 'tech' || u.role === 'admin') ? '' : 'none';
   // Check-In in My Work stays Taylor-only -- it's a genuine duplicate of
@@ -10688,7 +10690,7 @@ function startSession(u, colorIdx=0) {
   // Taylor-only dedicated Credit Hold tab (2026-09-10 pt 2).
   const stabCreditHoldEl = document.getElementById('stabCreditHold');
   if (stabCreditHoldEl) stabCreditHoldEl.style.display = isIntakeDesk(u) ? '' : 'none';
-  const stabRsEl = document.getElementById('stabReplacedStock'); if (stabRsEl) stabRsEl.style.display = 'none'; // merged into Return to Stock (Isaac 2026-11-06)
+  const stabRsEl = document.getElementById('stabReplacedStock'); if (stabRsEl) stabRsEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';   // Isaac 2026-11-21: Waiting Return is its own tab again, for the check-in desk and admins
   const stabRbEl = document.getElementById('stabRtsBill'); if (stabRbEl) stabRbEl.style.display = (isIntakeDesk(u) || u.role === 'admin') ? '' : 'none';   // admins and the check-in desk see and use the tab
   // Fire-and-forget: captures today's real backlog count for the KPI
   // Dashboard's backlog trend chart. Not gated behind visiting that screen,
@@ -17168,11 +17170,11 @@ async function renderActiveJobs() {
             </div>
             <div class="wip-field">
               <div class="wip-label">Actual Shock Count</div>
-              <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}" oninput="updateShockMatchWarning('jw-${r.request_id}','js-${r.request_id}','jso-${r.request_id}','jshockwarn-${r.request_id}')"></div>
+              <div class="unit-input"><input class="wip-val" id="js-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_actual||''}" oninput="mirrorOutgoingShock('${r.request_id}');updateShockMatchWarning('jw-${r.request_id}','js-${r.request_id}','jso-${r.request_id}','jshockwarn-${r.request_id}')"></div>
             </div>
             <div class="wip-field">
               <div class="wip-label">Outgoing Shock Count</div>
-              <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}" oninput="const rd=document.getElementById('jref110-${r.request_id}'); if(rd) rd.value=this.value; updateShockMatchWarning('jw-${r.request_id}','js-${r.request_id}','jso-${r.request_id}','jshockwarn-${r.request_id}')"></div>
+              <div class="unit-input"><input class="wip-val" id="jso-${r.request_id}" placeholder="e.g. 340,000" value="${r.shock_outgoing||''}" oninput="this.dataset.mirrored='';const rd=document.getElementById('jref110-${r.request_id}'); if(rd) rd.value=this.value; updateShockMatchWarning('jw-${r.request_id}','js-${r.request_id}','jso-${r.request_id}','jshockwarn-${r.request_id}')"></div>
               <div id="jshockwarn-${r.request_id}" style="display:none;margin-top:4px;font-size:11px;color:var(--warning)">⚠ Same as Actual Shock Count — double check this is really what went out on a refurb</div>
             </div>
             <div class="wip-field" id="jelpos-wrap-${r.request_id}" style="display:${needsElPos?'block':'none'}">
@@ -17340,7 +17342,7 @@ async function renderActiveJobs() {
             <div class="inline-done-label" style="visibility:hidden" aria-hidden="true">·</div>
           </div>
           <div class="inline-minor">
-            <button type="button" class="inline-delete-job" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>
+            ${clinicIsTrtStock(r.clinic || '') ? '' : `<button type="button" class="inline-delete-job" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>`}
             <button type="button" class="inline-delete-job" onclick="confirmDeleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job</button>
           </div>
           <div class="inline-done-wrap">
@@ -17582,7 +17584,15 @@ function updateShockMatchWarning(workDoneId, actualId, outgoingId, warnId) {
   const isRefurb = w === 'REFURB' || w === 'REPAIR-REFURB';
   const a = (document.getElementById(actualId)?.value||'').trim();
   const o = (document.getElementById(outgoingId)?.value||'').trim();
-  warnEl.style.display = (isRefurb && a && o && a === o) ? '' : 'none';
+  const oEl = document.getElementById(outgoingId);
+  warnEl.style.display = (isRefurb && a && o && a === o && !(oEl && oEl.dataset.mirrored === '1')) ? '' : 'none';   // an outgoing count that simply follows the actual one is the default, not a mistake
+}
+// Isaac 2026-11-21: the outgoing shock count is the same number as the actual one unless the technician types something else.
+function mirrorOutgoingShock(id) {
+  const a = document.getElementById('js-' + id), o = document.getElementById('jso-' + id); if (!a || !o) return;
+  if (o.value.trim() && o.dataset.mirrored !== '1') return;   // the technician typed their own outgoing count: leave it
+  o.value = a.value; o.dataset.mirrored = a.value.trim() ? '1' : '';
+  const rd = document.getElementById('jref110-' + id); if (rd) rd.value = o.value;
 }
 function autoFillOutgoingShockPct(workDoneVal, appTypeVal, shockOutId) {
   const w = (workDoneVal||'').toUpperCase();
@@ -17590,6 +17600,8 @@ function autoFillOutgoingShockPct(workDoneVal, appTypeVal, shockOutId) {
   const isSSeries = (appTypeVal||'').includes('S');
   const input = document.getElementById(shockOutId);
   if (!input || !isRefurb || isSSeries || input.value.trim()) return;
+  return;   // Isaac 2026-11-21: Outgoing no longer starts at 100%. It follows the Actual Shock Count (mirrorOutgoingShock).
+  // eslint-disable-next-line no-unreachable
   input.value = '100';
   input.placeholder = 'e.g. 42%';
   // The shock unit toggle is shared across Actual+Outgoing as one group
@@ -18369,8 +18381,11 @@ async function executeDeleteActiveJob() {
 // "someone else should take this," where the record itself is still good,
 // just not this tech's anymore. technician:null is the explicit-clear
 // signal 'update_status' needs (see the case's comment).
+// Isaac 2026-11-21: a TRT Stock unit never goes into the Ready Queue (that queue is for clinic units). It goes back to the TRT Stock pile.
+const STOCK_NO_READY_QUEUE_MSG = 'TRT Stock units do not go to the Ready Queue. Finish the work, or put it back in the TRT Stock pile.';
 async function returnToReadyQueue(id, appSn) {
   const rtqRow = (APP.data.service || []).find(r => r.request_id === id);
+  if (rtqRow && clinicIsTrtStock(rtqRow.clinic || '')) { toast(STOCK_NO_READY_QUEUE_MSG, 6000); return; }
   if (rtqRow && rtqRow.status === 'Pending Final QC') { toast((appSn || id) + ' is already in Final QC. It cannot go back to the Ready Queue from here.'); return; }
   if (rtqRow && rtqRow.work_completed_at && !confirm((appSn || id) + ' was already sent to Final QC on ' + nyDateFromTs(rtqRow.work_completed_at) + '.\n\nReturning it to the Ready Queue resets it, and it drops out of the Final QC list even if the unit is on Leithan\u2019s rack.\n\nIf it still needs Final QC, press Cancel and use Transfer to Final QC instead.\n\nReturn it to the Ready Queue anyway?')) return;
   if (!confirm(`Return ${appSn||id} to the Ready Queue?\n\nIt'll be unclaimed and back up for anyone to grab, including you.`)) return;
@@ -19994,6 +20009,7 @@ async function putBackActiveJob(id) {
   const row = APP.data.service.find(r => r.request_id === id);
   if (!row) return;
   const target = row.pre_grab_status || 'checked_in';
+  if (target === 'checked_in' && clinicIsTrtStock(row.clinic || '')) { toast(STOCK_NO_READY_QUEUE_MSG, 6000); return; }
   // A unit whose service was already finished keeps the technician who finished it (Lookup shows who did the last service).
   const keepTech = row.work_completed_at ? await lastServiceTechId(id) : null;
   const { data: moved, error } = await withRetry(() => sb.from('service_requests')
@@ -20509,7 +20525,7 @@ function renderMyHistory() {
     // specific case) -- shown with a clear FAILED badge and a real button
     // to jump straight to it in Active Jobs, below.
     cap = 30;
-    h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass'||(r.status==='In Progress'&&r.qc_final==='fail')));
+    h = APP.data.service.filter(r => r.technician===me && (r.status==='Shipped'||r.status==='Pending Final QC'||r.qc_final==='pass'||(r.status==='In Progress'&&r.qc_final==='fail')||(r.status==='TRT Stock'&&clinicIsTrtStock(r.clinic||'')&&String(r.work_done||'').toUpperCase()!=='RETURN TO STOCK'&&!r.voided)));
   }
   // Client-requested (2026-08-24): serial search on every list screen.
   const myHistQ = (document.getElementById('myHistorySearch')?.value||'').trim().toLowerCase();
@@ -21485,7 +21501,8 @@ async function renderRtsHistory() {
   try { await renderReplacedStockTab(); } catch (e) { /* the merged replaced list never breaks Return to Stock */ }
   const body = document.getElementById('rtsHistBody'), body2 = document.getElementById('rtsHistBodyBilling'); if (!body && !body2) return;
   APP.ui.rtsHistAt = Date.now();
-  const rows = rtsHistoryRowsFull().filter(r => rtsMatchesSearch(r, rtsSearchQ())).slice(0, 100);
+  const histQ = (document.getElementById('rtsHistSearch')?.value || '').trim();
+  const rows = rtsHistoryRowsFull().filter(r => rtsMatchesSearch(r, rtsSearchQ()) && rtsMatchesSearch(r, histQ)).slice(0, 100);
   const billed = new Set(), billedOn = {};
   // Isaac 2026-11-10: the accounting export dates a line by the day it was BILLED, not the day Taylor checked the unit in, so the history shows both and they can be matched.
   if (rows.length) { try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id,billing_created_at').in('request_id', sl), rows.map(r => r.request_id)); (data || []).forEach(b => { billed.add(b.request_id); billedOn[b.request_id] = nyDateFromTs(b.billing_created_at) || ''; }); } catch (e) {} }
@@ -21625,6 +21642,12 @@ async function saveWaitingOriginalSerial(rid) {
   try { logAudit('work', 'Original serial recorded', 'Original from ' + (w.received_from_clinic || 'clinic') + ' received as ' + v + ' (replaced by ' + w.replaced_by_serial + ')', '', v, APP.session.name); } catch (e) {}
   toast('Saved'); renderReplacedStockTab();
 }
+// Isaac 2026-11-21: Waiting Return is a drop-down so it can be hidden. The search box inside the header does not toggle it.
+function toggleWaitingReturn(ev) {
+  if (ev && ev.target && ev.target.tagName === 'INPUT') return;
+  const b = document.getElementById('waitingReturnBody'), h = document.getElementById('replacedStockHd'), a = document.getElementById('waitingReturnArrow'); if (!b) return;
+  const open = b.style.display === 'none'; b.style.display = open ? '' : 'none'; if (h) h.setAttribute('aria-expanded', open ? 'true' : 'false'); if (a) a.textContent = open ? '\u25be' : '\u25b8';
+}
 async function renderReplacedStockTab() {
   const body = document.getElementById('replacedStockBody'); if (!body) return;
   const q = (document.getElementById('replacedStockSearch')?.value || '').trim().toLowerCase();
@@ -21641,9 +21664,10 @@ async function renderReplacedStockTab() {
   const histIds = new Set(rtsHistoryAllRows().slice(0, 100).map(x => x.request_id));   // only units still listed as Return to Stock leave this list; a unit worked or sent out since stays here too   // a unit already in Return to Stock history (with its Replaced by) is not repeated here
   const nhRows = rows.filter(isNotHere), restRows = rows.filter(r => !isNotHere(r) && !(r.request_id && histIds.has(r.request_id)));
   // one list: the replacements for apps not here and the other awaiting rows together (Isaac 2026-11-20: the original serials are not all known, so they are not split)
-  const awaitingRows = nhRows.concat(restRows).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
-  body.innerHTML = awaitingRows.length ? awaitingRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing recorded yet</td></tr>';
+  const awaitingRows = nhRows.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  body.innerHTML = awaitingRows.length ? awaitingRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing is waiting for an original to come back</td></tr>';
   if (countEl) countEl.textContent = String(awaitingRows.length);
+  const wtc = document.getElementById('waitingReturnTabCount'); if (wtc) wtc.textContent = String(awaitingRows.length);
 }
 // Isaac 2026-11-19: a unit that passed Final QC for a clinic but was never confirmed shipped (so it never left) and is now being checked in again. Whoever checks it in is told, can carry on only by confirming,
 // and the check-in note says so, so the billing line and the export carry it. Nothing about the clinic's record or its billing is changed here.
@@ -24454,9 +24478,8 @@ function initShockUnit(idsCsv, appType) {
   if (!wrap || !ids.length) return;
   const values = ids.map(id => (document.getElementById(id)?.value || '').trim());
   const hasValue = values.some(v => v);
-  const isPct = hasValue
-    ? values.some(v => v.endsWith('%'))
-    : !(appType || '').includes('S');
+  // Isaac 2026-11-21: the blank default is # (the actual number), no longer % for a 100 APP; accounting works out the percentage themselves. A field that already holds a % keeps it.
+  const isPct = hasValue ? values.some(v => v.endsWith('%')) : false;
   ids.forEach(id => { const input = document.getElementById(id); if (input) input.dataset.unit = isPct ? '%' : '#'; });
   wrap.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', isPct ? i === 1 : i === 0));
   ids.forEach(wireShockFieldFormatting);

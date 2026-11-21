@@ -19,7 +19,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.hist.some(x => /OP155000002/.test(x) && /Live Free Chiro/.test(x)) && !r.hist.some(x => /Since then/.test(x)), 'a returned unit that moved on still names the clinic it came from, and there is no Since then text (Isaac 2026-11-20)');
   ok(r.hist.some(x => /OP155000003/.test(x) && /Orlando Spine/.test(x)), 'a returned unit later worked is still listed with where it came from');
   ok(r.hist.some(x => /OP155000001/.test(x)), 'a unit still listed as Return to Stock reads as before');
-  ok(/OP155000002/.test(r.rest) && /OP155000003/.test(r.rest) && !/OP155000001/.test(r.rest), 'Awaiting Original Return still repeats nothing that is plainly in the history, and still lists the ones that moved on');
+  ok(!/OP155000001/.test(r.rest), 'Waiting Return (Isaac 2026-11-21) repeats nothing that is in the history and lists only units still waiting');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

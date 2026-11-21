@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     document.getElementById('loginScreen').style.display = 'none'; document.getElementById('app').classList.add('show'); buildNav();
     const out = {};
     const ids = Array.from(document.querySelectorAll('.stab')).map(x => x.id); const i = (id) => ids.indexOf(id);
-    out.tabs = ['stabHistory', 'stabTrtStock', 'stabBacklog', 'stabRtsBill'].map(i); out.rcAfter = i('stabRcDrafts') > i('stabRtsBill') && i('stabReady') < i('stabHistory');
+    out.tabs = ['stabHistory', 'stabTrtStock', 'stabRtsBill', 'stabBacklog'].map(i); out.rcAfter = i('stabRcDrafts') > i('stabRtsBill') && i('stabReady') < i('stabHistory');
     const s = mapServiceRow({ request_id: 'SW-ZZ01', app_sn: 'OP155S990001', clinic_name: 'TRT Stock', swid: 0, status: 'stocked', work_done: 'CHECKED/CLEANED', app_type: 'OP155S', checked_in_at: '2026-11-05T10:00:00Z', voided: false }, {});
     APP.data.service = [s]; APP.data.stockState = {}; goTo('mywork'); trtStockSubTab = 'all'; renderTrtStockTab();
     const row = document.querySelector('#trtStockList .ready-row'); out.pencils = row ? row.querySelectorAll('button[aria-label="Edit unit details"]').length : -1; out.detailsAndGrab = row ? /Details/.test(row.textContent) && /Grab/.test(row.textContent) : false;
@@ -23,7 +23,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     return out;
   });
   await b.close();
-  ok(r.tabs.every((x, k, a) => x >= 0 && (k === 0 || x > a[k - 1])) && r.rcAfter, 'tab order: My History, then TRT Stock, then Held Units, then Return to Stock: ' + JSON.stringify(r.tabs));
+  ok(r.tabs.every((x, k, a) => x >= 0 && (k === 0 || x > a[k - 1])) && r.rcAfter, 'tab order (Isaac 2026-11-21): My History, TRT Stock, Return to Stock, then Held Units: ' + JSON.stringify(r.tabs));
   ok((r.pencils === 1 || r.pencils === 0) && r.detailsAndGrab, 'a TRT Stock row has ONE edit pencil next to Details (not two): ' + r.pencils);
   ok(r.ws === 'pre-wrap' && r.annH > 40, 'alert text keeps the line breaks and spacing typed in the post box (white-space ' + r.ws + ', height ' + Math.round(r.annH) + ')');
   ok(r.before === false && r.back.on === true && r.back.date === '2026-11-10' && r.back.sid === 'SRV-100' && r.noMove === '2026-11-10', 'a unit that comes back after the install still reads TRUE with the ORIGINAL install date; a row from before the install reads FALSE; a later tick never moves the date');
