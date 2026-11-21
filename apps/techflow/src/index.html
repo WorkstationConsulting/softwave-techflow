@@ -1958,6 +1958,19 @@ canvas { max-width: 100%; }
 .rts-compact{max-height:360px;overflow-y:auto}
 .rts-compact table th{position:sticky;top:0;background:var(--panel);z-index:1}
 .rts-compact table td,.rts-compact table th{padding-top:5px;padding-bottom:5px;font-size:12px;line-height:1.25}
+/* Isaac 2026-11-21: service events as cards that open */
+.mv-now{font-size:12px;color:var(--text2);background:var(--panel);border-radius:var(--r-sm);padding:7px 10px;margin-bottom:8px}
+.mv-card{border:1px solid var(--border);border-radius:var(--r-sm);margin-bottom:6px;background:var(--surface)}
+.mv-card>summary{display:flex;align-items:center;gap:10px;padding:8px 10px;cursor:pointer;list-style:none;font-size:12px}
+.mv-card>summary::-webkit-details-marker{display:none}
+.mv-card>summary::before{content:'\\25B8';color:var(--muted);width:12px;flex-shrink:0}
+.mv-card[open]>summary::before{content:'\\25BE'}
+.mv-when{font-family:var(--mono);font-size:11px;color:var(--muted);flex-shrink:0;min-width:74px}
+.mv-what{flex:1;min-width:0;font-weight:600;color:var(--text)}
+.mv-badge{flex-shrink:0}
+.mv-body{padding:2px 12px 10px 32px;border-top:1px solid var(--border);font-size:12px}
+.mv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 14px;margin-top:8px}
+.mv-notes{background:var(--panel);padding:7px 9px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-top:8px}
 </style>
 <style id="design-v2">
 /* ═════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -14083,15 +14096,29 @@ function serialLifetimeHtml(sn, own, asRepl) {
   rows.sort((a, b) => (b.at || b.x.checked_in_at || b.x.date || '').localeCompare(a.at || a.x.checked_in_at || a.x.date || ''));
   const app = (APP.data.applicators || []).find(a => a.app_sn && a.app_sn.toUpperCase() === sn);
   const where = app ? historyWhereNow(app) : '';
+  // Isaac 2026-11-21: every service event is its own card you can open (check-in, a technician's service, use as a replacement, shipment), newest first, the newest already open.
+  // The line at the top says in plain words where the unit is now; each card says what happened, who did it and what it led to. Read-only; the audit trail stays underneath.
+  const eventCard = ({ x, role, meta, badge, at }, k) => {
+    const served = (!(x.replacement_sn || '').trim() && !returnedFromInfo(x)) ? replacementJobFor(x, all) : null;
+    const outBadge = served && served.status === 'Shipped' ? '<span class="badge b-shipped">Shipped as a replacement</span>' : (badge || statusBadge(x.status, x));
+    const bill = x.db_billing_status ? (({ CUSTOMER_SERVICE: 'Customer service', CUSTOMER_REPLACEMENT: 'Replacement', CUSTOMER_UPGRADE: 'Upgrade', CUSTOMER_NEW_APP: 'New app', TRT_STOCK_SERVICE: 'TRT Stock' })[x.billing_type] || 'Billed') + ' \u00b7 ' + escapeHtml(String(x.db_billing_status).replace(/_/g, ' ').toLowerCase()) + (x.billed_date ? ' \u00b7 ' + escapeHtml(x.billed_date) : '') : 'Not billed';
+    const fld = (l, v) => v ? '<div><div class="fl">' + l + '</div><div>' + v + '</div></div>' : '';
+    const track = x.tracking || (served && served.tracking) || '';
+    const body = '<div class="mv-grid">'
+      + fld('Done by', escapeHtml(x.technician || '')) + fld('Work', escapeHtml(x.work_done || 'not set'))
+      + fld('Clinic', x.clinic || '') + fld('Checked in', escapeHtml(x.date || ''))
+      + fld('Reported shock count', x.shock_reported || '') + fld('Actual shock count', x.shock_actual || '')
+      + fld('Replacement serial', x.replacement_sn ? '<span class="mono">' + escapeHtml(x.replacement_sn) + '</span>' : (served && served.app_sn ? '<span class="mono">' + escapeHtml(served.app_sn) + '</span>' : ''))
+      + fld('Sent out', escapeHtml(x.shipped_date || (served && served.shipped_date) || '')) + fld('Tracking', track ? '<span class="mono">' + escapeHtml(track) + '</span>' : '')
+      + fld('Billing', bill) + '</div>'
+      + (x.tech_notes ? '<div class="mv-notes"><b>Notes:</b> ' + x.tech_notes + '</div>' : '')
+      + '<button type="button" class="tb-btn" style="margin-top:8px;padding:4px 10px;font-size:11px" onclick="showWorkDoneDetails(\'' + jsAttr(x.request_id) + '\')">Open the full record</button>';
+    return '<details class="mv-card"' + (k === 0 ? ' open' : '') + '><summary><span class="mv-when">' + escapeHtml(nyDateFromTs(at || x.checked_in_at) || x.date || '\u2014') + '</span><span class="mv-what">' + role + '</span><span class="mv-badge">' + outBadge + '</span></summary><div class="mv-body">' + body + '</div></details>';
+  };
   return `<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
-    <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px">Everything recorded for this serial · ${rows.length} record${rows.length === 1 ? '' : 's'}${where ? ' · right now: ' + where : ''}</div>
-    ${rows.map(({ x, role, meta, badge }) => `<div class="ready-row" style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(x.request_id)}')">
-      <div class="rr-body">
-        <div class="rr-name">${role}</div>
-        <div class="rr-meta">${meta || (escapeHtml(x.work_done || 'Work type not set') + ' · ' + escapeHtml(x.date || '—') + ' · ' + escapeHtml(x.request_id))}</div>
-      </div>
-      <div style="flex-shrink:0">${badge || statusBadge(x.status, x)}</div>
-    </div>`).join('')}${serialMoveHistHtml(sn, own, asRepl)}</div>`;
+    <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px">What has happened to this serial \u00b7 ${rows.length} event${rows.length === 1 ? '' : 's'}, newest first</div>
+    ${where ? '<div class="mv-now">Right now: ' + where + '</div>' : ''}
+    ${rows.map((rw, k) => eventCard(Object.assign({ at: rw.at || rw.x.work_completed_at || rw.x.checked_in_at }, rw), k)).join('')}${serialMoveHistHtml(sn, own, asRepl)}</div>`;
 }
 
 // Two data corrections of 2026-11-11 were logged with a bracketed note that names people and the tool. The audit log cannot be edited (the database ignores updates to it), so the screens word that bracket neutrally. The stored entry is untouched.
@@ -14102,8 +14129,8 @@ function serialMoveHistHtml(sn, own, asRepl) {
   const ids = [].concat(own || [], asRepl || []).map(x => x.request_id);
   const elId = 'smh' + Math.random().toString(36).slice(2, 8);
   setTimeout(() => loadMovementHistory(elId, sn, ids), 0);
-  return '<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px"><div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px">Movement history · every step, newest first, and who did it</div>'
-    + '<div id="' + elId + '" style="font-size:12px;color:var(--muted)">Loading…</div></div>';
+  return '<details class="mv-trail" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px"><summary style="font-size:12px;font-weight:700;color:var(--text);cursor:pointer">Audit trail \u00b7 every step, newest first, and who did it</summary>'
+    + '<div id="' + elId + '" style="font-size:12px;color:var(--muted);margin-top:6px">Loading…</div></details>';
 }
 async function loadMovementHistory(elId, sn, ids) {
   const el = document.getElementById(elId); if (!el) return;
