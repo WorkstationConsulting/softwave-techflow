@@ -1971,6 +1971,16 @@ canvas { max-width: 100%; }
 .mv-body{padding:2px 12px 10px 32px;border-top:1px solid var(--border);font-size:12px}
 .mv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 14px;margin-top:8px}
 .mv-notes{background:var(--panel);padding:7px 9px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-top:8px}
+/* Isaac 2026-11-21: the drop-down lists get the app's own look on browsers that support it (Chrome / Edge 135+ on Windows). Older browsers keep the plain list. */
+@supports (appearance: base-select) {
+  select.fi, select.wip-val, .job-inline-update select { appearance: base-select; }
+  select.fi::picker(select), select.wip-val::picker(select), .job-inline-update select::picker(select) { appearance: base-select; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg); padding: 6px; margin-top: 4px; }
+  select.fi option, select.wip-val option, .job-inline-update select option { padding: 9px 12px; border-radius: 8px; font-size: 13.5px; color: var(--text); background: transparent; }
+  select.fi option:hover, select.wip-val option:hover, .job-inline-update select option:hover { background: var(--navy-s); }
+  select.fi option:checked, select.wip-val option:checked, .job-inline-update select option:checked { background: var(--navy-s); font-weight: 600; }
+  select.fi option::checkmark, select.wip-val option::checkmark, .job-inline-update select option::checkmark { content: ''; display: none; }
+  select.fi::picker-icon, select.wip-val::picker-icon, .job-inline-update select::picker-icon { color: var(--muted); }
+}
 </style>
 <style id="design-v2">
 /* ═════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -4495,6 +4505,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
               <button class="primary-action" id="mwCiSubmitBtn" onclick="submitCheckInMyWork('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
               <button class="secondary-action ci-status-btn" id="mwCiBtnOoo" onclick="submitCheckInMyWork('ooo')">Out of Order</button>
               <button class="secondary-action ci-status-btn" id="mwCiBtnRts" onclick="submitCheckInMyWork('rts')">TRT Stock</button>
+              <button class="secondary-action ci-status-btn" id="mwCiBtnFromMts" onclick="submitCheckInMyWork('rts', false, true)" title="A unit back from MTS: it goes to TRT Stock > Needs Work > From MTS and is not billed">From MTS</button>
               <button class="secondary-action ci-status-btn" id="mwCiBtnSorting" onclick="submitCheckInMyWork('needs_sorting')">Check In — Needs Sorting</button>
               <button class="secondary-action ci-status-btn" id="mwCiBtnCreditHold" onclick="submitCheckInMyWork('credit_hold')">Credit Hold</button>
             </div>
@@ -4699,6 +4710,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
             <button class="primary-action" id="ciSubmitBtn" onclick="submitCheckIn('ready')" style="flex:1;min-width:180px">Check In + Mark Ready →</button>
             <button class="secondary-action ci-status-btn" id="ciBtnOoo" onclick="submitCheckIn('ooo')">Out of Order</button>
             <button class="secondary-action ci-status-btn" id="ciBtnRts" onclick="submitCheckIn('rts')">TRT Stock</button>
+            <button class="secondary-action ci-status-btn" id="ciBtnFromMts" onclick="submitCheckIn('rts', false, true)" title="A unit back from MTS: it goes to TRT Stock > Needs Work > From MTS and is not billed">From MTS</button>
             <button class="secondary-action ci-status-btn" id="ciBtnSorting" onclick="submitCheckIn('needs_sorting')">Check In — Needs Sorting</button>
             <button class="secondary-action ci-status-btn" id="ciBtnCreditHold" onclick="submitCheckIn('credit_hold')">Credit Hold</button>
           </div>
@@ -13934,6 +13946,21 @@ function lookupClinicMatches(q) {
     .filter(r => !r.voided && (r.clinic || '').toLowerCase().includes(s))
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 }
+// Isaac 2026-11-21: any serial can be clicked to see its service history (who worked on it last, what they did, the service before that), as cards, without leaving the screen.
+function openSerialHistory(sn) {
+  const u = String(sn || '').trim().toUpperCase(); if (!u) return;
+  const own = APP.data.service.filter(r => historyIsLive(r) && (r.app_sn || '').toUpperCase() === u);
+  const asRepl = APP.data.service.filter(r => historyIsLive(r) && (r.replacement_sn || '').trim().toUpperCase() === u && (r.app_sn || '').toUpperCase() !== u);
+  const old = document.getElementById('serialHistoryBg'); if (old) old.remove();
+  const bg = document.createElement('div'); bg.id = 'serialHistoryBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '940'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true');
+  const body = (own.length || asRepl.length) ? serialLifetimeHtml(u, own, asRepl) : '<div class="empty-state">Nothing is recorded for this serial.</div>';
+  bg.innerHTML = '<div class="modal-card" style="width:640px;max-width:96vw"><div class="modal-hd"><div class="modal-title mono">' + escapeHtml(u) + '</div></div><div class="modal-body" style="max-height:70vh;overflow:auto">' + body + '</div><div class="modal-foot"><button type="button" class="primary-action" id="shClose" style="margin:0;flex:1">Close</button></div></div>';
+  const done = () => { document.removeEventListener('keydown', onKey, true); bg.remove(); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(); } };
+  document.addEventListener('keydown', onKey, true);
+  bg.addEventListener('click', (e) => { if (e.target === bg) done(); });
+  document.body.appendChild(bg); bg.querySelector('#shClose').onclick = done;
+}
 function renderSerialLookupResultFor(query) {
   const resultEl = document.getElementById('serialLookupResult');
   if (!resultEl) return;
@@ -15711,15 +15738,16 @@ function renderTrtStockTab() {
   const groups = [
     ['Ready', 'Checked and ready to be used', rows.filter(r => condOf(r) === 'ready')],
     // Isaac 2026-11-10: everything that is not marked Ready is Needs Work/Review (no separate "not sorted yet" group): units with no condition recorded yet (Taylor's check-ins), on hold, allocated or set aside, as well as Needs Work.
-    ['Needs Work/Review', 'Needs checking or service before it can be used as a replacement (grab it first)', rows.filter(r => !['ready', 'scrapped'].includes(condOf(r)))],
+    ['Needs Work/Review', 'Needs checking or service before it can be used as a replacement (grab it first)', rows.filter(r => !['ready', 'scrapped'].includes(condOf(r)) && !stockFromMts(r))],
     ['Scrap', 'Retired units, not to be used (the same units as the Scrapped list)', scrapRows],
+    ['From MTS', 'Back from MTS: checked in by Taylor, not billed. Grab one to work on it', rows.filter(r => !['ready', 'scrapped'].includes(condOf(r)) && stockFromMts(r))],
   ];
   // Isaac 2026-11-04: Needs Work / Ready / All as tabs instead of one long scroll. "All" keeps the three groups.
   const subTab = trtStockSubTab;
-  const shownGroups = subTab === 'ready' ? [groups[0]] : subTab === 'needs' ? [groups[1]] : subTab === 'scrap' ? [groups[2]] : groups;
+  const shownGroups = subTab === 'ready' ? [groups[0]] : subTab === 'needs' ? [groups[1], groups[3]] : subTab === 'scrap' ? [groups[2]] : [groups[0], groups[1], groups[3], groups[2]];
   const subBtn = (k, label, n) => `<button type="button" class="tb-btn" style="padding:5px 12px;font-size:12px;${subTab === k ? 'background:var(--navy);color:#fff;border-color:var(--navy)' : ''}" onclick="trtStockSetSub('${k}')">${label} · ${n}</button>`;
-  const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 18px 4px">${subBtn('needs', 'Needs Work/Review', groups[1][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('scrap', 'Scrap', groups[2][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
-  const bodyHtml = (rows.length || scrapRows.length) ? shownGroups.filter(g => g[2].length).map(g => `<div style="margin:14px 18px 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">${subTab === 'all' ? `<span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> ` : ''}<span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(g[0] === 'Scrap' ? scrapRowHtml : rowHtml).join('')).join('')
+  const tabBar = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 18px 4px">${subBtn('needs', 'Needs Work/Review', groups[1][2].length + groups[3][2].length)}${subBtn('ready', 'Ready', groups[0][2].length)}${subBtn('scrap', 'Scrap', groups[2][2].length)}${subBtn('all', 'All', rows.length)}</div>`;
+  const bodyHtml = (rows.length || scrapRows.length) ? shownGroups.filter(g => g[2].length).map(g => `<div style="margin:14px 18px 6px;padding-bottom:4px;border-bottom:1px solid var(--border)">${(subTab === 'all' || g[0] === 'From MTS') ? `<span style="font-size:13px;font-weight:700;color:var(--navy)">${g[0]} · ${g[2].length}</span> ` : ''}<span style="font-size:11px;color:var(--muted)">${g[1]}</span></div>` + g[2].map(g[0] === 'Scrap' ? scrapRowHtml : rowHtml).join('')).join('')
     : '<div class="empty-state">Nothing in TRT Stock right now</div>';
   listEl.innerHTML = tabBar + trtStockSelBarHtml() + (bodyHtml || '<div class="empty-state">Nothing under this tab right now</div>');
 }
@@ -15731,6 +15759,8 @@ function renderTrtStockTab() {
 // swaps to the same inline input+Save affordance saveTracking already
 // uses (Billing Log/Awaiting Shipping) when there's nothing yet or
 // someone clicks Edit.
+// A stock unit that came back from MTS (Taylor's From MTS check-in, or the older Returned from MTS wording): listed under Needs Work as From MTS.
+function stockFromMts(r) { return !!r && (/(Came from MTS\b|^From MTS\b|^Returned from MTS)/i.test(String(r.check_in_notes || '')) || /Returned to TRT Stock from MTS(?![A-Za-z])/i.test(String(r.tech_notes || ''))); }
 var trtStockSubTab = 'all';
 function trtStockSetSub(k) { trtStockSubTab = (k === 'ready' || k === 'needs' || k === 'scrap') ? k : 'all'; renderTrtStockTab(); }
 function trtStockShockEditHtml(r) {
@@ -16779,6 +16809,22 @@ function confirmCompletionPreview(d) {
     try { bg.querySelector('#cpBack').focus(); } catch (e) {}   // the big button is Go back, so a stray tap or Enter never sends it on (Isaac 2026-11-12)
   });
 }
+// A designed yes/no pop-up (same look as the record summary). lines: an array of text lines; an all-capitals line is a heading, an empty line is a gap. Resolves true / false.
+function confirmLines(title, lines, okLabel, cancelLabel) {
+  return new Promise(resolve => {
+    const old = document.getElementById('confirmLinesBg'); if (old) old.remove();
+    const bg = document.createElement('div'); bg.id = 'confirmLinesBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '950'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true');
+    const body = lines.map(l => l === '' ? '<div style="height:8px"></div>' : /^[A-Z][A-Z \/]{3,}$/.test(l) ? '<div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;color:var(--muted);margin-top:4px">' + escapeHtml(l) + '</div>' : '<div style="white-space:pre-wrap;font-size:13px;color:var(--text)">' + escapeHtml(l) + '</div>').join('');
+    bg.innerHTML = '<div class="modal-card" style="width:520px"><div class="modal-hd"><div class="modal-title">' + escapeHtml(title) + '</div></div><div class="modal-body" style="max-height:60vh;overflow:auto">' + body + '</div><div class="modal-foot"><button type="button" class="btn-g" id="clCancel">' + escapeHtml(cancelLabel || 'Cancel') + '</button><button type="button" class="primary-action" id="clOk" style="margin:0;flex:1">' + escapeHtml(okLabel || 'OK') + '</button></div></div>';
+    const done = (yes) => { document.removeEventListener('keydown', onKey, true); bg.remove(); resolve(yes); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+    document.addEventListener('keydown', onKey, true);
+    bg.addEventListener('click', (e) => { if (e.target === bg) done(false); });
+    document.body.appendChild(bg);
+    bg.querySelector('#clOk').onclick = () => done(true); bg.querySelector('#clCancel').onclick = () => done(false);
+    try { bg.querySelector('#clCancel').focus(); } catch (e) {}   // Cancel has focus so a stray Enter never confirms a replacement
+  });
+}
 function confirmReplacementSerial(clinic, sn, workDone, originalSn) {
   const u = String(sn || "").trim().toUpperCase(), c = plainText(clinic) || "the clinic", work = String(workDone || "REPLACEMENT").toUpperCase(), orig = String(originalSn || "").trim().toUpperCase();
   const stockJob = (APP.data.service || []).find(r => r && !r.voided && r.status === "TRT Stock" && String(r.app_sn || "").toUpperCase() === u);
@@ -16786,7 +16832,7 @@ function confirmReplacementSerial(clinic, sn, workDone, originalSn) {
     "SERVICE HISTORY WILL SHOW", "  " + c + " \u00b7 " + work + " \u00b7 replacement " + u + (orig ? " (replacing " + orig + ")" : " (their unit is not here yet, serial not recorded)"), "",
     "THEN", "  " + u + " leaves TRT Stock" + (stockJob ? " (its stock job " + stockJob.request_id + " is used for this order)" : ""), "  the replacement goes to Final QC for " + c + " before it ships", "",
     "Is this the unit being sent? Check the serial on the label before you continue."];
-  return confirm(lines.join("\n"));
+  return confirmLines('CHECK THE REPLACEMENT', lines.join("\n").split("\n"), 'Yes, this is the unit', 'Go back');
 }
 function replacementStockMessage(sn) {
   const u = String(sn || '').trim().toUpperCase(); if (!u) return '';
@@ -18034,7 +18080,7 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     // Isaac 2026-10-04: a replacement can only be a unit that is in TRT Stock (log it into stock first, or use Don't Have It Yet).
     const stockMsg = replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() ? replacementStockMessage(replSn) : '';
     if (stockMsg) { toast(stockMsg); return; }
-    if (replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() && !confirmReplacementSerial(APP.data.service.find(r=>r.request_id===id)?.clinic, replSn, wu, APP.data.service.find(r=>r.request_id===id)?.app_sn)) { document.getElementById('jrsn-'+id)?.focus(); return; }
+    if (replSn.toUpperCase() !== (existingReplSn||'').toUpperCase() && !(await confirmReplacementSerial(APP.data.service.find(r=>r.request_id===id)?.clinic, replSn, wu, APP.data.service.find(r=>r.request_id===id)?.app_sn))) { document.getElementById('jrsn-'+id)?.focus(); return; }
   }
   if (replApplies && !REPLACEMENT_SN_OPTIONAL.has(wu) && !replType) {
     toast(wu === 'UPGRADE TO' ? 'Upgrade To required for UPGRADE TO' : 'Replacement App Type required for ' + w); return;
@@ -19092,7 +19138,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   if (w !== 'UPGRADE TO' && replacementSn && !clinicIsTrtStock(sr?.clinic) && replacementSn.toUpperCase() !== String(sr?.replacement_sn || '').toUpperCase()) {
     const stockMsgQu = replacementStockMessage(replacementSn);
     if (stockMsgQu) { toast(stockMsgQu); document.getElementById('quReplacementSn')?.focus(); return; }
-    if (!confirmReplacementSerial(sr?.clinic, replacementSn, w, sr?.app_sn)) { document.getElementById('quReplacementSn')?.focus(); return; }
+    if (!(await confirmReplacementSerial(sr?.clinic, replacementSn, w, sr?.app_sn))) { document.getElementById('quReplacementSn')?.focus(); return; }
   }
   // Bug fix (2026-09-08, caught via live-code execution, not just review):
   // "Don't Have It Yet" only bypassed the Replacement SN check above --
@@ -20644,7 +20690,7 @@ function renderMyHistory() {
           ? `TRT Stock<div class="rr-meta" style="font-size:10px;font-weight:400">used for replacement for ${(returnedFromInfo(stockFor) || {}).clinic || stockFor.clinic || 'a clinic'}</div>`
           : origin ? `${r.clinic}<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ${origin.clinic}${origin.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(origin.replacedBy) : ''}</div>` : r.clinic;
         return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${r.request_id}')">
-        <td>${clinicCell}</td><td class="sn">${r.app_sn}</td><td class="sn">${((r.replacement_sn || '').trim() && !(usedAsReplJob && (usedAsReplJob.replacement_sn || '').trim().toUpperCase() === (r.app_sn || '').trim().toUpperCase())) ? escapeHtml(r.replacement_sn) : '<span style="color:var(--faint)">\u2014</span>'}</td>
+        <td>${clinicCell}</td><td class="sn"><a href="#" title="See this serial's service history" onclick="event.stopPropagation();openSerialHistory('${jsAttr(r.app_sn || '')}');return false">${r.app_sn}</a></td><td class="sn">${((r.replacement_sn || '').trim() && !(usedAsReplJob && (usedAsReplJob.replacement_sn || '').trim().toUpperCase() === (r.app_sn || '').trim().toUpperCase())) ? escapeHtml(r.replacement_sn) : '<span style="color:var(--faint)">\u2014</span>'}</td>
         <td>${workBadge(r.work_done)}</td><td>${statusCell}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.date||'—'}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${r.work_completed_at ? nyDateFromTs(r.work_completed_at) : r.sent_to_mts_at ? nyDateFromTs(r.sent_to_mts_at) : '—'}</td>
@@ -21731,7 +21777,7 @@ function passedNotShippedNote(i, typed) {
 async function passedNotShippedLog(i, sn, result) {
   try { await logAudit('work', 'Checked in a unit that passed Final QC but never went out', sn + ' passed Final QC for ' + i.clinic + ' (' + i.id + ') and was not confirmed shipped. Checked in again with the person confirming it.', (result && result.request_id) || '', sn, APP.session.name); } catch (e) {}
 }
-async function submitCheckIn(dest, skipClinicConfirm=false) {
+async function submitCheckIn(dest, skipClinicConfirm=false, forceFromMts=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
   if (dest !== 'rts') rtsReplacedInfo = null;
   if (dest === 'rts' && !rtsAsked) { openRtsReplacedAsk(() => submitCheckIn(dest, skipClinicConfirm), 'ci'); return; }
@@ -21775,16 +21821,16 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
   if (!skipClinicConfirm && dest !== 'rts') {
     const clinicTyped = document.getElementById('ciClinic').value.trim();
     const priorClinic = checkInClinicConflict(sn, clinicTyped);
-    if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckIn(dest, true)); return; }
+    if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckIn(dest, true, forceFromMts)); return; }
   }
   const pns = sn ? passedNotShippedAsk(sn) : null; if (pns === 'cancel') return;
   const ciClinicTyped = document.getElementById('ciClinic').value.trim();
-  const fromMts = dest === 'rts' && (!ciClinicTyped || clinicIsTrtStock(ciClinicTyped)) && rtsFromMtsAsk();
+  const fromMts = dest === 'rts' && (forceFromMts || ((!ciClinicTyped || clinicIsTrtStock(ciClinicTyped)) && rtsFromMtsAsk()));
   const rtsNoOrigin = dest === 'rts' && !fromMts && (!ciClinicTyped || clinicIsTrtStock(ciClinicTyped));
-  const btns = ['ciSubmitBtn','ciBtnOoo','ciBtnRts','ciBtnSorting','ciBtnCreditHold'].map(id => document.getElementById(id));
+  const btns = ['ciSubmitBtn','ciBtnOoo','ciBtnRts','ciBtnSorting','ciBtnCreditHold','ciBtnFromMts'].map(id => document.getElementById(id));
   if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the buttons submits the same form
   btns.forEach(b => { if (b) b.disabled = true; });
-  const clickedBtn = { ready: btns[0], ooo: btns[1], rts: btns[2], needs_sorting: btns[3], credit_hold: btns[4] }[dest];
+  const clickedBtn = (forceFromMts ? btns[5] : null) || { ready: btns[0], ooo: btns[1], rts: btns[2], needs_sorting: btns[3], credit_hold: btns[4] }[dest];
   const clickedLabel = clickedBtn?.textContent;
   if (clickedBtn) clickedBtn.textContent = 'Checking in…';
   try {
@@ -21799,7 +21845,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false) {
       manufacturing_date: document.getElementById('ciMfgDate').value || null,
       notes: pns ? passedNotShippedNote(pns, document.getElementById('ciNotes').value) : document.getElementById('ciNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('ciProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
-      dest, hold_billing: dest === 'rts' && await billingHoldReady()});
+      dest, hold_billing: dest === 'rts' && !fromMts && await billingHoldReady()});
     if (!result) return; if (pns) await passedNotShippedLog(pns, sn, result); await logClinicReplacedStock(result, 'ci'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes','ciProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
@@ -22256,7 +22302,7 @@ const debouncedSuggestMwCiClinic = debounce(() => suggestClinicNames('mwCiClinic
 // itself is a cheap in-memory filter, not a network call.
 const debouncedSuggestQuTrtReplClinic = debounce(() => suggestClinicNames('quTrtReplClinic', 'quTrtReplClinicResults'), 250);
 
-async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
+async function submitCheckInMyWork(dest, skipClinicConfirm=false, forceFromMts=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
   if (dest !== 'rts') rtsReplacedInfo = null;
   if (dest === 'rts' && !rtsAsked) { openRtsReplacedAsk(() => submitCheckInMyWork(dest, skipClinicConfirm), 'mwCi'); return; }
@@ -22284,15 +22330,15 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
   if (!skipClinicConfirm && dest !== 'rts') {
     const clinicTyped = document.getElementById('mwCiClinic').value.trim();
     const priorClinic = checkInClinicConflict(sn, clinicTyped);
-    if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckInMyWork(dest, true)); return; }
+    if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckInMyWork(dest, true, forceFromMts)); return; }
   }
   const pns = sn ? passedNotShippedAsk(sn) : null; if (pns === 'cancel') return;
   const mwClinicTyped = document.getElementById('mwCiClinic').value.trim();
-  const fromMts = dest === 'rts' && (!mwClinicTyped || clinicIsTrtStock(mwClinicTyped)) && rtsFromMtsAsk();
-  const btns = ['mwCiSubmitBtn','mwCiBtnOoo','mwCiBtnRts','mwCiBtnSorting','mwCiBtnCreditHold'].map(id => document.getElementById(id));
+  const fromMts = dest === 'rts' && (forceFromMts || ((!mwClinicTyped || clinicIsTrtStock(mwClinicTyped)) && rtsFromMtsAsk()));
+  const btns = ['mwCiSubmitBtn','mwCiBtnOoo','mwCiBtnRts','mwCiBtnSorting','mwCiBtnCreditHold','mwCiBtnFromMts'].map(id => document.getElementById(id));
   if (btns[0]?.disabled) return; // same duplicate-click guard as submitAdHoc -- any of the buttons submits the same form
   btns.forEach(b => { if (b) b.disabled = true; });
-  const clickedBtn = { ready: btns[0], ooo: btns[1], rts: btns[2], needs_sorting: btns[3], credit_hold: btns[4] }[dest];
+  const clickedBtn = (forceFromMts ? btns[5] : null) || { ready: btns[0], ooo: btns[1], rts: btns[2], needs_sorting: btns[3], credit_hold: btns[4] }[dest];
   const clickedLabel = clickedBtn?.textContent;
   if (clickedBtn) clickedBtn.textContent = 'Checking in…';
   try {
@@ -22307,7 +22353,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false) {
       manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
       notes: pns ? passedNotShippedNote(pns, document.getElementById('mwCiNotes').value) : document.getElementById('mwCiNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('mwCiProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
-      dest, hold_billing: dest === 'rts' && await billingHoldReady()});
+      dest, hold_billing: dest === 'rts' && !fromMts && await billingHoldReady()});
     if (!result) return; if (pns) await passedNotShippedLog(pns, sn, result); await logClinicReplacedStock(result, 'mwCi'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes','mwCiProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
@@ -23178,7 +23224,7 @@ function historyVisitHtml(r, all, ix) {
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.date)}</td>
     <td style="white-space:nowrap">${f.statusLabel !== r.status ? '<span class="badge ' + (/^(Awaiting|Passed Final QC)/.test(f.statusLabel) ? 'b-final' : /^(Not shipped|No tracking)/.test(f.statusLabel) ? 'b-pending' : 'b-shipped') + '">' + escapeHtml(f.statusLabel).toUpperCase() + '</span>' : statusBadge(r.status, r, true)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
     <td style="white-space:nowrap">${f.billed.label ? '<span class="badge ' + (f.billed.date ? 'b-shipped' : 'b-pending') + '">' + escapeHtml(f.billed.label).toUpperCase() + '</span>' + (f.billed.date ? '<div class="rr-meta mono" style="font-size:10px">' + escapeHtml(f.billed.date) + '</div>' : '') : ''}</td>
-    <td class="mono">${escapeHtml(f.appSn)}${f.appSn ? '' : '<span style="color:var(--danger)">no serial</span>'}</td>
+    <td class="mono">${f.appSn ? '<a href="#" title="See this serial\'s service history" onclick="event.stopPropagation();openSerialHistory(\'' + jsAttr(f.appSn) + '\');return false">' + escapeHtml(f.appSn) + '</a>' : '<span style="color:var(--danger)">no serial</span>'}</td>
     <td class="mono hs-text" style="text-align:right">${f.shocks}${f.shocksDoubt ? ' <span style="color:var(--warning);font-family:var(--sans);font-size:10px" title="A percentage cannot be over 100. Check the original record.">(check)</span>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mfg)}</td>
     <td class="hs-text">${escapeHtml(f.work)}</td>
@@ -23599,7 +23645,42 @@ async function renderBilling() {
   renderBillingTable(); renderPendingTrack(); renderSwidCoverage();
 }
 
+// Isaac 2026-11-21: a pencil on each Billing Log line colours it (yellow, green, blue, red) so the team can see which lines have been looked at. Screen only: nothing is added to the export.
+// Shared through the row_highlights table (migration 99). Until that table exists the colours stay on this computer only, and the pencil says so.
+const HL_COLORS = { yellow: 'rgba(250,204,21,.32)', green: 'rgba(34,197,94,.26)', blue: 'rgba(59,130,246,.24)', red: 'rgba(239,68,68,.24)' };
+function hlLocalGet() { try { return JSON.parse(localStorage.getItem('tf_row_hl') || '{}') || {}; } catch (e) { return {}; } }
+function hlLocalSet(m) { try { localStorage.setItem('tf_row_hl', JSON.stringify(m)); } catch (e) {} }
+async function loadRowHighlights() {
+  APP.data.hlAt = Date.now(); let m = {};
+  try { const { data, error } = await sb.from('row_highlights').select('row_key,color'); if (error) throw error; APP.data.hlShared = true; (data || []).forEach(x => { m[x.row_key] = x.color; }); }
+  catch (e) { APP.data.hlShared = false; m = hlLocalGet(); }
+  const changed = JSON.stringify(m) !== JSON.stringify(APP.data.highlights || {}); APP.data.highlights = m; return changed;
+}
+function hlStyle(key) { const c = (APP.data.highlights || {})[key]; return c && HL_COLORS[c] ? 'background:' + HL_COLORS[c] + ';' : ''; }
+function hlButton(key) { return '<button type="button" class="icon-btn" title="Highlight this line" aria-label="Highlight this line" onclick="openHighlightPicker(event,\'' + jsAttr(key) + '\')">\u270E</button>'; }
+function openHighlightPicker(ev, key) {
+  if (ev) ev.stopPropagation(); const old = document.getElementById('hlPicker'); if (old) { old.remove(); }
+  const b = ev && ev.currentTarget ? ev.currentTarget.getBoundingClientRect() : { left: 200, bottom: 200 };
+  const d = document.createElement('div'); d.id = 'hlPicker'; d.style.cssText = 'position:fixed;z-index:960;left:' + Math.max(8, Math.min(window.innerWidth - 220, b.left - 150)) + 'px;top:' + (b.bottom + 6) + 'px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-lg);padding:8px 10px;display:flex;align-items:center;gap:8px';
+  d.innerHTML = Object.keys(HL_COLORS).map(c => '<button type="button" title="' + c + '" aria-label="' + c + '" onclick="setRowHighlight(\'' + jsAttr(key) + '\',\'' + c + '\')" style="width:22px;height:22px;border-radius:50%;border:2px solid var(--border);background:' + HL_COLORS[c].replace(/[\d.]+\)$/, '.85)') + ';cursor:pointer;padding:0"></button>').join('')
+    + '<button type="button" class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="setRowHighlight(\'' + jsAttr(key) + '\',\'\')">Clear</button>'
+    + (APP.data.hlShared === false ? '<span style="font-size:10.5px;color:var(--muted);max-width:130px">Saved on this computer only until the database step is done</span>' : '');
+  document.body.appendChild(d);
+  setTimeout(() => document.addEventListener('click', function off(e) { if (!d.contains(e.target)) { d.remove(); document.removeEventListener('click', off); } }), 0);
+}
+async function setRowHighlight(key, color) {
+  const p = document.getElementById('hlPicker'); if (p) p.remove();
+  const m = Object.assign({}, APP.data.highlights || {}); if (color) m[key] = color; else delete m[key];
+  let shared = APP.data.hlShared !== false;
+  if (shared) {
+    try { const r = color ? await sb.from('row_highlights').upsert({ row_key: key, color, set_by: APP.session ? APP.session.name : null, set_at: new Date().toISOString() }) : await sb.from('row_highlights').delete().eq('row_key', key); if (r.error) throw r.error; }
+    catch (e) { shared = false; APP.data.hlShared = false; toast('The shared highlight table is not set up yet, so this colour is saved on this computer only.', 6000); }
+  }
+  if (!shared) hlLocalSet(m);
+  APP.data.highlights = m; renderBillingTable();
+}
 function renderBillingTable() {
+  if (!APP.data.hlAt || Date.now() - APP.data.hlAt > 30000) { loadRowHighlights().then(ch => { if (ch) renderBillingTable(); }).catch(() => {}); }
   if (!APP.ui.rtsHistAt || Date.now() - APP.ui.rtsHistAt > 30000) { APP.ui.rtsHistAt = Date.now(); try { renderRtsHistory(); } catch (e) {} }   // the Return to Stock history under the table (not on every keystroke)
   try { exportViewerInit(); } catch (e) {}
   const q = (document.getElementById('billingSearch')?.value||'').toLowerCase();
@@ -23631,8 +23712,8 @@ function renderBillingTable() {
     const canVoid = APP.session.role === 'admin' || APP.session.role === 'billing';
     const rl = rtsLines.get(r.request_id);
     // Taylor's own line (Isaac 2026-11-21): the unit, the clinic it came from, the counts she recorded, work done RETURN TO STOCK. The service line below it stays.
-    const rtsRow = rl ? `<tr><td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${escapeHtml(rl.date || '')}</td><td style="font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap">${escapeHtml(r.service_display_id||'—')}</td><td>${r.swid?`<span class="swid-pill">${r.swid}</span>`:'<span style="color:var(--faint);font-size:11px">—</span>'}</td><td style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${rl.clinic} <span style="color:var(--muted);font-size:10.5px">\u00b7 returned to TRT Stock</span></td><td class="sn">${escapeHtml(rl.app_sn||'—')}</td><td style="font-family:var(--mono);font-size:11px;white-space:nowrap">${rl.shock_reported||'<span style="color:var(--faint)">—</span>'}</td><td style="font-family:var(--mono);font-size:11px;white-space:nowrap">${rl.shock_actual||'<span style="color:var(--faint)">—</span>'}</td><td style="font-size:11px;white-space:nowrap">${escapeHtml(r.app_type||'—')}</td><td>${workBadge('RETURN TO STOCK')}</td><td style="font-size:12px"><span style="color:var(--faint)">—</span></td><td><span style="color:var(--faint)">—</span></td><td></td></tr>` : '';
-    return rtsRow + `<tr style="${isVoided?'opacity:.4;background:var(--danger-s);':''}">
+    const rtsRow = rl ? `<tr style="${hlStyle(r.request_id + '|rts')}"><td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${escapeHtml(rl.date || '')}</td><td style="font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap">${escapeHtml(r.service_display_id||'—')}</td><td>${r.swid?`<span class="swid-pill">${r.swid}</span>`:'<span style="color:var(--faint);font-size:11px">—</span>'}</td><td style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${rl.clinic} <span style="color:var(--muted);font-size:10.5px">\u00b7 returned to TRT Stock</span></td><td class="sn">${escapeHtml(rl.app_sn||'—')}</td><td style="font-family:var(--mono);font-size:11px;white-space:nowrap">${rl.shock_reported||'<span style="color:var(--faint)">—</span>'}</td><td style="font-family:var(--mono);font-size:11px;white-space:nowrap">${rl.shock_actual||'<span style="color:var(--faint)">—</span>'}</td><td style="font-size:11px;white-space:nowrap">${escapeHtml(r.app_type||'—')}</td><td>${workBadge('RETURN TO STOCK')}</td><td style="font-size:12px"><span style="color:var(--faint)">—</span></td><td><span style="color:var(--faint)">—</span></td><td>${hlButton(r.request_id + '|rts')}</td></tr>` : '';
+    return rtsRow + `<tr style="${isVoided?'opacity:.4;background:var(--danger-s);':hlStyle(r.request_id)}">
       <td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${r.date}${isVoided?'<br><span style="color:var(--danger);font-weight:600;font-size:11px">VOIDED</span>':''}</td>
       <td style="font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap">${r.service_display_id||'—'}</td>
       <td>${r.swid?`<span class="swid-pill">${r.swid}</span>`:'<span style="color:var(--faint);font-size:11px">—</span>'}</td>
@@ -23645,7 +23726,7 @@ function renderBillingTable() {
       <td style="font-size:12px">${r.technician||'—'}</td>
       <td>${isVoided?'<span style="color:var(--danger);font-size:11px">Voided</span>':trk}</td>
       <td>${canVoid&&!isVoided?`<button class="icon-btn" title="Void or correct this entry" onclick="openVoidModal('${r.request_id}','service','${(r.clinic||'').replace(/'/g,'')} · ${r.app_sn||''}')">⊘</button>`:''}
-          ${hasCorrections?`<span title="${r.corrections.length} correction(s) on file" style="font-size:11px;color:var(--warn);cursor:help">✎${r.corrections.length}</span>`:''}</td>
+          ${hasCorrections?`<span title="${r.corrections.length} correction(s) on file" style="font-size:11px;color:var(--warn);cursor:help">✎${r.corrections.length}</span>`:''}${hlButton(r.request_id)}</td>
     </tr>`;
   }).join('');
 }
