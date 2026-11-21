@@ -76,6 +76,16 @@ Visual package: top navigation with a More menu, Stats tiles, Active Jobs card l
 Functional package from Isaac's calls (billing behaviour unchanged): Important List reason-first intake, assign and priority change, Awaiting Original Return, recharge sheet rules, KPI range, audit clinic, accounting export writes an Audit Log line, record summary before Transfer to Final QC, check-in desk and duties fallback. Ad-Hoc Return to Stock guard (canDoReturnToStock) included. Deployment dpl_4YbrgDn4EWi3h2cF4JqksaTqBvQ8, file sha 955c1887c922; previous (rollback) dpl_D2KfStHCEWFzjMcZ7G2XTzhKnE7b. verify_static: no database writes or RPCs added. Scripts: tools/deploy/make_functional_package.js, hunk_patch.js, deploy_prod_20261117b.js, rollback_prod_20261117b.js.
 Deliberately NOT shipped (staging only): compact Client History, update watcher, staging trace, serial-type prompt, tech-note author tagging, wait-delete choice, Taylor "Edit replaces Grab", carts switch and green Transfer button, the Edit link on saved Awaiting rows, unknown-replacement logging changes. Migration 97 (duties) still not applied.
 
+## 2026-11-21a
+
+Pushed with Tobiloba's go ("push live"). Deployment dpl_B5hBD4bGtWLEqMqcovWNK5u9aisg, file sha b457f237b924; previous (rollback) dpl_8nH8nwgk4c2gBqmyhjJowwciB8v3 (file 3b440675739e). Scripts: tools/deploy/make_prod_20261121a.js (base commit c7188ce), deploy_prod_20261121a.js, rollback_prod_20261121a.js.
+
+What changed (Isaac 2026-11-21 call: every Return to Stock Taylor bills has its own line): two statements. `rtsOriginLine` also finds the clinic from the billing line when the note has no "Came from" (from 2026-11-05 on, so older exports do not change); `renderBillingTable` lists Taylor's Return to Stock line above the service line on the Billing Log screen. Nothing stored changes; re-exporting any range from 2026-11-05 adds the lines.
+
+Checks: edit list proved on the old build; verify_static and verify_browser pass; click audit only the three Recharge compliance buttons that already fail on live; on all 2,443 real export lines the patched file adds exactly 4 lines (OP155S006930 Katie Andrew PT, OP155S003058 McCowan, OP155S005714 and OP155S005022 Elite Care) and removes none.
+
+Still not in the export, on purpose or open: the 9 MTS returns (Isaac 2026-11-20 decision), OP155003991 (no clinic recorded). The Billing Log screen still shows only the newest 100 records.
+
 ## 2026-11-20b
 
 Pushed with Tobiloba's go ("deploy it now"). Deployment dpl_8nH8nwgk4c2gBqmyhjJowwciB8v3, file sha 3b440675739e; previous (rollback) dpl_hWTbqprUJ4cRqMv7PgtyipRu3S1G (file 75c57d5b90cf). Scripts: tools/deploy/make_prod_20261120b.js (base commit b461955), deploy_prod_20261120b.js, rollback_prod_20261120b.js.
