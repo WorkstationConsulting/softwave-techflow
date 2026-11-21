@@ -6363,7 +6363,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
         </div>
         <div class="panel" id="tabAccessPanel" style="display:none;margin-bottom:12px"></div>
         <div class="um-layout">
-          <div class="panel"><div class="p-hd"><span class="p-title">All Users</span><span class="p-meta" id="userCount">—</span></div><div id="userList"></div></div>
+          <div class="panel"><div class="p-hd" id="userListHd" style="cursor:pointer" role="button" tabindex="0" aria-expanded="false" onclick="toggleUserList()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleUserList()}"><span class="p-title"><span id="userListArrow" style="display:inline-block;width:14px;color:var(--muted)">▸</span>All Users</span><span class="p-meta" id="userCount">—</span></div><div id="userList" style="display:none"></div></div>
           <div style="display:flex;flex-direction:column;gap:9px;align-self:start">
             <!-- Role cards -->
             <div class="panel pp">
@@ -6398,14 +6398,6 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
              in the existing KPI charts automatically, since those already
              group by whatever value appears in the data. -->
         <div class="um-layout" style="margin-top:14px">
-          <div class="panel">
-            <div class="p-hd"><span class="p-title">Work Done Types</span><span class="p-meta" id="workTypesCount">—</span></div>
-            <div style="padding:12px;display:flex;gap:8px">
-              <input class="fi" id="newWorkTypeInput" placeholder="e.g. FIRMWARE UPDATE" style="flex:1">
-              <button class="tb-btn dark" onclick="addWorkTypeUi()">+ Add</button>
-            </div>
-            <div id="workTypesList" style="padding:0 12px 12px;display:flex;flex-wrap:wrap;gap:6px"></div>
-          </div>
           <div class="panel">
             <div class="p-hd"><span class="p-title">Parts Replaced / Reason</span><span class="p-meta" id="repairPartsCount">—</span></div>
             <div style="padding:12px;display:flex;flex-wrap:wrap;gap:8px">
@@ -13018,7 +13010,7 @@ function renderFinalQcList() {
                left in place for anyone else final-QC-capable, same scope
                as the Electrical Safety gate right above (isLeithan). -->
           <!-- Back for everyone who does Final QC, Leithan included (Isaac 2026-10-05: duplicates and stock units go straight to the TRT Stock backlog). Not locked behind the electrical safety test: plain stock does not need it. -->
-          <button class="qc-btn" onclick="sendFinalQcToTrtStock('${r.request_id}','${escapeHtml(r.app_sn||'')}')" title="Send to the TRT Stock backlog (billed as a $0 TRT Stock line, never charged to the clinic)">→ TRT Stock</button>
+          <!-- Isaac 2026-11-21: no "→ TRT Stock" button on Final QC rows. Stock units do not go through Final QC. -->
           ${(cartsSendOn() && cartsReady()) ? `<button class="qc-btn" onclick="sendFinalQcToCarts('${r.request_id}','${escapeHtml(r.replacement_sn||r.app_sn||'')}')" title="Not at the rack: still waiting on carts. Moves it to the Waiting on Carts tab; nothing is billed or failed.">Waiting on carts</button>` : ''}
           <!-- Client-requested (2026-09-08 call): "have a button that says
                view details for the popup instead of them clicking on the
@@ -23956,6 +23948,11 @@ async function submitPriority() {
 }
 
 // ══ USERS ══════════════════════════════════════════════════════════════════
+// Isaac 2026-11-21: the user list is hidden until the header is clicked.
+function toggleUserList() {
+  const l = document.getElementById('userList'), h = document.getElementById('userListHd'), a = document.getElementById('userListArrow'); if (!l) return;
+  const open = l.style.display === 'none'; l.style.display = open ? '' : 'none'; if (h) h.setAttribute('aria-expanded', open ? 'true' : 'false'); if (a) a.textContent = open ? '\u25be' : '\u25b8';
+}
 async function renderUsers() {
   await loadUsersFromSupabase();
   renderWorkTypesAndPartsAdmin();
