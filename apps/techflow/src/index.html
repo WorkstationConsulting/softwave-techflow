@@ -23564,7 +23564,8 @@ function renderBillingTable() {
   // changing what already showed up.
   const rows = APP.data.service.filter(r => (r.qc_final==='pass'||r.status==='Shipped'||billingLineReady(r)) && !isMtsReturnRecord(r));
   const filtered = q ? rows.filter(r => [r.swid,r.clinic,r.app_sn,r.technician,r.request_id,r.service_display_id].some(v => (v||'').toLowerCase().includes(q))) : rows;
-  document.getElementById('billingCount').textContent = filtered.length+' records';
+  const rtsLines = new Map(); filtered.slice(0, 100).forEach(r => { try { const l = rtsOriginLine(r); if (l) rtsLines.set(r.request_id, l); } catch (e) {} });
+  document.getElementById('billingCount').textContent = filtered.length + ' records' + (rtsLines.size ? ' + ' + rtsLines.size + ' Return to Stock lines' : '');
   // A stock unit that went out as a clinic's replacement is billed as TRT Stock work; say so here the same way Client History does.
   const billAll = APP.data.service || [], billIx = historyIndex(billAll);
   document.getElementById('billingTableBody').innerHTML = filtered.slice(0,100).map(r => {
@@ -23577,7 +23578,10 @@ function renderBillingTable() {
     const isVoided = r.status === 'Voided';
     const hasCorrections = (r.corrections||[]).length > 0;
     const canVoid = APP.session.role === 'admin' || APP.session.role === 'billing';
-    return `<tr style="${isVoided?'opacity:.4;background:var(--danger-s);':''}">
+    const rl = rtsLines.get(r.request_id);
+    // Taylor's own line (Isaac 2026-11-21): the unit, the clinic it came from, the counts she recorded, work done RETURN TO STOCK. The service line below it stays.
+    const rtsRow = rl ? `<tr><td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${escapeHtml(rl.date || '')}</td><td style="font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap">${escapeHtml(r.service_display_id||'—')}</td><td>${r.swid?`<span class="swid-pill">${r.swid}</span>`:'<span style="color:var(--faint);font-size:11px">—</span>'}</td><td style="font-size:12px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${rl.clinic} <span style="color:var(--muted);font-size:10.5px">\u00b7 returned to TRT Stock</span></td><td class="sn">${escapeHtml(rl.app_sn||'—')}</td><td style="font-family:var(--mono);font-size:11px;white-space:nowrap">${rl.shock_reported||'<span style="color:var(--faint)">—</span>'}</td><td style="font-family:var(--mono);font-size:11px;white-space:nowrap">${rl.shock_actual||'<span style="color:var(--faint)">—</span>'}</td><td style="font-size:11px;white-space:nowrap">${escapeHtml(r.app_type||'—')}</td><td>${workBadge('RETURN TO STOCK')}</td><td style="font-size:12px"><span style="color:var(--faint)">—</span></td><td><span style="color:var(--faint)">—</span></td><td></td></tr>` : '';
+    return rtsRow + `<tr style="${isVoided?'opacity:.4;background:var(--danger-s);':''}">
       <td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${r.date}${isVoided?'<br><span style="color:var(--danger);font-weight:600;font-size:11px">VOIDED</span>':''}</td>
       <td style="font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap">${r.service_display_id||'—'}</td>
       <td>${r.swid?`<span class="swid-pill">${r.swid}</span>`:'<span style="color:var(--faint);font-size:11px">—</span>'}</td>
@@ -27755,12 +27759,20 @@ const ACCOUNTING_KEYS = [
 // Taylor's Return to Stock check-in is its own line on the export, under the clinic the unit came from, whatever happened to the same record afterwards (Isaac 2026-11-13). The record is one row in the database, so when a technician has since serviced the unit
 // (work done is no longer RETURN TO STOCK) the export adds that line next to the service line. It carries no technician, no shipping and no parts; it is the check-in desk's line. Returns null when the record has no such line.
 function rtsOriginLine(r, allowNoOrigin) {
-  if (!r || r.billing_type !== 'TRT_STOCK_SERVICE' || String(r.bill_work_done || '').toUpperCase() !== 'RETURN TO STOCK' || String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK') return null;
-  const m = /Came from ([^|]+)/.exec(r.check_in_notes || r.tech_notes || ''); const origin = m ? m[1].trim() : '';
+  if (!r || String(r.bill_work_done || '').toUpperCase() !== 'RETURN TO STOCK' || String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK') return null;
+  // Taylor's returns are billed as TRT Stock lines; the earlier ones (before 2026-11-13) were billed as a customer line under the clinic the unit came from, and the record was later reused for another clinic's work.
+  // That line is still Taylor's Return to Stock line: it is recognised by the line naming a different clinic than the record now has.
+  // Only from 2026-11-05 on (Taylor's check-in desk): earlier lines of this shape (Sept/Oct) are other work billed under a clinic, not her returns, and a re-export of those dates must not change.
+  const oldStyle = r.billing_type === 'CUSTOMER_SERVICE' && String(r.date || r.billed_date || '') >= '2026-11-05' && !!r.bill_clinic && !clinicIsTrtStock(r.bill_clinic) && plainText(r.bill_clinic) !== plainText(r.clinic || '');
+  if (r.billing_type !== 'TRT_STOCK_SERVICE' && !oldStyle) return null;
+  const m = /Came from ([^|]+)/.exec(r.check_in_notes || r.tech_notes || ''); let origin = m ? m[1].trim() : '';
+  // Isaac 2026-11-21: every Return to Stock Taylor bills has its own line under the clinic it came from. When the note has no "Came from" (the unit was later worked under another clinic's name), the billing line itself says which clinic it was returned under.
+  const billOrigin = !origin && r.bill_clinic && !clinicIsTrtStock(r.bill_clinic) ? escapeHtml(plainText(r.bill_clinic)) : '';
+  if (billOrigin) origin = billOrigin;
   if (!allowNoOrigin && (!origin || clinicIsTrtStock(origin))) return null;
-  const rr = Object.assign({}, r, { clinic: 'TRT Stock', work_done: 'RETURN TO STOCK', work_performed: null, outcome: null, shipment_context: null, technician: '', shock_reported: escapeHtml(r.bill_reported == null ? '' : r.bill_reported), shock_actual: escapeHtml(r.bill_actual == null ? '' : r.bill_actual), shock_outgoing: '', tracking: '', cartridges_sent: '', cartridges_received: '', parts_replaced: '', replacement_sn: '', destination_clinic_name: '', destination_swid: '', destination_doctor: '', outgoing_service_job_id: '', tech_notes: '' });
+  const rr = Object.assign({}, r, billOrigin ? { check_in_notes: 'Came from ' + billOrigin } : {}, { clinic: 'TRT Stock', work_done: 'RETURN TO STOCK', work_performed: null, outcome: null, shipment_context: null, technician: '', shock_reported: escapeHtml(r.bill_reported == null ? '' : r.bill_reported), shock_actual: escapeHtml(r.bill_actual == null ? '' : r.bill_actual), shock_outgoing: '', tracking: '', cartridges_sent: '', cartridges_received: '', parts_replaced: '', replacement_sn: '', destination_clinic_name: '', destination_swid: '', destination_doctor: '', outgoing_service_job_id: '', tech_notes: '' });
   const row = accountingRowFields(rr);
-  return allowNoOrigin || row.clinic === origin || row.clinic === rtsCheckInOrigin(rr) ? row : null;
+  return allowNoOrigin || billOrigin || row.clinic === origin || row.clinic === rtsCheckInOrigin(rr) ? row : null;
 }
 function getAccountingRows(from, to, basis) {
   const dateOf = basis === 'qc'
