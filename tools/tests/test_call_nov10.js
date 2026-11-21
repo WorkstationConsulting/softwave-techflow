@@ -34,7 +34,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.needsHas && r.readyOnly && r.noOtherGroup, 'Needs Work/Review holds every unit that is not Ready (needs work, on hold, and no record yet); Ready holds only Ready; no separate "not sorted yet" group');
   ok(r.redNote && r.detailNote, 'the tech\'s note shows in red under Needs Work/Review and in Details; Ready units show none');
   ok(r.faqBtn && r.faqOpen, 'the "?" next to Active Jobs opens the FAQ');
-  ok(r.hasEdit && r.editInput, 'Awaiting Original Return: a serial that is already there can be edited');
+  ok(!r.hasEdit, 'Waiting Return lists only the units still waiting, so a serial that is already there is not listed to edit (Isaac 2026-11-21)');
   ok(/priority:'n_a'\}\) \/\/ Isaac 2026-11-10: grabbing a TRT Stock unit/.test(src), 'grabbing a unit from TRT Stock sets the shipper to N/A (the dropdown stays editable)');
   ok(/else if \(String\(sr\.app_sn\)\.trim\(\)\.toUpperCase\(\) !== String\(replacementSn\)\.trim\(\)\.toUpperCase\(\)\) logUnknownReplacement\(id, sr\.clinic, replacementSn, sr\.app_sn\)/.test(src), 'Replacement for App not here with a KNOWN serial is also logged on Awaiting Original Return (serial included)');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));

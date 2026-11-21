@@ -36,7 +36,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.dhyStatus === 'Waiting for Replacement' && !r.dhyCalls.includes('complete_return_to_stock'), 'Don\'t Have It Yet sends the job to Waiting for Replacement and does NOT put the unit into TRT Stock: ' + JSON.stringify(r.dhyCalls));
   ok(r.gateCalls.length === 0 && /replacement serial/i.test(r.gateToast), 'Complete service with no replacement serial is refused and nothing is saved: ' + r.gateToast);
   ok(r.waitCard, 'the waiting-on-replacement card shows the clinic\'s own serial, labelled "clinic\'s unit"');
-  ok(r.tabLabel === 'Awaiting Original Return' && /Replacement issued; original applicator not yet received/.test(r.panel) && !/Clinic Replaced TRT Stock/.test(src), 'tab is renamed "Awaiting Original Return" with the description; the old name is gone everywhere: ' + r.tabLabel);
+  ok(/^Waiting Return/.test(r.tabLabel) && /We sent a replacement and the clinic's original unit has not come in yet/.test(r.panel) && !/Clinic Replaced TRT Stock/.test(src), 'the tab is Waiting Return (Isaac 2026-11-21) with its description; the old name is gone everywhere: ' + r.tabLabel);
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

@@ -108,7 +108,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.G.cancel.calls === 0 && r.G.cancel.inserts === 0, 'G: Cancel does nothing');
   ok(!r.G.other.asked && r.G.other.inserts === 0, 'G: the other check-in buttons never ask');
   ok(r.G.missing.checkInStillDone && !!r.G.missing.toast, 'G: if the list table is not set up, the check-in still happens and says why: "' + (r.G.missing.toast || '') + '"');
-  ok(/migration 87/.test(r.G.tabMissing) && /Acru Health.*OP155S99111.*OP155S99777/.test(r.G.tab), 'G: the tab explains a missing table, and lists received from / serial / replaced by when it exists');
+  ok(/migration 87/.test(r.G.tabMissing) && !/OP155S99111/.test(r.G.tab), 'G: the tab explains a missing table, and (Isaac 2026-11-21) lists only units still waiting, not one whose original serial is already received');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

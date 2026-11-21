@@ -44,8 +44,8 @@ const iso = (row) => { const o = {}; for (const [k, v] of Object.entries(row)) o
     for (const sn of d.probe) {
       renderSerialLookupResultFor(sn);
       const el = document.getElementById('serialLookupResult');
-      const rows = [...el.querySelectorAll('.ready-row')].map(r => r.innerText.replace(/\s+/g, ' ').trim());
-      const m = /Everything recorded for this serial · (\d+) record/.exec(el.innerText);
+      const rows = [...el.querySelectorAll('details.mv-card')].map(r => r.innerText.replace(/\s+/g, ' ').trim());
+      const m = /What has happened to this serial · (\d+) event/.exec(el.innerText);
       out[sn] = { rows, claimed: m ? Number(m[1]) : null, text: el.innerText.replace(/\s+/g, ' ').slice(0, 220) };
     }
     return out;

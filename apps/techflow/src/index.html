@@ -13955,8 +13955,9 @@ function openSerialHistory(sn) {
   const bg = document.createElement('div'); bg.id = 'serialHistoryBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '940'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true');
   const body = (own.length || asRepl.length) ? serialLifetimeHtml(u, own, asRepl) : '<div class="empty-state">Nothing is recorded for this serial.</div>';
   bg.innerHTML = '<div class="modal-card" style="width:640px;max-width:96vw"><div class="modal-hd"><div class="modal-title mono">' + escapeHtml(u) + '</div></div><div class="modal-body" style="max-height:70vh;overflow:auto">' + body + '</div><div class="modal-foot"><button type="button" class="primary-action" id="shClose" style="margin:0;flex:1">Close</button></div></div>';
-  const done = () => { document.removeEventListener('keydown', onKey, true); bg.remove(); };
+  let done = null;
   const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(); } };
+  done = () => { document.removeEventListener('keydown', onKey, true); bg.remove(); };
   document.addEventListener('keydown', onKey, true);
   bg.addEventListener('click', (e) => { if (e.target === bg) done(); });
   document.body.appendChild(bg); bg.querySelector('#shClose').onclick = done;
@@ -16816,8 +16817,9 @@ function confirmLines(title, lines, okLabel, cancelLabel) {
     const bg = document.createElement('div'); bg.id = 'confirmLinesBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '950'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true');
     const body = lines.map(l => l === '' ? '<div style="height:8px"></div>' : /^[A-Z][A-Z \/]{3,}$/.test(l) ? '<div style="font-size:10.5px;font-weight:700;letter-spacing:.06em;color:var(--muted);margin-top:4px">' + escapeHtml(l) + '</div>' : '<div style="white-space:pre-wrap;font-size:13px;color:var(--text)">' + escapeHtml(l) + '</div>').join('');
     bg.innerHTML = '<div class="modal-card" style="width:520px"><div class="modal-hd"><div class="modal-title">' + escapeHtml(title) + '</div></div><div class="modal-body" style="max-height:60vh;overflow:auto">' + body + '</div><div class="modal-foot"><button type="button" class="btn-g" id="clCancel">' + escapeHtml(cancelLabel || 'Cancel') + '</button><button type="button" class="primary-action" id="clOk" style="margin:0;flex:1">' + escapeHtml(okLabel || 'OK') + '</button></div></div>';
-    const done = (yes) => { document.removeEventListener('keydown', onKey, true); bg.remove(); resolve(yes); };
+    let done = null;
     const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+    done = (yes) => { document.removeEventListener('keydown', onKey, true); bg.remove(); resolve(yes); };
     document.addEventListener('keydown', onKey, true);
     bg.addEventListener('click', (e) => { if (e.target === bg) done(false); });
     document.body.appendChild(bg);
@@ -21745,7 +21747,7 @@ async function renderReplacedStockTab() {
   const histIds = new Set(rtsHistoryAllRows().slice(0, 100).map(x => x.request_id));   // only units still listed as Return to Stock leave this list; a unit worked or sent out since stays here too   // a unit already in Return to Stock history (with its Replaced by) is not repeated here
   const nhRows = rows.filter(isNotHere), restRows = rows.filter(r => !isNotHere(r) && !(r.request_id && histIds.has(r.request_id)));
   // one list: the replacements for apps not here and the other awaiting rows together (Isaac 2026-11-20: the original serials are not all known, so they are not split)
-  const awaitingRows = nhRows.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  const awaitingRows = nhRows.concat(restRows.filter(r => !String(r.received_serial || '').trim())).sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
   body.innerHTML = awaitingRows.length ? awaitingRows.map(rowHtml).join('') : '<tr><td colspan="6" class="empty-state compact">Nothing is waiting for an original to come back</td></tr>';
   if (countEl) countEl.textContent = String(awaitingRows.length);
   const wtc = document.getElementById('waitingReturnTabCount'); if (wtc) wtc.textContent = String(awaitingRows.length);

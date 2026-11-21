@@ -49,7 +49,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(stockIns(r.notDone).length === 1, 'put back to stock always restores the entry it had (condition from before the grab)');
   ok(stockIns(r.workedOn).length === 0 && svc(r.workedOn).status === 'stocked', 'work was saved on the unit after the grab: the old "ready" condition does NOT come back');
   ok(stockIns(r.noGrabTime).length === 0, 'grab time unknown: nothing is restored (cannot tell whether it was touched)');
-  ok(stockIns(r.toQueue).length === 0 && svc(r.toQueue).status === 'checked_in', 'a put back to the Ready Queue (not stock) adds no stock entry');
+  ok(stockIns(r.toQueue).length === 0 && svc(r.toQueue) === null, 'a TRT Stock unit cannot be put back to the Ready Queue (Isaac 2026-11-21): nothing is written');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   console.log(fails ? '\n' + fails + ' FAILED' : '\nALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });
