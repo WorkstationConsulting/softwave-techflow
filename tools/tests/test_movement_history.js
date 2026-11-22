@@ -24,23 +24,22 @@ async function q(sql) {
   global.escapeHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   global.techIdToName = (id) => (users.find(u => u.user_id === id) || {}).name || '';
   let asked = null;
-  const chain = { select() { return chain; }, or(s) { orStr = s; return chain; }, order(col, o) { asked = o; return chain; }, limit() { return Promise.resolve({ data: all.slice().reverse(), error: null }); } };   // the server answers in the order the page asks for
+  const chain = { select() { return chain; }, or(s) { orStr = s; return chain; }, order(col, o) { asked = o; return chain; }, limit() { return Promise.resolve({ data: all.slice(), error: null }); } };   // the server answers in the order the page asks for
   global.sb = { from: (t) => { ok('reads the audit log table', t === 'audit_log'); return chain; } };
   global.setTimeout = (fn) => { global.__later = fn; return 0; };
-  eval(grab('historyDetailText') + ';global.historyDetailText=historyDetailText;' + grab('serialMoveHistHtml') + ';' + grab('loadMovementHistory') + ';global.serialMoveHistHtml=serialMoveHistHtml;global.loadMovementHistory=loadMovementHistory;');
+  eval(grab('plainAction') + ';global.plainAction=plainAction;' + grab('historyDetailText') + ';global.historyDetailText=historyDetailText;' + grab('serialMoveHistHtml') + ';' + grab('loadMovementHistory') + ';global.serialMoveHistHtml=serialMoveHistHtml;global.loadMovementHistory=loadMovementHistory;');
 
   const html = serialMoveHistHtml(sn, reqs.map(request_id => ({ request_id })), []);
   const elId = /id="(smh[a-z0-9]+)"/.exec(html)[1];
   ok('placeholder is drawn first', /Loading/.test(html));
   await loadMovementHistory(elId, sn, reqs);
   const out = els[elId].innerHTML;
-  const shown = (out.match(/ ET<\/span>/g) || []).length;
+  const shown = (out.match(/class="mv-step"/g) || []).length;   // 2026-11-22: one plain-words step per audit row
   ok('query matches by serial and by every request id of the unit', orStr.includes('app_sn.eq.' + sn) && reqs.every(i => orStr.includes(i)), orStr.slice(0, 120));
   ok('every audit row for the unit is shown (' + all.length + ')', shown === all.length, shown + ' shown');
   ok('each row names a person', all.every(e => global.techIdToName(e.actor)) ? out.split('Someone').length === 1 : true);
-  const seq = out.split('<div style="padding:6px').slice(1).map(c => /<\/b> · ([^<]*)/.exec(c)[1]);
-  ok('the page asks the server for newest first', asked && asked.ascending === false);
-  ok('newest first: the last recorded step is at the top, the first is at the bottom', seq.length === all.length && seq.every((a, i) => a === escapeHtml(all[all.length - 1 - i].action)) && all.length > 1);
+  const seq = out.split('class="mv-step"').slice(1).map(c => /<\/span><span><span class="mv-who">[^<]*<\/span> ([^<]*)/.exec(c)[1]);
+  ok('the steps are in plain words, oldest first (Isaac 2026-11-22): the first recorded step is at the top', seq.length === all.length && seq.every((a, i) => a.trim() === escapeHtml(plainAction(all[i].action, historyDetailText(all[i].detail)))) && all.length > 1);
   await loadMovementHistory(elId, "X');drop--", ['SW-1)', 'SW-9']);
   ok('unsafe characters are dropped from the filter', orStr === 'app_sn.eq.Xdrop,request_id.in.(SW-9)', orStr);
   console.log('\nunit tested:', sn, '·', all.length, 'recorded steps');

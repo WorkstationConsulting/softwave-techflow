@@ -1963,8 +1963,15 @@ canvas { max-width: 100%; }
 .mv-card{border:1px solid var(--border);border-radius:var(--r-sm);margin-bottom:6px;background:var(--surface)}
 .mv-card>summary{display:flex;align-items:center;gap:10px;padding:8px 10px;cursor:pointer;list-style:none;font-size:12px}
 .mv-card>summary::-webkit-details-marker{display:none}
-.mv-card>summary::before{content:'\\25B8';color:var(--muted);width:12px;flex-shrink:0}
-.mv-card[open]>summary::before{content:'\\25BE'}
+.mv-card>summary::before{content:'\25B8';color:var(--muted);width:12px;flex-shrink:0}
+.mv-card[open]>summary::before{content:'\25BE'}
+.mv-flow-hd{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:10px 0 6px}
+.mv-step{display:flex;gap:10px;align-items:baseline;font-size:12.5px;line-height:1.35;padding:5px 0 5px 18px;position:relative}
+.mv-flow{border-left:2px solid var(--border);margin-left:4px}
+.mv-step+.mv-step::before{content:'\2193';position:absolute;left:3px;top:-4px;font-size:12px;line-height:1;color:var(--muted)}
+.mv-step .mv-t{font-family:var(--mono);font-size:11px;color:var(--muted);flex:0 0 118px;white-space:nowrap}
+.mv-step .mv-who{font-weight:700;color:var(--text)}
+.mv-flow-note{font-size:11.5px;color:var(--muted);margin-top:8px}
 .mv-when{font-family:var(--mono);font-size:11px;color:var(--muted);flex-shrink:0;min-width:74px}
 .mv-what{flex:1;min-width:0;font-weight:600;color:var(--text)}
 .mv-badge{flex-shrink:0}
@@ -6390,7 +6397,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
         </div>
         <div class="panel" id="tabAccessPanel" style="display:none;margin-bottom:12px"></div>
         <div class="um-layout">
-          <div class="panel"><div class="p-hd" id="userListHd" style="cursor:pointer" role="button" tabindex="0" aria-expanded="false" onclick="toggleUserList()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleUserList()}"><span class="p-title"><span id="userListArrow" style="display:inline-block;width:14px;color:var(--muted)">▸</span>All Users</span><span class="p-meta" id="userCount">—</span></div><div id="userList" style="display:none"></div></div>
+          <div class="panel" style="align-self:start"><div class="p-hd" id="userListHd" style="cursor:pointer" role="button" tabindex="0" aria-expanded="false" onclick="toggleUserList()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleUserList()}"><span class="p-title"><span id="userListArrow" style="display:inline-block;width:14px;color:var(--muted)">▸</span>All Users</span><span class="p-meta" id="userCount">—</span></div><div id="userList" style="display:none"></div></div>
           <div style="display:flex;flex-direction:column;gap:9px;align-self:start">
             <!-- Role cards -->
             <div class="panel pp">
@@ -14126,27 +14133,68 @@ function serialLifetimeHtml(sn, own, asRepl) {
   const where = app ? historyWhereNow(app) : '';
   // Isaac 2026-11-21: every service event is its own card you can open (check-in, a technician's service, use as a replacement, shipment), newest first, the newest already open.
   // The line at the top says in plain words where the unit is now; each card says what happened, who did it and what it led to. Read-only; the audit trail stays underneath.
+  const flowShown = new Set(), wrapId = 'lf' + Math.random().toString(36).slice(2, 8);
   const eventCard = ({ x, role, meta, badge, at }, k) => {
     const served = (!(x.replacement_sn || '').trim() && !returnedFromInfo(x)) ? replacementJobFor(x, all) : null;
     const outBadge = served && served.status === 'Shipped' ? '<span class="badge b-shipped">Shipped as a replacement</span>' : (badge || statusBadge(x.status, x));
     const bill = x.db_billing_status ? (({ CUSTOMER_SERVICE: 'Customer service', CUSTOMER_REPLACEMENT: 'Replacement', CUSTOMER_UPGRADE: 'Upgrade', CUSTOMER_NEW_APP: 'New app', TRT_STOCK_SERVICE: 'TRT Stock' })[x.billing_type] || 'Billed') + ' \u00b7 ' + escapeHtml(String(x.db_billing_status).replace(/_/g, ' ').toLowerCase()) + (x.billed_date ? ' \u00b7 ' + escapeHtml(x.billed_date) : '') : 'Not billed';
     const fld = (l, v) => v ? '<div><div class="fl">' + l + '</div><div>' + v + '</div></div>' : '';
     const track = x.tracking || (served && served.tracking) || '';
-    const body = '<div class="mv-grid">'
+    const showFlow = !flowShown.has(x.request_id); flowShown.add(x.request_id);
+    const flowHtml = showFlow ? '<div class="mv-flow-hd">Step by step, oldest first</div><div class="mv-flow" data-rid="' + escapeHtml(x.request_id) + '"><span style="color:var(--muted)">Loading the steps…</span></div>' : '<div class="mv-flow-note">The steps for this record are listed in the card above.</div>';
+    const body = flowHtml + '<div class="mv-grid" style="margin-top:10px">'
       + fld('Done by', escapeHtml(x.technician || '')) + fld('Work', escapeHtml(x.work_done || 'not set'))
-      + fld('Clinic', x.clinic || '') + fld('Checked in', escapeHtml(x.date || ''))
+      + fld('Clinic', x.clinic || '')
       + fld('Reported shock count', x.shock_reported || '') + fld('Actual shock count', x.shock_actual || '')
       + fld('Replacement serial', x.replacement_sn ? '<span class="mono">' + escapeHtml(x.replacement_sn) + '</span>' : (served && served.app_sn ? '<span class="mono">' + escapeHtml(served.app_sn) + '</span>' : ''))
       + fld('Sent out', escapeHtml(x.shipped_date || (served && served.shipped_date) || '')) + fld('Tracking', track ? '<span class="mono">' + escapeHtml(track) + '</span>' : '')
       + fld('Billing', bill) + '</div>'
       + (x.tech_notes ? '<div class="mv-notes"><b>Notes:</b> ' + x.tech_notes + '</div>' : '')
       + '<button type="button" class="tb-btn" style="margin-top:8px;padding:4px 10px;font-size:11px" onclick="showWorkDoneDetails(\'' + jsAttr(x.request_id) + '\')">Open the full record</button>';
-    return '<details class="mv-card"' + (k === 0 ? ' open' : '') + '><summary><span class="mv-when">' + escapeHtml(nyDateFromTs(at || x.checked_in_at) || x.date || '\u2014') + '</span><span class="mv-what">' + role + '</span><span class="mv-badge">' + outBadge + '</span></summary><div class="mv-body">' + body + '</div></details>';
+    return '<details class="mv-card"' + (k === 0 ? ' open' : '') + '><summary><span class="mv-when">' + escapeHtml(shortDay(nyDateFromTs(at || x.checked_in_at) || x.date || '')) + '</span><span class="mv-what">' + role + '</span><span class="mv-badge">' + outBadge + '</span></summary><div class="mv-body">' + body + '</div></details>';
   };
   return `<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
     <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px">What has happened to this serial \u00b7 ${rows.length} event${rows.length === 1 ? '' : 's'}, newest first</div>
     ${where ? '<div class="mv-now">Right now: ' + where + '</div>' : ''}
-    ${rows.map((rw, k) => eventCard(Object.assign({ at: rw.at || rw.x.work_completed_at || rw.x.checked_in_at }, rw), k)).join('')}${serialMoveHistHtml(sn, own, asRepl)}</div>`;
+    <div id="${wrapId}">${rows.map((rw, k) => eventCard(Object.assign({ at: rw.at || rw.x.work_completed_at || rw.x.checked_in_at }, rw), k)).join('')}</div>${(setTimeout(() => loadCardFlows(wrapId, sn, [].concat(own || [], asRepl || []).map(x => x.request_id)), 0), '')}${serialMoveHistHtml(sn, own, asRepl)}</div>`;
+}
+// 2026-11-22 (Isaac): each step in plain words, so someone who knows nothing about the shop can read it: who did what, and when, one step after the other.
+function shortDay(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? Number(m[2]) + '/' + Number(m[3]) : String(iso || '\u2014'); }
+function plainAction(action, detail) {
+  const a = String(action || ''), d = String(detail || '').replace(/\s*\[staging\]\s*/g, '').trim(), short = d && d.length <= 90 ? d : '';
+  const T = [
+    [/^Unit checked in/i, 'checked the unit in at the desk'], [/^Ad-hoc entry created/i, 'added the unit by hand (Ad-hoc entry)'], [/^Check-in corrected/i, 'corrected the check-in details'],
+    [/^Sorted \u2192 (.+)/i, m => 'sorted it to ' + m[1]], [/^Job claimed/i, 'grabbed the job to work on it'], [/^Claimed from TRT Stock/i, 'took it out of TRT Stock to work on it'],
+    [/^Work saved/i, () => 'saved the work done' + (short ? ' (' + short + ')' : '')], [/^Put back/i, () => 'put the job back' + (short ? ' (' + short.replace(/^to /, 'to ') + ')' : '')],
+    [/^Sent to Final QC \(from waiting on carts\)/i, 'sent it to Final QC (it had been waiting on cartridges)'], [/^Sent to Final QC/i, 'sent it to Final QC to be checked'],
+    [/^Service completed: waiting on carts/i, 'finished the work; it is waiting on cartridges'], [/^Moved back from waiting on carts/i, 'moved it back to Active Jobs from waiting on cartridges'],
+    [/^Final QC passed/i, 'passed it in Final QC'], [/^Final QC failed/i, () => 'failed it in Final QC' + (short ? ': ' + short : '')], [/^Sent back to technician/i, () => 'sent it back to the technician' + (short ? ' (' + short + ')' : '')],
+    [/^Internal TRT Stock service complete/i, 'finished the work; the unit went back into TRT Stock and was billed (no Final QC needed)'],
+    [/^Returned to TRT Stock via Complete service/i, 'finished the service and returned the unit to TRT Stock (billed, no Final QC)'],
+    [/^Returned to stock and billed/i, () => 'returned the unit to stock and billed it' + (/WITHOUT/i.test(d) ? ' (no provider sheet)' : (/Provider sheet attached/i.test(d) ? ' (provider sheet attached)' : ''))],
+    [/^Provider sheet link added/i, 'added the provider sheet link (not billed yet)'], [/^Shock count added/i, 'added the shock count (not billed yet)'], [/^Confirmed no provider form needed/i, 'confirmed no provider form is needed'],
+    [/^Replacement sent to Final QC/i, () => 'sent the replacement to Final QC' + (short ? ' (' + short + ')' : '')],
+    [/^Shipped/i, () => 'shipped it' + (short ? '. ' + short : '')], [/^Shipment Verified/i, 'confirmed at the shipping scan that it left'], [/^Shipment confirmed/i, () => 'confirmed by hand that it left' + (short ? '. ' + short : '')], [/^Picked up/i, 'noted that the clinic picked it up'],
+    [/^Sent to MTS/i, 'sent it to MTS'], [/^Returned from MTS/i, 'received it back from MTS'], [/^Moved back to Active Jobs/i, () => 'moved it back to Active Jobs' + (short ? ' (' + short + ')' : '')],
+    [/^Record voided|^Active job removed/i, 'removed the record'], [/^Unit details edited/i, 'edited the unit details'],
+  ];
+  for (const [re, out] of T) { const m = re.exec(a); if (m) return typeof out === 'function' ? out(m) : out; }
+  return a.charAt(0).toLowerCase() + a.slice(1) + (short ? ' (' + short + ')' : '');
+}
+async function loadCardFlows(wrapId, sn, ids) {
+  const box = document.getElementById(wrapId); if (!box) return;
+  const safeSn = String(sn || '').replace(/[^A-Za-z0-9]/g, ''), safeIds = (ids || []).filter(i => /^[A-Za-z0-9-]+$/.test(i || ''));
+  const conds = []; if (safeSn) conds.push('app_sn.eq.' + safeSn); if (safeIds.length) conds.push('request_id.in.(' + safeIds.join(',') + ')');
+  const fill = (html) => { const b = document.getElementById(wrapId); if (b) b.querySelectorAll('.mv-flow').forEach(el => { el.innerHTML = typeof html === 'function' ? html(el.dataset.rid) : html; }); };
+  if (!conds.length) { fill('<span style="color:var(--muted)">No steps are recorded.</span>'); return; }
+  let rows = [];
+  try { const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).order('created_at', { ascending: true }).limit(600); if (error) throw error; rows = (data || []).slice().sort((x, y) => String(x.created_at).localeCompare(String(y.created_at))); }
+  catch (e) { fill('<span style="color:var(--muted)">The steps could not be loaded just now.</span>'); return; }
+  const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(',', '');
+  fill(rid => {
+    const mine = rows.filter(e => e.request_id === rid);
+    return mine.length ? mine.map(e => '<div class="mv-step"><span class="mv-t">' + escapeHtml(when(e.created_at)) + '</span><span><span class="mv-who">' + escapeHtml(techIdToName(e.actor) || 'The system') + '</span> ' + escapeHtml(plainAction(e.action, historyDetailText(e.detail))) + '</span></div>').join('') : '<span style="color:var(--muted)">No steps are recorded for this record.</span>';
+  });
 }
 
 // Two data corrections of 2026-11-11 were logged with a bracketed note that names people and the tool. The audit log cannot be edited (the database ignores updates to it), so the screens word that bracket neutrally. The stored entry is untouched.
@@ -14157,7 +14205,7 @@ function serialMoveHistHtml(sn, own, asRepl) {
   const ids = [].concat(own || [], asRepl || []).map(x => x.request_id);
   const elId = 'smh' + Math.random().toString(36).slice(2, 8);
   setTimeout(() => loadMovementHistory(elId, sn, ids), 0);
-  return '<details class="mv-trail" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px"><summary style="font-size:12px;font-weight:700;color:var(--text);cursor:pointer">Audit trail \u00b7 every step, newest first, and who did it</summary>'
+  return '<details class="mv-trail" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px"><summary style="font-size:12px;font-weight:700;color:var(--text);cursor:pointer">Step by step \u00b7 every move, oldest first, and who did it</summary>'
     + '<div id="' + elId + '" style="font-size:12px;color:var(--muted);margin-top:6px">Loading…</div></details>';
 }
 async function loadMovementHistory(elId, sn, ids) {
@@ -14168,18 +14216,18 @@ async function loadMovementHistory(elId, sn, ids) {
   if (!conds.length) { el.textContent = 'Nothing recorded.'; return; }
   let rows = [];
   try {
-    const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).order('created_at', { ascending: false }).limit(400);
+    const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).order('created_at', { ascending: true }).limit(400);
     if (error) throw error;
     rows = data || [];
   } catch (e) { const again = document.getElementById(elId); if (again) again.textContent = 'The movement history could not be loaded just now.'; return; }
   const now = document.getElementById(elId); if (!now) return;
   if (!rows.length) { now.textContent = 'No steps are recorded for this serial.'; return; }
   now.style.color = '';
-  now.innerHTML = '<div style="max-height:340px;overflow:auto">' + rows.map(e => {
-    const when = new Date(e.created_at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' });
-    return '<div style="padding:6px 8px;border-bottom:1px solid var(--border)"><span style="color:var(--muted)">' + escapeHtml(when) + ' ET</span> · <b>' + escapeHtml(techIdToName(e.actor) || 'System') + '</b> · ' + escapeHtml(e.action || '')
-      + (e.detail ? '<div style="color:var(--text2)">' + escapeHtml(historyDetailText(e.detail)) + '</div>' : '') + '<div class="mono" style="color:var(--faint);font-size:10px">' + escapeHtml(e.request_id || '') + '</div></div>';
-  }).join('') + '</div>';
+  // Isaac 2026-11-22: the steps read as plain sentences, one after the other, oldest first (who did what, and when), so anyone can follow what happened to the unit.
+  const sorted = rows;   // the server already answers oldest first
+  const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(',', '');
+  const many = new Set(sorted.map(e => e.request_id)).size > 1;
+  now.innerHTML = '<div class="mv-flow" style="max-height:340px;overflow:auto">' + sorted.map(e => '<div class="mv-step"><span class="mv-t">' + escapeHtml(when(e.created_at)) + '</span><span><span class="mv-who">' + escapeHtml(techIdToName(e.actor) || 'The system') + '</span> ' + escapeHtml(plainAction(e.action, historyDetailText(e.detail))) + (many && e.request_id ? ' <span class="mono" style="color:var(--faint);font-size:10px">' + escapeHtml(e.request_id) + '</span>' : '') + '</span></div>').join('') + '</div>';
 }
 
 // Isaac 2026-11-10: a posted alert keeps what was typed. Line breaks and spacing are kept by the .ann-body style; **text** is bold; a line that starts with "- " or "* " becomes a bullet. Everything else is escaped as before.
