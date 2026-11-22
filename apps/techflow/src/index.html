@@ -1966,10 +1966,12 @@ canvas { max-width: 100%; }
 .mv-card>summary::before{content:'\25B8';color:var(--muted);width:12px;flex-shrink:0}
 .mv-card[open]>summary::before{content:'\25BE'}
 .mv-flow-hd{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:10px 0 6px}
-.mv-step{display:flex;gap:10px;align-items:baseline;font-size:12.5px;line-height:1.35;padding:5px 0 5px 18px;position:relative}
-.mv-flow{border-left:2px solid var(--border);margin-left:4px}
-.mv-step+.mv-step::before{content:'\2193';position:absolute;left:3px;top:-4px;font-size:12px;line-height:1;color:var(--muted)}
-.mv-step .mv-t{font-family:var(--mono);font-size:11px;color:var(--muted);flex:0 0 118px;white-space:nowrap}
+/* Numbered steps on one straight line (Isaac 2026-11-22: arrows did not line up). The number is the order things happened in; 1 is first. */
+.mv-flow{counter-reset:mvst;margin:0}
+.mv-step{counter-increment:mvst;display:grid;grid-template-columns:128px 1fr;column-gap:10px;align-items:baseline;font-size:12.5px;line-height:1.4;padding:6px 0 6px 36px;position:relative}
+.mv-step::before{content:counter(mvst);position:absolute;left:0;top:4px;width:24px;height:24px;border-radius:50%;background:var(--navy-s);color:var(--navy);font-size:11px;font-weight:700;line-height:24px;text-align:center;box-sizing:border-box}
+.mv-step:not(:last-child)::after{content:'';position:absolute;left:11px;top:30px;bottom:-4px;width:2px;background:var(--border)}
+.mv-step .mv-t{font-family:var(--mono);font-size:11px;color:var(--muted);white-space:nowrap}
 .mv-step .mv-who{font-weight:700;color:var(--text)}
 .mv-flow-note{font-size:11.5px;color:var(--muted);margin-top:8px}
 .mv-when{font-family:var(--mono);font-size:11px;color:var(--muted);flex-shrink:0;min-width:74px}
@@ -6397,7 +6399,18 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
         </div>
         <div class="panel" id="tabAccessPanel" style="display:none;margin-bottom:12px"></div>
         <div class="um-layout">
-          <div class="panel" style="align-self:start"><div class="p-hd" id="userListHd" style="cursor:pointer" role="button" tabindex="0" aria-expanded="false" onclick="toggleUserList()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleUserList()}"><span class="p-title"><span id="userListArrow" style="display:inline-block;width:14px;color:var(--muted)">▸</span>All Users</span><span class="p-meta" id="userCount">—</span></div><div id="userList" style="display:none"></div></div>
+          <div style="display:flex;flex-direction:column;gap:14px;align-self:start;min-width:0">
+          <div class="panel"><div class="p-hd" id="userListHd" style="cursor:pointer" role="button" tabindex="0" aria-expanded="false" onclick="toggleUserList()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleUserList()}"><span class="p-title"><span id="userListArrow" style="display:inline-block;width:14px;color:var(--muted)">▸</span>All Users</span><span class="p-meta" id="userCount">—</span></div><div id="userList" style="display:none"></div></div>
+          <div class="panel">
+            <div class="p-hd"><span class="p-title">Parts Replaced / Reason</span><span class="p-meta" id="repairPartsCount">—</span></div>
+            <div style="padding:12px;display:flex;flex-wrap:wrap;gap:8px">
+              <input class="fi" id="newRepairPartInput" placeholder="e.g. new-part-name" style="flex:1 1 100%;min-width:0">
+              <select class="fi" id="newRepairPartGroup" title="Group (you can also drag it later)" style="flex:1 1 140px;min-width:0;width:auto"><option value="">Group: automatic</option><option>Motor</option><option>Push-Button</option><option>Pressure Sensor</option><option>Housing / Structural</option><option>Electrode / Other</option></select>
+              <button class="tb-btn dark" onclick="addRepairPartUi()" style="flex:0 0 auto">+ Add</button>
+            </div>
+            <div id="repairPartsList" style="padding:0 12px 12px;display:flex;flex-wrap:wrap;gap:6px"></div>
+          </div>
+          </div>
           <div style="display:flex;flex-direction:column;gap:9px;align-self:start">
             <!-- Role cards -->
             <div class="panel pp">
@@ -6431,17 +6444,6 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
              everywhere the picker is used (Quick Update, Active Jobs) and
              in the existing KPI charts automatically, since those already
              group by whatever value appears in the data. -->
-        <div class="um-layout" style="margin-top:14px">
-          <div class="panel">
-            <div class="p-hd"><span class="p-title">Parts Replaced / Reason</span><span class="p-meta" id="repairPartsCount">—</span></div>
-            <div style="padding:12px;display:flex;flex-wrap:wrap;gap:8px">
-              <input class="fi" id="newRepairPartInput" placeholder="e.g. new-part-name" style="flex:1 1 100%;min-width:0">
-              <select class="fi" id="newRepairPartGroup" title="Group (you can also drag it later)" style="flex:1 1 140px;min-width:0;width:auto"><option value="">Group: automatic</option><option>Motor</option><option>Push-Button</option><option>Pressure Sensor</option><option>Housing / Structural</option><option>Electrode / Other</option></select>
-              <button class="tb-btn dark" onclick="addRepairPartUi()" style="flex:0 0 auto">+ Add</button>
-            </div>
-            <div id="repairPartsList" style="padding:0 12px 12px;display:flex;flex-wrap:wrap;gap:6px"></div>
-          </div>
-        </div>
       </div>
 
     </div><!-- /page -->
@@ -14141,7 +14143,7 @@ function serialLifetimeHtml(sn, own, asRepl) {
     const fld = (l, v) => v ? '<div><div class="fl">' + l + '</div><div>' + v + '</div></div>' : '';
     const track = x.tracking || (served && served.tracking) || '';
     const showFlow = !flowShown.has(x.request_id); flowShown.add(x.request_id);
-    const flowHtml = showFlow ? '<div class="mv-flow-hd">Step by step, oldest first</div><div class="mv-flow" data-rid="' + escapeHtml(x.request_id) + '"><span style="color:var(--muted)">Loading the steps…</span></div>' : '<div class="mv-flow-note">The steps for this record are listed in the card above.</div>';
+    const flowHtml = showFlow ? '<div class="mv-flow-hd">Step by step \u00b7 1 is what happened first</div><div class="mv-flow" data-rid="' + escapeHtml(x.request_id) + '"><span style="color:var(--muted)">Loading the steps…</span></div>' : '<div class="mv-flow-note">The steps for this record are listed in the card above.</div>';
     const body = flowHtml + '<div class="mv-grid" style="margin-top:10px">'
       + fld('Done by', escapeHtml(x.technician || '')) + fld('Work', escapeHtml(x.work_done || 'not set'))
       + fld('Clinic', x.clinic || '')
