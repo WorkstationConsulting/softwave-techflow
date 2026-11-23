@@ -15003,7 +15003,8 @@ function buildWorkDoneHtml(r) {
   const applicatorRows = [
     jiField('Applicator Serial', r.app_sn ? `<span class="mono">${escapeHtml(r.app_sn)}</span>` : ''),
     jiField('Applicator Type', escapeHtml(r.app_type)),
-    jiField('Clinic', r.clinic),
+    jiField('Clinic', (mtsKindOf(r) && mtsBlankClinic(r)) ? 'TRT Stock' : r.clinic),
+    jiField('Came from', mtsKindOf(r)),
   ].join('');
   const workRows = [
     jiField('Work / Service Type', r.work_done ? workBadge(fulfillmentOriginal(r) ? 'REPLACEMENT' : r.work_done) : ''),
@@ -17020,6 +17021,15 @@ function importantStatusBadge(a) {
   const t = importantStatus(a), cls = { 'Shipped': 'b-shipped', 'Passed Final QC': 'b-pass', 'In progress': 'b-wip', 'Assigned': 'b-final', 'Waiting for Final QC': 'b-final', 'Failed Final QC': 'b-fail' }[t] || 'b-pending';
   return '<span class="badge ' + cls + '" title="Stays on the list until Final QC marks it handled">' + escapeHtml(t) + '</span>';
 }
+// The job an entry belongs to: by serial, or (entry has no full serial) the clinic's newest job started since the entry was added.
+function importantJobFor(a) {
+  if (!a) return null;
+  const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn), c = plainText(a.clinic || '').trim().toLowerCase(), since = String(a.timestamp || '');
+  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (c && plainText(r.clinic || '').trim().toLowerCase() === c && String(r.checked_in_at || '') >= since)));
+  return rows.sort((x, y) => String(y.checked_in_at || y.date || '').localeCompare(String(x.checked_in_at || x.date || '')))[0] || null;
+}
+// "Add to active jobs" is only for starting the work: not once a job exists that has moved past the Ready Queue (in someone's Active Jobs, in Final QC, shipped), which would make a duplicate.
+function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In'; }
 // A serial that is only a prefix ("OP155S") cannot be matched to a job; the clinic name is used until a job gives it the real serial.
 function importantSnIsFull(sn) { return /\d{4,}\s*$/.test(String(sn || '').trim()); }
 function importantAlertFor(clinic, sn, me) {
@@ -17049,6 +17059,7 @@ async function importantLinkJob(row) {
 // The red box on My Work: add the job to Active Jobs. A checked-in job is grabbed; one already in my Active Jobs is just linked; with no job yet, Ad-Hoc opens with the clinic and serial filled in.
 async function importantAddToActive(alertId) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a || !APP.session) return;
+  if (!importantCanAddToActive(a)) { toast('This one already has a job that has moved on. Nothing to add.'); try { renderImportantSection(); } catch (e) {} return; }
   const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn), c = plainText(a.clinic || '').trim().toLowerCase();
   const match = r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (plainText(r.clinic || '').trim().toLowerCase() === c && c));
   const mine = (APP.data.service || []).find(r => match(r) && r.status === 'In Progress' && r.technician === APP.session.name);
@@ -17067,7 +17078,7 @@ function importantRowHtml(a) {
   return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger);cursor:pointer" title="Click for the details" onclick="importantShowDetails(\'' + jsAttr(a.alert_id) + '\')"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span> ' + importantStatusBadge(a) + '</div>'
     + '<div class="rr-meta">' + where + '</div>'
     + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">' + (a.clinic ? a.clinic + ' \u00b7 ' : '') + 'Added ' + escapeHtml(when) + (a.created_by ? ' by ' + escapeHtml(a.created_by) : '') + '</div></div>'
-    + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && !(r && r.status === 'In Progress' && r.technician === APP.session.name) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();importantAddToActive(\'' + jsAttr(a.alert_id) + '\')">Add to active jobs</button>' : '') + '</div>';
+    + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && importantCanAddToActive(a) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();importantAddToActive(\'' + jsAttr(a.alert_id) + '\')">Add to active jobs</button>' : '') + '</div>';
 }
 function importantShowDetails(alertId) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a) return;
@@ -23393,7 +23404,7 @@ function historyFields(r, all, ix) {
   return {
     usedFor,
     statusLabel: (r.status === 'Pending Final QC' && finalQcShippedVia(r)) ? finalQcShippedLabel(r) : (r.status === 'Shipped' && stockNote) ? stockNote.label : (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status === 'Shipped' && !r.tracking && !r.confirmed_shipped_at) ? 'No tracking on file' : (r.status === 'Shipped' && !r.confirmed_shipped_at && !clinicIsTrtStock(r.clinic || '')) ? 'Passed Final QC' : (r.status || ''),
-    clinic: usedFor ? 'TRT Stock' : (r.clinic || ''), date: r.date || '', appSn: r.app_sn || '',
+    clinic: (usedFor || (mtsKindOf(r) && mtsBlankClinic(r))) ? 'TRT Stock' : (r.clinic || ''), mtsKind: mtsKindOf(r), date: r.date || '', appSn: r.app_sn || '',
     shocks,
     // A percentage over 100 cannot be true (17 records have one, e.g. "100000%"). It is
     // not corrected and not hidden, because what was meant is unknown: it is flagged.
@@ -23410,6 +23421,14 @@ function historyFields(r, all, ix) {
   };
 }
 
+// Isaac 2026-11-23: a unit that came back from MTS with no clinic (it showed "Unknown") is TRT Stock, and its details say it is a repaired app from MTS (or a new app from MTS). Display only: nothing stored changes.
+function mtsKindOf(r) {
+  if (!r) return '';
+  const n = String(r.check_in_notes || '');
+  if (/New app from MTS/i.test(n)) return 'New app from MTS';
+  return (r.status === 'Returned from MTS' || stockFromMts(r)) ? 'Repaired app from MTS' : '';
+}
+function mtsBlankClinic(r) { const c = plainText(r && r.clinic || '').trim().toLowerCase(); return !c || c === 'unknown' || c === 'mts'; }
 function historyVisitHtml(r, all, ix) {
   const f = historyFields(r, all, ix);
   // What the sheet cannot do: a replacement is the thing Alexa most often has to
@@ -23420,6 +23439,7 @@ function historyVisitHtml(r, all, ix) {
     + (f.usedFor && f.wentOut.ids.length ? ' <span class="mono" style="color:var(--muted)">' + f.wentOut.ids.map(escapeHtml).join(', ') + '</span>' : '')
     + (f.wentOut.conflict ? ' <span style="color:var(--warning)" title="More than one record claims this unit">(records disagree)</span>' : ''));
   if (f.merged) swap.push('TRT Stock work');
+  if (f.mtsKind) swap.push(f.mtsKind);
   return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')">
     <td>${f.clinic}${f.cameFrom ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ' + f.cameFrom.clinic + (f.cameFrom.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(f.cameFrom.replacedBy) : '') + '</div>' : ''}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.date)}</td>
@@ -23534,6 +23554,7 @@ function exportClinicHistoryCsv() {
     if (f.replacedBy) swap.push('Replaced by ' + f.replacedBy);
     if (f.wentOut.names.length) swap.push((f.usedFor ? 'Used for replacement for ' : 'Went out to ') + f.wentOut.names.join(' / ') + (f.usedFor && f.wentOut.ids.length ? ' ' + f.wentOut.ids.join(', ') : '') + (f.wentOut.conflict ? ' (records disagree)' : ''));
     if (f.merged) swap.push('TRT Stock work');
+    if (f.mtsKind) swap.push(f.mtsKind);
     lines.push([
       f.clinic, f.date, f.appSn, f.shocks, f.mfg, f.work, f.doctor, f.email,
       historyPlain(f.checkInNotes.join(' | ')), historyPlain(f.techNotes.join(' | ')), f.technician, ((APP.data.historyRechargePdfs || {})[f.rcKey] || ''), f.shipDate, f.tracking, swap.join(' | '), f.mts,
