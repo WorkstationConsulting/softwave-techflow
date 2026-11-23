@@ -2,9 +2,9 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const TOKEN = require(path.resolve(__dirname, '../../tools/lib/env')).vercelToken;
 const TEAM = 'team_LqzcFNo18i6Yx56ytg42feYA', PROJECT = 'prj_xPYu3hlemwuumQ2TBn1aXO5Z5r9V';
 const HOST = 'techflow.workstationconsulting.com';
-const EXPECT_LIVE = '3b440675739e42687112578b2291d3758aa2b120a02fb9230a1bd7d3d1970f1d';
-const EXPECT_PATCH = 'b457f237b924c0e3b5dbdd306666a6d0a19d66c0d66e31662a13517bb1510774';
-const PREVIOUS = 'dpl_8nH8nwgk4c2gBqmyhjJowwciB8v3';
+const EXPECT_LIVE = 'b457f237b924c0e3b5dbdd306666a6d0a19d66c0d66e31662a13517bb1510774';
+const EXPECT_PATCH = '54811644739ba7fead417c11b0b4b0993eee6a0c9fda43e2160642f6f5c702c7';
+const PREVIOUS = 'dpl_B5hBD4bGtWLEqMqcovWNK5u9aisg';
 const DRY = process.argv.includes('--dry');
 const H = { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' };
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -35,5 +35,5 @@ const live = async () => Buffer.from(await (await fetch('https://' + HOST + '/?x
   let ok = false;
   for (let i = 0; i < 15 && !ok; i++) { await new Promise(s => setTimeout(s, 3000)); ok = sha(await live()) === EXPECT_PATCH; }
   { const h = await fetch('https://' + HOST + '/?x=' + Date.now(), { method: 'HEAD', cache: 'no-store' }); const want = ['x-frame-options', 'x-content-type-options', 'referrer-policy', 'permissions-policy', 'content-security-policy']; console.log('security headers now served: ' + want.map(k => k + '=' + (h.headers.get(k) ? 'yes' : 'NO')).join(' | ')); }
-  console.log(ok ? '\nLIVE and byte-identical to the verified file.' : '\nNOT matching yet. If the site looks wrong run: node rollback_prod_20261121a.js');
+  console.log(ok ? '\nLIVE and byte-identical to the verified file.' : '\nNOT matching yet. If the site looks wrong run: node rollback_prod_20261122a.js');
 })().catch(e => { console.log('ERR', e.message); process.exit(1); });
