@@ -22,7 +22,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     return new Promise(res => setTimeout(() => { o.flow = cards[0].querySelector('.mv-flow').innerText.replace(/\s+/g, ' '); o.nums = [...cards[0].querySelectorAll('.mv-step')].map(e => '"' + e.style.getPropertyValue('--n') + '"'); res(o); }, 300));
   });
   ok(r.n === 3 && r.closed, 'each record is a closed drop-down: ' + r.n);
-  ok(r.preview.every(p => /Right now|Sent out/.test(p)), 'the closed line shows where the unit is now: ' + JSON.stringify(r.preview));
+  ok(r.preview.every(p => /Status|Sent out/.test(p) && !/Right now/.test(p)), 'the closed line is labelled Status and shows where the unit is now: ' + JSON.stringify(r.preview));
   ok(/Sent to Final QC|sent it to Final QC.*grabbed the job.*Checked in by Taylor/.test(r.flow) && !/at the desk/.test(r.flow), 'steps newest first, check-in says Checked in by Taylor: ' + r.flow);
   ok(JSON.stringify(r.nums) === JSON.stringify(['"3"', '"2"', '"1"']), 'numbers follow when it happened: ' + JSON.stringify(r.nums));
   ok(r.rplCard && /Sent out OP155S000919/.test(r.rplCard.strip) && !/In TRT Stock/.test(r.rplCard.strip), 'a replacement record says where the unit that went out is, not the old unit: ' + JSON.stringify(r.rplCard));

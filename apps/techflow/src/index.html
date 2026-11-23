@@ -4553,7 +4553,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
             <div class="p-hd">
               <span class="p-title">Important List</span>
               <span class="p-meta">expedited shipments &amp; replacements · claim one to work it</span>
-              <input type="text" id="mwImpSpreadSearch" placeholder="Search serial, clinic or doctor…" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px" oninput="renderImportantSpreadsheetTable()">
+              <input type="text" id="mwImpSpreadSearch" placeholder="Search serial, clinic or doctor…" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px" oninput="impSearchInput(this)">
               <span class="p-meta mono" style="font-size:11px" id="mwImpSpreadCount">—</span>
             </div>
             <div class="tbl-wrap" style="max-height:520px">
@@ -6052,7 +6052,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           <div class="p-hd">
             <span class="p-title">Open Alerts</span>
             <div style="display:flex;gap:8px;align-items:center;margin-left:auto">
-              <input type="text" id="impSpreadSearch" placeholder="Search serial, clinic or doctor…" class="fi" style="width:180px;padding:5px 10px" oninput="renderImportantSpreadsheetTable()">
+              <input type="text" id="impSpreadSearch" placeholder="Search serial, clinic or doctor…" class="fi" style="width:180px;padding:5px 10px" oninput="impSearchInput(this)">
               <span class="p-meta" id="impSpreadCount">—</span>
             </div>
           </div>
@@ -14018,7 +14018,7 @@ function clinicRecordCard(r) {
     + '<div class="cr-clinic">' + escapeHtml(r.clinic || 'Unknown clinic') + '</div>'
     + '<div class="cr-meta"><span class="cr-work">' + escapeHtml(r.work_done || 'Work type not set') + '</span><span class="cr-id">' + escapeHtml(r.request_id) + '</span></div></div>'
     + '<div class="cr-side">' + statusBadge(r.status, r) + '<span class="cr-chev" aria-hidden="true"></span></div></div>'
-    + (loc ? '<div class="cr-now"><span class="cr-pin" aria-hidden="true"></span><span class="cr-now-l">' + (whereRep ? 'Sent out ' + escapeHtml(rep) : 'Right now') + '</span><span class="cr-now-t">' + loc + '</span></div>' : '')
+    + (loc ? '<div class="cr-now"><span class="cr-pin" aria-hidden="true"></span><span class="cr-now-l">' + (whereRep ? 'Sent out ' + escapeHtml(rep) : 'Status') + '</span><span class="cr-now-t">' + loc + '</span></div>' : '')
     + (whereRep && whereOwn ? '<div class="cr-now cr-now2"><span class="cr-pin cr-pin2" aria-hidden="true"></span><span class="cr-now-l">Their unit ' + escapeHtml(own) + '</span><span class="cr-now-t">' + whereOwn + '</span></div>' : '')
     + '</summary><div class="cr-body">' + body + '</div></details>';
 }
@@ -14203,7 +14203,7 @@ function serialLifetimeHtml(sn, own, asRepl) {
   };
   return `<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
     <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:4px">What has happened to this serial \u00b7 ${rows.length} event${rows.length === 1 ? '' : 's'}, newest first</div>
-    ${where ? '<div class="mv-now">Right now: ' + where + '</div>' : ''}
+    ${where ? '<div class="mv-now">Status: ' + where + '</div>' : ''}
     <div id="${wrapId}">${rows.map((rw, k) => eventCard(Object.assign({ at: rw.at || rw.x.work_completed_at || rw.x.checked_in_at }, rw), k)).join('')}</div>${(setTimeout(() => loadCardFlows(wrapId, sn, [].concat(own || [], asRepl || []).map(x => x.request_id)), 0), '')}${serialMoveHistHtml(sn, own, asRepl)}</div>`;
 }
 // 2026-11-22 (Isaac): each step in plain words, so someone who knows nothing about the shop can read it: who did what, and when, one step after the other.
@@ -15126,6 +15126,11 @@ const IMPORTANT_SPREADSHEET_TARGETS = [
   { body: 'impSpreadBody', search: 'impSpreadSearch', count: 'impSpreadCount' },
   { body: 'mwImpSpreadBody', search: 'mwImpSpreadSearch', count: 'mwImpSpreadCount' },
 ];
+// Isaac/Terence 2026-11-23: the side-tab list and the My Work list showed different rows because each had its own search box (text typed in one filtered only that one). One search now drives both.
+function impSearchInput(el) {
+  IMPORTANT_SPREADSHEET_TARGETS.forEach(t => { const b = document.getElementById(t.search); if (b && b !== el) b.value = el.value; });
+  renderImportantSpreadsheetTable();
+}
 function renderImportantSpreadsheetTable() {
   IMPORTANT_SPREADSHEET_TARGETS.forEach(renderImportantSpreadsheetBody);
   renderImportantSpreadsheetHistoryTable();
@@ -24787,6 +24792,8 @@ function shockVal(inputId) {
   return v;
 }
 function setSub(el, subId) {
+  // Opening the Important List tab in My Work loads the newest entries first, so it matches the side-tab list (entries other people added since this screen last loaded).
+  if (subId === 'sub-impspread') { try { renderImportantSpreadsheetTable(); refreshPriorityAlerts().then(() => renderImportantSpreadsheetTable()).catch(() => {}); } catch (e) {} }
   if (subId === 'sub-replacedstock') { try { renderReplacedStockTab(); } catch (e) {} }
   if (subId === 'sub-rtsbill') { try { renderRtsBillTab(); } catch (e) {} }
   if (subId === 'sub-scrapped') { try { renderScrappedTab(); loadScrapApprovals(); } catch (e) {} }
