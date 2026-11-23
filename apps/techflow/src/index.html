@@ -2000,6 +2000,7 @@ canvas { max-width: 100%; }
 .cr-now-l{flex:0 0 auto;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .cr-now-t{min-width:0;font-weight:600;color:var(--text)}
 .cr-body{padding:14px 18px 16px;border-top:1px solid var(--border);font-size:12.5px}
+.mv-step.mv-imp,.mv-step.mv-imp .mv-who,.mv-step.mv-imp .mv-t{color:var(--danger)}
 .cr-now2{border-top:1px dashed var(--border)}
 .cr-pin2{background:var(--muted);box-shadow:0 0 0 3px var(--panel)}
 @media (max-width:520px){.cr-top{flex-wrap:wrap}.cr-side{width:100%;justify-content:space-between}}
@@ -8708,6 +8709,7 @@ async function demoApi(action, p) {
       // never once wrote a row. This is the fix, applied to all of them.
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action: p.ad_hoc ? 'Ad-hoc entry created' : 'Unit checked in', request_id:data.request_id, app_sn:data.app_sn, swid:data.swid,
+        detail: p.ad_hoc ? null : 'to ' + ({ ready: 'Ready Queue', ooo: 'Out of Order', rts: 'TRT Stock', needs_sorting: 'Needs Sorting', credit_hold: 'Credit Hold' }[dest] || 'Ready Queue'),   // Isaac 2026-11-23: the trail says where Taylor sent it
         entity_type:'service_request'}).then(()=>{});
       // Isaac 2026-11-06: every unit Taylor checks in to TRT Stock (Return to Stock) lands under Needs Work. It only becomes Ready after someone checks and cleans it at 100%.
       if (isTrtStock && !p.ad_hoc && (data.app_sn || checkInPatch.app_sn)) advanceStockCondition(data.app_sn || checkInPatch.app_sn, 'needs_work');
@@ -8764,7 +8766,7 @@ async function demoApi(action, p) {
         return D.service.find(r=>r.request_id===p.request_id);
       }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
-        action:'Job claimed', request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
+        action:'Job claimed', detail:'from Ready Queue', request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
       await refreshServiceData();
       return D.service.find(r=>r.request_id===p.request_id);
     }
@@ -9942,6 +9944,8 @@ async function demoApi(action, p) {
         created_by: APP.session.user_id, priority_set: PRIORITY_TO_DB[p.priority_set]||p.priority_set, reason: p.reason,
       }).select().single();
       if (error) { toast(friendlyError(error, 'Priority alert failed')); return null; }
+      sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',   // Isaac 2026-11-23: the unit's steps show when it was put on the Important List and by whom
+        action:'Added to Important List', detail:(p.reason||'').slice(0,120), app_sn:p.app_sn||null, entity_type:'priority_alert'}).then(()=>{});
       await refreshPriorityAlerts();
       return D.priorityAlerts.find(a=>a.alert_id===data.alert_id);
     }
@@ -14223,7 +14227,10 @@ function plainAction(action, detail) {
   const a = String(action || ''), d = String(detail || '').replace(/\s*\[staging\]\s*/g, '').trim(), short = d && d.length <= 90 ? d : '';
   const T = [
     [/^Unit checked in/i, 'checked the unit in at the desk'], [/^Ad-hoc entry created/i, 'added the unit by hand (Ad-hoc entry)'], [/^Check-in corrected/i, 'corrected the check-in details'],
-    [/^Sorted \u2192 (.+)/i, m => 'sorted it to ' + m[1]], [/^Job claimed/i, 'grabbed the job to work on it'], [/^Claimed from TRT Stock/i, 'took it out of TRT Stock to work on it'],
+    [/^Sorted \u2192 (.+)/i, m => 'sorted it to ' + m[1] + (/^from /i.test(d) && d.length <= 60 ? ' ' + d : '')], [/^Job claimed \(from Important/i, 'grabbed the job from the Important List'], [/^Job claimed/i, () => (/^from /i.test(d) && d.length <= 60) ? 'added it to Active Jobs ' + d : 'grabbed the job to work on it'],
+    [/^Added to Important List/i, () => 'put it on the Important List' + (short ? ' (' + short + ')' : '')],
+    [/^Important board entry assigned/i, () => { const m = /\u2192\s*(.+)$/.exec(d); return !m || /unassigned/i.test(m[1]) ? 'took the Important List assignment off' : 'assigned it to ' + m[1].trim() + ' (Important List)'; }],
+    [/^Priority alert picked up/i, 'claimed it on the Important List'], [/^Job assigned \(from Important/i, () => 'assigned the job ' + (short ? short : '') + ' (Important List)'], [/^Job linked to Important List/i, 'linked the job to its Important List entry'], [/^Claimed from TRT Stock/i, 'took it out of TRT Stock to work on it'],
     [/^Work saved/i, () => 'saved the work done' + (short ? ' (' + short + ')' : '')], [/^Put back/i, () => 'put the job back' + (short ? ' (' + short.replace(/^to /, 'to ') + ')' : '')],
     [/^Sent to Final QC \(from waiting on carts\)/i, 'sent it to Final QC (it had been waiting on cartridges)'], [/^Sent to Final QC/i, 'sent it to Final QC to be checked'],
     [/^Service completed: waiting on carts/i, 'finished the work; it is waiting on cartridges'], [/^Moved back from waiting on carts/i, 'moved it back to Active Jobs from waiting on cartridges'],
@@ -14244,8 +14251,9 @@ function stepWhen(t) { return new Date(t).toLocaleString('en-US', { timeZone: 'A
 // One step of the list. n is its place in the order things happened (1 = first); the list itself is shown newest first.
 function stepHtml(e, n, extra) {
   const who = '<span class="mv-who">' + escapeHtml(techIdToName(e.actor) || 'The system') + '</span>';
-  const body = /^Unit checked in/i.test(String(e.action || '')) ? 'Checked in by ' + who : who + ' ' + escapeHtml(plainAction(e.action, historyDetailText(e.detail)));
-  return '<div class="mv-step" style="--n:' + n + '"><span class="mv-t">' + escapeHtml(stepWhen(e.created_at)) + '</span><span>' + body + (extra || '') + '</span></div>';
+  const isImp = /Important List|Important board|Priority alert/i.test(String(e.action || ''));   // Isaac 2026-11-23: Important List steps show in red
+  const body = /^Unit checked in/i.test(String(e.action || '')) ? 'Checked in by ' + who + (/^to .{2,30}$/i.test(String(e.detail || '')) ? ' · sent it ' + escapeHtml(String(e.detail).trim()) : '') : who + ' ' + escapeHtml(plainAction(e.action, historyDetailText(e.detail)));
+  return '<div class="mv-step' + (isImp ? ' mv-imp' : '') + '" style="--n:' + n + '"><span class="mv-t">' + escapeHtml(stepWhen(e.created_at)) + '</span><span>' + body + (extra || '') + '</span></div>';
 }
 async function loadCardFlows(wrapId, sn, ids) {
   const box = document.getElementById(wrapId); if (!box) return;
@@ -20171,7 +20179,7 @@ async function sortTriageRow(requestId, dest) {
     : dest==='RTS' ? 'TRT Stock' : dest==='OOO' ? 'Out of Order' : dest==='CREDIT_HOLD' ? 'Credit Hold'
     : dest==='NEEDS_SORTING' ? 'Needs Sorting' : dest==='READY' ? 'Ready Queue'
     : dest==='UPGRADE TO' ? 'Upgrade Work Queue' : dest==='REPAIR-REFURB' ? 'Refurb + Repair' : dest;
-  await logAudit('system', `Sorted → ${destLabel}`, '', requestId, row.app_sn||'', APP.session.name);
+  await logAudit('system', `Sorted → ${destLabel}`, 'from ' + ({ 'Checked In': 'Ready Queue' }[plainText(row.status)] || plainText(row.status) || 'its previous place'), requestId, row.app_sn||'', APP.session.name);   // Isaac 2026-11-23: the trail says where it was sorted from
   await refreshServiceData();
   ledgerMirror('sort_triage', {request_id: requestId, dest}, row, true); // LEDGER MIRROR, best-effort, flag-gated
   renderCheckedInTriage();
