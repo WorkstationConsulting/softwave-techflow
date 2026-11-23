@@ -1977,6 +1977,31 @@ canvas { max-width: 100%; }
 .mv-when{font-family:var(--mono);font-size:11px;color:var(--muted);flex-shrink:0;min-width:74px}
 .mv-what{flex:1;min-width:0;font-weight:600;color:var(--text)}
 .mv-badge{flex-shrink:0}
+/* Clinic / tracking search results (Isaac 2026-11-22): one clean card per record, a date tile, the serial and clinic, a status pill, and a soft strip saying where the unit is right now. */
+.cr-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow-sm);margin-bottom:10px;transition:box-shadow .15s,border-color .15s;overflow:hidden}
+.cr-card:hover{box-shadow:var(--shadow-md)}
+.cr-card[open]{border-color:var(--navy);box-shadow:var(--shadow-md)}
+.cr-card>summary{list-style:none;cursor:pointer;display:block}
+.cr-card>summary::-webkit-details-marker{display:none}
+.cr-top{display:flex;align-items:center;gap:14px;padding:14px 16px}
+.cr-date{flex:0 0 auto;width:48px;height:52px;border-radius:var(--r-sm);background:var(--navy-s);color:var(--navy);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1.1}
+.cr-date b{font-size:19px;font-weight:800;letter-spacing:0}
+.cr-main{flex:1;min-width:0}
+.cr-sn{font-family:var(--mono);font-size:14.5px;font-weight:800;color:var(--text);letter-spacing:.01em;overflow-wrap:anywhere}
+.cr-clinic{font-size:13px;color:var(--text2);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+.cr-work{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text2);background:var(--panel);border-radius:var(--r-pill);padding:3px 9px}
+.cr-id{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.cr-side{flex:0 0 auto;display:flex;align-items:center;gap:12px}
+.cr-chev{width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .18s;margin:0 4px 3px 0}
+.cr-card[open] .cr-chev{transform:rotate(-135deg);margin:4px 4px 0 0}
+.cr-now{display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--panel);border-top:1px solid var(--border);font-size:12.5px;line-height:1.4}
+.cr-pin{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--navy);box-shadow:0 0 0 3px var(--navy-s)}
+.cr-now-l{flex:0 0 auto;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.cr-now-t{min-width:0;font-weight:600;color:var(--text)}
+.cr-body{padding:14px 18px 16px;border-top:1px solid var(--border);font-size:12.5px}
+.cr-body .mv-flow-hd{margin-top:0}
+@media (max-width:520px){.cr-top{flex-wrap:wrap}.cr-side{width:100%;justify-content:space-between}}
 .mv-body{padding:2px 12px 10px 32px;border-top:1px solid var(--border);font-size:12px}
 .mv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 14px;margin-top:8px}
 .mv-notes{background:var(--panel);padding:7px 9px;border-radius:var(--r-sm);font-size:11px;color:var(--text2);margin-top:8px}
@@ -13981,9 +14006,16 @@ function clinicRecordCard(r) {
     + fld('Replacement serial', r.replacement_sn ? '<span class="mono">' + escapeHtml(r.replacement_sn) + '</span>' : '') + fld('Sent out', escapeHtml(r.shipped_date || '')) + fld('Tracking', r.tracking ? '<span class="mono">' + escapeHtml(r.tracking) + '</span>' : '') + '</div>'
     + (r.tech_notes ? '<div class="mv-notes"><b>Notes:</b> ' + r.tech_notes + '</div>' : '')
     + '<div style="display:flex;gap:6px;margin-top:8px">' + (sn ? '<button type="button" class="tb-btn" style="padding:4px 10px;font-size:11px" onclick="openLookupSerial(\'' + jsAttr(sn) + '\')">Look up this serial</button>' : '') + '<button type="button" class="tb-btn" style="padding:4px 10px;font-size:11px" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')">Open the full record</button></div>';
-  return '<details class="mv-card"><summary><span class="mv-when">' + escapeHtml(shortDay(r.date || '')) + '</span><span class="mv-what"><span class="mono">' + escapeHtml(r.app_sn || (r.replacement_sn ? 'Replacement ' + r.replacement_sn : 'No serial')) + '</span> \u00b7 ' + escapeHtml(r.clinic || 'Unknown clinic')
-    + '<div style="font-weight:400;color:var(--text2);margin-top:2px">' + escapeHtml(r.work_done || 'Work type not set') + ' \u00b7 ' + escapeHtml(r.request_id) + '</div>'
-    + (where ? '<div style="font-weight:600;color:var(--navy);margin-top:2px">Now: ' + where + '</div>' : '') + '</span><span class="mv-badge">' + statusBadge(r.status, r) + '</span></summary><div class="mv-body">' + body + '</div></details>';
+  const loc = where || ((r.status === 'To MTS') ? 'At MTS' : ''), mon = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dm = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.date || ''));
+  const tile = dm ? '<span class="cr-date"><b>' + Number(dm[3]) + '</b>' + mon[Number(dm[2])] + '</span>' : '<span class="cr-date">\u2014</span>';
+  return '<details class="cr-card"><summary><div class="cr-top">' + tile
+    + '<div class="cr-main"><div class="cr-sn">' + escapeHtml(r.app_sn || (r.replacement_sn ? 'Replacement ' + r.replacement_sn : 'No serial')) + '</div>'
+    + '<div class="cr-clinic">' + escapeHtml(r.clinic || 'Unknown clinic') + '</div>'
+    + '<div class="cr-meta"><span class="cr-work">' + escapeHtml(r.work_done || 'Work type not set') + '</span><span class="cr-id">' + escapeHtml(r.request_id) + '</span></div></div>'
+    + '<div class="cr-side">' + statusBadge(r.status, r) + '<span class="cr-chev" aria-hidden="true"></span></div></div>'
+    + (loc ? '<div class="cr-now"><span class="cr-pin" aria-hidden="true"></span><span class="cr-now-l">Right now</span><span class="cr-now-t">' + loc + '</span></div>' : '')
+    + '</summary><div class="cr-body">' + body + '</div></details>';
 }
 function renderSerialLookupResultFor(query) {
   const resultEl = document.getElementById('serialLookupResult');
