@@ -3361,6 +3361,17 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
   </div>
 </div>
 
+<div class="modal-bg" id="mtsKindModal">
+  <div class="modal-card" style="width:420px;max-width:94vw">
+    <div class="modal-hd"><div class="modal-title">What came back from MTS?</div><button class="close-btn" onclick="mtsKindCancel()">✕</button></div>
+    <div class="modal-body">
+      <button type="button" class="btn-g" style="width:100%;margin:0 0 8px;text-align:left;padding:12px 14px" onclick="mtsKindChoose('new')"><b>New App</b><br><span style="font-size:11px;color:var(--muted)">Goes to Held Units → Returned from MTS to be sorted. Not billed.</span></button>
+      <button type="button" class="btn-g" style="width:100%;margin:0;text-align:left;padding:12px 14px" onclick="mtsKindChoose('repair')"><b>Repair from MTS</b><br><span style="font-size:11px;color:var(--muted)">Goes to TRT Stock → Needs Work → From MTS to be reviewed. Not billed.</span></button>
+    </div>
+    <div class="modal-foot"><button class="btn-g" style="margin:0;flex:1" onclick="mtsKindCancel()">Cancel</button></div>
+  </div>
+</div>
+
 <div class="modal-bg" id="creditHoldAdHocModal">
   <div class="modal-card" style="width:440px;max-width:94vw">
     <div class="modal-hd"><div class="modal-title">On Credit Hold</div><button class="close-btn" onclick="creditHoldAdHocCancel()">✕</button></div>
@@ -21549,6 +21560,18 @@ function openRtsReplacedAsk(onContinue, prefix) {
   }
   document.getElementById('rtsReplacedModal').classList.add('show');
 }
+// Isaac/Taylor 2026-11-23: the From MTS check-in asks one thing: is it a New App or a Repair from MTS. New App goes to Held Units > Returned from MTS; Repair goes to TRT Stock > Needs Work > From MTS. Neither is billed.
+let mtsKindChosen = null, mtsKindPending = null;
+function openMtsKindAsk(onContinue) { mtsKindPending = onContinue; mtsKindChosen = null; document.getElementById('mtsKindModal').classList.add('show'); }
+function mtsKindCancel() { mtsKindPending = null; mtsKindChosen = null; closeModal('mtsKindModal'); }
+function mtsKindChoose(kind) { mtsKindChosen = kind; const cb = mtsKindPending; mtsKindPending = null; closeModal('mtsKindModal'); if (cb) cb(); }
+// After a New App check-in: park it in Held Units > Returned from MTS (the same status the scan-back flow uses, which creates no billing line).
+async function mtsNewAppToHeld(result) {
+  if (!result || !result.request_id) return false;
+  const moved = await api('update_status', { request_id: result.request_id, status: 'Returned from MTS', user: APP.session.name });
+  if (!moved) { toast('Checked in, but it could not be moved to Returned from MTS. It is in Needs Sorting: move it from there.', 7000); return false; }
+  return true;
+}
 function rtsReplacedCancel() { rtsReplacedPending = null; rtsReplacedInfo = null; closeModal('rtsReplacedModal'); }
 function rtsReplacedContinue() {
   const yes = document.getElementById('rtsReplYes').checked, no = document.getElementById('rtsReplNo').checked;
@@ -21892,7 +21915,11 @@ async function passedNotShippedLog(i, sn, result) {
 async function submitCheckIn(dest, skipClinicConfirm=false, forceFromMts=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
   if (dest !== 'rts') rtsReplacedInfo = null;
-  if (dest === 'rts' && !rtsAsked) { openRtsReplacedAsk(() => submitCheckIn(dest, skipClinicConfirm), 'ci'); return; }
+  const mtsKind = forceFromMts ? mtsKindChosen : null;
+  if (forceFromMts && !mtsKind) { openMtsKindAsk(() => submitCheckIn(dest, skipClinicConfirm, true)); return; }
+  mtsKindChosen = null;
+  const mtsNew = mtsKind === 'new'; if (mtsNew) dest = 'needs_sorting';
+  if (dest === 'rts' && !rtsAsked && !forceFromMts) { openRtsReplacedAsk(() => submitCheckIn(dest, skipClinicConfirm), 'ci'); return; }
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   // Client-requested (2026-09-03 call): "click here if app sn unknown...
   // so it doesn't make it mandatory when they're checking in" -- same
@@ -21922,7 +21949,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false, forceFromMts=false) 
   // type something into these two fields just to get past this check was
   // never meaningful, only blocking. Every other destination still
   // requires both, unchanged.
-  if (dest !== 'rts') {
+  if (dest !== 'rts' && !mtsNew) {
     if (!doctor) { toast('Doctor name required'); return; }
     if (!email) { toast('Clinic email required'); return; }
     if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
@@ -21930,7 +21957,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false, forceFromMts=false) 
   // TRT Stock excluded -- clinic gets forced to the literal 'TRT Stock'
   // string server-side regardless of what's typed (see 'check_in'), so a
   // mismatch warning there would never be meaningful.
-  if (!skipClinicConfirm && dest !== 'rts') {
+  if (!skipClinicConfirm && dest !== 'rts' && !mtsNew) {
     const clinicTyped = document.getElementById('ciClinic').value.trim();
     const priorClinic = checkInClinicConflict(sn, clinicTyped);
     if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckIn(dest, true, forceFromMts)); return; }
@@ -21947,7 +21974,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false, forceFromMts=false) 
   if (clickedBtn) clickedBtn.textContent = 'Checking in…';
   try {
     const result = await api('check_in', {app_sn:sn, swid:document.getElementById('ciSwid').value.trim(),
-      clinic: fromMts ? 'MTS' : document.getElementById('ciClinic').value.trim(),
+      clinic: (fromMts || mtsNew) ? 'MTS' : document.getElementById('ciClinic').value.trim(),
       app_type: appType,
       doctor, email,
       priority: clinicIsTrtStock(document.getElementById('ciClinic').value) ? 'N/A' : document.getElementById('ciPrio').value, // Isaac 2026-11-09: every TRT Stock unit is N/A for shipping priority, set automatically.
@@ -21955,10 +21982,10 @@ async function submitCheckIn(dest, skipClinicConfirm=false, forceFromMts=false) 
       cartridges: document.getElementById('ciCartridges').value,
       shock_reported:document.getElementById('ciShock').value,
       manufacturing_date: document.getElementById('ciMfgDate').value || null,
-      notes: pns ? passedNotShippedNote(pns, document.getElementById('ciNotes').value) : document.getElementById('ciNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('ciProviderLink')?.value.trim() || '',
+      notes: (mtsNew ? 'New app from MTS' + (document.getElementById('ciNotes').value.trim() ? ' | ' : '') : '') + (pns ? passedNotShippedNote(pns, document.getElementById('ciNotes').value) : document.getElementById('ciNotes').value), created_by:APP.session.name, provider_form_link: document.getElementById('ciProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest, hold_billing: dest === 'rts' && !fromMts && await billingHoldReady()});
-    if (!result) return; if (pns) await passedNotShippedLog(pns, sn, result); await logClinicReplacedStock(result, 'ci'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
+    if (!result) return; if (mtsNew) await mtsNewAppToHeld(result); if (pns) await passedNotShippedLog(pns, sn, result); await logClinicReplacedStock(result, 'ci'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['ciSn','ciSwid','ciClinic','ciType','ciDoctor','ciEmail','ciDateArrival','ciCartridges','ciShock','ciMfgDate','ciNotes','ciProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
     delete CHECKIN_AUTOFILL_TRACK.ci;
@@ -21966,7 +21993,7 @@ async function submitCheckIn(dest, skipClinicConfirm=false, forceFromMts=false) 
     if (ciSnUnknownEl) { ciSnUnknownEl.checked = false; syncReplSnUnknown('ciSn','ciSnUnknown'); toggleSnUnknownReason('ciSnUnknownReasonRow','ciSnUnknown'); }
     document.getElementById('ciCreditHoldNotice').innerHTML = '';
     updateTrtStockFieldHints('ci'); // Clinic field just got cleared -- reset the N/A dimming too
-    toast((CI_DEST_LABELS[dest] || 'Checked in') + (rtsNoOrigin ? ' · no clinic was typed, so this stock unit will not say who it came from' : ''));
+    toast((mtsNew ? 'Checked in — New App from MTS (Held Units → Returned from MTS)' : (forceFromMts ? 'Checked in — Repair from MTS (TRT Stock → Needs Work → From MTS)' : (CI_DEST_LABELS[dest] || 'Checked in'))) + (rtsNoOrigin ? ' · no clinic was typed, so this stock unit will not say who it came from' : ''));
     renderAdmin();
   } finally {
     if (clickedBtn) clickedBtn.textContent = clickedLabel;
@@ -22417,7 +22444,11 @@ const debouncedSuggestQuTrtReplClinic = debounce(() => suggestClinicNames('quTrt
 async function submitCheckInMyWork(dest, skipClinicConfirm=false, forceFromMts=false) {
   const rtsAsked = rtsReplacedAnswered; rtsReplacedAnswered = false;
   if (dest !== 'rts') rtsReplacedInfo = null;
-  if (dest === 'rts' && !rtsAsked) { openRtsReplacedAsk(() => submitCheckInMyWork(dest, skipClinicConfirm), 'mwCi'); return; }
+  const mtsKind = forceFromMts ? mtsKindChosen : null;
+  if (forceFromMts && !mtsKind) { openMtsKindAsk(() => submitCheckInMyWork(dest, skipClinicConfirm, true)); return; }
+  mtsKindChosen = null;
+  const mtsNew = mtsKind === 'new'; if (mtsNew) dest = 'needs_sorting';
+  if (dest === 'rts' && !rtsAsked && !forceFromMts) { openRtsReplacedAsk(() => submitCheckInMyWork(dest, skipClinicConfirm), 'mwCi'); return; }
   const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
   // Client-requested (2026-09-03 call): same "Click here if App SN
   // unknown" bypass as the Admin Check-In copy -- see submitCheckIn.
@@ -22432,14 +22463,14 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false, forceFromMts=f
   const doctor = document.getElementById('mwCiDoctor').value.trim();
   const email = document.getElementById('mwCiEmail').value.trim();
   // Same fix as submitCheckIn above -- see that comment.
-  if (dest !== 'rts') {
+  if (dest !== 'rts' && !mtsNew) {
     if (!doctor) { toast('Doctor name required'); return; }
     if (!email) { toast('Clinic email required'); return; }
     if (!/^\S+@\S+\.\S+$/.test(email)) { toast('Enter a valid clinic email'); return; }
   }
   // Same clinic-mismatch safety net as submitCheckIn above -- see that
   // comment and checkInClinicConflict.
-  if (!skipClinicConfirm && dest !== 'rts') {
+  if (!skipClinicConfirm && dest !== 'rts' && !mtsNew) {
     const clinicTyped = document.getElementById('mwCiClinic').value.trim();
     const priorClinic = checkInClinicConflict(sn, clinicTyped);
     if (priorClinic) { openClinicMismatchConfirm(priorClinic, clinicTyped, () => submitCheckInMyWork(dest, true, forceFromMts)); return; }
@@ -22455,7 +22486,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false, forceFromMts=f
   if (clickedBtn) clickedBtn.textContent = 'Checking in…';
   try {
     const result = await api('check_in', {app_sn:sn, swid:document.getElementById('mwCiSwid').value.trim(),
-      clinic: fromMts ? 'MTS' : document.getElementById('mwCiClinic').value.trim(),
+      clinic: (fromMts || mtsNew) ? 'MTS' : document.getElementById('mwCiClinic').value.trim(),
       app_type: appType,
       doctor, email,
       priority: clinicIsTrtStock(document.getElementById('mwCiClinic').value) ? 'N/A' : document.getElementById('mwCiPrio').value, // Isaac 2026-11-09: every TRT Stock unit is N/A for shipping priority, set automatically.
@@ -22463,10 +22494,10 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false, forceFromMts=f
       cartridges: document.getElementById('mwCiCartridges').value,
       shock_reported:document.getElementById('mwCiShock').value,
       manufacturing_date: document.getElementById('mwCiMfgDate').value || null,
-      notes: pns ? passedNotShippedNote(pns, document.getElementById('mwCiNotes').value) : document.getElementById('mwCiNotes').value, created_by:APP.session.name, provider_form_link: document.getElementById('mwCiProviderLink')?.value.trim() || '',
+      notes: (mtsNew ? 'New app from MTS' + (document.getElementById('mwCiNotes').value.trim() ? ' | ' : '') : '') + (pns ? passedNotShippedNote(pns, document.getElementById('mwCiNotes').value) : document.getElementById('mwCiNotes').value), created_by:APP.session.name, provider_form_link: document.getElementById('mwCiProviderLink')?.value.trim() || '',
       sn_unknown: snUnknown, sn_unknown_reason: snUnknownReason,
       dest, hold_billing: dest === 'rts' && !fromMts && await billingHoldReady()});
-    if (!result) return; if (pns) await passedNotShippedLog(pns, sn, result); await logClinicReplacedStock(result, 'mwCi'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
+    if (!result) return; if (mtsNew) await mtsNewAppToHeld(result); if (pns) await passedNotShippedLog(pns, sn, result); await logClinicReplacedStock(result, 'mwCi'); if (dest === 'rts' && result.billing_hold) openRtsBillBox(result.request_id); // demoApi already toasted the specific error — form stays filled so nothing's lost
     refreshHistoryCatalogIfLoaded();
     ['mwCiSn','mwCiSwid','mwCiClinic','mwCiType','mwCiDoctor','mwCiEmail','mwCiDateArrival','mwCiCartridges','mwCiShock','mwCiMfgDate','mwCiNotes','mwCiProviderLink'].forEach(i => { const e = document.getElementById(i); if (e) e.value=''; });
     delete CHECKIN_AUTOFILL_TRACK.mwCi;
@@ -22474,7 +22505,7 @@ async function submitCheckInMyWork(dest, skipClinicConfirm=false, forceFromMts=f
     if (mwCiSnUnknownEl) { mwCiSnUnknownEl.checked = false; syncReplSnUnknown('mwCiSn','mwCiSnUnknown'); toggleSnUnknownReason('mwCiSnUnknownReasonRow','mwCiSnUnknown'); }
     document.getElementById('mwCiCreditHoldNotice').innerHTML = '';
     updateTrtStockFieldHints('mwCi'); // Clinic field just got cleared -- reset the N/A dimming too
-    toast(CI_DEST_LABELS[dest] || 'Checked in');
+    toast(mtsNew ? 'Checked in — New App from MTS (Held Units → Returned from MTS)' : (forceFromMts ? 'Checked in — Repair from MTS (TRT Stock → Needs Work → From MTS)' : (CI_DEST_LABELS[dest] || 'Checked in')));
     renderMyWork();
   } finally {
     if (clickedBtn) clickedBtn.textContent = clickedLabel;
