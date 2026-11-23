@@ -15030,7 +15030,13 @@ function buildWorkDoneHtml(r) {
     jiField('Tracking #', r.tracking ? `<span class="mono">${escapeHtml(r.tracking)}</span>` : ''),
     jiField('Provider Form', (r.provider_form_link && /^https?:\/\//i.test(exportCellText(r.provider_form_link))) ? `<a href="${r.provider_form_link}" target="_blank" rel="noopener noreferrer" class="tracking-link">Open \u2197</a>` : (r.provider_form_link ? '<span style="color:var(--muted)">On file, but not a web link</span>' : '<span style="color:var(--muted)">None added yet</span>')),
     jiField('Cartridges sent', escapeHtml(r.cartridges_sent || '')),
-    jiField('Where the unit is now', (() => { const a = (APP.data.applicators||[]).find(x => x.app_sn && x.app_sn === r.app_sn); return a ? historyWhereNow(a) : ''; })()),
+    // A replacement went out on this record: "now" is about the unit the clinic got; the clinic's own unit is shown separately (Isaac 2026-11-22).
+    ...((() => {
+      const own = String(r.app_sn || '').trim().toUpperCase(), rep = String(r.replacement_sn || '').trim().toUpperCase();
+      const w = sn => sn ? historyWhereNow({ app_sn: sn }) : '';
+      if (rep && rep !== own) return [jiField('Sent out ' + escapeHtml(rep) + ' is now', w(rep)), jiField('Their unit ' + escapeHtml(own || 'unknown') + ' is now', w(own))];
+      return [jiField('Where the unit is now', w(own))];
+    })()),
   ].join('');
   const statusRows = [
     jiField('Status', statusBadge(r.status, r)),
