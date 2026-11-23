@@ -2000,7 +2000,8 @@ canvas { max-width: 100%; }
 .cr-now-l{flex:0 0 auto;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .cr-now-t{min-width:0;font-weight:600;color:var(--text)}
 .cr-body{padding:14px 18px 16px;border-top:1px solid var(--border);font-size:12.5px}
-.cr-body .mv-flow-hd{margin-top:0}
+.cr-now2{border-top:1px dashed var(--border)}
+.cr-pin2{background:var(--muted);box-shadow:0 0 0 3px var(--panel)}
 @media (max-width:520px){.cr-top{flex-wrap:wrap}.cr-side{width:100%;justify-content:space-between}}
 .mv-body{padding:2px 12px 10px 32px;border-top:1px solid var(--border);font-size:12px}
 .mv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 14px;margin-top:8px}
@@ -13999,13 +14000,16 @@ function openSerialHistory(sn) {
 // Isaac 2026-11-22: each record in a clinic / tracking search is a drop-down. The line you see says where the unit is right now; open it for the steps (newest first) and the details.
 function clinicRecordCard(r) {
   const sn = String(r.app_sn || r.replacement_sn || '').toUpperCase();
-  const where = sn ? historyWhereNow({ app_sn: sn }) : '';
+  const own = String(r.app_sn || '').trim().toUpperCase(), rep = String(r.replacement_sn || '').trim().toUpperCase();
+  // Isaac 2026-11-22: when a replacement went out on this record, "right now" is about THAT unit (the serial the clinic got), not the clinic's old unit sitting in TRT Stock.
+  const whereRep = rep && rep !== own ? historyWhereNow({ app_sn: rep }) : '', whereOwn = own ? historyWhereNow({ app_sn: own }) : (rep ? historyWhereNow({ app_sn: rep }) : '');
+  const where = whereRep || whereOwn;
   const fld = (l, v) => v ? '<div><div class="fl">' + l + '</div><div>' + v + '</div></div>' : '';
-  const body = '<div class="mv-flow-hd">Step by step \u00b7 newest first (1 is what happened first)</div><div class="mv-flow" data-rid="' + escapeHtml(r.request_id) + '"><span style="color:var(--muted)">Loading the steps\u2026</span></div>'
-    + '<div class="mv-grid" style="margin-top:10px">' + fld('Done by', escapeHtml(r.technician || '')) + fld('Work', escapeHtml(r.work_done || 'not set')) + fld('Checked in', escapeHtml(r.date || ''))
+  const flowBlk = '<div class="mv-flow-hd">Step by step \u00b7 newest first (1 is what happened first)</div><div class="mv-flow" data-rid="' + escapeHtml(r.request_id) + '"><span style="color:var(--muted)">Loading the steps\u2026</span></div>';
+  const body = '<div class="mv-grid">' + fld('Done by', escapeHtml(r.technician || '')) + fld('Work', escapeHtml(r.work_done || 'not set')) + fld('Checked in', escapeHtml(r.date || ''))
     + fld('Replacement serial', r.replacement_sn ? '<span class="mono">' + escapeHtml(r.replacement_sn) + '</span>' : '') + fld('Sent out', escapeHtml(r.shipped_date || '')) + fld('Tracking', r.tracking ? '<span class="mono">' + escapeHtml(r.tracking) + '</span>' : '') + '</div>'
     + (r.tech_notes ? '<div class="mv-notes"><b>Notes:</b> ' + r.tech_notes + '</div>' : '')
-    + '<div style="display:flex;gap:6px;margin-top:8px">' + (sn ? '<button type="button" class="tb-btn" style="padding:4px 10px;font-size:11px" onclick="openLookupSerial(\'' + jsAttr(sn) + '\')">Look up this serial</button>' : '') + '<button type="button" class="tb-btn" style="padding:4px 10px;font-size:11px" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')">Open the full record</button></div>';
+    + flowBlk + '<div style="display:flex;gap:6px;margin-top:12px">' + (sn ? '<button type="button" class="tb-btn" style="padding:4px 10px;font-size:11px" onclick="openLookupSerial(\'' + jsAttr(sn) + '\')">Look up this serial</button>' : '') + '<button type="button" class="tb-btn" style="padding:4px 10px;font-size:11px" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')">Open the full record</button></div>';
   const loc = where || ((r.status === 'To MTS') ? 'At MTS' : ''), mon = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const dm = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(r.date || ''));
   const tile = dm ? '<span class="cr-date"><b>' + Number(dm[3]) + '</b>' + mon[Number(dm[2])] + '</span>' : '<span class="cr-date">\u2014</span>';
@@ -14014,7 +14018,8 @@ function clinicRecordCard(r) {
     + '<div class="cr-clinic">' + escapeHtml(r.clinic || 'Unknown clinic') + '</div>'
     + '<div class="cr-meta"><span class="cr-work">' + escapeHtml(r.work_done || 'Work type not set') + '</span><span class="cr-id">' + escapeHtml(r.request_id) + '</span></div></div>'
     + '<div class="cr-side">' + statusBadge(r.status, r) + '<span class="cr-chev" aria-hidden="true"></span></div></div>'
-    + (loc ? '<div class="cr-now"><span class="cr-pin" aria-hidden="true"></span><span class="cr-now-l">Right now</span><span class="cr-now-t">' + loc + '</span></div>' : '')
+    + (loc ? '<div class="cr-now"><span class="cr-pin" aria-hidden="true"></span><span class="cr-now-l">' + (whereRep ? 'Sent out ' + escapeHtml(rep) : 'Right now') + '</span><span class="cr-now-t">' + loc + '</span></div>' : '')
+    + (whereRep && whereOwn ? '<div class="cr-now cr-now2"><span class="cr-pin cr-pin2" aria-hidden="true"></span><span class="cr-now-l">Their unit ' + escapeHtml(own) + '</span><span class="cr-now-t">' + whereOwn + '</span></div>' : '')
     + '</summary><div class="cr-body">' + body + '</div></details>';
 }
 function renderSerialLookupResultFor(query) {
@@ -14184,7 +14189,7 @@ function serialLifetimeHtml(sn, own, asRepl) {
     const track = x.tracking || (served && served.tracking) || '';
     const showFlow = !flowShown.has(x.request_id); flowShown.add(x.request_id);
     const flowHtml = showFlow ? '<div class="mv-flow-hd">Step by step \u00b7 newest first (1 is what happened first)</div><div class="mv-flow" data-rid="' + escapeHtml(x.request_id) + '"><span style="color:var(--muted)">Loading the steps…</span></div>' : '<div class="mv-flow-note">The steps for this record are listed in the card above.</div>';
-    const body = flowHtml + '<div class="mv-grid" style="margin-top:10px">'
+    const body = '<div class="mv-grid">'
       + fld('Done by', escapeHtml(x.technician || '')) + fld('Work', escapeHtml(x.work_done || 'not set'))
       + fld('Clinic', x.clinic || '')
       + fld('Reported shock count', x.shock_reported || '') + fld('Actual shock count', x.shock_actual || '')
@@ -14192,7 +14197,8 @@ function serialLifetimeHtml(sn, own, asRepl) {
       + fld('Sent out', escapeHtml(x.shipped_date || (served && served.shipped_date) || '')) + fld('Tracking', track ? '<span class="mono">' + escapeHtml(track) + '</span>' : '')
       + fld('Billing', bill) + '</div>'
       + (x.tech_notes ? '<div class="mv-notes"><b>Notes:</b> ' + x.tech_notes + '</div>' : '')
-      + '<button type="button" class="tb-btn" style="margin-top:8px;padding:4px 10px;font-size:11px" onclick="showWorkDoneDetails(\'' + jsAttr(x.request_id) + '\')">Open the full record</button>';
+      + flowHtml
+      + '<button type="button" class="tb-btn" style="margin-top:12px;padding:4px 10px;font-size:11px" onclick="showWorkDoneDetails(\'' + jsAttr(x.request_id) + '\')">Open the full record</button>';
     return '<details class="mv-card"' + (k === 0 ? ' open' : '') + '><summary><span class="mv-when">' + escapeHtml(shortDay(nyDateFromTs(at || x.checked_in_at) || x.date || '')) + '</span><span class="mv-what">' + role + '</span><span class="mv-badge">' + outBadge + '</span></summary><div class="mv-body">' + body + '</div></details>';
   };
   return `<div style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px">
