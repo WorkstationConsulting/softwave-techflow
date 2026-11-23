@@ -1968,7 +1968,7 @@ canvas { max-width: 100%; }
 .mv-flow-hd{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:10px 0 6px}
 /* Numbered steps on one straight line (Isaac 2026-11-22: arrows did not line up). The number is the order things happened in; 1 is first. */
 .mv-flow{counter-reset:mvst;margin:0}
-.mv-step{counter-increment:mvst;display:grid;grid-template-columns:138px 1fr;column-gap:10px;align-items:baseline;font-size:14px;font-weight:600;color:var(--text);line-height:1.45;padding:6px 0 6px 36px;position:relative}
+.mv-step{counter-reset:mvst var(--n);display:grid;grid-template-columns:138px 1fr;column-gap:10px;align-items:baseline;font-size:14px;font-weight:600;color:var(--text);line-height:1.45;padding:6px 0 6px 36px;position:relative}
 .mv-step::before{content:counter(mvst);position:absolute;left:0;top:4px;width:24px;height:24px;border-radius:50%;background:var(--navy-s);color:var(--navy);font-size:11px;font-weight:700;line-height:24px;text-align:center;box-sizing:border-box}
 .mv-step:not(:last-child)::after{content:'';position:absolute;left:11px;top:30px;bottom:-4px;width:2px;background:var(--border)}
 .mv-step .mv-t{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--text2);white-space:nowrap}
@@ -13971,6 +13971,20 @@ function openSerialHistory(sn) {
   bg.addEventListener('click', (e) => { if (e.target === bg) done(); });
   document.body.appendChild(bg); bg.querySelector('#shClose').onclick = done;
 }
+// Isaac 2026-11-22: each record in a clinic / tracking search is a drop-down. The line you see says where the unit is right now; open it for the steps (newest first) and the details.
+function clinicRecordCard(r) {
+  const sn = String(r.app_sn || r.replacement_sn || '').toUpperCase();
+  const where = sn ? historyWhereNow({ app_sn: sn }) : '';
+  const fld = (l, v) => v ? '<div><div class="fl">' + l + '</div><div>' + v + '</div></div>' : '';
+  const body = '<div class="mv-flow-hd">Step by step \u00b7 newest first (1 is what happened first)</div><div class="mv-flow" data-rid="' + escapeHtml(r.request_id) + '"><span style="color:var(--muted)">Loading the steps\u2026</span></div>'
+    + '<div class="mv-grid" style="margin-top:10px">' + fld('Done by', escapeHtml(r.technician || '')) + fld('Work', escapeHtml(r.work_done || 'not set')) + fld('Checked in', escapeHtml(r.date || ''))
+    + fld('Replacement serial', r.replacement_sn ? '<span class="mono">' + escapeHtml(r.replacement_sn) + '</span>' : '') + fld('Sent out', escapeHtml(r.shipped_date || '')) + fld('Tracking', r.tracking ? '<span class="mono">' + escapeHtml(r.tracking) + '</span>' : '') + '</div>'
+    + (r.tech_notes ? '<div class="mv-notes"><b>Notes:</b> ' + r.tech_notes + '</div>' : '')
+    + '<div style="display:flex;gap:6px;margin-top:8px">' + (sn ? '<button type="button" class="tb-btn" style="padding:4px 10px;font-size:11px" onclick="openLookupSerial(\'' + jsAttr(sn) + '\')">Look up this serial</button>' : '') + '<button type="button" class="tb-btn" style="padding:4px 10px;font-size:11px" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')">Open the full record</button></div>';
+  return '<details class="mv-card"><summary><span class="mv-when">' + escapeHtml(shortDay(r.date || '')) + '</span><span class="mv-what"><span class="mono">' + escapeHtml(r.app_sn || (r.replacement_sn ? 'Replacement ' + r.replacement_sn : 'No serial')) + '</span> \u00b7 ' + escapeHtml(r.clinic || 'Unknown clinic')
+    + '<div style="font-weight:400;color:var(--text2);margin-top:2px">' + escapeHtml(r.work_done || 'Work type not set') + ' \u00b7 ' + escapeHtml(r.request_id) + '</div>'
+    + (where ? '<div style="font-weight:600;color:var(--navy);margin-top:2px">Now: ' + where + '</div>' : '') + '</span><span class="mv-badge">' + statusBadge(r.status, r) + '</span></summary><div class="mv-body">' + body + '</div></details>';
+}
 function renderSerialLookupResultFor(query) {
   const resultEl = document.getElementById('serialLookupResult');
   if (!resultEl) return;
@@ -13990,21 +14004,15 @@ function renderSerialLookupResultFor(query) {
       resultEl.innerHTML = `<div class="panel pp" style="text-align:center;color:var(--faint)">No serial or clinic found for ${escapeHtml(query)}</div>`;
       return;
     }
-    const shown = byClinic.slice(0, 40);
+    const shown = byClinic.slice(0, 40), listWrap = 'cl' + Math.random().toString(36).slice(2, 8);
     resultEl.innerHTML = `
       <div class="panel pp">
         <div style="font-size:13px;color:var(--text2);margin-bottom:10px">
           ${byClinic.length} record${byClinic.length===1?'':'s'} ${byTracking.length ? 'with tracking' : 'matching'} <b>${escapeHtml(query)}</b>${byClinic.length>shown.length?` · showing the first ${shown.length}`:''}
         </div>
-        ${shown.map(r => `
-          <div class="ready-row" style="cursor:pointer" onclick="openLookupSerial('${escapeHtml((r.app_sn||r.replacement_sn||'').toUpperCase())}')">
-            <div class="rr-body">
-              <div class="rr-name"><span class="mono">${escapeHtml(r.app_sn || (r.replacement_sn ? 'Replacement ' + r.replacement_sn : 'No serial'))}</span> · ${escapeHtml(r.clinic || 'Unknown clinic')}</div>
-              <div class="rr-meta">${escapeHtml(r.work_done || 'Work type not set')} · ${escapeHtml(r.date || '—')} · ${escapeHtml(r.request_id)}</div>
-            </div>
-            <div style="flex-shrink:0">${statusBadge(r.status, r)}</div>
-          </div>`).join('')}
+        <div id="${listWrap}">${shown.map(r => clinicRecordCard(r)).join('')}</div>
       </div>`;
+    setTimeout(() => loadCardFlows(listWrap, '', shown.map(r => r.request_id)), 0);
     return;
   }
   // "The record" a quick lookup like this means is whatever's actually
@@ -14143,7 +14151,7 @@ function serialLifetimeHtml(sn, own, asRepl) {
     const fld = (l, v) => v ? '<div><div class="fl">' + l + '</div><div>' + v + '</div></div>' : '';
     const track = x.tracking || (served && served.tracking) || '';
     const showFlow = !flowShown.has(x.request_id); flowShown.add(x.request_id);
-    const flowHtml = showFlow ? '<div class="mv-flow-hd">Step by step \u00b7 1 is what happened first</div><div class="mv-flow" data-rid="' + escapeHtml(x.request_id) + '"><span style="color:var(--muted)">Loading the steps…</span></div>' : '<div class="mv-flow-note">The steps for this record are listed in the card above.</div>';
+    const flowHtml = showFlow ? '<div class="mv-flow-hd">Step by step \u00b7 newest first (1 is what happened first)</div><div class="mv-flow" data-rid="' + escapeHtml(x.request_id) + '"><span style="color:var(--muted)">Loading the steps…</span></div>' : '<div class="mv-flow-note">The steps for this record are listed in the card above.</div>';
     const body = flowHtml + '<div class="mv-grid" style="margin-top:10px">'
       + fld('Done by', escapeHtml(x.technician || '')) + fld('Work', escapeHtml(x.work_done || 'not set'))
       + fld('Clinic', x.clinic || '')
@@ -14183,6 +14191,13 @@ function plainAction(action, detail) {
   for (const [re, out] of T) { const m = re.exec(a); if (m) return typeof out === 'function' ? out(m) : out; }
   return a.charAt(0).toLowerCase() + a.slice(1) + (short ? ' (' + short + ')' : '');
 }
+function stepWhen(t) { return new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(',', ''); }
+// One step of the list. n is its place in the order things happened (1 = first); the list itself is shown newest first.
+function stepHtml(e, n, extra) {
+  const who = '<span class="mv-who">' + escapeHtml(techIdToName(e.actor) || 'The system') + '</span>';
+  const body = /^Unit checked in/i.test(String(e.action || '')) ? 'Checked in by ' + who : who + ' ' + escapeHtml(plainAction(e.action, historyDetailText(e.detail)));
+  return '<div class="mv-step" style="--n:' + n + '"><span class="mv-t">' + escapeHtml(stepWhen(e.created_at)) + '</span><span>' + body + (extra || '') + '</span></div>';
+}
 async function loadCardFlows(wrapId, sn, ids) {
   const box = document.getElementById(wrapId); if (!box) return;
   const safeSn = String(sn || '').replace(/[^A-Za-z0-9]/g, ''), safeIds = (ids || []).filter(i => /^[A-Za-z0-9-]+$/.test(i || ''));
@@ -14192,10 +14207,9 @@ async function loadCardFlows(wrapId, sn, ids) {
   let rows = [];
   try { const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).order('created_at', { ascending: true }).limit(600); if (error) throw error; rows = (data || []).slice().sort((x, y) => String(x.created_at).localeCompare(String(y.created_at))); }
   catch (e) { fill('<span style="color:var(--muted)">The steps could not be loaded just now.</span>'); return; }
-  const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(',', '');
   fill(rid => {
     const mine = rows.filter(e => e.request_id === rid);
-    return mine.length ? mine.map(e => '<div class="mv-step"><span class="mv-t">' + escapeHtml(when(e.created_at)) + '</span><span><span class="mv-who">' + escapeHtml(techIdToName(e.actor) || 'The system') + '</span> ' + escapeHtml(plainAction(e.action, historyDetailText(e.detail))) + '</span></div>').join('') : '<span style="color:var(--muted)">No steps are recorded for this record.</span>';
+    return mine.length ? mine.map((e, i) => stepHtml(e, i + 1)).reverse().join('') : '<span style="color:var(--muted)">No steps are recorded for this record.</span>';
   });
 }
 
@@ -14207,7 +14221,7 @@ function serialMoveHistHtml(sn, own, asRepl) {
   const ids = [].concat(own || [], asRepl || []).map(x => x.request_id);
   const elId = 'smh' + Math.random().toString(36).slice(2, 8);
   setTimeout(() => loadMovementHistory(elId, sn, ids), 0);
-  return '<details class="mv-trail" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px"><summary style="font-size:12px;font-weight:700;color:var(--text);cursor:pointer">Step by step \u00b7 every move, oldest first, and who did it</summary>'
+  return '<details class="mv-trail" style="margin-top:14px;border-top:1px solid var(--border);padding-top:10px"><summary style="font-size:12px;font-weight:700;color:var(--text);cursor:pointer">Step by step \u00b7 every move, newest first, and who did it</summary>'
     + '<div id="' + elId + '" style="font-size:12px;color:var(--muted);margin-top:6px">Loading…</div></details>';
 }
 async function loadMovementHistory(elId, sn, ids) {
@@ -14225,11 +14239,10 @@ async function loadMovementHistory(elId, sn, ids) {
   const now = document.getElementById(elId); if (!now) return;
   if (!rows.length) { now.textContent = 'No steps are recorded for this serial.'; return; }
   now.style.color = '';
-  // Isaac 2026-11-22: the steps read as plain sentences, one after the other, oldest first (who did what, and when), so anyone can follow what happened to the unit.
+  // Isaac 2026-11-22: the steps read as plain sentences (who did what, and when), newest first, each numbered by when it happened (1 = first), so anyone can follow what happened to the unit.
   const sorted = rows;   // the server already answers oldest first
-  const when = (t) => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(',', '');
   const many = new Set(sorted.map(e => e.request_id)).size > 1;
-  now.innerHTML = '<div class="mv-flow" style="max-height:340px;overflow:auto">' + sorted.map(e => '<div class="mv-step"><span class="mv-t">' + escapeHtml(when(e.created_at)) + '</span><span><span class="mv-who">' + escapeHtml(techIdToName(e.actor) || 'The system') + '</span> ' + escapeHtml(plainAction(e.action, historyDetailText(e.detail))) + (many && e.request_id ? ' <span class="mono" style="color:var(--faint);font-size:10px">' + escapeHtml(e.request_id) + '</span>' : '') + '</span></div>').join('') + '</div>';
+  now.innerHTML = '<div class="mv-flow" style="max-height:340px;overflow:auto">' + sorted.map((e, i) => stepHtml(e, i + 1, many && e.request_id ? ' <span class="mono" style="color:var(--faint);font-size:10px">' + escapeHtml(e.request_id) + '</span>' : '')).reverse().join('') + '</div>';
 }
 
 // Isaac 2026-11-10: a posted alert keeps what was typed. Line breaks and spacing are kept by the .ann-body style; **text** is bold; a line that starts with "- " or "* " becomes a bullet. Everything else is escaped as before.

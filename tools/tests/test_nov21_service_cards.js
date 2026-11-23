@@ -30,7 +30,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.repDetails, 'the replacement card shows the replacement serial and tracking');
   ok(r.button, 'every card has an Open the full record button');
   ok(r.trailClosed, 'the audit trail underneath is a closed drop-down');
-  ok(/Taylor checked the unit in.*Isaac grabbed the job.*Isaac sent it to Final QC.*Leithan passed it in Final QC/.test(r.flow), 'the steps read as plain sentences, oldest first, with who and when: ' + r.flow);
+  ok(/Leithan passed it in Final QC.*Isaac sent it to Final QC.*Isaac grabbed the job.*Checked in by Taylor/.test(r.flow) && !/checked the unit in at the desk/.test(r.flow), 'the steps read as plain sentences, newest first, check-in says Checked in by <name>: ' + r.flow);
   ok(r.noRaw && r.noEscape, 'no raw system wording and no stray escape text in the cards');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   console.log(r.text.join('\n  ')); await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
