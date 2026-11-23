@@ -15,11 +15,16 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const side = document.getElementById('impSpreadSearch'); side.value = 'beta'; impSearchInput(side);
     o.sideF = rows('impSpreadBody'); o.mwF = rows('mwImpSpreadBody'); o.mwBox = document.getElementById('mwImpSpreadSearch').value;
     const mw = document.getElementById('mwImpSpreadSearch'); mw.value = ''; impSearchInput(mw);
+    side.value = 'vitale'; impSearchInput(side); o.hint = document.getElementById('impSpreadBody').innerText + '|' + document.getElementById('impSpreadCount').innerText;
+    impClearSearch(); o.afterClear = rows('impSpreadBody') + '/' + rows('mwImpSpreadBody');
+    side.value = 'vitale'; impSearchInput(side); impClearSearch(); o.clearedBoth = side.value + '|' + document.getElementById('mwImpSpreadSearch').value;
     o.sideAll = rows('impSpreadBody'); o.mwAll = rows('mwImpSpreadBody'); o.sideBox = side.value; return o;
   });
   ok(r.side === 3 && r.mw === 3, 'both lists show all 3 entries: ' + JSON.stringify([r.side, r.mw]));
   ok(r.sideF === 1 && r.mwF === 1 && r.mwBox === 'beta', 'one search filters both lists: ' + JSON.stringify(r));
   ok(r.sideAll === 3 && r.mwAll === 3 && r.sideBox === '', 'clearing it in one clears both: ' + JSON.stringify(r));
+  ok(/vitale/i.test(r.hint) && /3 open in total/.test(r.hint) && /search on/.test(r.hint), 'a leftover search says so and offers to clear it: ' + r.hint);
+  ok(r.afterClear === '3/3' && r.clearedBoth === '|', 'clearing brings every entry back in both lists: ' + r.afterClear + ' ' + r.clearedBoth);
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });

@@ -15131,6 +15131,10 @@ function impSearchInput(el) {
   IMPORTANT_SPREADSHEET_TARGETS.forEach(t => { const b = document.getElementById(t.search); if (b && b !== el) b.value = el.value; });
   renderImportantSpreadsheetTable();
 }
+function impClearSearch() {
+  IMPORTANT_SPREADSHEET_TARGETS.forEach(t => { const b = document.getElementById(t.search); if (b) b.value = ''; });
+  renderImportantSpreadsheetTable();
+}
 function renderImportantSpreadsheetTable() {
   IMPORTANT_SPREADSHEET_TARGETS.forEach(renderImportantSpreadsheetBody);
   renderImportantSpreadsheetHistoryTable();
@@ -15152,7 +15156,7 @@ function renderImportantSpreadsheetBody(t) {
   const all = APP.data.priorityAlerts || [];   // Isaac 2026-11-18: everyone sees every open entry, who has it and its status (a claimed entry no longer disappears for technicians)
   const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q) || (a.doctor||'').toLowerCase().includes(q)) : all;
   const countEl = document.getElementById(t.count);
-  if (countEl) countEl.textContent = `${rows.length} open`;
+  if (countEl) countEl.textContent = q ? `${rows.length} of ${all.length} open (search on)` : `${rows.length} open`;
   bodyEl.innerHTML = rows.length ? rows.map(a => {
     const addrId = `impAddr-${t.body}-${a.alert_id}`;
     const addrCell = isAdmin
@@ -15187,7 +15191,7 @@ function renderImportantSpreadsheetBody(t) {
         ${isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;color:var(--danger);border-color:var(--danger)" onclick="confirmDeleteImportantSpreadsheetAlert('${a.alert_id}')">Delete</button>` : ''}
       </div></td>
     </tr>`;
-  }).join('') : `<tr><td colspan="6" class="empty-state compact">${q?'No matching serial or clinic':'No open shipments right now'}</td></tr>`;
+  }).join('') : `<tr><td colspan="6" class="empty-state compact">${q?'No match for “' + escapeHtml(q) + '”. ' + all.length + ' open in total: <a href="#" onclick="impClearSearch();return false">clear the search</a>':'No open shipments right now'}</td></tr>`;
 }
 async function resolveImportantSpreadsheetAlert(alertId) {
   const result = await api('resolve_priority_alert', {alert_id: alertId});
@@ -24192,7 +24196,7 @@ async function submitPriority() {
   closeModal('priorityModal');
   toast('Priority alert created');
   renderLiveRoom();
-  renderImportantSpreadsheetTable();
+  impClearSearch();   // a search left in the box used to hide the entry that was just added
 }
 
 // ══ USERS ══════════════════════════════════════════════════════════════════
