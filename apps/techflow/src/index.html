@@ -17016,12 +17016,19 @@ function importantStatus(a) {
   if (st === 'Pending Tracking') return 'Passed Final QC';
   if (st === 'Pending Final QC') return 'Waiting for Final QC';
   if (st === 'Failed QC') return 'Failed Final QC';
-  if (st === 'In Progress') return 'In progress';
+  // Isaac 2026-11-23 (OP155S003084): a unit that failed Final QC and went back to its tech kept reading plain "Assigned"; the tracker now says where it is and that it failed.
+  const failedBefore = !!(r && r.qc_final_ever_failed);
+  if (st === 'In Progress') return failedBefore ? 'Failed QC · being fixed' : 'In progress';
+  if (st === 'Waiting for Replacement') return failedBefore ? 'Failed QC · waiting for replacement' : 'Waiting for replacement';
+  if (st === 'Backlog') return 'On hold';
+  if (st === 'To MTS') return 'At MTS';
+  if (st === 'Credit Hold') return 'Credit hold';
+  if (st === 'Needs Sorting') return 'Needs sorting';
   if (a.picked_up_by_id || a.picked_up_by) return 'Assigned';
   return 'Open';
 }
 function importantStatusBadge(a) {
-  const t = importantStatus(a), cls = { 'Shipped': 'b-shipped', 'Passed Final QC': 'b-pass', 'In progress': 'b-wip', 'Assigned': 'b-final', 'Waiting for Final QC': 'b-final', 'Failed Final QC': 'b-fail' }[t] || 'b-pending';
+  const t = importantStatus(a), cls = { 'Shipped': 'b-shipped', 'Passed Final QC': 'b-pass', 'In progress': 'b-wip', 'Assigned': 'b-final', 'Waiting for Final QC': 'b-final', 'Failed Final QC': 'b-fail' }[t] || (/^Failed/.test(t) ? 'b-fail' : 'b-pending');
   return '<span class="badge ' + cls + '" title="Stays on the list until Final QC marks it handled">' + escapeHtml(t) + '</span>';
 }
 // The job an entry belongs to: by serial, or (entry has no full serial) the clinic's newest job started since the entry was added.
