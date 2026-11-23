@@ -8921,6 +8921,9 @@ async function demoApi(action, p) {
         .eq('request_id', p.request_id).eq('status', 'in_progress'),
         {label:'Void active job'});
       if (error) { toast(friendlyError(error, 'Could not remove this job')); return null; }
+      // Meagan 2026-11-23 (OP155S008503): saving a replacement takes its stock unit out of the TRT Stock pile. Removing that job put nothing back, so the unit vanished from the pile and could not be chosen again until it was re-added by hand.
+      // The pile record it had is reopened (same condition), unless the unit is already back in the pile or another live job still uses it.
+      try { await restoreStockAfterVoid(sr); } catch (e) {}
       // Bug fix (2026-09-17, backend safety review): unchecked before --
       // the void itself is already confirmed (above); a silent miss here
       // would leave this specific void (the actual fix for the SW-2350
@@ -22295,6 +22298,19 @@ function suggestClinicNames(inputId, resultsId) {
 // came in (by hand, or by an earlier click), it does nothing. Returns the record, 'exists', or null when it could not be made (the caller says so).
 // A unit used as a replacement leaves TRT Stock (Isaac 2026-11-09, OP155004113: it shipped to a clinic on 21 Oct but its stock record stayed open as Ready for 19 days). Closes the unit's open stock record; no-op when there is none.
 // Migration 89 does the same inside the database for every path; this is the app-side half so it also works before that migration is applied.
+async function restoreStockAfterVoid(sr) {
+  const s = String(sr && sr.replacement_sn || '').trim().toUpperCase(); if (!s) return false;
+  if ((APP.data.service || []).some(r => r && r.request_id !== sr.request_id && !r.voided && r.status !== 'Voided' && String(r.replacement_sn || '').trim().toUpperCase() === s && String(r.checked_in_at || '') >= String(sr.checked_in_at || ''))) return false;   // another live job still uses this unit
+  const { data: open } = await sb.from('stock_records').select('stock_record_id').eq('app_sn', s).is('exited_at', null).limit(1);
+  if (open && open.length) return false;
+  const { data: last } = await sb.from('stock_records').select('condition,exited_at').eq('app_sn', s).not('exited_at', 'is', null).order('exited_at', { ascending: false }).limit(1);
+  if (!last || !last.length || String(last[0].exited_at) < String(sr.checked_in_at || '')) return false;   // it did not leave the pile because of this job
+  const { error } = await sb.from('stock_records').insert({ app_sn: s, condition: last[0].condition || 'ready', source: 'manual', entered_by: APP.session.user_id, notes: 'Back in the pile: the replacement job that used it was removed' });
+  if (error) return false;
+  sb.from('audit_log').insert({ actor: APP.session.user_id, role_at_time: APP.session.role, category: 'work', action: 'Returned to TRT Stock pile', detail: 'The replacement job that used it was removed', request_id: sr.request_id, app_sn: s, entity_type: 'service_request' }).then(() => {});
+  try { await refreshServiceData(); } catch (e) {}
+  return true;
+}
 function closeStockRecordForReplacement(sn) {
   const s = String(sn || '').trim(); if (!s) return;
   try { sb.from('stock_records').update({ exited_at: new Date().toISOString() }).eq('app_sn', s).is('exited_at', null).then(() => {}, () => {}); } catch (e) { /* best effort, the trigger is the backstop */ }
