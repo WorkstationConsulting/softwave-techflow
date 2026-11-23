@@ -15126,6 +15126,7 @@ async function grabOrder(id) {
     return;
   }
   toast(id+' added to your active jobs');
+  try { if (target) importantLinkJob(target); } catch (e) {}
   renderReadyQueue(); renderActiveJobs();
 }
 
@@ -17011,13 +17012,54 @@ function importantStatusBadge(a) {
   const t = importantStatus(a), cls = { 'Shipped': 'b-shipped', 'Passed Final QC': 'b-pass', 'In progress': 'b-wip', 'Assigned': 'b-final', 'Waiting for Final QC': 'b-final', 'Failed Final QC': 'b-fail' }[t] || 'b-pending';
   return '<span class="badge ' + cls + '" title="Stays on the list until Final QC marks it handled">' + escapeHtml(t) + '</span>';
 }
+// A serial that is only a prefix ("OP155S") cannot be matched to a job; the clinic name is used until a job gives it the real serial.
+function importantSnIsFull(sn) { return /\d{4,}\s*$/.test(String(sn || '').trim()); }
+function importantAlertFor(clinic, sn, me) {
+  const c = plainText(clinic || '').trim().toLowerCase(), s = String(sn || '').trim().toUpperCase();
+  const open = (APP.data.priorityAlerts || []).filter(a => a && !a.resolved);
+  const bySn = s && open.find(a => String(a.app_sn || '').toUpperCase() === s); if (bySn) return bySn;
+  if (!c) return null;
+  return open.find(a => plainText(a.clinic || '').trim().toLowerCase() === c && !importantSnIsFull(a.app_sn) && (!a.picked_up_by_id || a.picked_up_by_id === me)) || null;
+}
+// Link a job to its Important List entry: the entry gets the job's real serial (so the highlight, the status and the Final QC block all follow it) and is given to the tech who has the job.
+async function importantLinkJob(row) {
+  try {
+    if (!row || !APP.session) return null;
+    const me = APP.session.user_id, a = importantAlertFor(row.clinic, row.app_sn, me); if (!a) return null;
+    const sn = String(row.app_sn || '').trim().toUpperCase(), upd = {};
+    if (sn && String(a.app_sn || '').toUpperCase() !== sn) upd.app_sn = sn;
+    if (!a.picked_up_by_id) { upd.picked_up_by = me; upd.picked_up_at = new Date().toISOString(); }
+    if (!Object.keys(upd).length) return a;
+    const { error } = await withRetry(() => sb.from('priority_alerts').update(upd).eq('alert_id', a.alert_id), { label: 'Link job to Important List' });
+    if (error) return null;
+    sb.from('audit_log').insert({ actor: me, role_at_time: APP.session.role, category: 'work', action: 'Job linked to Important List entry', detail: (a.clinic ? plainText(a.clinic) + ': ' : '') + 'serial "' + (a.app_sn || '') + '" -> "' + (upd.app_sn || a.app_sn || '') + '"', app_sn: sn, request_id: row.request_id || null, entity_type: 'priority_alert' }).then(() => {});
+    await refreshPriorityAlerts();
+    try { renderImportantSection(); renderImportantSpreadsheetTable(); renderActiveJobs(); } catch (e) {}
+    return a;
+  } catch (e) { return null; }
+}
+// The red box on My Work: add the job to Active Jobs. A checked-in job is grabbed; one already in my Active Jobs is just linked; with no job yet, Ad-Hoc opens with the clinic and serial filled in.
+async function importantAddToActive(alertId) {
+  const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a || !APP.session) return;
+  const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn), c = plainText(a.clinic || '').trim().toLowerCase();
+  const match = r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (plainText(r.clinic || '').trim().toLowerCase() === c && c));
+  const mine = (APP.data.service || []).find(r => match(r) && r.status === 'In Progress' && r.technician === APP.session.name);
+  if (mine) { await importantLinkJob(mine); toast('Linked to your active job ' + (mine.app_sn || '')); return; }
+  const ready = (APP.data.service || []).find(r => match(r) && r.status === 'Checked In');
+  if (ready) { await grabOrder(ready.request_id); return; }
+  const tab = document.getElementById('stabAdhoc'); if (tab) { try { openMwTab('stabAdhoc', 'sub-adhoc'); } catch (e) { setSub(tab, 'sub-adhoc'); } }
+  const set = (id, v) => { const e = document.getElementById(id); if (e && v) { e.value = v; } };
+  set('ahType', a.app_type); if (full) set('ahSn', sn); set('ahClinic', plainText(a.clinic || ''));
+  toast('No job for this yet: finish the Ad-Hoc entry and it will link to the Important List.', 6000);
+}
 function importantRowHtml(a) {
   const r = importantUnitNow(a.app_sn);
   const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') + ' \u00b7 ' + escapeHtml(openJobWhere(r)) : '<span style="color:var(--muted)">Not received yet</span>';
   const when = a.timestamp ? nyDateFromTs(a.timestamp) : '';
   return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger);cursor:pointer" title="Click for the details" onclick="importantShowDetails(\'' + jsAttr(a.alert_id) + '\')"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span> ' + importantStatusBadge(a) + '</div>'
     + '<div class="rr-meta">' + where + '</div>'
-    + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">' + (a.clinic ? a.clinic + ' \u00b7 ' : '') + 'Added ' + escapeHtml(when) + (a.created_by ? ' by ' + escapeHtml(a.created_by) : '') + '</div></div></div>';
+    + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">' + (a.clinic ? a.clinic + ' \u00b7 ' : '') + 'Added ' + escapeHtml(when) + (a.created_by ? ' by ' + escapeHtml(a.created_by) : '') + '</div></div>'
+    + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && !(r && r.status === 'In Progress' && r.technician === APP.session.name) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();importantAddToActive(\'' + jsAttr(a.alert_id) + '\')">Add to active jobs</button>' : '') + '</div>';
 }
 function importantShowDetails(alertId) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a) return;
@@ -20583,6 +20625,8 @@ async function submitAdHoc() {
   // through the same real saveQuickUpdate() pipeline now, customer job
   // or not.
   await saveQuickUpdate();
+  // Isaac/Terence 2026-11-23: an ad-hoc job for a clinic that is on the Important List links to that entry (serial filled in, given to this tech), so it is tracked and highlighted like the others.
+  try { if (sn) { const mine = (APP.data.service || []).filter(r => r && historyIsLive(r) && String(r.app_sn || '').toUpperCase() === sn).sort((a, b) => String(b.checked_in_at || b.date || '').localeCompare(String(a.checked_in_at || a.date || '')))[0]; if (mine) importantLinkJob(mine); } } catch (e) {}
 }
 
 // SUPERSEDED (2026-09-08, §8B): no longer called from submitAdHoc --
