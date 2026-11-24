@@ -10483,7 +10483,7 @@ async function sendMagicLink() {
     status.style.color='#B91C1C'; status.textContent='Access restricted to @softwavetrt.com accounts.'; return;
   }
   status.style.color='#64748B'; status.textContent='Sending…';
-  const { error } = await sb.auth.signInWithOtp({ email });
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin + window.location.pathname } });
   if (error) {
     status.style.color='#B91C1C'; status.textContent=error.message;
   } else {
