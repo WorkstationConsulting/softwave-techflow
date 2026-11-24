@@ -2936,7 +2936,7 @@ img, canvas, svg, video { max-width: 100%; }
 .job-inline-update [id^="jp-"] .hf-btn.hf-colored, #quPartsTags .hf-btn.hf-colored { background: color-mix(in srgb, var(--pc) 14%, var(--surface)); }
 .job-inline-update [id^="jp-"] .hf-btn.hf-colored.on, #quPartsTags .hf-btn.hf-colored.on { background: var(--navy); border-color: var(--navy); box-shadow: none; font-weight: 500; }
 /* Isaac 2026-11-18: Important List tables fit the page (stacked cells, no sideways scroll) */
-table:has(#impSpreadBody), table:has(#mwImpSpreadBody), table:has(#impSpreadHistoryBody), table:has(#mwImpSpreadHistoryBody) { width: 100%; table-layout: auto; }
+table:has(#impSpreadBody), table:has(#mwImpSpreadBody), table:has(#qcImpSpreadBody), table:has(#impSpreadHistoryBody), table:has(#mwImpSpreadHistoryBody) { width: 100%; table-layout: auto; }
 .imp-cell { min-width: 0; vertical-align: top; padding: 10px 12px !important; white-space: normal !important; overflow-wrap: anywhere; }
 .imp-cell .fi { width: 100%; min-width: 0; box-sizing: border-box; }
 .imp-sn { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
@@ -2963,8 +2963,9 @@ table:has(#billingTableBody) td:nth-child(4) { max-width: 150px !important; }
 .two-col-billing > div:last-child .panel.pp { margin: 0 !important; }
 table:has(#billingTableBody) .track-edit input { width: 104px; }
 table:has(#billingTableBody) td:nth-child(6), table:has(#billingTableBody) td:nth-child(7) { font-size: 10.5px; }
-table:has(#impSpreadBody) th:nth-child(1) { width: 19%; } table:has(#impSpreadBody) th:nth-child(2) { width: 25%; } table:has(#impSpreadBody) th:nth-child(3) { width: 15%; } table:has(#impSpreadBody) th:nth-child(4) { width: 13%; } table:has(#impSpreadBody) th:nth-child(5) { width: 9%; } table:has(#impSpreadBody) th:nth-child(6) { width: 19%; }
-table:has(#mwImpSpreadBody) th:nth-child(1) { width: 19%; } table:has(#mwImpSpreadBody) th:nth-child(2) { width: 25%; } table:has(#mwImpSpreadBody) th:nth-child(3) { width: 15%; } table:has(#mwImpSpreadBody) th:nth-child(4) { width: 13%; } table:has(#mwImpSpreadBody) th:nth-child(5) { width: 9%; } table:has(#mwImpSpreadBody) th:nth-child(6) { width: 19%; }
+table:has(#impSpreadBody) th:nth-child(1) { width: 17%; } table:has(#impSpreadBody) th:nth-child(2) { width: 22%; } table:has(#impSpreadBody) th:nth-child(3) { width: 13%; } table:has(#impSpreadBody) th:nth-child(4) { width: 12%; } table:has(#impSpreadBody) th:nth-child(5) { width: 9%; } table:has(#impSpreadBody) th:nth-child(6) { width: 15%; } table:has(#impSpreadBody) th:nth-child(7) { width: 12%; }
+table:has(#qcImpSpreadBody) th:nth-child(1) { width: 17%; } table:has(#qcImpSpreadBody) th:nth-child(2) { width: 22%; } table:has(#qcImpSpreadBody) th:nth-child(3) { width: 13%; } table:has(#qcImpSpreadBody) th:nth-child(4) { width: 12%; } table:has(#qcImpSpreadBody) th:nth-child(5) { width: 9%; } table:has(#qcImpSpreadBody) th:nth-child(6) { width: 15%; } table:has(#qcImpSpreadBody) th:nth-child(7) { width: 12%; }
+table:has(#mwImpSpreadBody) th:nth-child(1) { width: 17%; } table:has(#mwImpSpreadBody) th:nth-child(2) { width: 22%; } table:has(#mwImpSpreadBody) th:nth-child(3) { width: 13%; } table:has(#mwImpSpreadBody) th:nth-child(4) { width: 12%; } table:has(#mwImpSpreadBody) th:nth-child(5) { width: 9%; } table:has(#mwImpSpreadBody) th:nth-child(6) { width: 15%; } table:has(#mwImpSpreadBody) th:nth-child(7) { width: 12%; }
 table:has(#impSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#impSpreadHistoryBody) th:nth-child(2) { width: 27%; } table:has(#impSpreadHistoryBody) th:nth-child(3) { width: 25%; } table:has(#impSpreadHistoryBody) th:nth-child(4) { width: 17%; } table:has(#impSpreadHistoryBody) th:nth-child(5) { width: 13%; }
 table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(2) { width: 27%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(3) { width: 25%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(4) { width: 17%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(5) { width: 13%; }
 .imp-cell a { color: var(--navy); }
@@ -3556,7 +3557,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
       <div class="fg" id="prHereWrap" style="display:none"><label class="fl">Is the applicator here?</label>
         <select class="fi" id="prHere"><option value="">Select</option><option value="yes">Yes — it's here</option><option value="no">No — not here</option></select>
       </div>
-      <div class="fg" id="prCartCountWrap" style="display:none"><label class="fl">Cartridge Count</label><input class="fi" id="prCartCount" placeholder="e.g. 2 Blue, 1 Clear"></div>
+      <div class="fg" id="prCartCountWrap"><label class="fl">Cartridges going with this job</label><input class="fi" id="prCartCount" placeholder="e.g. 2 Blue, 1 Clear"></div>
       <div class="fg"><label class="fl">Shipping Address</label><input class="fi" id="prAddress" placeholder="Where the replacement/expedite ships to..."></div>
       <div class="fg"><label class="fl">Priority Level</label><select class="fi" id="prLevel"><option>Overnight</option><option>Early AM Overnight</option><option>2-Day</option><option>Saturday Delivery</option><option>Pickup</option></select></div>
       <div class="fg"><label class="fl">Note (optional)</label><textarea class="note-area" id="prReason" placeholder="Anything else they said..."></textarea></div>
@@ -4421,7 +4422,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
 
         <div class="subview" id="sub-waitothers">
           <div class="panel">
-            <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Waiting on Replacements</span><span class="p-meta" id="otherWaitingCount"></span><span class="p-meta">units with other techs, waiting on a replacement or MTS. Pick one up to add the serial.</span></div></div>
+            <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Waiting on Replacements</span><span class="p-meta" id="otherWaitingCount"></span><span class="p-meta">units with other techs, waiting on a replacement or MTS. Pick one up to add the serial.</span></div><input type="text" id="otherWaitSearch" class="fi" placeholder="Search serial or clinic…" style="margin-left:auto;width:200px;padding:5px 10px" oninput="setWaitSearch(this.value)" autocomplete="off"></div>
             <div id="otherWaitingJobs" style="padding:0 16px 14px"></div>
           </div>
         </div>
@@ -4571,7 +4572,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
             </div>
             <div class="tbl-wrap" style="max-height:520px">
               <table><thead><tr>
-                <th>Entry</th><th>Customer / Provider and address</th><th>Shipping and date</th><th>Technician</th><th>Status</th><th></th>
+                <th>Entry</th><th>Customer / Provider and address</th><th>Shipping and date</th><th>Technician</th><th>Status</th><th></th><th>Added by</th>
               </tr></thead><tbody id="mwImpSpreadBody"></tbody></table>
             </div>
           </div>
@@ -4765,7 +4766,19 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           </div>
         </div>
 
-        <div id="rtsInlineAdmin"></div>
+        <div class="panel" id="qcImportantPanel" style="margin-bottom:11px">
+          <div class="p-hd">
+            <span class="p-title">Important List</span>
+            <span class="p-meta">expedited shipments &amp; replacements</span>
+            <input type="text" id="qcImpSpreadSearch" placeholder="Search serial, clinic or doctor…" class="fi" style="margin-left:auto;width:200px;padding:5px 10px" oninput="impSearchInput(this)">
+            <span class="p-meta mono" style="font-size:11px" id="qcImpSpreadCount">—</span>
+          </div>
+          <div class="tbl-wrap" style="max-height:420px">
+            <table><thead><tr>
+              <th>Entry</th><th>Customer / Provider and address</th><th>Shipping and date</th><th>Technician</th><th>Status</th><th></th><th>Added by</th>
+            </tr></thead><tbody id="qcImpSpreadBody"></tbody></table>
+          </div>
+        </div>
         <div style="display:grid;grid-template-columns:1fr;gap:11px;margin-bottom:11px" id="adminTriageGrid">
           <!-- Client-requested (2026-09-11, Isaac/Taylor): "how can Taylor
                see what she checked in for the day... add a list of all she
@@ -6071,7 +6084,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           </div>
           <div class="tbl-wrap" style="max-height:560px">
             <table><thead><tr>
-              <th>Entry</th><th>Customer / Provider and address</th><th>Shipping and date</th><th>Technician</th><th>Status</th><th></th>
+              <th>Entry</th><th>Customer / Provider and address</th><th>Shipping and date</th><th>Technician</th><th>Status</th><th></th><th>Added by</th>
             </tr></thead><tbody id="impSpreadBody"></tbody></table>
           </div>
         </div>
@@ -9971,7 +9984,7 @@ async function demoApi(action, p) {
       if (!APP.session || APP.session.role !== 'admin' || APP.session.view_only) { toast('Only an admin can edit this.'); return null; }
       const before = D.priorityAlerts.find(a=>a.alert_id===p.alert_id);
       const { error } = await withRetry(() => sb.from('priority_alerts')
-        .update({app_sn: p.app_sn||null, app_type: p.app_type||null}).eq('alert_id', p.alert_id), {label:'Priority alert unit save'});
+        .update({app_sn: p.app_sn||null, app_type: p.app_type||null, cart_count: p.cart_count||null}).eq('alert_id', p.alert_id), {label:'Priority alert unit save'});
       if (error) { toast(friendlyError(error, 'Save failed')); return null; }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'system',
         action:'Important Spreadsheet serial / app type edited', detail:`${before?.clinic||''}: serial "${before?.app_sn||''}" -> "${p.app_sn||''}", app type "${before?.app_type||''}" -> "${p.app_type||''}"`,
@@ -15156,6 +15169,7 @@ async function grabOrder(id) {
 const IMPORTANT_SPREADSHEET_TARGETS = [
   { body: 'impSpreadBody', search: 'impSpreadSearch', count: 'impSpreadCount' },
   { body: 'mwImpSpreadBody', search: 'mwImpSpreadSearch', count: 'mwImpSpreadCount' },
+  { body: 'qcImpSpreadBody', search: 'qcImpSpreadSearch', count: 'qcImpSpreadCount' },   // Final QC Queue view (Isaac 2026-11-24)
 ];
 // Isaac/Terence 2026-11-23: the side-tab list and the My Work list showed different rows because each had its own search box (text typed in one filtered only that one). One search now drives both.
 function impSearchInput(el) {
@@ -15209,20 +15223,22 @@ function renderImportantSpreadsheetBody(t) {
       : `<span style="font-size:11px;color:var(--text2)">${a.scheduled_date||'—'}</span>`;
     const added = a.timestamp ? new Date(a.timestamp).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '\u2014';
     const assignCell = canAssignOnBoard() ? `<select class="fi" onchange="assignImportantAlert('${a.alert_id}', this.value)"><option value="">Unassigned</option>${(a.picked_up_by_id && !techOpts.some(u => u.user_id === a.picked_up_by_id) ? techOpts.concat([{ user_id: a.picked_up_by_id, name: a.picked_up_by || 'Assigned' }]) : techOpts).map(u => `<option value="${u.user_id}"${u.user_id === a.picked_up_by_id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`).join('')}</select>` : (a.picked_up_by||'<span style="color:var(--faint)">\u2014</span>');
+    const jobTech = importantUnitFor(a), doneBy = jobTech && jobTech.technician && jobTech.technician !== a.picked_up_by ? '<div class="imp-sub">Job: ' + escapeHtml(jobTech.technician) + '</div>' : '';
     const prioCell = isAdmin ? `<select class="fi" onchange="saveImportantPriority('${a.alert_id}', this.value)">${Object.keys(PRIORITY_TO_DB).map(p => `<option${p === a.priority_set ? ' selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>` : priorityBadge(a.priority_set);
     return `<tr>
       <td class="imp-cell" style="cursor:pointer" title="Click for the details" onclick="importantShowDetails('${a.alert_id}')"><div class="mono imp-sn">${a.app_sn||'\u2014'}</div><div class="imp-sub">${a.app_type||''}${a.reason ? ` \u00b7 ${a.reason}` : ''}</div><div class="imp-sub imp-faint">${added}</div></td>
       <td class="imp-cell"><div class="imp-stack">${clinicCell}${addrCell}</div></td>
       <td class="imp-cell"><div class="imp-stack">${prioCell}${dateCell}</div></td>
-      <td class="imp-cell">${assignCell}</td>
+      <td class="imp-cell">${assignCell}${doneBy}</td>
       <td class="imp-cell">${importantStatusBadge(a)}</td>
       <td class="imp-cell"><div class="imp-actions">
         ${(!a.picked_up_by && (!isBilling || canFinalQC())) ? `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim \u2192</button>` : ''}
         ${((a.picked_up_by || isBilling) && (isAdmin || canFinalQC())) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : ''}
         ${isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;color:var(--danger);border-color:var(--danger)" onclick="confirmDeleteImportantSpreadsheetAlert('${a.alert_id}')">Delete</button>` : ''}
       </div></td>
+      <td class="imp-cell"><span style="font-size:11px;color:var(--text2)">${a.created_by ? escapeHtml(a.created_by) : '\u2014'}</span></td>
     </tr>`;
-  }).join('') : `<tr><td colspan="6" class="empty-state compact">${q?'No match for “' + escapeHtml(q) + '”. ' + all.length + ' open in total: <a href="#" onclick="impClearSearch();return false">clear the search</a>':'No open shipments right now'}</td></tr>`;
+  }).join('') : `<tr><td colspan="7" class="empty-state compact">${q?'No match for “' + escapeHtml(q) + '”. ' + all.length + ' open in total: <a href="#" onclick="impClearSearch();return false">clear the search</a>':'No open shipments right now'}</td></tr>`;
 }
 async function resolveImportantSpreadsheetAlert(alertId) {
   const result = await api('resolve_priority_alert', {alert_id: alertId});
@@ -17013,7 +17029,8 @@ function importantItemsFor(userId) { return (APP.data.priorityAlerts || []).filt
 function importantStatus(a) {
   if (/CART/i.test(a.app_type || '') && !String(a.app_sn || '').trim()) return (a.picked_up_by_id || a.picked_up_by) ? 'In progress' : 'Open';   // a cart entry has no unit to follow: claiming it is starting it
   const r = importantUnitFor(a), st = r ? String(r.status || '') : '';
-  if (st === 'Shipped') return r.confirmed_shipped_at ? 'Shipped' : 'Passed Final QC';
+  const isPickup = /pick\s*up/i.test(a.priority_set || '');   // Isaac 2026-11-24 (OP155S008042): a pickup that was handed over says Picked up, not Shipped
+  if (st === 'Shipped') return isPickup ? 'Picked up' : (r.confirmed_shipped_at ? 'Shipped' : 'Passed Final QC');
   if (st === 'Pending Tracking') return 'Passed Final QC';
   if (st === 'Pending Final QC') return 'Waiting for Final QC';
   if (st === 'Failed QC') return 'Failed Final QC';
@@ -17030,7 +17047,7 @@ function importantStatus(a) {
   return 'Open';
 }
 function importantStatusBadge(a) {
-  const t = importantStatus(a), cls = { 'Shipped': 'b-shipped', 'Passed Final QC': 'b-pass', 'In progress': 'b-wip', 'Assigned': 'b-final', 'Waiting for Final QC': 'b-final', 'Failed Final QC': 'b-fail' }[t] || (/^Failed/.test(t) ? 'b-fail' : 'b-pending');
+  const t = importantStatus(a), cls = { 'Shipped': 'b-shipped', 'Picked up': 'b-shipped', 'Passed Final QC': 'b-pass', 'In progress': 'b-wip', 'Assigned': 'b-final', 'Waiting for Final QC': 'b-final', 'Failed Final QC': 'b-fail' }[t] || (/^Failed/.test(t) ? 'b-fail' : 'b-pending');
   return '<span class="badge ' + cls + '" title="Stays on the list until Final QC marks it handled">' + escapeHtml(t) + '</span>';
 }
 // The job an entry belongs to: by serial, or (entry has no full serial) the clinic's newest job started since the entry was added.
@@ -17089,6 +17106,20 @@ async function importantAddToActive(alertId) {
   if (mine) { await importantLinkJob(mine); toast('Linked to your active job ' + (mine.app_sn || '')); return; }
   const ready = (APP.data.service || []).find(r => match(r) && r.status === 'Checked In');
   if (ready) { await grabOrder(ready.request_id); return; }
+  // Isaac 2026-11-24: no job yet (a new or used applicator, or a replacement for an app that is not here): check it in and claim it here, the same record the Ad-Hoc form makes, without the form.
+  if (a.app_type && !/CART/i.test(a.app_type)) {
+    const clinic = plainText(a.clinic || '').trim(); if (!clinic) { toast('This entry has no clinic yet. Ask an admin to add it.'); return; }
+    if (!confirm('Add ' + (full ? sn : 'a job for ' + clinic) + ' to your Active Jobs?\n\nIt is checked in under ' + clinic + ' and given to you, then linked to this Important List entry.')) return;
+    const created = await api('check_in', { app_sn: full ? sn : '', swid: '', clinic, app_type: a.app_type, doctor: '', priority: a.priority_set || 'Regular', shock_reported: '', notes: 'Added from the Important List' + (a.reason ? ': ' + a.reason : ''), created_by: APP.session.name, user: APP.session.name, sn_unknown: !full, sn_unknown_reason: full ? '' : 'Important List entry: ' + (a.reason || 'unit not here yet') + '. The serial is added when the unit arrives.', ad_hoc: true });
+    if (!created) return;
+    const claimed = await claimNewAdHocEntry(created);
+    const row = (APP.data.service || []).find(r => r.request_id === (claimed || created).request_id) || claimed || created;
+    try { refreshHistoryCatalogIfLoaded(); } catch (e) {}
+    await importantLinkJob(Object.assign({ clinic }, row));
+    toast('Added to your Active Jobs' + (full ? ': ' + sn : ''));
+    try { renderActiveJobs(); renderImportantSection(); } catch (e) {}
+    return;
+  }
   const tab = document.getElementById('stabAdhoc'); if (tab) { try { openMwTab('stabAdhoc', 'sub-adhoc'); } catch (e) { setSub(tab, 'sub-adhoc'); } }
   const set = (id, v) => { const e = document.getElementById(id); if (e && v) { e.value = v; } };
   set('ahType', a.app_type); if (full) set('ahSn', sn); set('ahClinic', plainText(a.clinic || ''));
@@ -17100,7 +17131,7 @@ function importantRowHtml(a) {
   const when = a.timestamp ? nyDateFromTs(a.timestamp) : '';
   return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger);cursor:pointer" title="Click for the details" onclick="importantShowDetails(\'' + jsAttr(a.alert_id) + '\')"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span> ' + importantStatusBadge(a) + '</div>'
     + '<div class="rr-meta">' + where + '</div>'
-    + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">' + (a.clinic ? a.clinic + ' \u00b7 ' : '') + 'Added ' + escapeHtml(when) + (a.created_by ? ' by ' + escapeHtml(a.created_by) : '') + '</div></div>'
+    + (a.cart_count ? '<div class="rr-meta">Cartridges: <b>' + escapeHtml(a.cart_count) + '</b></div>' : '') + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">' + (a.clinic ? a.clinic + ' \u00b7 ' : '') + 'Added ' + escapeHtml(when) + (a.created_by ? ' by ' + escapeHtml(a.created_by) : '') + '</div></div>'
     + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && importantWaitingElsewhere(a) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();pickUpWaitingReplacement(\'' + jsAttr(importantWaitingElsewhere(a).request_id) + '\')">Pick up &amp; add SN \u2192</button>' : '') + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && importantCanAddToActive(a) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();importantAddToActive(\'' + jsAttr(a.alert_id) + '\')">Add to active jobs</button>' : '') + '</div>';
 }
 function importantShowDetails(alertId) {
@@ -17110,10 +17141,10 @@ function importantShowDetails(alertId) {
   const old = document.getElementById('importantDetailBg'); if (old) old.remove();
   const bg = document.createElement('div'); bg.id = 'importantDetailBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
   bg.innerHTML = '<div class="modal-card" style="width:480px;max-width:94vw"><div class="modal-hd"><div class="modal-title">' + escapeHtml(a.app_sn || 'No serial yet') + '</div><button type="button" class="close-btn" id="idClose">\u2715</button></div><div class="modal-body">'
-    + row('Reason', a.reason) + row('Status', importantStatusBadge(a)) + row('Clinic', a.clinic) + row('App type', escapeHtml(a.app_type || '')) + row('Shipping priority', escapeHtml(a.priority_set || '')) + (a.cart_count || /CART/i.test(a.app_type || '') ? row('Cartridges', escapeHtml(a.cart_count || '')) : '') + row('Ship to', a.shipping_address)
+    + row('Reason', a.reason) + row('Status', importantStatusBadge(a)) + row('Clinic', a.clinic) + row('App type', escapeHtml(a.app_type || '')) + row('Shipping priority', escapeHtml(a.priority_set || '')) + (a.cart_count || /CART/i.test(a.app_type || '') ? row('Cartridges', '<b>' + escapeHtml(a.cart_count || '') + '</b>') : '') + row('Ship to', a.shipping_address)
     + row('Where it is now', r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') + ' \u00b7 ' + escapeHtml(openJobWhere(r)) : 'Not received yet')
     + (r && openJobPath(r) ? row('Find it', escapeHtml(openJobPath(r))) : '')
-    + (canAssignOnBoard() ? '<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"><div style="font-size:12px;font-weight:600;margin-bottom:6px">Correct this entry (admin)</div><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="fi" id="idEditSn" style="flex:1;min-width:150px" placeholder="Serial" value="' + escapeHtml(a.app_sn || '') + '" autocomplete="off"><select class="fi" id="idEditType" style="flex:1;min-width:130px"><option value="">App type</option>' + ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o => '<option' + (a.app_type === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select><button type="button" class="btn-g" style="margin:0" onclick="importantSaveUnit(\'' + jsAttr(a.alert_id) + '\')">Save</button></div></div>' : '')
+    + (canAssignOnBoard() ? '<div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)"><div style="font-size:12px;font-weight:600;margin-bottom:6px">Correct this entry (admin)</div><div style="display:flex;gap:8px;flex-wrap:wrap"><input class="fi" id="idEditSn" style="flex:1;min-width:150px" placeholder="Serial" value="' + escapeHtml(a.app_sn || '') + '" autocomplete="off"><select class="fi" id="idEditType" style="flex:1;min-width:130px"><option value="">App type</option>' + ['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP','100 CART','S CART'].map(o => '<option' + (a.app_type === o ? ' selected' : '') + '>' + o + '</option>').join('') + '</select><input class="fi" id="idEditCarts" style="flex:1 1 100%;min-width:150px" placeholder="Cartridges going with this job (e.g. 2 Blue, 1 Clear)" value="' + escapeHtml(a.cart_count || '') + '" autocomplete="off"><button type="button" class="btn-g" style="margin:0" onclick="importantSaveUnit(\'' + jsAttr(a.alert_id) + '\')">Save</button></div></div>' : '')
     + row('Assigned to', escapeHtml(a.picked_up_by || '')) + row('Added', escapeHtml(a.timestamp ? nyDateFromTs(a.timestamp) : '') + (a.created_by ? ' by ' + escapeHtml(a.created_by) : ''))
     + '</div><div class="modal-foot"><button type="button" class="btn-g" id="idDone" style="margin:0;flex:1">Close</button></div></div>';
   document.body.appendChild(bg);
@@ -17122,7 +17153,7 @@ function importantShowDetails(alertId) {
 }
 async function importantSaveUnit(alertId) {
   const sn = (document.getElementById('idEditSn')?.value || '').trim().toUpperCase(), ty = document.getElementById('idEditType')?.value || '';
-  const res = await api('update_priority_alert_unit', { alert_id: alertId, app_sn: sn, app_type: ty }); if (!res) return;
+  const res = await api('update_priority_alert_unit', { alert_id: alertId, app_sn: sn, app_type: ty, cart_count: (document.getElementById('idEditCarts')?.value || '').trim() }); if (!res) return;
   toast('Entry updated'); const bg = document.getElementById('importantDetailBg'); if (bg) bg.remove();
   try { renderImportantSpreadsheetTable(); } catch (e) {} try { renderImportantSection(); } catch (e) {} try { renderLiveRoom(); } catch (e) {}
 }
@@ -21023,6 +21054,7 @@ function renderAdminTechViewJobs() {
 
 async function renderAdmin() {
   try { renderRtsInline(); } catch (e) { /* the Return to Stock section must never break the Admin Panel */ }
+  try { renderImportantSpreadsheetTable(); } catch (e) { /* the Important List on the Final QC Queue must never break the Admin Panel */ }
   // Team management's per-user "Final QC" toggle (can_final_qc) previously
   // saved to the database but had no effect anywhere -- a tech granted it
   // had no nav path to this screen at all. Now that buildNav() adds a
@@ -21726,7 +21758,7 @@ async function rtsHeldInfo() {
 }
 // Isaac 2026-11-02 (second review): the section stays on the screen (an empty one says so), has a drop-down to look at one check-in day, asks for the shock count, and "Bill later" asks before it hides a unit.
 async function renderRtsInline(focusId) {
-  const boxes = [['rtsInlineAdmin', 'A'], ['rtsInlineMw', 'M']].map(([id, k]) => [document.getElementById(id), k]).filter(([el]) => el);
+  const boxes = [['rtsInlineMw', 'M']].map(([id, k]) => [document.getElementById(id), k]).filter(([el]) => el);
   if (!boxes.length) return;
   const { rows, repl } = await rtsHeldInfo();
   const hiddenCount = rows.filter(r => rtsInlineDismissed.has(r.request_id)).length;
@@ -24248,8 +24280,7 @@ function moveToImportant(requestId) {
 function togglePriorityCartCount() {
   const type = document.getElementById('prType').value;
   const isCart = type === '100 CART' || type === 'S CART';
-  document.getElementById('prCartCountWrap').style.display = isCart ? '' : 'none';
-  if (!isCart) document.getElementById('prCartCount').value = '';
+  document.getElementById('prCartCountWrap').style.display = '';   // Isaac 2026-11-24: whoever adds an entry says how many cartridges go with the job, for any app type
   togglePrioritySnOverride();
 }
 // Client-requested (2026-08-16): applicators (non-cart types) now require
@@ -24330,7 +24361,7 @@ async function submitPriority() {
   }
   const cartCount = document.getElementById('prCartCount').value.trim();
   const result = await api('add_priority_alert', {clinic, swid:'', app_sn:appSn, app_type:appType,
-    cart_count: (appType==='100 CART'||appType==='S CART') ? cartCount : '',
+    cart_count: cartCount,
     address: document.getElementById('prAddress').value.trim(),
     priority_set:document.getElementById('prLevel').value,
     reason: reasonType + (document.getElementById('prReason').value.trim() ? ' \u2014 ' + document.getElementById('prReason').value.trim() : ''), created_by:APP.session.name});
