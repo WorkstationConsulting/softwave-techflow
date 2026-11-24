@@ -13065,7 +13065,7 @@ function renderFinalQcList() {
         // in front of him and needs to verify/ship. Falls back to app_sn
         // when there's no replacement (the normal, non-replacement case).
         const displaySn = r.replacement_sn || r.app_sn;
-        const onBoardRow = boardHasSn(r.app_sn) || boardHasSn(r.replacement_sn);
+        const onBoardRow = boardHasSn(r.app_sn) || boardHasSn(r.replacement_sn) || boardHasClinicJob(r);
         return `<div class="qc-row" style="flex-direction:column;align-items:stretch${onBoardRow ? ';background:rgba(31,138,76,.12);border-left:3px solid #1f8a4c' : ''}">
         <div style="display:flex;align-items:center;gap:8px;width:100%">
           <div class="qi" style="${needsElecSafety?'cursor:pointer':''}" ${needsElecSafety?`onclick="toggleLeithanElecRow('${r.request_id}')"`:''}>
@@ -17011,7 +17011,7 @@ function importantItemsFor(userId) { return (APP.data.priorityAlerts || []).filt
 // Isaac 2026-11-18: the status is the tracker until Leithan closes the entry. Open -> Assigned -> In progress -> Waiting for Final QC -> Passed Final QC -> Shipped (only once scanned out).
 function importantStatus(a) {
   if (/CART/i.test(a.app_type || '') && !String(a.app_sn || '').trim()) return (a.picked_up_by_id || a.picked_up_by) ? 'In progress' : 'Open';   // a cart entry has no unit to follow: claiming it is starting it
-  const r = importantUnitNow(a.app_sn), st = r ? String(r.status || '') : '';
+  const r = importantUnitFor(a), st = r ? String(r.status || '') : '';
   if (st === 'Shipped') return r.confirmed_shipped_at ? 'Shipped' : 'Passed Final QC';
   if (st === 'Pending Tracking') return 'Passed Final QC';
   if (st === 'Pending Final QC') return 'Waiting for Final QC';
@@ -17035,10 +17035,19 @@ function importantStatusBadge(a) {
 function importantJobFor(a) {
   if (!a) return null;
   const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn), c = plainText(a.clinic || '').trim().toLowerCase(), since = String(a.timestamp || '');
-  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (c && plainText(r.clinic || '').trim().toLowerCase() === c && String(r.checked_in_at || '') >= since)));
+  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (c && plainText(r.clinic || '').trim().toLowerCase() === c && (String(r.checked_in_at || '') >= since || importantJobIsOpen(r)))));
   return rows.sort((x, y) => String(y.checked_in_at || y.date || '').localeCompare(String(x.checked_in_at || x.date || '')))[0] || null;
 }
 // "Add to active jobs" is only for starting the work: not once a job exists that has moved past the Ready Queue (in someone's Active Jobs, in Final QC, shipped), which would make a duplicate.
+// Isaac 2026-11-24 (Barrington Back and Body): an entry with no full serial ("OP155") follows the clinic's job. A job still being worked counts even if Taylor checked it in before the entry was added.
+function importantJobIsOpen(r) { return !!r && !['Shipped', 'TRT Stock', 'Merged', 'Voided', 'Pending Tracking'].includes(String(r.status || '')); }
+function importantUnitFor(a) { return importantSnIsFull(a && a.app_sn) ? importantUnitNow(a.app_sn) : importantJobFor(a); }
+// A job with no serial of its own (a replacement for an app that is not here) is on the board when the clinic has an open entry with no full serial.
+function boardHasClinicJob(r) {
+  if (!r || !importantJobIsOpen(r) || importantSnIsFull(r.app_sn)) return false;
+  const c = plainText(r.clinic || '').trim().toLowerCase(); if (!c) return false;
+  return (APP.data.priorityAlerts || []).some(a => a && !a.resolved && !importantSnIsFull(a.app_sn) && plainText(a.clinic || '').trim().toLowerCase() === c && importantJobFor(a) === r);
+}
 function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In'; }
 // A serial that is only a prefix ("OP155S") cannot be matched to a job; the clinic name is used until a job gives it the real serial.
 function importantSnIsFull(sn) { return /\d{4,}\s*$/.test(String(sn || '').trim()); }
@@ -17082,7 +17091,7 @@ async function importantAddToActive(alertId) {
   toast('No job for this yet: finish the Ad-Hoc entry and it will link to the Important List.', 6000);
 }
 function importantRowHtml(a) {
-  const r = importantUnitNow(a.app_sn);
+  const r = importantUnitFor(a);
   const where = r ? escapeHtml(plainText(r.clinic) || 'No clinic') + ' \u00b7 ' + escapeHtml(plainText(r.status)) + (r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : '') + ' \u00b7 ' + escapeHtml(openJobWhere(r)) : '<span style="color:var(--muted)">Not received yet</span>';
   const when = a.timestamp ? nyDateFromTs(a.timestamp) : '';
   return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger);cursor:pointer" title="Click for the details" onclick="importantShowDetails(\'' + jsAttr(a.alert_id) + '\')"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span> ' + importantStatusBadge(a) + '</div>'
@@ -17092,7 +17101,7 @@ function importantRowHtml(a) {
 }
 function importantShowDetails(alertId) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a) return;
-  const r = importantUnitNow(a.app_sn);
+  const r = importantUnitFor(a);
   const row = (k, v) => '<div style="display:flex;gap:10px;padding:4px 0;font-size:13px"><div style="width:130px;flex-shrink:0;color:var(--muted)">' + k + '</div><div style="flex:1;min-width:0;word-break:break-word">' + (v === '' || v == null ? '<span style="color:var(--faint)">\u2014</span>' : v) + '</div></div>';
   const old = document.getElementById('importantDetailBg'); if (old) old.remove();
   const bg = document.createElement('div'); bg.id = 'importantDetailBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
@@ -17152,7 +17161,7 @@ async function assignImportantAlert(alertId, userId) {
 }
 // Final QC: units that are on the board go in their own green block at the top of the queue.
 function finalQcBoardFirst(rows, rowHtml) {
-  const on = rows.filter(r => boardHasSn(r.app_sn) || boardHasSn(r.replacement_sn));
+  const on = rows.filter(r => boardHasSn(r.app_sn) || boardHasSn(r.replacement_sn) || boardHasClinicJob(r));
   if (!on.length) return finalQcGroupedHtml(rows, rowHtml);
   const rest = rows.filter(r => !on.includes(r));
   return '<div class="fqc-day" style="border-left:3px solid #1f8a4c"><div class="fqc-day-hd" style="background:rgba(31,138,76,.12)"><span>On the Important board</span><span class="fqc-day-n">' + on.length + '</span></div>' + on.map(rowHtml).join('') + '</div>' + (rest.length ? finalQcGroupedHtml(rest, rowHtml) : '');
