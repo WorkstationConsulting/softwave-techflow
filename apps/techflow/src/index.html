@@ -3946,6 +3946,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           <div class="stab" id="stabHistory" onclick="setSub(this,'sub-history')">My History</div>
           <div class="stab" id="stabImpSpread" onclick="setSub(this,'sub-impspread')">Important List</div>
           <div class="stab" id="stabTrtStock" onclick="setSub(this,'sub-trtstock')">TRT Stock <span class="stab-badge" id="trtStockCount">0</span></div>
+          <div class="stab" id="stabWaitOthers" onclick="setSub(this,'sub-waitothers')">Waiting on Replacements <span class="stab-badge" id="otherWaitingTabCount">0</span></div>
           <div class="stab" id="stabRtsBill" style="display:none" onclick="setSub(this,'sub-rtsbill')">Return to Stock <span class="stab-badge" id="rtsBillTabCount">0</span></div>
           <div class="stab" id="stabAdhoc" onclick="setSub(this,'sub-adhoc')">+ Ad-Hoc Entry</div>
           <div class="stab" id="stabCheckIn" style="display:none" onclick="setSub(this,'sub-checkin')">Check-In</div>
@@ -4024,12 +4025,6 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
               <div id="waitingReplacementJobs"></div>
             </div>
           </div>
-          <details class="panel" id="otherWaitingSection" style="display:none;margin-top:14px" ontoggle="var c=this.querySelector('.chev');if(c)c.textContent=this.open?'\u25be':'\u25b8';">
-            <summary class="p-hd" style="cursor:pointer">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="chev" style="color:var(--muted);display:inline-block;width:12px">▸</span><span class="p-title">Other Techs Waiting on Replacement</span><span class="p-meta" id="otherWaitingCount"></span></div>
-            </summary>
-            <div id="otherWaitingJobs" style="padding:0 16px 14px"></div>
-          </details>
           <!-- Client-requested (2026-09-08, later call): a divider below
                Active Jobs, separate from Backlog, for anything sent here
                via "Don't Have It Yet" (Replacement/Sent to MTS with no
@@ -4424,6 +4419,12 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           </div>
         </div>
 
+        <div class="subview" id="sub-waitothers">
+          <div class="panel">
+            <div class="p-hd"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="p-title">Waiting on Replacements</span><span class="p-meta" id="otherWaitingCount"></span><span class="p-meta">units with other techs, waiting on a replacement or MTS. Pick one up to add the serial.</span></div></div>
+            <div id="otherWaitingJobs" style="padding:0 16px 14px"></div>
+          </div>
+        </div>
         <div class="subview" id="sub-carts">
           <div class="panel">
             <div class="p-hd">
@@ -10729,7 +10730,7 @@ function startSession(u, colorIdx=0) {
   // view only needs Ready Queue. Specific to her by name (not the admin
   // role generally), since Terence -- also admin -- does QC/repair-adjacent
   // work and needs the other tabs same as a technician would.
-  ['stabActive','stabAdhoc','stabHistory','stabImpSpread','stabRcDrafts','stabTrtStock'].forEach(id => {
+  ['stabActive','stabAdhoc','stabHistory','stabImpSpread','stabRcDrafts','stabTrtStock','stabWaitOthers'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isIntakeDesk(u) ? 'none' : '';
   });
@@ -10738,7 +10739,7 @@ function startSession(u, colorIdx=0) {
   // never has active hands-on work, and doesn't log ad-hoc entries. My
   // History stays visible but is re-scoped to what he's shipped (see
   // renderMyHistory) instead of what he's worked on.
-  ['stabReady','stabActive','stabAdhoc','stabImpSpread','stabRcDrafts','stabTrtStock'].forEach(id => {
+  ['stabReady','stabActive','stabAdhoc','stabImpSpread','stabRcDrafts','stabTrtStock','stabWaitOthers'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = isShippingOnly(u) ? 'none' : '';
   });
@@ -11299,7 +11300,7 @@ function buildNav() {
   // It opens My Work on that tab.
   const cartsNavItem = { id: 'cartsnav', icon: 'truck', label: 'Waiting on Carts', action: () => { goTo('mywork'); setTimeout(() => { const el = document.getElementById('stabCarts'); if (el) { el.style.display = ''; openMwTab('stabCarts', 'sub-carts'); renderCartsTab(); } }, 60); } };
   // Isaac 2026-10-19: "Replacements" in the sidebar, under Waiting on Carts. It opens My Work on Active Jobs, scrolled to My Replacements and the other techs' drop-down.
-  const replNavItem = { id: 'replnav', icon: 'swap', label: 'Waiting on Replacements', action: () => { goTo('mywork'); setTimeout(() => { openMwTab('stabActive', 'sub-active'); try { renderWaitingReplacement(); } catch (e) {} const t = document.getElementById('waitingReplacementSection'), o = document.getElementById('otherWaitingSection'); const el = (t && t.style.display !== 'none') ? t : o; if (el && el.style.display !== 'none') el.scrollIntoView({ behavior: 'smooth', block: 'start' }); else toast('Nothing is waiting for a replacement right now.'); }, 80); } };
+  const replNavItem = { id: 'replnav', icon: 'swap', label: 'Waiting on Replacements', action: () => { goTo('mywork'); setTimeout(() => { try { renderWaitingReplacement(); } catch (e) {} const t = document.getElementById('waitingReplacementSection'); if (t && t.style.display !== 'none') { openMwTab('stabActive', 'sub-active'); t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else openMwTab('stabWaitOthers', 'sub-waitothers'); }, 80); } };
   const navExtra = cartsListViewer() ? [cartsNavItem, replNavItem] : [replNavItem];   // Waiting on Carts is only for admins and Final QC now
   sections = sections.some(sec => sec.section === 'WORKFLOW')
     ? sections.map(sec => sec.section === 'WORKFLOW' ? { ...sec, items: [...sec.items, ...navExtra] } : sec)
@@ -16507,15 +16508,15 @@ function waitSearchMatch(r) {
   return hay.includes(waitSearchQ) || hay.includes(escapeHtml(waitSearchQ).toLowerCase());
 }
 function renderOtherWaitingReplacements() {
-  const sec = document.getElementById('otherWaitingSection'), listEl = document.getElementById('otherWaitingJobs');
+  const tab = document.getElementById('stabWaitOthers'), listEl = document.getElementById('otherWaitingJobs');
   try { loadMovementFeed(); } catch (e) {}
-  if (!sec || !listEl) return;
+  if (!tab || !listEl) return;
   const me = APP.session.name;
   const others = (APP.data.service || []).filter(r => historyIsLive(r) && r.status === 'Waiting for Replacement' && r.technician !== me)
     .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
-  sec.style.display = others.length ? '' : 'none';
+  const badge = document.getElementById('otherWaitingTabCount'); if (badge) badge.textContent = others.length;
   const cnt = document.getElementById('otherWaitingCount'); if (cnt) cnt.textContent = '\u00b7 ' + others.length + ' waiting';
-  if (!others.length) { listEl.innerHTML = ''; return; }
+  if (!others.length) { listEl.innerHTML = '<div style="padding:10px 0;color:var(--muted)">Nothing is waiting on another tech right now.</div>'; return; }
   const othersShown = others.filter(waitSearchMatch);
   if (!othersShown.length) { listEl.innerHTML = '<div style="padding:10px 0;color:var(--muted)">No match for this search.</div>'; return; }
   listEl.innerHTML = othersShown.map(r => `
@@ -17019,6 +17020,7 @@ function importantStatus(a) {
   // Isaac 2026-11-23 (OP155S003084): a unit that failed Final QC and went back to its tech kept reading plain "Assigned"; the tracker now says where it is and that it failed.
   const failedBefore = !!(r && r.qc_final_ever_failed);
   if (st === 'In Progress') return failedBefore ? 'Failed QC · being fixed' : 'In progress';
+  if (st === 'Waiting for Replacement' && (a.picked_up_by_id || a.picked_up_by)) return 'Assigned';   // Isaac 2026-11-24 (OP155S003477): with another tech, waiting for a replacement: the entry's own status is Assigned
   if (st === 'Waiting for Replacement') return failedBefore ? 'Failed QC · waiting for replacement' : 'Waiting for replacement';
   if (st === 'Backlog') return 'On hold';
   if (st === 'To MTS') return 'At MTS';
@@ -17048,6 +17050,8 @@ function boardHasClinicJob(r) {
   const c = plainText(r.clinic || '').trim().toLowerCase(); if (!c) return false;
   return (APP.data.priorityAlerts || []).some(a => a && !a.resolved && !importantSnIsFull(a.app_sn) && plainText(a.clinic || '').trim().toLowerCase() === c && importantJobFor(a) === r);
 }
+// The entry's job is sitting in Waiting for Replacement with a different tech: the assigned tech can pick it up (same as the Waiting on Replacements tab).
+function importantWaitingElsewhere(a) { const j = importantUnitFor(a); return (j && j.status === 'Waiting for Replacement' && APP.session && j.technician !== APP.session.name) ? j : null; }
 function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In'; }
 // A serial that is only a prefix ("OP155S") cannot be matched to a job; the clinic name is used until a job gives it the real serial.
 function importantSnIsFull(sn) { return /\d{4,}\s*$/.test(String(sn || '').trim()); }
@@ -17097,7 +17101,7 @@ function importantRowHtml(a) {
   return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger);cursor:pointer" title="Click for the details" onclick="importantShowDetails(\'' + jsAttr(a.alert_id) + '\')"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span> ' + importantStatusBadge(a) + '</div>'
     + '<div class="rr-meta">' + where + '</div>'
     + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">' + (a.clinic ? a.clinic + ' \u00b7 ' : '') + 'Added ' + escapeHtml(when) + (a.created_by ? ' by ' + escapeHtml(a.created_by) : '') + '</div></div>'
-    + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && importantCanAddToActive(a) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();importantAddToActive(\'' + jsAttr(a.alert_id) + '\')">Add to active jobs</button>' : '') + '</div>';
+    + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && importantWaitingElsewhere(a) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();pickUpWaitingReplacement(\'' + jsAttr(importantWaitingElsewhere(a).request_id) + '\')">Pick up &amp; add SN \u2192</button>' : '') + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && importantCanAddToActive(a) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();importantAddToActive(\'' + jsAttr(a.alert_id) + '\')">Add to active jobs</button>' : '') + '</div>';
 }
 function importantShowDetails(alertId) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a) return;

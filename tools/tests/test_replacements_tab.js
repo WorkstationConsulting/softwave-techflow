@@ -33,7 +33,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     // tab row
     out.tabRowHasReplacements = !!document.getElementById('stabReplacements') || [...document.querySelectorAll('.stab')].some(x => /Replacements/.test(x.textContent));
     // sections under Active Jobs
-    out.sections = { mine: !!document.querySelector('#sub-active #waitingReplacementSection'), other: !!document.querySelector('#sub-active #otherWaitingSection'), feedPanelInActive: !!document.querySelector('#sub-active #moveFeedList') };
+    out.sections = { mine: !!document.querySelector('#sub-active #waitingReplacementSection'), other: !!document.querySelector('#sub-waitothers #otherWaitingJobs') && !document.querySelector('#sub-active #otherWaitingJobs'), feedPanelInActive: !!document.querySelector('#sub-active #moveFeedList') };
     // sidebar click
     setSub(document.getElementById('stabReady'), 'sub-ready'); await new Promise(r => setTimeout(r, 100));
     const navBtn = [...document.querySelectorAll('#sidebarNav .nav-item')].find(n => /Waiting on Replacements/.test(n.textContent)); navBtn.click(); await new Promise(r => setTimeout(r, 400));
@@ -69,12 +69,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const i = r.sidebar.findIndex(x => /^Waiting on Carts/.test(x)), j = r.sidebar.findIndex(x => /^Waiting on Replacements/.test(x));
   // since 2026-11-20 the Waiting on Carts item is only for admins and Final QC, so a technician's menu has Waiting on Replacements and no Waiting on Carts at all
   ok(j >= 0 && i === -1, 'LEFT SIDEBAR: a technician sees "Waiting on Replacements" and no "Waiting on Carts" (' + r.sidebar.filter(x => /Waiting on Carts|Waiting on Replacements/.test(x)).join(' > ') + ')');
-  ok(!r.tabRowHasReplacements, 'it is NOT a tab in the My Work tab row');
-  ok(r.sections.mine && r.sections.other && !r.sections.feedPanelInActive, 'My Replacements and the Other Techs drop-down are under My Active Jobs');
+  ok(r.tabRowHasReplacements, 'Isaac 2026-11-24: Waiting on Replacements is now a tab in the My Work tab row (other techs\' waiting jobs)');
+  ok(r.sections.mine && r.sections.other && !r.sections.feedPanelInActive, 'My Replacements is under My Active Jobs; the other techs list is its own tab');
   ok(r.afterNav.mywork && r.afterNav.activeOn && r.afterNav.mineShown, 'clicking the sidebar item opens My Work on My Active Jobs, at My Replacements');
-  ok(r.sizes.ref > 0 && r.sizes.mine === r.sizes.ref && r.sizes.other === r.sizes.ref, 'the headings are the same size as the "My TRT Stock / To MTS / Credit Hold / OOO" heading: ' + JSON.stringify(r.sizes));
-  ok(r.chev === String.fromCharCode(0x25b8), 'the drop-down arrow is a real arrow character, not escape text: "' + r.chev + '"');
-  ok(r.activeHeading > 0 && r.activeHeading === r.sizes.ref, '"Active Jobs" is a real heading, the same size as the others: ' + r.activeHeading + 'px vs ' + r.sizes.ref + 'px');
+  ok(r.sizes.ref > 0 && r.sizes.mine === r.sizes.ref, 'the headings are the same size as the "My TRT Stock / To MTS / Credit Hold / OOO" heading: ' + JSON.stringify(r.sizes));
+    ok(r.activeHeading > 0 && r.activeHeading === r.sizes.ref, '"Active Jobs" is a real heading, the same size as the others: ' + r.activeHeading + 'px vs ' + r.sizes.ref + 'px');
   ok(r.bell.inHeader && r.bell.visible && r.bell.beforeSummary, 'the bell is in the My Work header row, just before the Summary button');
   ok(r.bell.hasSvg && r.bell.textOnly === '' && parseFloat(r.bell.round) >= 10, 'it is an icon only (no words), round: radius ' + r.bell.round);
   ok(r.bell.badgeShown && r.bell.badge === '1' && r.bell.panelClosed, 'it shows a red 1 for the job picked up from me, and the list starts closed');
