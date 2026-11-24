@@ -76,6 +76,10 @@ Visual package: top navigation with a More menu, Stats tiles, Active Jobs card l
 Functional package from Isaac's calls (billing behaviour unchanged): Important List reason-first intake, assign and priority change, Awaiting Original Return, recharge sheet rules, KPI range, audit clinic, accounting export writes an Audit Log line, record summary before Transfer to Final QC, check-in desk and duties fallback. Ad-Hoc Return to Stock guard (canDoReturnToStock) included. Deployment dpl_4YbrgDn4EWi3h2cF4JqksaTqBvQ8, file sha 955c1887c922; previous (rollback) dpl_D2KfStHCEWFzjMcZ7G2XTzhKnE7b. verify_static: no database writes or RPCs added. Scripts: tools/deploy/make_functional_package.js, hunk_patch.js, deploy_prod_20261117b.js, rollback_prod_20261117b.js.
 Deliberately NOT shipped (staging only): compact Client History, update watcher, staging trace, serial-type prompt, tech-note author tagging, wait-delete choice, Taylor "Edit replaces Grab", carts switch and green Transfer button, the Edit link on saved Awaiting rows, unknown-replacement logging changes. Migration 97 (duties) still not applied.
 
+## 2026-11-23b
+
+Pushed with Tobiloba's go (2026-11-24). Deployment dpl_5ugiBq2zior2RZdHSc7cLnYrxDb3, file sha ae2d826e4fb9; previous (rollback) dpl_4r3gEUFPpHR3jEyWWDkEhLBKJ8tW (file db9c98dcecc9). Contents: the Important List status keeps showing Failed QC after the unit goes back to the tech and names the waiting/hold/MTS place (John's 3084); the orange 'units not listed here' box on Final QC removed. Scripts: tools/deploy/make_prod_20261123b.js, deploy_prod_20261123b.js, rollback_prod_20261123b.js. The email-link redirect change (dc94217) is staging only and is NOT in this release.
+
 ## 2026-11-23a
 
 Pushed with Tobiloba's go ("push all of them together"). Deployment dpl_4r3gEUFPpHR3jEyWWDkEhLBKJ8tW, file sha db9c98dcecc9; previous (rollback) dpl_B9Zs1yankXcnh9UJBpKBqQfyTnn5 (file 54811644739b). Scripts: tools/deploy/make_prod_20261123a.js (base commit 9b8b24c), deploy_prod_20261123a.js, rollback_prod_20261123a.js.
