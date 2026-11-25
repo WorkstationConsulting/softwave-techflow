@@ -41,7 +41,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
 
   // 2. outgoing clinic dropdown + autofill list exist
   const hasSel = await pg.evaluate(() => !!document.getElementById('joutsel-SW-ZZ1') && !!document.getElementById('joutclinic-SW-ZZ1'));
-  ok(hasSel, 'outgoing-clinic dropdown and box are on the form');
+  ok(!hasSel, 'the outgoing-clinic dropdown is gone (removed on purpose in the 2026-11-18 review: "Outgoing unit goes to removed")');
   const listOk = await pg.evaluate(() => document.getElementById('jrsn-SW-ZZ1')?.getAttribute('list') === 'trtStockSerials' && document.querySelectorAll('#trtStockSerials option').length > 0);
   ok(listOk, 'replacement serial box autofills from the TRT Stock list');
   const stockSet = await pg.evaluate(() => [...trtStockSerialSet()]); const goneSet = await pg.evaluate(() => [...trtStockGoneSet()]);   // Isaac 2026-11-25: a unit that already went out is not offered
@@ -54,8 +54,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     { const jt = document.getElementById('jt-SW-ZZ1'); jt.value = [...jt.options].map(o => o.value).find(v => v) || ''; }
     document.getElementById('jrsn-SW-ZZ1').value = sn;
     document.getElementById('jrat-SW-ZZ1').value = ''; /* the tester never picks a type for the replacement */
-    document.getElementById('joutsel-SW-ZZ1').value = outSel;
-    document.getElementById('joutclinic-SW-ZZ1').value = outClinic;
+    const os = document.getElementById('joutsel-SW-ZZ1'); if (os) os.value = outSel;   // removed 2026-11-18
+    const oc = document.getElementById('joutclinic-SW-ZZ1'); if (oc) oc.value = outClinic;
     window.__calls.length = 0; window.__toasts.length = 0;
   }, [sn, outSel, outClinic]);
 
@@ -63,7 +63,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await fill(notStock ? notStock.app_sn : 'OP155S980002', 'same', '');
   await pg.evaluate(() => saveInlineUpdate('SW-ZZ1', true)); await pg.waitForTimeout(300);
   let c = await pg.evaluate(() => ({ calls: window.__calls.map(x => x[0]), toasts: window.__toasts }));
-  ok(c.calls.length === 0 && c.toasts.some(m => /not in TRT Stock/.test(m)), 'a serial that is not in TRT Stock is refused with a clear message');
+  ok(c.calls.length === 0 && c.toasts.some(m => /not in TRT Stock/.test(m)), 'a serial that is not in TRT Stock is refused with a clear message ' + JSON.stringify(c).slice(0, 400));
 
   // 4. replacement from stock, same clinic: saved, then completed to stock (never sent to Final QC)
   const stockSn = stockSet[0];

@@ -27,6 +27,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const calls = []; window.api = async (a, p) => { calls.push({ a, p }); if (a === 'check_in') { const row = { request_id: 'SW-NEW', app_sn: p.app_sn, clinic: p.clinic, status: 'Checked In' }; APP.data.service.push(Object.assign({}, row, { technician: '', checked_in_at: new Date().toISOString(), voided: false })); return row; } if (a === 'grab_order') { const s = APP.data.service.find(x => x.request_id === p.request_id); s.status = 'In Progress'; s.technician = p.technician; return s; } if (a === 'pick_up_priority_alert') { const e = APP.data.priorityAlerts.find(x => x.alert_id === p.alert_id); e.picked_up_by_id = 'u1'; e.picked_up_by = 'Megan'; return e; } return {}; };
     sb.from = () => { const q = new Proxy(function () {}, { get: (_, k) => k === 'then' ? (res) => res({ data: [], error: null }) : () => q, apply: () => q }); return q; };
     window.renderActiveJobs = () => {}; window.refreshPriorityAlerts = async () => {}; window.renderLiveRoom = () => {};
+    // the serial typed on a New App / Used App job follows the same TRT Stock rule as every replacement: it has to be in TRT Stock and Ready
+    APP.data.stockState = { OP155S990002: { condition: 'ready', entered_at: '2026-11-20T10:00:00Z' } };
+    APP.data.service = [{ request_id: 'SW-S1', app_sn: 'OP155S990001', clinic: 'TRT Stock', status: 'TRT Stock', created_at: '2026-11-20T10:00:00Z', checked_in_at: '2026-11-20T10:00:00Z', voided: false, work_completed_at: '2026-11-20T11:00:00Z' }, { request_id: 'SW-S3', app_sn: 'OP155S990003', clinic: 'TRT Stock', status: 'TRT Stock', created_at: '2026-11-01T10:00:00Z', checked_in_at: '2026-11-01T10:00:00Z', voided: false, work_completed_at: '2026-11-01T11:00:00Z' }, { request_id: 'SW-S4', app_sn: '', clinic: 'Some Clinic', status: 'Shipped', replacement_sn: 'OP155S990003', tracking: '1Z999', created_at: '2026-11-05T10:00:00Z', checked_in_at: '2026-11-05T10:00:00Z', sent_out_at_raw: '2026-11-06T10:00:00Z', voided: false }];
+    o.msgNotInStock = replacementStockMessage('OP155S990999'); o.msgReady = replacementStockMessage('OP155S990001'); o.msgGone = replacementStockMessage('OP155S990003');
+    APP.data.service = [];
     o.canAdd = importantCanAddToActive(APP.data.priorityAlerts[0]);
     o.confirmed = false; await pickUpPriorityAlert('u2');
     o.claim = calls.map(c => c.a + ':' + (c.p.app_sn === '' ? 'blank' : (c.p.app_sn || '')) + ':' + c.p.sn_unknown);
@@ -39,6 +44,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.hidU === 'REPLACEMENT FOR APP NOT HERE' && r.hidN === 'REPLACEMENT FOR APP NOT HERE', 'stored as the same work type as Replacement For App Not Here, so Final QC, shipping and billing are untouched: ' + r.hidU);
   ok(r.labU && r.labN, 'the outgoing field says Used App Type / New App Type, not Replacement App Type');
   ok(r.outX && r.outX.text === 'Replacement For App Not Here' && !r.outX.disabled && r.wpX.disabled === false && r.labX, 'an ordinary replacement-for-app-not-here job is unchanged (selectable, "Replacement App Type"): ' + JSON.stringify(r.outX));
+  ok(/is not in TRT Stock/.test(r.msgNotInStock), 'a New App serial that is not in TRT Stock is refused with the "log it into TRT Stock first" message: ' + r.msgNotInStock.slice(0, 70));
+  ok(r.msgReady === '', 'a serial that is in TRT Stock and Ready is accepted');
+  ok(/is not in TRT Stock/.test(r.msgGone), 'a unit that already shipped out as a replacement is refused too');
   ok(r.canAdd, 'a Used applicator entry that carries a stock serial can still be added (the stock unit is not a job that moved on)');
   ok(r.claim[0] === 'pick_up_priority_alert:blank:undefined' || (r.claim[0] || '').startsWith('pick_up_priority_alert'), 'claiming calls the claim');
   ok(r.claim.some(x => x === 'check_in:blank:true') && r.claim.some(x => /^grab_order/.test(x)), 'claiming a Used applicator entry builds the job with no incoming serial and puts it in the claimer\'s Active Jobs: ' + JSON.stringify(r.claim));

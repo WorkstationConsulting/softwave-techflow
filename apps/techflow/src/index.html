@@ -6732,6 +6732,31 @@ function nyDayRangeUTC(dateStr) {
 // everyone). EST/EDT resolved automatically, same as nyDayRangeUTC.
 // Speed (2026-11-02): building an Intl.DateTimeFormat is slow and these three helpers run for every row on every screen draw (the Live Room made thousands of calls, 5+ seconds in a profile).
 // Each formatter is now built once, and a result is remembered per timestamp string (kept on the function itself, so a test that pulls the function out of the page still works). Same answers; only the repeated work is gone.
+// Dates people read are MM/DD/YYYY everywhere (Tobiloba 2026-11-25, already agreed earlier). The app keeps ISO dates (YYYY-MM-DD) inside its data for sorting, filters,
+// the shop-day rules and every export, so those values are NOT changed: this only rewrites what is drawn on the page (text only, never inputs, selects, scripts or editable boxes).
+const US_DATE_TEST = /\b20\d\d-\d\d-\d\d\b/, US_DATE_RE = /\b(20\d\d)-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/g;
+function usDateText(s) { return String(s).replace(US_DATE_RE, '$2/$3/$1'); }
+function usDateSkip(el) { return !!(el && el.closest && el.closest('script,style,textarea,input,select,[contenteditable="true"],[data-keep-iso]')); }
+function usDatesIn(root) {
+  try {
+    if (!root) return;
+    if (root.nodeType === 3) { if (US_DATE_TEST.test(root.nodeValue) && !usDateSkip(root.parentNode)) root.nodeValue = usDateText(root.nodeValue); return; }
+    if (root.nodeType !== 1 || usDateSkip(root)) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => (US_DATE_TEST.test(n.nodeValue) && !usDateSkip(n.parentNode)) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+    const hits = []; while (w.nextNode()) hits.push(w.currentNode);
+    hits.forEach(n => { n.nodeValue = usDateText(n.nodeValue); });
+  } catch (e) {}
+}
+(function () {
+  if (typeof MutationObserver === 'undefined') return;
+  const start = () => { usDatesIn(document.body); new MutationObserver(ms => { ms.forEach(m => m.addedNodes.forEach(n => usDatesIn(n))); }).observe(document.body, { childList: true, subtree: true }); };
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();
+// A check-in date typed in long before the row existed (SW-3240 says 2026-05-11, created 2026-10-07) is not when the unit really arrived: the pile shows the day the record was made.
+function stockSinceDate(r) {
+  const made = r && r.created_at ? nyDateFromTs(r.created_at) : '', ci = r && r.checked_in_at ? new Date(r.checked_in_at).getTime() : 0, cr = r && r.created_at ? new Date(r.created_at).getTime() : 0;
+  return (made && ci && cr && cr - ci > 7 * 86400000) ? made : ((r && r.date) || '');
+}
 function nyDateFromTs(iso) {
   if (!iso) return '';
   const me = nyDateFromTs; if (!me._m) me._m = new Map();
@@ -10079,6 +10104,26 @@ async function demoApi(action, p) {
             action:'Job assigned (from Important List)', detail:`to ${techIdToName(to)||'technician'}`, request_id:jobClaimed[0].request_id, app_sn:before.app_sn, entity_type:'service_request'}).then(()=>{});
           await refreshServiceData();
         }
+      }
+      // Isaac 2026-11-25 call: an entry whose unit is not here (new / used applicator, replacement for an app not here) that is assigned to a technician puts the job straight into THAT technician's Active Jobs.
+        // Made like Add to active jobs makes it (checked in under the clinic, no serial, ad hoc), then handed to the assignee. Only when the clinic has no job for the entry yet.
+      if (to && before && !(((APP.data.users || []).find(u => u.user_id === to) || {}).role === 'billing') && (importantIsKindEntry(before) || IMPORTANT_NOT_HERE.includes(before.reason)) && before.app_type && !/CART/i.test(before.app_type) && plainText(before.clinic || '').trim()) {
+          const existing = importantJobFor(before);
+          if (!existing || (importantIsKindEntry(before) && existing.status === 'TRT Stock')) {
+            const clinic = plainText(before.clinic || '').trim();
+            const full = importantSnIsFull(before.app_sn) && !importantIsKindEntry(before);
+            const created = await api('check_in', { app_sn: full ? String(before.app_sn).trim().toUpperCase() : '', swid: '', clinic, app_type: before.app_type, doctor: '', priority: before.priority_set || 'Regular', shock_reported: '', notes: 'Added from the Important List' + (before.reason ? ': ' + before.reason : ''), created_by: APP.session.name, user: APP.session.name, sn_unknown: !full, sn_unknown_reason: full ? '' : 'Important List entry: ' + (before.reason || 'unit not here yet') + '. The serial is added when the unit arrives.', ad_hoc: true });
+            if (created && created.request_id) {
+              const { data: made } = await withRetry(() => sb.from('service_requests')
+                .update({technician:to, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'checked_in'})
+                .eq('request_id', created.request_id).eq('status', 'checked_in').select(), {label:'Give new job to assigned tech'});
+              if (made && made.length) {
+                sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+                  action:'Job assigned (from Important List)', detail:`made for ${techIdToName(to)||'technician'}: ${clinic}`, request_id:created.request_id, app_sn:'', entity_type:'service_request'}).then(()=>{});
+              }
+              await refreshServiceData();
+            }
+          }
       }
       await refreshPriorityAlerts();
       return true;
@@ -15885,7 +15930,7 @@ function renderTrtStockTab() {
     <div class="ready-row" style="cursor:pointer" onclick="showTrtStockDetails('${jsAttr(r.request_id)}')">
       <div class="rr-body">
         <div class="rr-name">${(canMoveStockToReview() && condOf(r) === 'ready' && r.app_sn) ? `<input type="checkbox" style="width:16px;height:16px;margin:0 8px 0 0;vertical-align:middle;cursor:pointer" ${trtStockSel.has(r.app_sn) ? 'checked' : ''} onclick="event.stopPropagation();trtStockToggleSel('${jsAttr(r.app_sn)}', this.checked)" title="Select to move to Needs Work/Review">` : ''}${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
-        <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${r.date})</span>`:''}</div>
+        <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${stockSinceDate(r)})</span>`:''}</div>
         ${stockOrigin(r) ? `<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ${stockOrigin(r)}</div>` : ''}
         ${stockReviewNoteHtml(r)}
         <div onclick="event.stopPropagation()">${trtStockShockEditHtml(r)}</div>
