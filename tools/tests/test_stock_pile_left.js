@@ -7,20 +7,24 @@
 //  5. a serial typed in the Audit Log also finds the replacement record (its Shipped / Shipment Verified entries carry no serial), and those entries show the replacement serial.
 const path = require('path'); const env = require('../lib/env');
 const file = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname, '../../apps/techflow/src/index.html');
+const fsx = require('fs');
 const q = async (sql) => (await fetch('https://api.supabase.com/v1/projects/' + env.supabaseRef + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + env.supabaseToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) })).json();
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 (async () => {
   const raw = await q("select * from service_requests where voided is not true");
   const stock = await q("select app_sn, condition, entered_at from stock_records where exited_at is null");
+  const bill = await q("select request_id, tracking_number, confirmed_shipped_at, sent_out_at from billing_entries where voided is not true and (coalesce(tracking_number,'') <> '' or confirmed_shipped_at is not null)");
   const b = await env.playwright.chromium.launch({ executablePath: env.chromiumExe }); const pg = await b.newPage(); const errs = [];
   pg.on('pageerror', e => { if (!/reading 'ready_queue'/.test(e.message)) errs.push(e.message); });
   await pg.goto('file:///' + file.split(path.sep).join('/'), { waitUntil: 'load' }); await pg.waitForTimeout(1500);
-  const r = await pg.evaluate(async ([raw, stock]) => {
+  const r = await pg.evaluate(async ([raw, stock, bill]) => {
     const o = {};
     APP.data.service = raw.map(x => mapServiceRow(x, {})); APP.data.stockState = {}; stock.forEach(s => APP.data.stockState[s.app_sn] = { condition: s.condition, entered_at: s.entered_at });
+    const bm = {}; bill.forEach(x => bm[x.request_id] = x); APP.data.service.forEach(m => { const x = bm[m.request_id]; if (x) { m.tracking = x.tracking_number || ''; m.confirmed_shipped_at = x.confirmed_shipped_at || ''; m.sent_out_at_raw = x.sent_out_at || ''; } });
     o.all = APP.data.service.filter(r => r.status === 'TRT Stock').length;
     o.pile = trtStockPileRows().map(r => r.request_id);
     o.pileSns = trtStockPileRows().map(r => (r.app_sn || '').trim().toUpperCase());
+    o.gone = [...trtStockGoneSet()];
     o.serialSet = [...trtStockSerialSet()]; o.readySet = [...trtStockReadySet()]; o.readySns = trtStockReadySns();
     // 4: back-dated check-in
     const mk = (id, sn, status, created, checkedIn, extra) => mapServiceRow(Object.assign({ request_id: id, app_sn: sn, clinic_name: status === 'stocked' ? 'TRT Stock' : 'Some Clinic', swid: 0, status, work_done: 'REFURB', app_type: '100 APP', checked_in_at: checkedIn, created_at: created, voided: false }, extra || {}), {});
@@ -53,19 +57,35 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     try { await refreshAuditLog(); } catch (e) { o.auditErr = e.message; }
     o.auditOr = rec.or; o.auditSn = (APP.data.auditEntries || []).map(e => e.app_sn);
     return o;
-  }, [raw, stock]);
+  }, [raw, stock, bill]);
   await b.close();
 
-  // independent recomputation on the real rows
-  const key = s => String(s || '').trim().toUpperCase(), when = x => String(x.created_at || x.checked_in_at || '');
+  // the hand-run SQL (tools/sql/close_stale_stock_records_2026-11-25.sql, step 1) and the app must agree on which open stock records belong to units that left
+  const sqlText = fsx.readFileSync(path.resolve(__dirname, '../sql/close_stale_stock_records_2026-11-25.sql'), 'utf8').split('-- ===== STEP 2')[0].split('-- ===== STEP 1: the list (read-only) =====')[1];
+  const sqlRows = await q(sqlText); const sqlGone = new Set(sqlRows.map(x => String(x.app_sn).trim().toUpperCase())); const appGone = new Set(r.gone);
+  const openSns = new Set(stock.map(x => String(x.app_sn).trim().toUpperCase()));
+  const onlyApp = [...appGone].filter(x => openSns.has(x) && !sqlGone.has(x)), onlySql = [...sqlGone].filter(x => !appGone.has(x));
+  ok(Array.isArray(sqlRows) && onlyApp.length === 0 && onlySql.length === 0, 'the SQL list (' + sqlGone.size + ' open stock records of units that left) and the app agree: only in app ' + JSON.stringify(onlyApp.slice(0, 5)) + ', only in SQL ' + JSON.stringify(onlySql.slice(0, 5)));
+  // independent recomputation on the real rows (plain Node, no app code)
+  const key = x => String(x || '').trim().toUpperCase(), when = x => String(x.created_at || x.checked_in_at || '');
+  const proof = {}; bill.forEach(x => proof[x.request_id] = x);
   const live = raw.filter(x => x.voided !== true && x.status !== 'merged');
   const stockedRows = raw.filter(x => x.status === 'stocked' && x.voided !== true);
-  const laterAny = (x) => { const s = key(x.app_sn); return s && live.some(y => y.request_id !== x.request_id && (key(y.app_sn) === s || key(y.replacement_sn) === s) && when(y) > when(x)); };
+  const opened = {}; stock.forEach(x => opened[key(x.app_sn)] = String(x.entered_at || ''));
+  const newestStocked = {}; stockedRows.forEach(x => { const s = key(x.app_sn); if (s && when(x) > (newestStocked[s] || '')) newestStocked[s] = when(x); });
+  const notStock = y => y.status !== 'stocked' && !/trt stock/i.test(y.clinic_name || '');
+  const leftAfter = (s, since) => live.some(y => notStock(y) && (key(y.replacement_sn) === s || (key(y.app_sn) === s && y.status === 'shipped' && proof[y.request_id])) && String([when(y), proof[y.request_id] && proof[y.request_id].sent_out_at].filter(Boolean).sort().pop()) > since);
   const pile = new Set(r.pile);
-  const stillThere = stockedRows.filter(x => pile.has(x.request_id) && laterAny(x));
-  ok(stillThere.length === 0, 'nothing in the pile has a later record of the same serial (the pile holds only the newest record of each unit): ' + stillThere.slice(0, 5).map(x => x.app_sn).join(', '));
+  const wrongStay = stockedRows.filter(x => pile.has(x.request_id) && leftAfter(key(x.app_sn), [newestStocked[key(x.app_sn)], opened[key(x.app_sn)]].filter(Boolean).sort().pop()));
+  ok(wrongStay.length === 0, 'nothing in the pile has gone out since it was last in stock (a clinic job names it as the replacement, or it shipped under its own serial with tracking or a scan): ' + wrongStay.slice(0, 5).map(x => x.app_sn).join(', '));
+  const dups = stockedRows.filter(x => pile.has(x.request_id) && when(x) < newestStocked[key(x.app_sn)]);
+  ok(dups.length === 0, 'the pile holds only the newest stock record of each unit: ' + dups.slice(0, 5).map(x => x.app_sn).join(', '));
   const dropped = stockedRows.filter(x => !pile.has(x.request_id));
-  ok(dropped.length > 0 && dropped.every(x => { const s = key(x.app_sn); return live.some(y => y.request_id !== x.request_id && (key(y.app_sn) === s || key(y.replacement_sn) === s) && when(y) > when(x)); }), 'every record dropped from the pile (' + dropped.length + ' of ' + r.all + ') has a later live record of the same serial');
+  const why = x => { const s = key(x.app_sn); return when(x) < newestStocked[s] ? 'older' : leftAfter(s, [newestStocked[s], opened[s]].filter(Boolean).sort().pop()) ? 'left' : 'UNEXPLAINED'; };
+  const unexplained = dropped.filter(x => why(x) === 'UNEXPLAINED');
+  ok(dropped.length > 0 && unexplained.length === 0, 'every record dropped from the pile (' + dropped.length + ' of ' + r.all + ': ' + dropped.filter(x => why(x) === 'left').length + ' units that went out, ' + dropped.filter(x => why(x) === 'older').length + ' older duplicates) has a reason: ' + unexplained.slice(0, 5).map(x => x.app_sn).join(', '));
+  const internal = stockedRows.filter(x => pile.has(x.request_id) && live.some(y => key(y.app_sn) === key(x.app_sn) && y.status === 'shipped' && /trt stock/i.test(y.clinic_name || '') && !proof[y.request_id]));
+  ok(true, 'info: ' + internal.length + ' units in the pile also have an internal TRT Stock service record marked shipped with no tracking (not treated as having left)');
   ok(!r.pileSns.includes('OP15500731') && !r.serialSet.includes('OP15500731') && !r.readySet.includes('OP15500731') && !r.readySns.includes('OP15500731'), 'OP15500731 (used for 307 Chiropractic) is out of the pile, the replacement list and the Ready list');
   ok(r.readySet.every(s => r.serialSet.includes(s)), 'every Ready unit is also in the pile set');
   ok(JSON.stringify(r.syn) === JSON.stringify(['SW-A1', 'SW-C1', 'SW-D3']), 'back-dated check-in stays in (created_at decides), voided replacement ignored, a unit that went out and came back is in the pile once (its newest record): ' + JSON.stringify(r.syn));

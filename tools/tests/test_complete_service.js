@@ -44,9 +44,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(hasSel, 'outgoing-clinic dropdown and box are on the form');
   const listOk = await pg.evaluate(() => document.getElementById('jrsn-SW-ZZ1')?.getAttribute('list') === 'trtStockSerials' && document.querySelectorAll('#trtStockSerials option').length > 0);
   ok(listOk, 'replacement serial box autofills from the TRT Stock list');
-  const stockSet = await pg.evaluate(() => [...trtStockSerialSet()]);
+  const stockSet = await pg.evaluate(() => [...trtStockSerialSet()]); const goneSet = await pg.evaluate(() => [...trtStockGoneSet()]);   // Isaac 2026-11-25: a unit that already went out is not offered
   const inPile = raw.filter(r => r.status === 'stocked' && !r.voided && r.app_sn).map(r => r.app_sn.toUpperCase());
-  ok(inPile.every(sn => stockSet.includes(sn)) && stockSet.length >= inPile.length, 'every unit with status TRT Stock is offered (' + inPile.length + ' in pile, ' + stockSet.length + ' offered)');
+  ok(inPile.filter(sn => !goneSet.includes(sn)).every(sn => stockSet.includes(sn)) && !goneSet.some(sn => stockSet.includes(sn)), 'every unit in the pile that has not gone out is offered, and none that has gone out (' + inPile.length + ' in pile, ' + goneSet.length + ' gone, ' + stockSet.length + ' offered)');
   const notStock = raw.find(r => r.status === 'shipped' && r.app_sn && !stockSet.includes(r.app_sn.toUpperCase()));
 
   const fill = async (sn, outSel, outClinic) => pg.evaluate(([sn, outSel, outClinic]) => {

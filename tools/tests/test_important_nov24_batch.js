@@ -49,7 +49,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.qcPanel && r.qcRows === 1, 'the Final QC Queue view has the Important List, and the Return to Stock section there is gone');
   ok(r.qcSearch === '1/1' || r.qcSearch === '0/0', 'the one search box drives it too: ' + r.qcSearch);
   ok(r.waitSearch, 'Waiting on Replacements has a search box');
-  ok(JSON.stringify(r.n1) === JSON.stringify(['check_in:OE5S00651:Baker Family Chiro:false', 'grab_order::undefined:undefined']) || (r.n1[0] === 'check_in:OE5S00651:Baker Family Chiro:false' && /^grab_order/.test(r.n1[1])), 'a new applicator entry is checked in under its clinic and given to the tech, no Ad-Hoc form: ' + JSON.stringify(r.n1));
+  ok(r.n1[0] === 'check_in::Baker Family Chiro:true' && /^grab_order/.test(r.n1[1]), 'a new applicator entry is checked in under its clinic with NO incoming serial (the new unit is the outgoing one, Isaac 2026-11-25) and given to the tech, no Ad-Hoc form: ' + JSON.stringify(r.n1));
   ok(r.n2[0] === 'check_in:blank:Barrington Back and Body:true:reason' && /^grab_order/.test(r.n2[1]), 'an app that is not here gets a job with the serial left for when it arrives: ' + JSON.stringify(r.n2));
   ok(!r.adhocOpened, 'the Ad-Hoc form is not opened');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));

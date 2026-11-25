@@ -13699,6 +13699,11 @@ async function pickUpPriorityAlert(alertId) {
     const jobGrabbed = result.app_sn && APP.data.service.some(r => r.app_sn === result.app_sn && r.technician === APP.session.name && r.status === 'In Progress');
     toast(jobGrabbed ? 'Picked up — added to your Active Jobs too' : 'Picked up — everyone can see you\'ve got it');
   }
+  // Isaac 2026-11-25: claiming an entry whose unit is not here (new / used applicator, replacement for an app not here) builds the job in the claimer's Active Jobs, no second click.
+  try {
+    const ent = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId);
+    if (ent && result.picked_up_by === APP.session.name && APP.session.role !== 'billing' && !APP.session.view_only && (importantIsKindEntry(ent) || IMPORTANT_NOT_HERE.includes(ent.reason)) && importantCanAddToActive(ent)) await importantAddToActive(alertId, true);
+  } catch (e) {}
   renderLiveRoom();
   renderImportantSpreadsheetTable();
   // Guarded -- this can be triggered from Live Room's own Priority Alerts
@@ -16899,34 +16904,41 @@ async function designUpdateExportColumns(rows) {
 
 // Serials currently sitting in the TRT Stock pile (live status), used for replacement autofill and the 'must be in stock' check.
 // Isaac 2026-11-25 (OP15500731, Terrance sorting the TRT Stock Ready list): a unit that was used for a replacement stayed in the pile, because the pile was
-// "every record whose status is TRT Stock" and an old stock record is never closed when the unit goes out. A unit is only in the pile while its NEWEST live record
-// (as app_sn, or as a clinic job's replacement_sn) is the stock record. "Newest" is by created_at: checked_in_at can be back-dated (SW-3240 was checked in
-// 2026-05-11 but created 2026-10-07). Display only: nothing is written, and history keeps every record.
+// "every record whose status is TRT Stock" and an old stock record is never closed when the unit goes out. A unit has LEFT when, after it was last in stock, either
+//  (a) a clinic's job names it as the replacement serial (it is assigned, shipped or not), or
+//  (b) a job under its own serial shipped to a clinic WITH proof (tracking number or Scan to Ship confirmation).
+// "Shipped" alone is not proof: the app sets it by itself when a TRT Stock unit's internal service completes (see replacementAlreadyShipped). Jobs booked under TRT Stock never count.
+// Times are created_at (checked_in_at can be back-dated: SW-3240 was checked in 2026-05-11 but created 2026-10-07). Display only: nothing is written, history keeps every record.
 function trtStockLedger() {
   const key = s => String(s || '').trim().toUpperCase(), when = r => String(r.created_at || r.checked_in_at || '');
-  const L = { key, when, newest: {}, stockAt: {}, outAt: {} };
+  const L = { key, when, stockAt: {}, outAt: {} };
   (APP.data.service || []).forEach(r => {
     if (!r || r.voided || r.status === 'Voided' || r.status === 'Merged') return;
-    const t = when(r), a = key(r.app_sn), rp = key(r.replacement_sn);
-    [a, rp].forEach(s => { if (s && t > (L.newest[s] || '')) L.newest[s] = t; });
-    if (r.status === 'TRT Stock') { if (a && t > (L.stockAt[a] || '')) L.stockAt[a] = t; }
-    else [a, rp].forEach(s => { if (s && t > (L.outAt[s] || '')) L.outAt[s] = t; });
+    const a = key(r.app_sn), rp = key(r.replacement_sn), t = when(r);
+    if (r.status === 'TRT Stock') { if (a && t > (L.stockAt[a] || '')) L.stockAt[a] = t; return; }
+    if (clinicIsTrtStock(r.clinic)) return;
+    const proven = r.status === 'Shipped' && !!(r.tracking || r.confirmed_shipped_at);
+    const left = proven ? [r.sent_out_at_raw, t].filter(Boolean).map(String).sort().pop() : t;   // the ship date, not the confirmation date (old shipments were confirmed in bulk weeks later)
+    if (rp && left > (L.outAt[rp] || '')) L.outAt[rp] = left;
+    if (a && proven && left > (L.outAt[a] || '')) L.outAt[a] = left;
   });
   return L;
 }
-// The stock records that are really in the pile: the unit's newest record is this one.
-function trtStockPileRows() {
-  const L = trtStockLedger();
-  return (APP.data.service || []).filter(r => r.status === 'TRT Stock' && (!L.key(r.app_sn) || L.newest[L.key(r.app_sn)] <= L.when(r)));
-}
-// Serials that have gone out since they were last in stock. A serial with a stock job is judged by its jobs; one that is only in stock_records is judged by when that record opened.
+// Serials that have gone out since they were last in stock (the stock job, or the stock record that opened later).
 function trtStockGoneSet() {
-  const L = trtStockLedger(), st = APP.data.stockState || {}, gone = new Set();
+  const L = trtStockLedger(), st = APP.data.stockState || {}, opened = {}, gone = new Set();
+  Object.keys(st).forEach(k => { opened[L.key(k)] = String((st[k] && st[k].entered_at) || ''); });
   Object.keys(L.outAt).forEach(s => {
-    const since = L.stockAt[s] || String((st[s] && st[s].entered_at) || '');
+    const rec = opened[s] || '';
+    const since = [L.stockAt[s], rec].filter(Boolean).sort().pop();
     if (since && L.outAt[s] > since) gone.add(s);
   });
   return gone;
+}
+// The stock records that are really in the pile: the newest stock record of a unit that has not gone out since.
+function trtStockPileRows() {
+  const L = trtStockLedger(), gone = trtStockGoneSet();
+  return (APP.data.service || []).filter(r => { if (r.status !== 'TRT Stock') return false; const s = L.key(r.app_sn); return !s || (!gone.has(s) && L.when(r) >= (L.stockAt[s] || '')); });
 }
 function trtStockSerialSet() {
   const set = new Set(), gone = trtStockGoneSet();
@@ -17101,7 +17113,8 @@ function boardHasClinicJob(r) {
 }
 // The entry's job is sitting in Waiting for Replacement with a different tech: the assigned tech can pick it up (same as the Waiting on Replacements tab).
 function importantWaitingElsewhere(a) { const j = importantUnitFor(a); return (j && j.status === 'Waiting for Replacement' && APP.session && j.technician !== APP.session.name) ? j : null; }
-function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In'; }
+function importantIsKindEntry(a) { return /^(NEW|USED) APPLICATOR/i.test(String(a && a.reason || '')); }
+function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In' || (importantIsKindEntry(a) && j.status === 'TRT Stock'); }
 // A serial that is only a prefix ("OP155S") cannot be matched to a job; the clinic name is used until a job gives it the real serial.
 function importantSnIsFull(sn) { return /\d{4,}\s*$/.test(String(sn || '').trim()); }
 function importantAlertFor(clinic, sn, me) {
@@ -17110,6 +17123,15 @@ function importantAlertFor(clinic, sn, me) {
   const bySn = s && open.find(a => String(a.app_sn || '').toUpperCase() === s); if (bySn) return bySn;
   if (!c) return null;
   return open.find(a => plainText(a.clinic || '').trim().toLowerCase() === c && !importantSnIsFull(a.app_sn) && (!a.picked_up_by_id || a.picked_up_by_id === me)) || null;
+}
+// Isaac 2026-11-25 call: an Important List entry whose reason is NEW APPLICATOR or USED APPLICATOR makes a job that is a "New App" / "Used App", not a replacement.
+// Same stored values as Replacement For App Not Here (so Final QC, shipping and billing are untouched); only the wording and the locked Work Performed / Outcome differ.
+function importantAppKind(r) {
+  try {
+    if (!r || !APP.session) return '';
+    const a = importantAlertFor(r.clinic, r.app_sn, APP.session.user_id); const why = String(a && a.reason || '');
+    return /^USED APPLICATOR/i.test(why) ? 'Used' : /^NEW APPLICATOR/i.test(why) ? 'New' : '';
+  } catch (e) { return ''; }
 }
 // Link a job to its Important List entry: the entry gets the job's real serial (so the highlight, the status and the Final QC block all follow it) and is given to the tech who has the job.
 async function importantLinkJob(row) {
@@ -17129,10 +17151,10 @@ async function importantLinkJob(row) {
   } catch (e) { return null; }
 }
 // The red box on My Work: add the job to Active Jobs. A checked-in job is grabbed; one already in my Active Jobs is just linked; with no job yet, Ad-Hoc opens with the clinic and serial filled in.
-async function importantAddToActive(alertId) {
+async function importantAddToActive(alertId, auto) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a || !APP.session) return;
   if (!importantCanAddToActive(a)) { toast('This one already has a job that has moved on. Nothing to add.'); try { renderImportantSection(); } catch (e) {} return; }
-  const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn), c = plainText(a.clinic || '').trim().toLowerCase();
+  const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn) && !importantIsKindEntry(a), c = plainText(a.clinic || '').trim().toLowerCase();
   const match = r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (plainText(r.clinic || '').trim().toLowerCase() === c && c));
   const mine = (APP.data.service || []).find(r => match(r) && r.status === 'In Progress' && r.technician === APP.session.name);
   if (mine) { await importantLinkJob(mine); toast('Linked to your active job ' + (mine.app_sn || '')); return; }
@@ -17141,7 +17163,7 @@ async function importantAddToActive(alertId) {
   // Isaac 2026-11-24: no job yet (a new or used applicator, or a replacement for an app that is not here): check it in and claim it here, the same record the Ad-Hoc form makes, without the form.
   if (a.app_type && !/CART/i.test(a.app_type)) {
     const clinic = plainText(a.clinic || '').trim(); if (!clinic) { toast('This entry has no clinic yet. Ask an admin to add it.'); return; }
-    if (!confirm('Add ' + (full ? sn : 'a job for ' + clinic) + ' to your Active Jobs?\n\nIt is checked in under ' + clinic + ' and given to you, then linked to this Important List entry.')) return;
+    if (!auto && !confirm('Add ' + (full ? sn : 'a job for ' + clinic) + ' to your Active Jobs?\n\nIt is checked in under ' + clinic + ' and given to you, then linked to this Important List entry.')) return;
     const created = await api('check_in', { app_sn: full ? sn : '', swid: '', clinic, app_type: a.app_type, doctor: '', priority: a.priority_set || 'Regular', shock_reported: '', notes: 'Added from the Important List' + (a.reason ? ': ' + a.reason : ''), created_by: APP.session.name, user: APP.session.name, sn_unknown: !full, sn_unknown_reason: full ? '' : 'Important List entry: ' + (a.reason || 'unit not here yet') + '. The serial is added when the unit arrives.', ad_hoc: true });
     if (!created) return;
     const claimed = await claimNewAdHocEntry(created);
@@ -17380,7 +17402,8 @@ async function renderActiveJobs() {
     const isFlagged = r.app_sn && activeFlaggedSns.has(r.app_sn.toUpperCase());
     const flagReason = isFlagged ? (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === r.app_sn.toUpperCase())?.reason : '';
     const workOptions = APP.data.workTypes || [];
-    const currentWork = (r.work_done||'').toUpperCase();
+    const appKind = importantAppKind(r);   // 'Used' / 'New' for a job made from a USED / NEW APPLICATOR entry
+    const currentWork = (r.work_done || (appKind ? 'REPLACEMENT FOR APP NOT HERE' : '') || '').toUpperCase();
     const needsReplSn = replacementSnApplies(currentWork, r.clinic);
     const needsMts = NEEDS_MTS.has(currentWork);
     // El_Pos (Recharge Sheet §12) captured here for REFURB work, carried
@@ -17395,8 +17418,9 @@ async function renderActiveJobs() {
     const is100AppType = !!r.app_type && !r.app_type.includes('S');
     const isUpgrade = currentWork === 'UPGRADE TO';
     const snOptional = REPLACEMENT_SN_OPTIONAL.has(currentWork);
-    const replacementLabel = isUpgrade ? 'Upgrade To *' : (snOptional ? 'Replacement App Type' : 'Replacement App Type *');
-    const replacementSnLabel = isUpgrade ? 'Work Done *' : (snOptional ? 'Replacement App SN' : 'Replacement App SN *');
+    const kindWord = appKind ? appKind + ' App' : 'Replacement App';   // Isaac 2026-11-25: Used App Type / New App Type
+    const replacementLabel = isUpgrade ? 'Upgrade To *' : (snOptional ? kindWord + ' Type' : kindWord + ' Type *');
+    const replacementSnLabel = isUpgrade ? 'Work Done *' : (snOptional ? kindWord + ' SN' : kindWord + ' SN *');
     const replacementHint = isUpgrade ? 'Describe the upgrade work performed for this customer.' : 'The SN of the unit being sent to replace the customer\'s unit';
     const replacementTypeOptions = isUpgrade
       ? ['100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP']
@@ -17449,21 +17473,22 @@ async function renderActiveJobs() {
                touching these would silently blank out a value that was
                already correctly implied by work_done. -->
           ${(() => {
-            const derived = r.work_performed ? {work_performed:r.work_performed, outcome:r.outcome, shipment_context:r.shipment_context} : deriveWorkPerformedOutcome(r.work_done, r.tech_notes);
+            const derived = appKind ? {work_performed:'none', outcome:'exchange', shipment_context:'REPLACING_APP_NOT_HERE'} : (r.work_performed ? {work_performed:r.work_performed, outcome:r.outcome, shipment_context:r.shipment_context} : deriveWorkPerformedOutcome(r.work_done, r.tech_notes));
+            const lockAttr = appKind ? ' disabled title="Set by the Important List: ' + appKind + ' App"' : '';
             const outcomeKey = derived.outcome ? derived.outcome + '|' + (derived.shipment_context||'') : '';
             return `
           <div class="wip-field">
             <div class="wip-label">Work Performed *</div>
-            <select class="wip-val" id="jwp-${r.request_id}" onchange="onInlineWorkPartsChange('${r.request_id}')">
+            <select class="wip-val" id="jwp-${r.request_id}"${lockAttr} onchange="onInlineWorkPartsChange('${r.request_id}')">
               <option value="">Select...</option>
               ${WORK_PERFORMED_OPTIONS.map(o=>`<option value="${o.value}" ${derived.work_performed===o.value?'selected':''}>${o.label}</option>`).join('')}
             </select>
           </div>
           <div class="wip-field">
             <div class="wip-label">Outcome *</div>
-            <select class="wip-val" id="jout-${r.request_id}" onchange="onInlineWorkPartsChange('${r.request_id}')">
+            <select class="wip-val" id="jout-${r.request_id}"${lockAttr} onchange="onInlineWorkPartsChange('${r.request_id}')">
               <option value="">Select...</option>
-              ${outcomeOptionsHtml(outcomeKey, clinicIsTrtStock(r.clinic))}
+              ${outcomeOptionsHtml(outcomeKey, clinicIsTrtStock(r.clinic), appKind)}
             </select>
           </div>`;
           })()}
@@ -17485,7 +17510,7 @@ async function renderActiveJobs() {
           <div class="wip-field" style="display:none">
             <select class="wip-val" id="jw-${r.request_id}">
               <option value="">Select type...</option>
-              ${workOptions.map(o=>`<option value="${o}" ${r.work_done===o?'selected':''}>${o}</option>`).join('')}
+              ${workOptions.map(o=>`<option value="${o}" ${(r.work_done || (appKind ? 'REPLACEMENT FOR APP NOT HERE' : ''))===o?'selected':''}>${o}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -18971,13 +18996,14 @@ const OUTCOME_OPTIONS = [
 const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['return_to_customer|HERE', 'to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE', 'waiting_parts|HERE']);
 // Isaac 2026-11-09: the four outcomes on a TRT Stock job.
 const TRT_STOCK_OUTCOME_LABEL_OVERRIDES = { 'return_to_customer|HERE': 'Service complete - Back to Stock', 'waiting_parts|HERE': 'Waiting on Parts from MTS - Back to Stock' };
-function outcomeOptionsHtml(selectedKey, isTrtStock) {
+function outcomeOptionsHtml(selectedKey, isTrtStock, appKind) {
   // Units are no longer sent back to MTS, they are fixed in house (Isaac 2026-11-02: "Just no more MTS"). The option stays only on a job that already carries it, so an old MTS job can still be opened.
   // Return to TRT Stock is no longer an outcome either (Isaac 2026-11-02: Taylor checks a returned unit in to TRT Stock and bills it from the Return to Stock tab). Same rule: kept only on a job that already carries it.
   const opts = (isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS.filter(o => o.value !== 'waiting_parts|HERE')).filter(o => (o.value !== 'to_mts|HERE' && o.value !== 'to_stock|HERE') || selectedKey === o.value);
   if (isTrtStock) { const ord = ['return_to_customer|HERE', 'waiting_parts|HERE', 'upgrade|', 'scrap_ooo|HERE']; opts.sort((x, y) => (ord.indexOf(x.value) + 1 || 99) - (ord.indexOf(y.value) + 1 || 99)); }
   return opts.map(o => {
-    const label = isTrtStock ? (TRT_STOCK_OUTCOME_LABEL_OVERRIDES[o.value] || o.label) : o.label;
+    let label = isTrtStock ? (TRT_STOCK_OUTCOME_LABEL_OVERRIDES[o.value] || o.label) : o.label;
+    if (appKind && o.value === 'exchange|REPLACING_APP_NOT_HERE') label = appKind + ' App';   // Isaac 2026-11-25
     return `<option value="${o.value}" ${selectedKey===o.value?'selected':''}>${label}</option>`;
   }).join('');
 }
