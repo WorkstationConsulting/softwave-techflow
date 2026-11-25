@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     APP.data.users = [{ user_id: 'u1', name: 'Tech One', initials: 'T1', role: 'admin', active: true }]; APP.session = { user_id: 'u1', name: 'Tech One', initials: 'T1', role: 'admin', colorIdx: 0, view_only: false };
     document.getElementById('loginScreen').style.display = 'none'; document.getElementById('app').classList.add('show'); buildNav(); window.toast = (m) => (window.__t = window.__t || []).push(m);
     const row = (o) => { const m = mapServiceRow(Object.assign({ request_id: 'SW-ZZ00', app_sn: 'OP155S990000', clinic_name: 'ZZ Clinic & Co', swid: 99999, status: 'in_progress', technician: 'u1', work_done: 'REPLACEMENT', app_type: 'OP155S', checked_in_at: new Date().toISOString(), voided: false, priority: 'regular' }, o), {}); m.technician = 'Tech One'; return m; };
-    APP.data.service = [row({ request_id: 'SW-ZZ01' }), row({ request_id: 'SW-ZZ02', app_sn: 'OP155S990020', replacement_sn: 'OP155S990011', replacement_app_type: 'OP155S' }),
+    APP.data.service = [row({ request_id: 'SW-ZZ01' }), row({ request_id: 'SW-ZZ02', app_sn: 'OP155S990020', replacement_sn: 'OP155S990013', replacement_app_type: 'OP155S' }),
       row({ request_id: 'SW-ZS1', app_sn: 'OP155S990011', clinic_name: 'TRT Stock', swid: 0, status: 'stocked', work_done: 'REFURB', work_completed_at: '2026-11-10T15:00:00Z', technician: 'u1', checked_in_at: '2026-11-08T10:00:00Z' }),
       row({ request_id: 'SW-ZS2', app_sn: 'OP155S990012', clinic_name: 'TRT Stock', swid: 0, status: 'stocked', work_done: 'CHECKED/CLEANED', work_completed_at: '2026-11-10T16:00:00Z', technician: 'u1', checked_in_at: '2026-11-09T10:00:00Z' })];
     APP.data.stockState = { OP155S990011: { condition: 'ready' }, OP155S990012: { condition: 'ready' } }; APP.data.workTypes = ['REPLACEMENT', 'REPAIR', 'REFURB'];
@@ -21,7 +21,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const attempt = async (id, sn) => { prompts.length = 0; calls.length = 0; window.__t = []; setv('jt-' + id, '350 S APP'); setv('jw-' + id, 'REPLACEMENT'); setv('jrsn-' + id, sn); setv('jrat-' + id, '350 S APP'); try { await saveInlineUpdate(id, false); } catch (e) { out.err = String(e.message); } return { prompts: prompts.slice(), saved: calls.some(c => c[0] === 'update_status'), toasts: (window.__t || []).slice() }; };
     answer = false; out.cancel = await attempt('SW-ZZ01', 'OP155S990011');
     answer = true; out.accept = await attempt('SW-ZZ01', 'OP155S990011');
-    answer = true; out.unchanged = await attempt('SW-ZZ02', 'OP155S990011');
+    answer = true; out.unchanged = await attempt('SW-ZZ02', 'OP155S990013');
     answer = true; out.notReady = await attempt('SW-ZZ01', 'OP155S990099');
     return out; });
   await b.close();

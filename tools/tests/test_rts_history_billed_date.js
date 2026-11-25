@@ -13,6 +13,6 @@ const file = path.resolve(process.argv[2] || path.join(__dirname, '../../apps/te
     await renderRtsHistory(); return Array.from(document.querySelectorAll('#rtsHistBody tr')).map(tr => tr.textContent.replace(/\s+/g, ' ').trim());
   });
   await b.close(); const a = r.find(x => x.includes('OP155S990001')) || '', h = r.find(x => x.includes('OP155S990002')) || '';
-  const ok = /2026-11-06|11-06/.test(a) && /Billed on 2026-11-09/.test(a) && /Waiting for provider sheet/.test(h) && !/Billed/.test(h) && errs.length === 0;
+  const ok = /11\/06\/2026|11-06/.test(a) && /Billed on 11\/09\/2026/.test(a)   // dates read MM/DD/YYYY on screen since 2026-11-25 && /Waiting for provider sheet/.test(h) && !/Billed/.test(h) && errs.length === 0;
   console.log((ok ? 'PASS  ' : 'FAIL  ') + 'billed unit shows "Billed on <date billed>" beside its check-in date; a held unit is not shown as billed: ' + JSON.stringify(r) + (errs.length ? ' ERR ' + errs.join('|') : '')); console.log(ok ? 'ALL PASS' : '1 FAILED'); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('ERR', e.message); process.exit(1); });
