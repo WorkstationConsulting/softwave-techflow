@@ -12,6 +12,7 @@ const live = async () => Buffer.from(await (await fetch('https://' + HOST + '/?x
 (async () => {
   const patch = fs.readFileSync(path.resolve(__dirname, 'patched.html'));
   if (sha(patch) !== EXPECT_PATCH) { console.log('ABORT: patched.html is not the verified file'); process.exit(1); }
+  { let gate = ''; try { gate = fs.readFileSync(path.resolve(__dirname, '.gate_ok'), 'utf8').trim(); } catch (e) {} if (gate !== EXPECT_PATCH) { console.log('ABORT: the release gate has not passed for this file. Run: node tools/release_gate.js'); process.exit(1); } }   // added 2026-11-25: copy this line into every new deploy script
   if (sha(await live()) !== EXPECT_LIVE) { console.log('ABORT: live site has changed since it was checked'); process.exit(1); }
   const d = await (await fetch(`https://api.vercel.com/v13/deployments/${HOST}?teamId=${TEAM}`, { headers: H })).json();
   if (d.id !== PREVIOUS) { console.log('ABORT: live deployment is ' + d.id + ', not ' + PREVIOUS); process.exit(1); }

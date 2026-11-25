@@ -1,0 +1,13 @@
+// RELEASE GATE: nothing goes to production unless this passes on the exact file that will be deployed.
+//   node tools/release_gate.js [path/to/patched.html]      (default: tools/deploy/patched.html)
+// Runs the real-data tests that guard what has broken in real life (stock pile, Important List, Final QC, FAQ, dates, billing rows) plus the live-data invariants, against the file you pass.
+// On success it writes tools/deploy/.gate_ok with that file's fingerprint; the deploy_prod_* scripts refuse to run without it.
+'use strict';
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawnSync } = require('child_process');
+const target = path.resolve(process.argv[2] || path.join(__dirname, 'deploy', 'patched.html'));
+const sha = crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex');
+const only = ['invariants', 'important', 'stock', 'faq', 'us_dates', 'final_qc', 'replacement', 'grab', 'other_waiting', 'row_cap', 'rts', 'mts', 'billing', 'complete'];
+const r = spawnSync(process.execPath, [path.join(__dirname, 'tests', 'run_suite.js'), '--only=' + only.join(','), target], { stdio: 'inherit', timeout: 3000000 });
+if (r.status !== 0) { console.log('\nGATE FAILED: a NEW failure above. Do not deploy ' + sha.slice(0, 12)); try { fs.unlinkSync(path.join(__dirname, 'deploy', '.gate_ok')); } catch (e) {} process.exit(1); }
+fs.writeFileSync(path.join(__dirname, 'deploy', '.gate_ok'), sha);
+console.log('\nGATE PASSED for ' + sha.slice(0, 12) + '. Also required before deploy: verify_static, verify_browser, lint no-undef, click audit (docs/engineering/DEPLOYMENT.md).');

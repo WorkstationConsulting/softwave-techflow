@@ -63,6 +63,7 @@ accounting), **Alexa** (looks clinics up for a living), **Leithan** (does Final 
     refuses to push `main`). "Git-ignored" means **not backed up**, so anything that matters is never left only in
     `scratchpad/`. A Stop hook enforces this. Say at the end of a reply whether the work is backed up. Secrets go in
     `tools/.env.local`, never in git (see `docs/engineering/SECRETS_AND_ACCESS.md`).
+13. **Release gate (2026-11-25).** Before any production deploy run `node tools/release_gate.js` on the exact patched file: it runs the real-data tests behind every bug that has reached the shop (stock pile, Important List, Final QC, FAQ, dates, billing rows) plus `tools/tests/test_invariants_live.js` (no unit that left in the pile, no leaked stock record, no stuck assigned entry, red highlight, no YYYY-MM-DD). It writes `tools/deploy/.gate_ok`; the deploy scripts refuse to run without it (copy that check into every new deploy script). A bug found by a person gets a rule added to that invariants test or a new test the same day, so it cannot return. Every date shown to people is MM/DD/YYYY (the `usDatesIn` converter does it on screen; stored values stay ISO).
 12. **Report everything you did, not only what was asked.** New files, settings, branches, pushes, anything run against
     the shared database, and anything you noticed on the way (unpushed work, a leaked secret, a stale doc) is
     reported in the same reply, plainly, with what you have and have not verified. Do not leave it for later.
