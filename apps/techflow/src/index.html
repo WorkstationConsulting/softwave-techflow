@@ -13759,7 +13759,7 @@ async function pickUpPriorityAlert(alertId) {
   // Isaac 2026-11-25: claiming an entry whose unit is not here (new / used applicator, replacement for an app not here) builds the job in the claimer's Active Jobs, no second click.
   try {
     const ent = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId);
-    if (ent && result.picked_up_by === APP.session.name && APP.session.role !== 'billing' && !APP.session.view_only && (importantIsKindEntry(ent) || IMPORTANT_NOT_HERE.includes(ent.reason)) && importantCanAddToActive(ent)) await importantAddToActive(alertId, true);
+    if (ent && result.picked_up_by === APP.session.name && APP.session.role !== 'billing' && !APP.session.view_only && (importantIsKindEntry(ent) || IMPORTANT_NOT_HERE.includes(ent.reason) || importantStockUnitFor(ent)) && importantCanAddToActive(ent)) await importantAddToActive(alertId, true);
   } catch (e) {}
   renderLiveRoom();
   renderImportantSpreadsheetTable();
@@ -17171,7 +17171,13 @@ function boardHasClinicJob(r) {
 // The entry's job is sitting in Waiting for Replacement with a different tech: the assigned tech can pick it up (same as the Waiting on Replacements tab).
 function importantWaitingElsewhere(a) { const j = importantUnitFor(a); return (j && j.status === 'Waiting for Replacement' && APP.session && j.technician !== APP.session.name) ? j : null; }
 function importantIsKindEntry(a) { return /^(NEW|USED) APPLICATOR/i.test(String(a && a.reason || '')); }
-function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In' || (importantIsKindEntry(a) && j.status === 'TRT Stock'); }
+// Isaac 2026-11-25 (OP155003978, assigned by Terrence): a REPLACING entry whose serial is a unit in the TRT Stock pile is the unit to grab. Add to active jobs (and claiming it) grabs it from stock for you, the same as Grab on the TRT Stock tab.
+function importantStockUnitFor(a) {
+  if (!/^REPLACING/i.test(String(a && a.reason || '')) || !importantSnIsFull(a.app_sn)) return null;
+  const s = String(a.app_sn).trim().toUpperCase();
+  return trtStockPileRows().find(r => String(r.app_sn || '').trim().toUpperCase() === s) || null;
+}
+function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In' || ((importantIsKindEntry(a) || !!importantStockUnitFor(a)) && j.status === 'TRT Stock'); }
 // A serial that is only a prefix ("OP155S") cannot be matched to a job; the clinic name is used until a job gives it the real serial.
 function importantSnIsFull(sn) { return /\d{4,}\s*$/.test(String(sn || '').trim()); }
 function importantAlertFor(clinic, sn, me) {
@@ -17217,6 +17223,14 @@ async function importantAddToActive(alertId, auto) {
   if (mine) { await importantLinkJob(mine); toast('Linked to your active job ' + (mine.app_sn || '')); return; }
   const ready = (APP.data.service || []).find(r => match(r) && r.status === 'Checked In');
   if (ready) { await grabOrder(ready.request_id); return; }
+  const stockUnit = importantStockUnitFor(a);
+  if (stockUnit) {
+    if (!auto && !confirm('Grab ' + sn + ' from TRT Stock into your Active Jobs?\n\nIt is the unit for ' + (plainText(a.clinic || '') || 'this entry') + '. Inspect and service it, then send it out as the replacement.')) return;
+    await grabFromStock(stockUnit.request_id);
+    const g = (APP.data.service || []).find(r => r.request_id === stockUnit.request_id);
+    if (g && g.technician === APP.session.name) { try { await importantLinkJob(g); } catch (e) {} } else toast('Could not grab it. Someone may have it already: check the TRT Stock tab.');
+    return;
+  }
   // Isaac 2026-11-24: no job yet (a new or used applicator, or a replacement for an app that is not here): check it in and claim it here, the same record the Ad-Hoc form makes, without the form.
   if (!/CART/i.test(a.app_type || '')) {
     const clinic = plainText(a.clinic || '').trim(); if (!clinic) { toast('This entry has no clinic yet. Ask an admin to add it.'); return; }
