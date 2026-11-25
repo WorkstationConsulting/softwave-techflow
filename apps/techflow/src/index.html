@@ -6747,10 +6747,11 @@ function usDatesIn(root) {
     hits.forEach(n => { n.nodeValue = usDateText(n.nodeValue); });
   } catch (e) {}
 }
-(function () {
-  if (typeof MutationObserver === 'undefined') return;
+const US_DATES_OBSERVER = (function () {
+  if (typeof MutationObserver === 'undefined') return false;
   const start = () => { usDatesIn(document.body); new MutationObserver(ms => { ms.forEach(m => m.addedNodes.forEach(n => usDatesIn(n))); }).observe(document.body, { childList: true, subtree: true }); };
   if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+  return true;
 })();
 // A check-in date typed in long before the row existed (SW-3240 says 2026-05-11, created 2026-10-07) is not when the unit really arrived: the pile shows the day the record was made.
 function stockSinceDate(r) {
