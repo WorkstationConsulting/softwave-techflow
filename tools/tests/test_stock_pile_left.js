@@ -61,7 +61,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await b.close();
 
   // the hand-run SQL (tools/sql/close_stale_stock_records_2026-11-25.sql, step 1) and the app must agree on which open stock records belong to units that left
-  const sqlText = fsx.readFileSync(path.resolve(__dirname, '../sql/close_stale_stock_records_2026-11-25.sql'), 'utf8').split('-- ===== STEP 2')[0].split('-- ===== STEP 1: the list (read-only) =====')[1];
+  const sqlText = fsx.readFileSync(path.resolve(__dirname, '../sql/close_stale_stock_records_2026-11-25.sql'), 'utf8').split('-- ===== STEP 2')[0].split('-- ===== STEP 1')[1].split(String.fromCharCode(10)).slice(1).join(String.fromCharCode(10));
   const sqlRows = await q(sqlText); const sqlGone = new Set(sqlRows.map(x => String(x.app_sn).trim().toUpperCase())); const appGone = new Set(r.gone);
   const openSns = new Set(stock.map(x => String(x.app_sn).trim().toUpperCase()));
   const onlyApp = [...appGone].filter(x => openSns.has(x) && !sqlGone.has(x)), onlySql = [...sqlGone].filter(x => !appGone.has(x));

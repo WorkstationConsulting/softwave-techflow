@@ -10119,12 +10119,12 @@ async function demoApi(action, p) {
       }
       // Isaac 2026-11-25 call: an entry whose unit is not here (new / used applicator, replacement for an app not here) that is assigned to a technician puts the job straight into THAT technician's Active Jobs.
         // Made like Add to active jobs makes it (checked in under the clinic, no serial, ad hoc), then handed to the assignee. Only when the clinic has no job for the entry yet.
-      if (to && before && !(((APP.data.users || []).find(u => u.user_id === to) || {}).role === 'billing') && (importantIsKindEntry(before) || IMPORTANT_NOT_HERE.includes(before.reason)) && before.app_type && !/CART/i.test(before.app_type) && plainText(before.clinic || '').trim()) {
+      if (to && before && !(((APP.data.users || []).find(u => u.user_id === to) || {}).role === 'billing') && (importantIsKindEntry(before) || IMPORTANT_NOT_HERE.includes(before.reason)) && !/CART/i.test(before.app_type || '') && plainText(before.clinic || '').trim()) {
           const existing = importantJobFor(before);
           if (!existing || (importantIsKindEntry(before) && existing.status === 'TRT Stock')) {
             const clinic = plainText(before.clinic || '').trim();
             const full = importantSnIsFull(before.app_sn) && !importantIsKindEntry(before);
-            const created = await api('check_in', { app_sn: full ? String(before.app_sn).trim().toUpperCase() : '', swid: '', clinic, app_type: before.app_type, doctor: '', priority: before.priority_set || 'Regular', shock_reported: '', notes: 'Added from the Important List' + (before.reason ? ': ' + before.reason : ''), created_by: APP.session.name, user: APP.session.name, sn_unknown: !full, sn_unknown_reason: full ? '' : 'Important List entry: ' + (before.reason || 'unit not here yet') + '. The serial is added when the unit arrives.', ad_hoc: true });
+            const created = await api('check_in', { app_sn: full ? String(before.app_sn).trim().toUpperCase() : '', swid: '', clinic, app_type: before.app_type || '', doctor: '', priority: before.priority_set || 'Regular', shock_reported: '', notes: 'Added from the Important List' + (before.reason ? ': ' + before.reason : ''), created_by: APP.session.name, user: APP.session.name, sn_unknown: !full, sn_unknown_reason: full ? '' : 'Important List entry: ' + (before.reason || 'unit not here yet') + '. The serial is added when the unit arrives.', ad_hoc: true });
             if (created && created.request_id) {
               const { data: made } = await withRetry(() => sb.from('service_requests')
                 .update({technician:to, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'checked_in'})
@@ -15288,7 +15288,7 @@ function renderImportantSpreadsheetBody(t) {
     const jobTech = importantUnitFor(a), doneBy = jobTech && jobTech.technician && jobTech.technician !== a.picked_up_by ? '<div class="imp-sub">Job: ' + escapeHtml(jobTech.technician) + '</div>' : '';
     const prioCell = isAdmin ? `<select class="fi" onchange="saveImportantPriority('${a.alert_id}', this.value)">${Object.keys(PRIORITY_TO_DB).map(p => `<option${p === a.priority_set ? ' selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select>` : priorityBadge(a.priority_set);
     return `<tr>
-      <td class="imp-cell" style="cursor:pointer" title="Click for the details" onclick="importantShowDetails('${a.alert_id}')"><div class="mono imp-sn">${a.app_sn||'\u2014'}</div><div class="imp-sub">${a.app_type||''}${a.reason ? ` \u00b7 ${a.reason}` : ''}</div><div class="imp-sub imp-faint">${added}</div></td>
+      <td class="imp-cell" style="cursor:pointer" title="Click for the details" onclick="importantShowDetails('${a.alert_id}')"><div class="mono imp-sn">${a.app_sn||'\u2014'}</div><div class="imp-sub">${a.app_type||''}${a.reason ? ` \u00b7 ${a.reason}` : ''}</div>${a.cart_count ? `<div class="imp-sub">Cartridges: <b>${escapeHtml(a.cart_count)}</b></div>` : ''}<div class="imp-sub imp-faint">${added}</div></td>
       <td class="imp-cell"><div class="imp-stack">${clinicCell}${addrCell}</div></td>
       <td class="imp-cell"><div class="imp-stack">${prioCell}${dateCell}</div></td>
       <td class="imp-cell">${assignCell}${doneBy}</td>
@@ -17218,10 +17218,10 @@ async function importantAddToActive(alertId, auto) {
   const ready = (APP.data.service || []).find(r => match(r) && r.status === 'Checked In');
   if (ready) { await grabOrder(ready.request_id); return; }
   // Isaac 2026-11-24: no job yet (a new or used applicator, or a replacement for an app that is not here): check it in and claim it here, the same record the Ad-Hoc form makes, without the form.
-  if (a.app_type && !/CART/i.test(a.app_type)) {
+  if (!/CART/i.test(a.app_type || '')) {
     const clinic = plainText(a.clinic || '').trim(); if (!clinic) { toast('This entry has no clinic yet. Ask an admin to add it.'); return; }
     if (!auto && !confirm('Add ' + (full ? sn : 'a job for ' + clinic) + ' to your Active Jobs?\n\nIt is checked in under ' + clinic + ' and given to you, then linked to this Important List entry.')) return;
-    const created = await api('check_in', { app_sn: full ? sn : '', swid: '', clinic, app_type: a.app_type, doctor: '', priority: a.priority_set || 'Regular', shock_reported: '', notes: 'Added from the Important List' + (a.reason ? ': ' + a.reason : ''), created_by: APP.session.name, user: APP.session.name, sn_unknown: !full, sn_unknown_reason: full ? '' : 'Important List entry: ' + (a.reason || 'unit not here yet') + '. The serial is added when the unit arrives.', ad_hoc: true });
+    const created = await api('check_in', { app_sn: full ? sn : '', swid: '', clinic, app_type: a.app_type || '', doctor: '', priority: a.priority_set || 'Regular', shock_reported: '', notes: 'Added from the Important List' + (a.reason ? ': ' + a.reason : ''), created_by: APP.session.name, user: APP.session.name, sn_unknown: !full, sn_unknown_reason: full ? '' : 'Important List entry: ' + (a.reason || 'unit not here yet') + '. The serial is added when the unit arrives.', ad_hoc: true });
     if (!created) return;
     const claimed = await claimNewAdHocEntry(created);
     const row = (APP.data.service || []).find(r => r.request_id === (claimed || created).request_id) || claimed || created;
@@ -17456,8 +17456,11 @@ async function renderActiveJobs() {
   }
   container.innerHTML = combined.map(r => {
     const canUpdate = r.status === 'In Progress';
-    const isFlagged = r.app_sn && activeFlaggedSns.has(r.app_sn.toUpperCase());
-    const flagReason = isFlagged ? (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === r.app_sn.toUpperCase())?.reason : '';
+    // Isaac 2026-11-25: "it doesn't highlight the Important List job in my active jobs red anymore". Jobs made from an entry have no serial of their own, so the match is by serial first, then (for a job with no full serial) by the clinic's open entry.
+    const flagAlertRow = (r.app_sn && activeFlaggedSns.has(r.app_sn.toUpperCase())) ? (APP.data.priorityAlerts||[]).find(a => (a.app_sn||'').toUpperCase() === r.app_sn.toUpperCase()) : (importantSnIsFull(r.app_sn) ? null : importantAlertFor(r.clinic, r.app_sn, APP.session && APP.session.user_id));
+    const isFlagged = !!flagAlertRow;
+    const flagReason = isFlagged ? flagAlertRow.reason : '';
+    const flagCarts = isFlagged && flagAlertRow.cart_count ? flagAlertRow.cart_count : '';
     const workOptions = APP.data.workTypes || [];
     const appKind = importantAppKind(r);   // 'Used' / 'New' for a job made from a USED / NEW APPLICATOR entry
     const currentWork = (r.work_done || (appKind ? 'REPLACEMENT FOR APP NOT HERE' : '') || '').toUpperCase();
@@ -17492,7 +17495,7 @@ async function renderActiveJobs() {
 
     return `<div class="job-card" id="jcard-${r.request_id}"${isFlagged ? ' style="background:var(--flag-s);border-left:3px solid var(--danger)"' : ''}>
       ${qcFailMatch ? `<div class="alert-strip">${ICONS.alertTriangle} QC FAILED — ${escapeHtml(qcFailMatch[1])}</div>` : ''}
-      ${isFlagged ? `<div class="alert-strip">${ICONS.alertTriangle} On Important List${flagReason ? ' — '+flagReason : ''}</div>` : ''}
+      ${isFlagged ? `<div class="alert-strip">${ICONS.alertTriangle} On Important List${flagReason ? ' — '+flagReason : ''}${flagCarts ? ' · Cartridges: <b>' + escapeHtml(flagCarts) + '</b>' : ''}</div>` : ''}
       <div class="job-card-hd" onclick="toggleJobCard('${r.request_id}')">
         <span class="dot ${r.status==='In Progress'?'dy':'dg'}"></span>
         <div class="jb">
