@@ -7369,7 +7369,7 @@ function wireTopbarScrollFade() {
 function billingLineReady(r) { return r.db_billing_status === 'READY' || r.db_billing_status === 'EXPORTED'; }
 function mapServiceRow(r, qc) {
   return {
-    request_id: r.request_id, date: nyDateFromTs(r.checked_in_at), checked_in_at: r.checked_in_at||'',
+    request_id: r.request_id, date: nyDateFromTs(r.checked_in_at), checked_in_at: r.checked_in_at||'', created_at: r.created_at||'',
     // Client-requested (2026-09-08 call): human-readable service ID
     // (migration 66/67, SRV-YYMMDD-####-R##). request_id (SW-XXXX)
     // stays the real lookup/FK key everywhere -- this is an additional
@@ -8128,7 +8128,7 @@ async function refreshAuditLog(append=false) {
     // serial, only the SW id. So a serial typed here also finds the entries of the jobs that carry it.
     let jobIds = '';
     if (/^[A-Za-z0-9-]{4,}$/.test(q)) {
-      const { data: jr } = await sb.from('service_requests').select('request_id').ilike('app_sn', '%' + q + '%').limit(200);
+      const { data: jr } = await sb.from('service_requests').select('request_id').or('app_sn.ilike.%' + q + '%,replacement_sn.ilike.%' + q + '%').limit(200);   // Isaac 2026-11-25: replacement records carry the unit in replacement_sn only
       if (jr && jr.length) jobIds = ',request_id.in.(' + jr.map(x => x.request_id).join(',') + ')';
     }
     query = query.or(`action.ilike.%${q}%,detail.ilike.%${q}%,app_sn.ilike.%${q}%,request_id.ilike.%${q}%${jobIds}`);
@@ -8147,11 +8147,11 @@ async function refreshAuditLog(append=false) {
   const needSn = [...new Set(mapped.filter(e => !e.app_sn && e.request_id).map(e => e.request_id))];
   if (needSn.length) {
     const snByReq = {};
-    (APP.data.service || []).forEach(r => { if (r.app_sn && r.request_id) snByReq[r.request_id] = r.app_sn; });
+    (APP.data.service || []).forEach(r => { if ((r.app_sn || r.replacement_sn) && r.request_id) snByReq[r.request_id] = r.app_sn || r.replacement_sn; });
     const missing = needSn.filter(id => !snByReq[id]);
     if (missing.length) {
-      const { data: sr } = await fetchByIdChunks(sl => sb.from('service_requests').select('request_id,app_sn').in('request_id', sl), missing);
-      (sr || []).forEach(r => { if (r.app_sn) snByReq[r.request_id] = r.app_sn; });
+      const { data: sr } = await fetchByIdChunks(sl => sb.from('service_requests').select('request_id,app_sn,replacement_sn').in('request_id', sl), missing);
+      (sr || []).forEach(r => { if (r.app_sn || r.replacement_sn) snByReq[r.request_id] = r.app_sn || r.replacement_sn; });
     }
     mapped.forEach(e => { if (!e.app_sn && snByReq[e.request_id]) e.app_sn = snByReq[e.request_id]; });
   }
@@ -15817,7 +15817,7 @@ function stockConditionBadge(appSn) {
 // Select Ready units in the TRT Stock list and move them to Needs Work/Review in one go (Isaac 2026-11-14). Admins only: nobody else sees the boxes.
 var trtStockSel = new Set();
 function canMoveStockToReview() { return !!(APP.session && APP.session.role === 'admin' && !APP.session.view_only); }
-function trtStockReadySns() { return (APP.data.service || []).filter(r => r.status === 'TRT Stock' && r.app_sn && ((APP.data.stockState || {})[r.app_sn] || {}).condition === 'ready').map(r => r.app_sn); }
+function trtStockReadySns() { return trtStockPileRows().filter(r => r.app_sn && ((APP.data.stockState || {})[r.app_sn] || {}).condition === 'ready').map(r => r.app_sn); }
 function trtStockSelBarHtml() {
   if (!canMoveStockToReview()) return '';
   const ready = new Set(trtStockReadySns()); trtStockSel.forEach(s => { if (!ready.has(s)) trtStockSel.delete(s); });
@@ -15844,7 +15844,7 @@ async function trtStockMoveSelected() {
   toast(notMoved.length ? moved.length + ' moved. ' + notMoved.length + ' did not change: ' + notMoved.slice(0, 5).join(', ') + '. Press Sync and check them.' : moved.length + ' unit' + (moved.length === 1 ? '' : 's') + ' moved to Needs Work/Review', notMoved.length ? 9000 : 4000);
 }
 function renderTrtStockTab() {
-  const allTrt = APP.data.service.filter(r => r.status === 'TRT Stock');
+  const allTrt = trtStockPileRows();
   // trtStockCount doubles as this tab's nav badge (see stabTrtStock) --
   // always the true total, never the filtered search count, same
   // convention as confirmedShippedCount below.
@@ -16666,7 +16666,7 @@ function renderWaitingReplacement() {
   // specific waiting job to a specific stock unit (App Type/series
   // matching well enough to auto-suggest is a bigger feature) -- just
   // the nudge Isaac actually asked for.
-  const stockCount = APP.data.service.filter(r => r.status === 'TRT Stock').length;
+  const stockCount = trtStockPileRows().length;
   if (alertEl) {
     alertEl.style.display = stockCount > 0 ? '' : 'none';
     if (stockCount > 0) alertEl.innerHTML = `<div class="alert-strip" style="background:var(--panel);border-left:3px solid var(--navy);color:var(--text)">${stockCount} unit${stockCount===1?'':'s'} currently in TRT Stock — check if one can fill a job below.</div>`;
@@ -16898,19 +16898,51 @@ async function designUpdateExportColumns(rows) {
 // ══ END DESIGN UPDATES ═════════════════════════════════════════════════════
 
 // Serials currently sitting in the TRT Stock pile (live status), used for replacement autofill and the 'must be in stock' check.
+// Isaac 2026-11-25 (OP15500731, Terrance sorting the TRT Stock Ready list): a unit that was used for a replacement stayed in the pile, because the pile was
+// "every record whose status is TRT Stock" and an old stock record is never closed when the unit goes out. A unit is only in the pile while its NEWEST live record
+// (as app_sn, or as a clinic job's replacement_sn) is the stock record. "Newest" is by created_at: checked_in_at can be back-dated (SW-3240 was checked in
+// 2026-05-11 but created 2026-10-07). Display only: nothing is written, and history keeps every record.
+function trtStockLedger() {
+  const key = s => String(s || '').trim().toUpperCase(), when = r => String(r.created_at || r.checked_in_at || '');
+  const L = { key, when, newest: {}, stockAt: {}, outAt: {} };
+  (APP.data.service || []).forEach(r => {
+    if (!r || r.voided || r.status === 'Voided' || r.status === 'Merged') return;
+    const t = when(r), a = key(r.app_sn), rp = key(r.replacement_sn);
+    [a, rp].forEach(s => { if (s && t > (L.newest[s] || '')) L.newest[s] = t; });
+    if (r.status === 'TRT Stock') { if (a && t > (L.stockAt[a] || '')) L.stockAt[a] = t; }
+    else [a, rp].forEach(s => { if (s && t > (L.outAt[s] || '')) L.outAt[s] = t; });
+  });
+  return L;
+}
+// The stock records that are really in the pile: the unit's newest record is this one.
+function trtStockPileRows() {
+  const L = trtStockLedger();
+  return (APP.data.service || []).filter(r => r.status === 'TRT Stock' && (!L.key(r.app_sn) || L.newest[L.key(r.app_sn)] <= L.when(r)));
+}
+// Serials that have gone out since they were last in stock. A serial with a stock job is judged by its jobs; one that is only in stock_records is judged by when that record opened.
+function trtStockGoneSet() {
+  const L = trtStockLedger(), st = APP.data.stockState || {}, gone = new Set();
+  Object.keys(L.outAt).forEach(s => {
+    const since = L.stockAt[s] || String((st[s] && st[s].entered_at) || '');
+    if (since && L.outAt[s] > since) gone.add(s);
+  });
+  return gone;
+}
 function trtStockSerialSet() {
-  const set = new Set();
+  const set = new Set(), gone = trtStockGoneSet();
   (APP.data.service || []).forEach(r => { if (r.status === 'TRT Stock' && !r.voided && (r.app_sn || '').trim()) set.add(r.app_sn.trim().toUpperCase()); });
   Object.keys(APP.data.stockState || {}).forEach(sn => { const c = APP.data.stockState[sn]?.condition; if (c === 'ready') set.add(sn.toUpperCase()); });
+  gone.forEach(s => set.delete(s));   // a unit that already went out is not in TRT Stock, so it cannot be picked as another replacement
   return set;
 }
 // Isaac 2026-11-09 (serial OP155S005483, Magen): only a unit that is READY in TRT Stock can be used as a replacement. A returned or half-finished unit has to be
 // grabbed from TRT Stock and inspected first; using it straight away used to open a new job under the clinic it was meant to replace.
 // Ready = the stock condition says ready; a unit with no stock record yet counts as ready only if its stock job has a completed service.
 function trtStockReadySet() {
-  const set = new Set(); const st = APP.data.stockState || {};
+  const set = new Set(); const st = APP.data.stockState || {}; const gone = trtStockGoneSet();
   (APP.data.service || []).forEach(r => { const sn = (r.app_sn || '').trim().toUpperCase(); if (r.status !== 'TRT Stock' || r.voided || !sn) return; const c = (st[sn] || st[r.app_sn] || {}).condition; if (c ? c === 'ready' : !!r.work_completed_at) set.add(sn); });
   Object.keys(st).forEach(sn => { if (st[sn]?.condition === 'ready') set.add(sn.toUpperCase()); });
+  gone.forEach(s => set.delete(s));
   return set;
 }
 // Isaac 2026-11-11 (OP155S008228 typed instead of OP155S005729 as Grasshopper's replacement): before a NEW replacement serial is saved on a clinic order, the screen says what that unit is and asks "is this the one?" so a typo is caught before it spreads.
@@ -20046,7 +20078,7 @@ function toggleRtsSort() {
   renderRtsPanel();
 }
 function renderRtsPanel() {
-  let rows = APP.data.service.filter(r => r.status === 'TRT Stock');
+  let rows = trtStockPileRows();
   // (the clinic cell below uses stockPileClinicHtml: in the pile a unit reads TRT Stock)
   const rtsQ = (document.getElementById('rtsSearch')?.value || '').trim().toLowerCase();
   if (rtsQ) rows = rows.filter(r => (r.app_sn||'').toLowerCase().includes(rtsQ) || (r.clinic||'').toLowerCase().includes(rtsQ));
