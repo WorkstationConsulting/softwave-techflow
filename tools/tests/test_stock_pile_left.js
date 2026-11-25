@@ -27,7 +27,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     o.gone = [...trtStockGoneSet()];
     o.serialSet = [...trtStockSerialSet()]; o.readySet = [...trtStockReadySet()]; o.readySns = trtStockReadySns();
     // 4: back-dated check-in
-    const mk = (id, sn, status, created, checkedIn, extra) => mapServiceRow(Object.assign({ request_id: id, app_sn: sn, clinic_name: status === 'stocked' ? 'TRT Stock' : 'Some Clinic', swid: 0, status, work_done: 'REFURB', app_type: '100 APP', checked_in_at: checkedIn, created_at: created, voided: false }, extra || {}), {});
+    const mk = (id, sn, status, created, checkedIn, extra) => { const m = mapServiceRow(Object.assign({ request_id: id, app_sn: sn, clinic_name: status === 'stocked' ? 'TRT Stock' : 'Some Clinic', swid: 0, status, work_done: 'REFURB', app_type: '100 APP', checked_in_at: checkedIn, created_at: created, voided: false }, extra || {}), {}); if (extra && extra.tracking) m.tracking = extra.tracking; return m; };
     APP.data.stockState = {};
     APP.data.service = [
       mk('SW-A1', 'OP155S990101', 'stocked', '2026-11-20T10:00:00Z', '2026-05-11T10:00:00Z'),            // back-dated stock check-in, created last: stays in the pile
@@ -39,6 +39,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
       mk('SW-D1', 'OP155S990104', 'stocked', '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z'),            // went out, then came back to stock: back in the pile
       mk('SW-D2', 'OP155S990104', 'shipped', '2026-11-05T10:00:00Z', '2026-11-05T10:00:00Z'),
       mk('SW-D3', 'OP155S990104', 'stocked', '2026-11-12T10:00:00Z', '2026-11-12T10:00:00Z'),
+      mk('SW-E1', 'OP155S990105', 'stocked', '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z'),            // came in on a clinic order that shipped a REPLACEMENT: the unit that came in did not leave
+      mk('SW-E2', 'OP155S990105', 'shipped', '2026-11-05T10:00:00Z', '2026-11-05T10:00:00Z', { replacement_sn: 'OP155S990106', work_done: 'REPLACEMENT', tracking: '1Z999' }),
+      mk('SW-F1', 'OP155S990106', 'stocked', '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z'),            // ...the replacement did leave
     ];
     o.syn = trtStockPileRows().map(r => r.request_id).sort();
     o.synSerials = [...trtStockSerialSet()].sort();
@@ -74,7 +77,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const opened = {}; stock.forEach(x => opened[key(x.app_sn)] = String(x.entered_at || ''));
   const newestStocked = {}; stockedRows.forEach(x => { const s = key(x.app_sn); if (s && when(x) > (newestStocked[s] || '')) newestStocked[s] = when(x); });
   const notStock = y => y.status !== 'stocked' && !/trt stock/i.test(y.clinic_name || '');
-  const leftAfter = (s, since) => live.some(y => notStock(y) && (key(y.replacement_sn) === s || (key(y.app_sn) === s && y.status === 'shipped' && proof[y.request_id])) && String([when(y), proof[y.request_id] && proof[y.request_id].sent_out_at].filter(Boolean).sort().pop()) > since);
+  const leftAfter = (s, since) => live.some(y => notStock(y) && (key(y.replacement_sn) === s || (key(y.app_sn) === s && !key(y.replacement_sn) && y.status === 'shipped' && proof[y.request_id])) && String([when(y), proof[y.request_id] && proof[y.request_id].sent_out_at].filter(Boolean).sort().pop()) > since);
   const pile = new Set(r.pile);
   const wrongStay = stockedRows.filter(x => pile.has(x.request_id) && leftAfter(key(x.app_sn), [newestStocked[key(x.app_sn)], opened[key(x.app_sn)]].filter(Boolean).sort().pop()));
   ok(wrongStay.length === 0, 'nothing in the pile has gone out since it was last in stock (a clinic job names it as the replacement, or it shipped under its own serial with tracking or a scan): ' + wrongStay.slice(0, 5).map(x => x.app_sn).join(', '));
@@ -88,8 +91,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(true, 'info: ' + internal.length + ' units in the pile also have an internal TRT Stock service record marked shipped with no tracking (not treated as having left)');
   ok(!r.pileSns.includes('OP15500731') && !r.serialSet.includes('OP15500731') && !r.readySet.includes('OP15500731') && !r.readySns.includes('OP15500731'), 'OP15500731 (used for 307 Chiropractic) is out of the pile, the replacement list and the Ready list');
   ok(r.readySet.every(s => r.serialSet.includes(s)), 'every Ready unit is also in the pile set');
-  ok(JSON.stringify(r.syn) === JSON.stringify(['SW-A1', 'SW-C1', 'SW-D3']), 'back-dated check-in stays in (created_at decides), voided replacement ignored, a unit that went out and came back is in the pile once (its newest record): ' + JSON.stringify(r.syn));
-  ok(JSON.stringify(r.synSerials) === JSON.stringify(['OP155S990101', 'OP155S990103', 'OP155S990104']), 'the replacement list agrees: ' + JSON.stringify(r.synSerials));
+  ok(JSON.stringify(r.syn) === JSON.stringify(['SW-A1', 'SW-C1', 'SW-D3', 'SW-E1']), 'back-dated check-in stays in (created_at decides), voided replacement ignored, a unit that went out and came back is in the pile once (its newest record): ' + JSON.stringify(r.syn));
+  ok(JSON.stringify(r.synSerials) === JSON.stringify(['OP155S990101', 'OP155S990103', 'OP155S990104', 'OP155S990105']), 'the replacement list agrees: ' + JSON.stringify(r.synSerials));
   ok(r.auditOr.some(s => /^service_requests :: .*replacement_sn\.ilike/.test(s)) && r.auditOr.some(s => /^audit_log :: .*request_id\.in\.\(SW-3467\)/.test(s)), 'the Audit Log serial search also looks at replacement_sn and includes the replacement record: ' + JSON.stringify(r.auditOr).slice(0, 300));
   ok(JSON.stringify(r.auditSn) === JSON.stringify(['OP15500731']), 'the entry saved without a serial shows the replacement serial: ' + JSON.stringify(r.auditSn));
   ok(errs.length === 0 && !r.auditErr, 'no page errors ' + errs.join('|') + (r.auditErr || ''));

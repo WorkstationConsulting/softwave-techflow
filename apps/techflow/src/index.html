@@ -16977,7 +16977,7 @@ function trtStockLedger() {
     const proven = r.status === 'Shipped' && !!(r.tracking || r.confirmed_shipped_at);
     const left = proven ? [r.sent_out_at_raw, t].filter(Boolean).map(String).sort().pop() : t;   // the ship date, not the confirmation date (old shipments were confirmed in bulk weeks later)
     if (rp && left > (L.outAt[rp] || '')) L.outAt[rp] = left;
-    if (a && proven && left > (L.outAt[a] || '')) L.outAt[a] = left;
+    if (a && proven && !rp && left > (L.outAt[a] || '')) L.outAt[a] = left;   // a job with a replacement serial shipped the REPLACEMENT; its own unit (the one that came in) did not leave
   });
   return L;
 }

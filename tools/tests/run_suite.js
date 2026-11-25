@@ -17,9 +17,10 @@ const KNOWN_STALE = new Set([
 ]);
 const args = process.argv.slice(2);
 const only = (args.find(a => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
+const skip = (args.find(a => a.startsWith('--skip=')) || '').slice(7).split(',').filter(Boolean);
 const fileArg = args.find(a => !a.startsWith('--'));
 const files = fs.readdirSync(__dirname).filter(f => /^test_.*\.js$/.test(f) && f !== 'test_all.js').sort()
-  .filter(f => !only.length || only.some(w => f.includes(w)));
+  .filter(f => !only.length || only.some(w => f.includes(w))).filter(f => !skip.some(w => f === w + '.js'));
 
 const results = [];
 for (const f of files) {
