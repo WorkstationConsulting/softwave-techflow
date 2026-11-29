@@ -4,6 +4,8 @@ This repository is **TechFlow**, the live internal operations system for SoftWav
 
 ## Answering questions about the code
 
+**Read the current working branch, not `main`** (on 11/30/2026 `main` was more than 270 commits behind; the working branch was `fix/export-trt-stock-shipping-na`). For how every screen and flow works, read [`docs/PLATFORM_FLOWS.md`](docs/PLATFORM_FLOWS.md) first.
+
 1. **Start here, in this order:** [`README.md`](README.md) (what is where), [`docs/engineering/ARCHITECTURE.md`](docs/engineering/ARCHITECTURE.md) (the shape of the system), [`CLAUDE.md`](CLAUDE.md) (hard rules, known traps, business rules; each trap caused a real bug), [`docs/README.md`](docs/README.md) (the full document map).
 2. **The whole front end is one file:** [`apps/techflow/src/index.html`](apps/techflow/src/index.html) (vanilla JavaScript, no framework, no build step, about 1.8 MB, CRLF line endings). Search it by function name. Screens are `render*` functions; database calls go through `sb.from(...)` / `sb.rpc(...)` and the `api()` wrapper.
 3. **The database** is Supabase (Postgres). Its structure is in [`apps/techflow/supabase/migrations/`](apps/techflow/supabase/migrations/), applied by hand. The migration files are a record, not the truth: **the live database is the truth.**
