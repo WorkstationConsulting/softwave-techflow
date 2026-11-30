@@ -2978,6 +2978,29 @@ table:has(#mwImpSpreadBody) th:nth-child(1) { width: 17%; } table:has(#mwImpSpre
 table:has(#impSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#impSpreadHistoryBody) th:nth-child(2) { width: 27%; } table:has(#impSpreadHistoryBody) th:nth-child(3) { width: 25%; } table:has(#impSpreadHistoryBody) th:nth-child(4) { width: 17%; } table:has(#impSpreadHistoryBody) th:nth-child(5) { width: 13%; }
 table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(2) { width: 27%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(3) { width: 25%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(4) { width: 17%; } table:has(#mwImpSpreadHistoryBody) th:nth-child(5) { width: 13%; }
 .imp-cell a { color: var(--navy); }
+/* Isaac 2026-11-30: each Important List entry is its own raised card, and the job in History is a card of its own. */
+table:has(#impSpreadBody), table:has(#mwImpSpreadBody), table:has(#qcImpSpreadBody), table:has(#impSpreadHistoryBody), table:has(#mwImpSpreadHistoryBody) { border-collapse: separate; border-spacing: 0 9px; padding: 0 10px; }
+#impSpreadBody > tr:not(.imp-dayhead) > td.imp-cell, #mwImpSpreadBody > tr:not(.imp-dayhead) > td.imp-cell, #qcImpSpreadBody > tr:not(.imp-dayhead) > td.imp-cell, #impSpreadHistoryBody > tr:not(.imp-dayhead) > td.imp-cell, #mwImpSpreadHistoryBody > tr:not(.imp-dayhead) > td.imp-cell { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border) !important; box-shadow: 0 7px 7px -7px rgba(15,23,42,.35); }
+#impSpreadBody > tr:not(.imp-dayhead) > td.imp-cell:first-child, #mwImpSpreadBody > tr:not(.imp-dayhead) > td.imp-cell:first-child, #qcImpSpreadBody > tr:not(.imp-dayhead) > td.imp-cell:first-child, #impSpreadHistoryBody > tr:not(.imp-dayhead) > td.imp-cell:first-child, #mwImpSpreadHistoryBody > tr:not(.imp-dayhead) > td.imp-cell:first-child { border-left: 1px solid var(--border); border-radius: 14px 0 0 14px; }
+#impSpreadBody > tr:not(.imp-dayhead) > td.imp-cell:last-child, #mwImpSpreadBody > tr:not(.imp-dayhead) > td.imp-cell:last-child, #qcImpSpreadBody > tr:not(.imp-dayhead) > td.imp-cell:last-child, #impSpreadHistoryBody > tr:not(.imp-dayhead) > td.imp-cell:last-child, #mwImpSpreadHistoryBody > tr:not(.imp-dayhead) > td.imp-cell:last-child { border-right: 1px solid var(--border); border-radius: 0 14px 14px 0; }
+.imp-job { display: inline-flex; flex-direction: column; gap: 5px; min-width: 210px; max-width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 6px 18px -8px rgba(15,23,42,.35), 0 1px 3px rgba(15,23,42,.08); text-decoration: none; transition: transform .15s ease, box-shadow .15s ease; }
+.imp-cell a.imp-job { color: var(--text); }
+a.imp-job:hover { transform: translateY(-1px); box-shadow: 0 10px 24px -10px rgba(15,23,42,.45), 0 2px 5px rgba(15,23,42,.1); }
+a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.imp-job-none { color: var(--faint); font-size: 12px; box-shadow: none; border-style: dashed; }
+.imp-job-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.imp-job-pill { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.imp-job-pill.done { background: rgba(22,128,70,.14); color: #17803f; }
+.imp-job-pill.busy { background: rgba(37,99,216,.14); color: #2563d8; }
+.imp-job-pill.bad { background: rgba(185,28,28,.14); color: #c0392b; }
+[data-theme="dark"] .imp-job-pill.done { color: #5ee08f; }
+[data-theme="dark"] .imp-job-pill.busy { color: #8ab6ff; }
+[data-theme="dark"] .imp-job-pill.bad { color: #ff9087; }
+.imp-job-open { font-size: 11px; font-weight: 600; color: var(--navy); white-space: nowrap; }
+.imp-job-line { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; }
+.imp-job-k { color: var(--muted); white-space: nowrap; }
+.imp-job-v { font-weight: 600; overflow-wrap: anywhere; text-align: right; }
+@media (prefers-reduced-motion: reduce) { .imp-job { transition: none; } a.imp-job:hover { transform: none; } }
 @keyframes partsCheck { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .job-inline-update [id^="jp-"] .hf-btn.on::before, #quPartsTags .hf-btn.on::before { animation: none; } }
 </style>
@@ -5035,6 +5058,11 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px" id="kpiPartsBody"></div>
         </div>
 
+        <div class="panel" style="margin-bottom:14px">
+          <div class="p-hd"><span class="p-title">Sent to Final QC per Technician</span></div>
+          <div class="pp" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px" id="kpiWorkBody"></div>
+        </div>
+
         <!-- 2. First Pass Yield & QC Performance -->
         <div class="panel" style="margin-bottom:14px">
           <div class="p-hd">
@@ -6518,10 +6546,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
                 <div style="font-size:11px;color:var(--muted);line-height:1.55">Live Room · Important Spreadsheet · Tickets · Client History</div>
               </div>
             </div>
-            <div class="panel pp">
-              <div style="font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--warning);margin-bottom:8px">Floating QC Note</div>
-              <div style="font-size:11px;color:var(--text2);line-height:1.6">Taylor can toggle QC permissions for Perry, Alex, or any tech when Terence or Leithan are unavailable. Permissions are logged in the Audit Log.</div>
-            </div>
+            
           </div>
         </div>
 
@@ -7531,7 +7556,13 @@ async function verifyBillingLoad(billLen, qcLen) {
   } catch (e) { /* a failed count must never get in the way of the shop */ }
 }
 
-async function refreshServiceData() {
+let serviceLoadRunning = null, serviceLoadNext = null, serviceLoadedAt = 0;
+function refreshServiceData() {
+  if (!serviceLoadRunning) { serviceLoadRunning = loadServiceData().finally(() => { serviceLoadRunning = null; }); return serviceLoadRunning; }
+  if (!serviceLoadNext) serviceLoadNext = serviceLoadRunning.catch(() => {}).then(() => { serviceLoadNext = null; return refreshServiceData(); });
+  return serviceLoadNext;
+}
+async function loadServiceData() {
   // A flat "500 most recent regardless of status" query silently starts
   // hiding active jobs once >500 requests accumulate (~7 weeks at ~300
   // units/month). Split instead: all active (non-terminal) work, plus all
@@ -7550,44 +7581,18 @@ async function refreshServiceData() {
   // 'merged' is deliberately absent: a merged ticket is finished work, so it
   // loads with the historical rows, not the active ones.
   const ACTIVE_STATUSES = ['checked_in','in_progress','pending_qc','pending_final_qc','failed_qc','pending_shipping','needs_sorting','out_of_order','backlog','credit_hold','waiting_carts'];
-  const [{ data: activeRows, error: activeErr }, { data: recentRows, error: recentErr }] = await Promise.all([
-    fetchAllRows(() => sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false})),
-    fetchAllRows(() => sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false})),
+  // Speed (2026-11-30): all five lists are asked for at once. Billing lines and QC results are read whole (every job is loaded anyway), instead of after the jobs, in lists of 300 ids.
+  const [{ data: activeRows, error: activeErr }, { data: recentRows, error: recentErr }, { data: qcRows, error: qcLoadErr }, { data: billRows, error: billLoadErr }, { data: stockRows }] = await Promise.all([
+    fetchAllRows(() => sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false}).order('request_id')),
+    fetchAllRows(() => sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false}).order('request_id')),
+    fetchAllRows(() => sb.from('qc_events').select('request_id,qc_stage,result,performed_at').order('qc_event_id')),
+    fetchAllRows(() => sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type,billing_created_at,clinic_name,swid,work_done,customer_reported_shock,actual_shock_count').order('billing_id')),
+    fetchAllRows(() => sb.from('current_stock_state').select('app_sn,condition,source,entered_at').order('app_sn')),
   ]);
   if (activeErr || recentErr) { serviceRefreshFailedAt = Date.now(); toast('Load service data failed: '+(activeErr||recentErr).message); return; }
   const rows = [...(activeRows||[]), ...(recentRows||[])];
-  // Waiting on carts only works once migration 85 is in the database (the new columns come back with select('*')).
   if (rows.length) APP.cartsReady = ('waiting_carts_at' in rows[0]);
-  const requestIds = rows.map(r => r.request_id);
-  if (!requestIds.length) { APP.data.service = []; return; }
-
-  // qc_events and billing_entries don't depend on each other, only on
-  // requestIds above -- ran sequentially before for no reason, paying two
-  // full round trips back to back on every single refresh.
-  // current_stock_state (Phase 2, Workflow Refactor) has no dependency on
-  // requestIds either -- one open (not-yet-exited) stint per app_sn -- so
-  // it rides in the same Promise.all rather than adding a fourth
-  // sequential round trip on every refresh.
-  const [{ data: qcRows, error: qcLoadErr }, { data: billRows, error: billLoadErr }, { data: stockRows }] = await Promise.all([
-    // performed_at added (2026-09-13 call, Isaac): needed to tell "failed
-    // final QC today" apart from "ever failed final QC" -- see
-    // qc_final_failed_today below, feeding "First-Pass Yield · Today"'s
-    // real day-scoped numbers (it was silently showing lifetime totals
-    // that never reset -- same Eastern-day bug class as the KPI/chart
-    // fixes earlier this week, see nyDateFromTs).
-    fetchByIdChunks((ids) => sb.from('qc_events').select('request_id,qc_stage,result,performed_at').in('request_id', ids).order('qc_event_id'), requestIds),
-    // billing_status/final_qc_status/billing_type (Phase 1 of Isaac's
-    // 2026-09-08 Final Service Event/Billing redesign, migration 63): now
-    // real, stored, queryable columns on billing_entries itself instead
-    // of only existing implicitly. Read-only reference data for now --
-    // the export still computes its own client-side billing_status the
-    // same way it did before this migration; wiring the export to read
-    // FROM these instead is a later phase, not this one.
-    fetchByIdChunks((ids) => sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type,billing_created_at,clinic_name,swid,work_done,customer_reported_shock,actual_shock_count').in('request_id', ids).order('billing_id'), requestIds),
-    fetchAllRows(() => sb.from('current_stock_state').select('app_sn,condition,source,entered_at').order('app_sn')),
-  ]);
-  // Never fail quietly: a half-loaded billing list shows blank tracking numbers and ship dates with no error, which is how an accounting
-  // export goes out wrong. Say so (see verifyBillingLoad).
+  if (!rows.length) { APP.data.service = []; return; }
   if (qcLoadErr || billLoadErr) toast('Some billing / QC details did not load, so tracking numbers or ship dates may look blank. Press Sync to try again.');
   else verifyBillingLoad((billRows || []).length, (qcRows || []).length);
   const stockState = {};
@@ -7616,35 +7621,27 @@ async function refreshServiceData() {
   const billByReq = {}; (billRows||[]).forEach(b => billByReq[b.request_id]=b);
   APP.data.service = rows.map(r => {
     const row = mapServiceRow(r, qcByReq[r.request_id]||{});
-    const b = billByReq[r.request_id];
-    if (b) {
-      row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
-      row.shipped_date = nyDateFromTs(b.sent_out_at); row.sent_out_at_raw = b.sent_out_at || ''; row.cartridges_sent = b.cartridges_sent||'';
-      // billing_created_at ≈ the moment Leithan passed Final QC (the DB
-      // trigger fires on the pass) -- lets the accounting export filter by
-      // "what Leithan QC'd on date X" as an alternative to work-completed
-      // date (2026-09-10, Isaac).
-      row.billed_date = nyDateFromTs(b.billing_created_at);
-      // Phase 1 (2026-09-08, migration 63): the real, stored billing_entries
-      // columns -- db_ prefix to avoid colliding with accountingRowFields'
-      // own client-computed billing_status (a different, export-only
-      // concept until a later phase unifies them).
-      row.db_billing_status = b.billing_status||''; row.final_qc_status = b.final_qc_status||''; row.billing_type = b.billing_type||'';
-      // the billing line's own clinic: for a unit returned to TRT Stock the line stays under the clinic it came from
-      row.bill_clinic = b.clinic_name || ''; row.bill_swid = b.swid;
-      // what the billing line itself says was done when it was created, and the counts Taylor recorded then (a later service on the same record rewrites the record, not this line)
-      row.bill_work_done = b.work_done || ''; row.bill_reported = b.customer_reported_shock; row.bill_actual = b.actual_shock_count;
-      // shipped_by predates Scan to Ship being split into Shipped (QC pass,
-      // automatic) vs Confirmed Shipped (Perry's separate physical
-      // confirmation, see migration 38) -- confirmed_shipped_by/at are the
-      // real signal for "what did Perry actually confirm" now; shipped_by
-      // is left as-is (no longer written anywhere) rather than backfilled.
-      row.shipped_by = b.shipped_by ? techIdToName(b.shipped_by) : '';
-      row.confirmed_shipped_at = b.confirmed_shipped_at || '';
-      row.confirmed_shipped_by = b.confirmed_shipped_by ? techIdToName(b.confirmed_shipped_by) : '';
-    }
+    if (billByReq[r.request_id]) applyBillingFields(row, billByReq[r.request_id]);
     return row;
   });
+  serviceLoadedAt = Date.now();
+}
+// One place copies a billing line onto its job, used by the full download and by live updates, so neither can carry fewer fields than the other.
+function applyBillingFields(row, b) {
+  row.refurb_cost = b.refurb_cost ?? ''; row.shipping_cost = b.shipping_cost ?? ''; row.tracking = b.tracking_number||''; row.credit_note = b.credit_note||'';
+  row.shipped_date = nyDateFromTs(b.sent_out_at); row.sent_out_at_raw = b.sent_out_at || ''; row.cartridges_sent = b.cartridges_sent||'';
+  // billing_created_at is about the moment Final QC passed (a database trigger fires on the pass): the accounting export can filter by it (2026-09-10, Isaac).
+  row.billed_date = nyDateFromTs(b.billing_created_at);
+  // db_ prefix: the stored billing_entries columns, not the export's own computed billing_status (migration 63).
+  row.db_billing_status = b.billing_status||''; row.final_qc_status = b.final_qc_status||''; row.billing_type = b.billing_type||'';
+  // the billing line's own clinic: for a unit returned to TRT Stock the line stays under the clinic it came from
+  row.bill_clinic = b.clinic_name || ''; row.bill_swid = b.swid;
+  // what the billing line itself says was done when it was created, and the counts recorded then
+  row.bill_work_done = b.work_done || ''; row.bill_reported = b.customer_reported_shock; row.bill_actual = b.actual_shock_count;
+  // confirmed_shipped_by/at are what Scan to Ship confirmed (migration 38); shipped_by is older and kept as is
+  row.shipped_by = b.shipped_by ? techIdToName(b.shipped_by) : '';
+  row.confirmed_shipped_at = b.confirmed_shipped_at || '';
+  row.confirmed_shipped_by = b.confirmed_shipped_by ? techIdToName(b.confirmed_shipped_by) : '';
 }
 
 // ── Realtime (2026-08-27, phase 2 added qc_events/billing_entries):
@@ -7670,6 +7667,18 @@ let realtimeChannel = null;
 let realtimeRerenderTimer = null;
 const REALTIME_RECONCILE_MS = 90000; // safety-net full refresh, not the primary mechanism anymore
 let realtimeReconcileInterval = null;
+const FULL_RELOAD_MS = 300000;   // while the live channel is connected
+// A full download is needed when the live channel is not connected, or the last one is older than the limit.
+function fullReloadDue(maxAgeMs) { return !serviceRealtimeOk || Date.now() - serviceLoadedAt >= maxAgeMs - 5000; }
+// The TRT Stock list is not on the live channel, so it is still checked every 90 seconds (one small request).
+async function refreshStockStateOnly() {
+  const { data, error } = await fetchAllRows(() => sb.from('current_stock_state').select('app_sn,condition,source,entered_at').order('app_sn'));
+  if (error) return false;
+  const next = {}; (data || []).forEach(s => { next[s.app_sn] = s; });
+  const changed = JSON.stringify(next) !== JSON.stringify(APP.data.stockState || {});
+  APP.data.stockState = next;
+  return changed;
+}
 
 function subscribeServiceRealtime() {
   if (realtimeChannel) return; // one channel per session is enough
@@ -7707,7 +7716,8 @@ function subscribeServiceRealtime() {
   if (!realtimeReconcileInterval) {
     realtimeReconcileInterval = setInterval(() => {
       if (document.hidden) return; // nothing watching -- matches the old polling loops' same guard
-      refreshServiceData().then(scheduleRealtimeRerender);
+      if (fullReloadDue(FULL_RELOAD_MS)) refreshServiceData().then(scheduleRealtimeRerender);
+      else refreshStockStateOnly().then(changed => { if (changed) scheduleRealtimeRerender(); }).catch(() => {});
     }, REALTIME_RECONCILE_MS);
   }
   // A backgrounded tab's browser can suspend timers/sockets outright --
@@ -7715,7 +7725,7 @@ function subscribeServiceRealtime() {
   // waiting for the next interval tick, which may have been skipped
   // entirely while hidden.
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && realtimeChannel) refreshServiceData().then(scheduleRealtimeRerender);
+    if (!document.hidden && realtimeChannel && fullReloadDue(60000)) refreshServiceData().then(scheduleRealtimeRerender);
   });
 }
 
@@ -7755,6 +7765,7 @@ function applyServiceRealtimeChange(eventType, newRow, oldRow) {
     mapped.shipped_date = existing.shipped_date; mapped.sent_out_at_raw = existing.sent_out_at_raw; mapped.cartridges_sent = existing.cartridges_sent;
     mapped.shipped_by = existing.shipped_by; mapped.confirmed_shipped_at = existing.confirmed_shipped_at;
     mapped.confirmed_shipped_by = existing.confirmed_shipped_by;
+    ['billed_date', 'db_billing_status', 'final_qc_status', 'billing_type', 'bill_clinic', 'bill_swid', 'bill_work_done', 'bill_reported', 'bill_actual'].forEach(k => { if (existing[k] !== undefined) mapped[k] = existing[k]; });
     Object.assign(existing, mapped); // update in place -- keeps array identity/order stable
   } else {
     APP.data.service.push(mapped); // e.g. a check-in from another device
@@ -7794,27 +7805,10 @@ function applyQcEventRealtimeChange(newRow) {
 function applyBillingRealtimeChange(newRow) {
   const existing = APP.data.service.find(r => r.request_id === newRow.request_id);
   if (!existing) return;
-  existing.refurb_cost = newRow.refurb_cost ?? '';
-  existing.shipping_cost = newRow.shipping_cost ?? '';
-  existing.tracking = newRow.tracking_number || '';
-  existing.credit_note = newRow.credit_note || '';
-  existing.shipped_date = nyDateFromTs(newRow.sent_out_at);
-  existing.sent_out_at_raw = newRow.sent_out_at || '';
-  existing.cartridges_sent = newRow.cartridges_sent || '';
-  existing.shipped_by = newRow.shipped_by ? techIdToName(newRow.shipped_by) : '';
-  existing.confirmed_shipped_at = newRow.confirmed_shipped_at || '';
-  existing.confirmed_shipped_by = newRow.confirmed_shipped_by ? techIdToName(newRow.confirmed_shipped_by) : '';
-  existing.bill_clinic = newRow.clinic_name || ''; existing.bill_swid = newRow.swid;
+  applyBillingFields(existing, newRow);
   scheduleRealtimeRerender();
 }
 
-// Same eventType/newRow/oldRow shape as applyServiceRealtimeChange, same
-// in-place-update-or-insert approach -- mapping matches
-// refreshAnnouncementsData's own row shape exactly so both stay
-// interchangeable. The poster's own browser already picks up their post
-// via add_announcement's explicit refreshAnnouncementsData() call right
-// after insert; this is what reaches everyone else's already-open tab
-// without them touching anything.
 function applyAnnouncementRealtimeChange(eventType, newRow, oldRow) {
   if (eventType === 'DELETE') {
     const id = oldRow?.announcement_id;
@@ -7896,18 +7890,21 @@ function rerenderCurrentDataView() {
 // .limit(3000) silently loses everything past the cap. Pass a function that
 // builds the query: the builder is single-use, so every page needs a new one.
 // Errors are returned in the same {data, error} shape callers already handle.
-const PGRST_PAGE = 1000;
+const PGRST_PAGE = 1000, PGRST_PARALLEL = 2;
 async function fetchAllRows(makeQuery, { cap = 50000 } = {}) {
   const out = [];
-  for (let from = 0; from < cap; from += PGRST_PAGE) {
-    const { data, error } = await makeQuery().range(from, from + PGRST_PAGE - 1);
-    if (error) return { data: null, error };
-    if (data && data.length) out.push(...data);
-    // A short page means there is nothing after it.
-    if (!data || data.length < PGRST_PAGE) return { data: out, error: null };
+  // Speed (2026-11-30): the first page is fetched alone (most lists end there); after a full one, the next pages go two at a time. Order and the stop rule are unchanged.
+  for (let from = 0, width = 1; from < cap; from += width * PGRST_PAGE, width = from > 0 ? PGRST_PARALLEL : 1) {
+    const starts = []; for (let i = 0; i < width && from + i * PGRST_PAGE < cap; i++) starts.push(from + i * PGRST_PAGE);
+    const pages = await Promise.all(starts.map(s => makeQuery().range(s, s + PGRST_PAGE - 1)));
+    for (const { data, error } of pages) {
+      if (error) return { data: null, error };
+      if (data && data.length) out.push(...data);
+      // A short page means there is nothing after it.
+      if (!data || data.length < PGRST_PAGE) return { data: out, error: null };
+    }
   }
-  // Only reachable if a table genuinely exceeds the cap -- surfaced rather
-  // than silently truncated, which is the whole point of this helper.
+  // Only reachable if a table genuinely exceeds the cap -- surfaced rather than silently truncated, which is the whole point of this helper.
   return { data: out, error: null, truncatedAt: cap };
 }
 
@@ -15378,12 +15375,14 @@ const IMPORTANT_SPREADSHEET_HISTORY_TARGETS = [
 ];
 // Isaac 2026-11-18: a handled entry shows the job it was tied to: where it got to (Passed Final QC / Shipped), when it was scanned out, the tracking number, and a link to the job.
 function importantJobCell(sn) {
-  const r = importantUnitNow(sn); if (!r) return '<span style="color:var(--faint)">No job found</span>';
+  const r = importantUnitNow(sn); if (!r) return '<span class="imp-job imp-job-none">No job found</span>';
   const st = importantStatus({ app_sn: sn }), label = st === 'Open' ? plainText(r.status) : st;
-  const bits = [escapeHtml(label)];
-  if (r.confirmed_shipped_at) bits.push('scanned out ' + escapeHtml(nyDateFromTs(r.confirmed_shipped_at)));
-  if (r.tracking) bits.push('tracking ' + escapeHtml(r.tracking));
-  return '<a href="#" onclick="showWorkDoneDetails(' + "'" + jsAttr(r.request_id) + "'" + ');return false" title="Open the job">' + bits.join(' \u00b7 ') + '</a>';
+  const done = /Shipped|Picked up|Passed/.test(label), tone = done ? 'done' : /Fail/.test(label) ? 'bad' : 'busy';
+  const line = (k, v, mono) => '<span class="imp-job-line"><span class="imp-job-k">' + k + '</span><span class="' + (mono ? 'mono ' : '') + 'imp-job-v">' + v + '</span></span>';
+  return '<a href="#" class="imp-job" onclick="showWorkDoneDetails(' + "'" + jsAttr(r.request_id) + "'" + ');return false" title="Open the job">'
+    + '<span class="imp-job-top"><span class="imp-job-pill ' + tone + '">' + escapeHtml(label) + '</span><span class="imp-job-open">Open job \u2192</span></span>'
+    + (r.confirmed_shipped_at ? line('Scanned out', escapeHtml(usDateText(nyDateFromTs(r.confirmed_shipped_at)))) : '')
+    + (r.tracking ? line('Tracking', escapeHtml(r.tracking), true) : '') + '</a>';
 }
 function importantCartTrackingCell(a) {
   if (!/CART/i.test(a.app_type || '')) return '<span style="color:var(--faint)">\u2014</span>';
@@ -24703,6 +24702,17 @@ async function togglePartTracked(name) {
   renderWorkTypesAndPartsAdmin();
 }
 // A tracked part is counted even if it is one the other charts leave out: someone asked to watch it.
+// Jobs each technician sent to Final QC in a period (the KPI Dashboard is a manager screen). A record that only carries a replacement out is not counted again.
+function sentToQcByTech(rows, from, to) {
+  const m = new Map();
+  (rows || []).forEach(r => {
+    if (!r || r.voided || r.status === 'Voided' || isFulfillmentRecord(r) || !(r.status === 'Pending Final QC' || r.qc_final)) return;
+    const at = finalQcSentAt(r); if (!at) return; const d = nyDateFromTs(at); if (d < from || d > to) return;
+    const t = plainText(r.technician || '').trim(); if (!t || t === '\u2014') return;
+    m.set(t, (m.get(t) || 0) + 1);
+  });
+  return [...m.entries()].map(([name, n]) => ({ name, n })).sort((a, z) => z.n - a.n || a.name.localeCompare(z.name));
+}
 function trackedPartStats(rows) {
   return [...(APP.data.trackedParts || [])].sort().map(name => {
     const k = name.trim().toLowerCase();
@@ -25144,6 +25154,10 @@ function renderKpiParts() {
   const byTech = new Map(); rows.forEach(r => { const t = plainText(r.technician || '').trim(); if (!t || t === '—') return; if (!byTech.has(t)) byTech.set(t, []); byTech.get(t).push(r); });
   const techs = [...byTech.entries()].map(([name, rs]) => ({ name, top: partCounts(rs).slice(0, 3) })).filter(t => t.top.length).sort((a, b) => a.name.localeCompare(b.name));
   const watched = trackedPartStats(rows).sort((a, z) => z.n - a.n);
+  const today = nyDateFromTs(new Date().toISOString());
+  const qcCard = (title, list) => '<div class="mini-chart-panel"><div class="mini-chart-title">' + title + '</div>' + partBarsHtml(list, 'Nothing sent to Final QC') + '</div>';
+  const work = document.getElementById('kpiWorkBody');
+  if (work) work.innerHTML = qcCard('Today', sentToQcByTech(APP.data.service, today, today)) + qcCard(usDateText(range.from) + ' to ' + usDateText(range.to), sentToQcByTech(APP.data.service, range.from, range.to));
   el.innerHTML = (watched.length ? '<div class="mini-chart-panel"><div class="mini-chart-title">Tracked Parts · ' + usDateText(range.from) + ' to ' + usDateText(range.to) + '</div>' + partBarsHtml(watched.map(w => ({ name: w.name, n: w.n })), '') + '</div>' : '')
     + '<div class="mini-chart-panel"><div class="mini-chart-title">Most Used Parts · ' + usDateText(range.from) + ' to ' + usDateText(range.to) + '</div>' + partBarsHtml(partCounts(rows).slice(0, 12), 'No parts recorded in this period') + '</div>'
     + '<div class="mini-chart-panel"><div class="mini-chart-title">Top 3 Parts per Technician</div>' + (techs.length ? '<div class="part-techs">' + techs.map(t => '<div class="part-tech"><b>' + escapeHtml(t.name) + '</b>' + partBarsHtml(t.top, '') + '</div>').join('') + '</div>' : '<div class="empty-state compact">No parts recorded in this period</div>') + '</div>';
@@ -28788,6 +28802,7 @@ function exportViewerDownloadCopy() {
 }
 
 async function exportAccountingSheet(opts) {
+  try { await refreshServiceData(); } catch (e) { toast('Could not refresh first. Press Sync, then export again.'); return; }
   // opts (optional): settings passed in directly, so the 5 pm banner works even when the Billing screen has not been opened.
   const from = opts ? opts.from : document.getElementById('acctExportFrom').value;
   const to = opts ? opts.to : document.getElementById('acctExportTo').value;

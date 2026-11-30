@@ -59,6 +59,7 @@ const fetchAllRows = new Function(helperSrc + '; return fetchAllRows;')();
   const src1000 = () => ({ range: async (from, to) => { c2++; return { data: exactly1000.slice(from, from + Math.min(to - from + 1, 1000)), error: null }; } });
   const r1000 = await fetchAllRows(src1000);
   ok('a table of exactly 1000 is not truncated', r1000.data.length === 1000, c2 + ' requests');
+  ok('and asks for at most one page more than it needs (pages are asked for ahead, two at a time)', c2 >= 2 && c2 <= 3, c2 + ' requests');
 
   console.log('\n[every capped query in the app now pages]');
   for (const [what, needle] of [
