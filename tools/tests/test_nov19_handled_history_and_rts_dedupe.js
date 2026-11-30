@@ -32,7 +32,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     o.rts = document.getElementById('rtsHistBody').innerText.replace(/\s+/g, ' '); o.aw = document.getElementById('replacedStockBody').innerText.replace(/\s+/g, ' '); o.awCount = document.getElementById('replacedStockCount').textContent;
     return o;
   });
-  ok(/Shipped/.test(r.hist[0]) && /scanned out/.test(r.hist[0]) && /1Z999/.test(r.hist[0]), 'handled history shows the job: shipped, scanned out date and tracking: ' + r.hist[0]);
+  ok(/Shipped/.test(r.hist[0]) && /scanned out\s*(\d\d\/\d\d\/\d{4}|\d{4}-\d\d-\d\d)/i.test(r.hist[0]) && /1Z999/.test(r.hist[0]), 'handled history shows the job: shipped, scanned out date and tracking: ' + r.hist[0]);
   ok(/Passed Final QC/.test(r.hist[1]), 'a handled unit that passed but was not scanned reads Passed Final QC: ' + r.hist[1]);
   ok(/No job found/.test(r.hist[2]), 'a handled entry with no job says so');
   ok(/OP155000201/.test(r.rts) && /OP155000777/.test(r.rts), 'Return to Stock history shows the unit and what replaced it');
