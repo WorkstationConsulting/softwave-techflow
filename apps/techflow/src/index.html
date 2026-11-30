@@ -1802,7 +1802,7 @@ canvas { max-width: 100%; }
    dated comment further down. Originally all three alert panels sat
    stacked in that right column alone, leaving the space under the charts
    empty -- see the dated comment further down for why. */
-.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; grid-template-areas: "chart1 chart2 notices" "priority failedqc notices"; gap: 16px; margin-bottom: 20px; align-items: start; }
+.live-charts-row { display: grid; grid-template-columns: 1fr 1fr 340px; grid-template-areas: "chart1 chart2 notices" "parts parts notices" "priority failedqc notices"; gap: 16px; margin-bottom: 20px; align-items: start; }
 .mini-chart-panel { background: var(--surface); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: 18px 20px; }
 .mini-chart-title { font-size: 12px; font-weight: 700; letter-spacing: -.01em; text-transform: none; color: var(--text); margin-bottom: 14px; }
 
@@ -1846,7 +1846,7 @@ canvas { max-width: 100%; }
   .pg-hd { flex-wrap: wrap; gap: 10px; margin-bottom: 20px; }
 
   .kpi-row { grid-template-columns: repeat(2,1fr); gap: 10px; margin-bottom: 20px; }
-  .live-charts-row { grid-template-columns: 1fr; grid-template-areas: "chart1" "chart2" "priority" "failedqc" "notices"; gap: 10px; margin-bottom: 20px; }
+  .live-charts-row { grid-template-columns: 1fr; grid-template-areas: "chart1" "chart2" "parts" "priority" "failedqc" "notices"; gap: 10px; margin-bottom: 20px; }
   .two-col { grid-template-columns: 1fr; }
   .audit-kpi-row { grid-template-columns: repeat(2,1fr); }
   .two-col-billing { grid-template-columns: 1fr; }
@@ -2389,7 +2389,16 @@ td.date, td.mono, .oid, .sn { white-space: nowrap; }
 /* ── Live Room: a denser dashboard, same parts and same words ── */
 #view-live { max-width: 1300px; }
 #view-live.on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 340px; gap: 16px; align-items: start;
-  grid-template-areas: "hd hd hd" "strip strip strip" "chart1 chart2 notices" "kpis kpis notices"; }
+  grid-template-areas: "hd hd hd" "strip strip strip" "chart1 chart2 notices" "parts parts notices" "kpis kpis notices"; }
+.part-bars { display: flex; flex-direction: column; gap: 6px; }
+.part-bar { display: grid; grid-template-columns: minmax(90px, 38%) 1fr 38px; align-items: center; gap: 10px; font-size: 12px; }
+.part-bar-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text2); }
+.part-bar-track { height: 10px; border-radius: 5px; background: var(--fill-2, rgba(127,127,127,.15)); overflow: hidden; }
+.part-bar-track > span { display: block; height: 100%; border-radius: 5px; background: #2563d8; }
+.part-bar-n { text-align: right; font-variant-numeric: tabular-nums; }
+.part-techs { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px 22px; }
+.part-tech .part-bar { grid-template-columns: minmax(150px, 58%) 1fr 34px; }
+.part-tech > b { display: block; font-size: 12px; margin-bottom: 6px; }
 #view-live > .pg-hd { grid-area: hd; margin-bottom: 4px; }
 #view-live #liveKpis { grid-area: strip; margin-bottom: 0; }
 #view-live #liveKpisCompact { grid-area: kpis; margin-bottom: 0 !important; display: grid !important; grid-template-columns: 1fr 1fr; }
@@ -2401,7 +2410,7 @@ td.date, td.mono, .oid, .sn { white-space: nowrap; }
 #view-live .mini-chart-panel .chart-container { height: 190px !important; width: 100% !important; max-width: 100% !important; }
 #view-live [style*="grid-area:priority"], #view-live [style*="grid-area:failedqc"] { align-self: start; }
 @media (max-width: 1180px) {
-  #view-live.on { grid-template-columns: minmax(0, 1fr); grid-template-areas: "hd" "strip" "chart1" "chart2" "kpis" "priority" "failedqc" "notices"; }
+  #view-live.on { grid-template-columns: minmax(0, 1fr); grid-template-areas: "hd" "strip" "chart1" "chart2" "parts" "kpis" "priority" "failedqc" "notices"; }
   #view-live #liveKpisCompact { grid-template-columns: 1fr; }
   #view-live #liveKpisCompact .kpi-mini:nth-child(even) { border-left: 0; }
   #view-live #liveKpisCompact .kpi-mini:nth-child(2) { border-top: 1px solid var(--divider); }
@@ -3812,6 +3821,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
                  genuinely wants the full width) is untouched. -->
             <div class="chart-container" style="height:105px;width:230px;max-width:100%"><canvas id="chartWorkTypes"></canvas></div>
           </div>
+          <div class="mini-chart-panel" id="liveParts" style="grid-area:parts"></div>
           <div class="mini-chart-panel" style="grid-area:chart2">
             <div class="mini-chart-title">Units Shipped · Last 7 Days</div>
             <div class="chart-container" style="height:105px"><canvas id="chartShippedTrend"></canvas></div>
@@ -5023,6 +5033,11 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           </div>
         </div>
 
+        <div class="panel" style="margin-bottom:14px">
+          <div class="p-hd"><span class="p-title">Parts</span><div class="ptabs" id="kpiPartsTabs"></div></div>
+          <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px" id="kpiPartsBody"></div>
+        </div>
+
         <!-- 2. First Pass Yield & QC Performance -->
         <div class="panel" style="margin-bottom:14px">
           <div class="p-hd">
@@ -5976,6 +5991,17 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
       </div>
 
       <!-- Isaac 2026-11-10 call: a small question mark next to Active Jobs opens the FAQ (text written by Isaac, kept in sync with what the buttons do). -->
+      <div class="modal-bg" id="feedbackModal">
+        <div class="modal" style="max-width:620px">
+          <div class="modal-hd"><div class="modal-title">Feedback and ideas</div><button class="close-btn" onclick="closeModal('feedbackModal')">✕</button></div>
+          <div class="modal-body">
+            <div class="fg"><label class="fl">What should be better, or what is not working? *</label><textarea class="note-area" id="fbText" maxlength="2000" placeholder="Say what you were doing and what you expected"></textarea></div>
+            <button class="btn-p" style="margin:0 0 14px" id="fbSend" onclick="submitFeedback()">Send →</button>
+            <div id="fbList"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="modal-bg" id="faqModal">
         <div class="modal-card" style="width:620px;max-width:94vw">
           <div class="modal-hd"><div class="modal-title">TechFlow FAQ</div><button class="close-btn" onclick="closeModal('faqModal')">✕</button></div>
@@ -11371,7 +11397,9 @@ function buildNav() {
   const cartsNavItem = { id: 'cartsnav', icon: 'truck', label: 'Waiting on Carts', action: () => { goTo('mywork'); setTimeout(() => { const el = document.getElementById('stabCarts'); if (el) { el.style.display = ''; openMwTab('stabCarts', 'sub-carts'); renderCartsTab(); } }, 60); } };
   // Isaac 2026-10-19: "Replacements" in the sidebar, under Waiting on Carts. It opens My Work on Active Jobs, scrolled to My Replacements and the other techs' drop-down.
   const replNavItem = { id: 'replnav', icon: 'swap', label: 'Waiting on Replacements', action: () => { goTo('mywork'); setTimeout(() => { try { renderWaitingReplacement(); } catch (e) {} const t = document.getElementById('waitingReplacementSection'); if (t && t.style.display !== 'none') { openMwTab('stabActive', 'sub-active'); t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } else openMwTab('stabWaitOthers', 'sub-waitothers'); }, 80); } };
-  const navExtra = cartsListViewer() ? [cartsNavItem, replNavItem] : [replNavItem];   // Waiting on Carts is only for admins and Final QC now
+  const feedbackNavItem = { id: 'feedbacknav', icon: 'tickets', label: 'Send Feedback', action: () => openFeedback() };
+  const navExtra = cartsListViewer() ? [cartsNavItem, replNavItem] : [replNavItem];
+  if (!(APP.session && APP.session.view_only)) navExtra.push(feedbackNavItem);   // Waiting on Carts is only for admins and Final QC now
   sections = sections.some(sec => sec.section === 'WORKFLOW')
     ? sections.map(sec => sec.section === 'WORKFLOW' ? { ...sec, items: [...sec.items, ...navExtra] } : sec)
     : [...sections, { section: 'WORKFLOW', items: navExtra }];
@@ -13545,6 +13573,7 @@ function trendChipHtml(dir, text, note) {
 }
 
 async function renderLiveRoom() {
+  try { renderLiveParts(); } catch (e) {}
   // The daily series rides alongside the KPI call rather than after it --
   // it feeds the two throughput tiles below and shouldn't cost a second
   // round trip. A null result (query failed) just means no sparkline.
@@ -13696,7 +13725,6 @@ async function renderLiveRoom() {
   document.getElementById('liveKpisCompact').innerHTML =
     miniKpi('mini-warning', oldestWaitingLabel, 'Oldest Waiting Applicator', 'longest any Ready Queue unit has been waiting since check-in') +
     miniKpi('', rWait, 'Avg Wait Before Pickup ' + LIVE_RANGE_TITLE[liveRange], 'check-in \u2192 a tech grabbing it, working days, jobs finished ' + LIVE_RANGE_LABEL[liveRange]) +
-    (cartsReady() ? miniKpi('mini-warning', (() => { const a = cartsAvgWaitMs(); return a == null ? '\u2014' : fmtWaitDur(a); })(), 'Avg Wait On Carts', 'service completed \u2192 sent to Final QC, last 90 days') : '') +
     miniKpi('mini-purple', rRepair, 'Avg Repair Time ' + LIVE_RANGE_TITLE[liveRange], 'grabbed \u2192 work finished, working days, jobs finished ' + LIVE_RANGE_LABEL[liveRange]) +
     miniKpi('mini-success', receivedToday, 'Received ' + LIVE_RANGE_TITLE[liveRange], 'units the check-in desk checked in ' + LIVE_RANGE_LABEL[liveRange]) +
     miniKpi('mini-success', completedInRange, 'Completed ' + LIVE_RANGE_TITLE[liveRange], 'work finished ' + LIVE_RANGE_LABEL[liveRange]) +
@@ -15295,14 +15323,23 @@ function renderImportantSpreadsheetBody(t) {
       <td class="imp-cell">${importantStatusBadge(a)}</td>
       <td class="imp-cell"><div class="imp-actions">
         ${(!a.picked_up_by && (!isBilling || canFinalQC())) ? `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim \u2192</button>` : ''}
-        ${((a.picked_up_by || isBilling) && (isAdmin || canFinalQC())) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : ''}
+        ${((a.picked_up_by || isBilling) && (isAdmin || canFinalQC())) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px${importantCanHandle(a) ? '' : ';opacity:.45;cursor:not-allowed'}" ${importantCanHandle(a) ? '' : 'aria-disabled="true" title="' + IMPORTANT_HANDLE_WAIT + '"'} onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : ''}
         ${isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;color:var(--danger);border-color:var(--danger)" onclick="confirmDeleteImportantSpreadsheetAlert('${a.alert_id}')">Delete</button>` : ''}
       </div></td>
       <td class="imp-cell"><span style="font-size:11px;color:var(--text2)">${a.created_by ? escapeHtml(a.created_by) : '\u2014'}</span></td>
     </tr>`;
   }).join('') : `<tr><td colspan="7" class="empty-state compact">${q?'No match for “' + escapeHtml(q) + '”. ' + all.length + ' open in total: <a href="#" onclick="impClearSearch();return false">clear the search</a>':'No open shipments right now'}</td></tr>`;
 }
+function importantCanHandle(a) {
+  if (!a) return false;
+  if (/pick\s*up/i.test(String(a.priority_set || '')) || String(a.cart_tracking || '').trim()) return true;
+  const j = importantUnitFor(a);
+  return !!(j && (String(j.tracking || '').trim() || j.confirmed_shipped_at));
+}
+const IMPORTANT_HANDLE_WAIT = 'Not finished yet. It can be marked handled once a tracking number is added, or the priority is Pickup.';
 async function resolveImportantSpreadsheetAlert(alertId) {
+  const entry = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId);
+  if (entry && !importantCanHandle(entry)) { toast(IMPORTANT_HANDLE_WAIT, 8000); return; }
   const result = await api('resolve_priority_alert', {alert_id: alertId});
   if (!result) return;
   toast('Marked handled');
@@ -17155,13 +17192,23 @@ function importantStatusBadge(a) {
 function importantJobFor(a) {
   if (!a) return null;
   const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn), c = plainText(a.clinic || '').trim().toLowerCase(), since = String(a.timestamp || '');
+  const own = importantKindJobFor(a); if (own) return own;
   const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (c && plainText(r.clinic || '').trim().toLowerCase() === c && (String(r.checked_in_at || '') >= since || importantJobIsOpen(r)))));
   return rows.sort((x, y) => String(y.checked_in_at || y.date || '').localeCompare(String(x.checked_in_at || x.date || '')))[0] || null;
 }
 // "Add to active jobs" is only for starting the work: not once a job exists that has moved past the Ready Queue (in someone's Active Jobs, in Final QC, shipped), which would make a duplicate.
 // Isaac 2026-11-24 (Barrington Back and Body): an entry with no full serial ("OP155") follows the clinic's job. A job still being worked counts even if Taylor checked it in before the entry was added.
 function importantJobIsOpen(r) { return !!r && !['Shipped', 'TRT Stock', 'Merged', 'Voided', 'Pending Tracking'].includes(String(r.status || '')); }
-function importantUnitFor(a) { return importantSnIsFull(a && a.app_sn) ? importantUnitNow(a.app_sn) : importantJobFor(a); }
+function importantUnitFor(a) { return importantKindJobFor(a) || (importantSnIsFull(a && a.app_sn) ? importantUnitNow(a.app_sn) : importantJobFor(a)); }
+// The job TechFlow made for a New / Used entry: same clinic, no serial of its own, made after the entry, and its notes say which kind it is.
+function importantKindJobFor(a) {
+  if (!a || !importantIsKindEntry(a)) return null;
+  const c = plainText(a.clinic || '').trim().toLowerCase(), since = String(a.timestamp || '').slice(0, 19); if (!c) return null;
+  const kind = /^USED/i.test(a.reason) ? 'Used' : 'New';
+  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && !String(r.app_sn || '').trim() && plainText(r.clinic || '').trim().toLowerCase() === c
+    && importantKindFromNotes(r) === kind && String(r.created_at || r.checked_in_at || '').replace(' ', 'T').slice(0, 19) >= since);
+  return rows.sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')))[0] || null;
+}
 // A job with no serial of its own (a replacement for an app that is not here) is on the board when the clinic has an open entry with no full serial.
 function boardHasClinicJob(r) {
   if (!r || !importantJobIsOpen(r) || importantSnIsFull(r.app_sn)) return false;
@@ -17185,13 +17232,25 @@ function importantAlertFor(clinic, sn, me) {
   const open = (APP.data.priorityAlerts || []).filter(a => a && !a.resolved);
   const bySn = s && open.find(a => String(a.app_sn || '').toUpperCase() === s); if (bySn) return bySn;
   if (!c) return null;
-  return open.find(a => plainText(a.clinic || '').trim().toLowerCase() === c && !importantSnIsFull(a.app_sn) && (!a.picked_up_by_id || a.picked_up_by_id === me)) || null;
+  return open.find(a => plainText(a.clinic || '').trim().toLowerCase() === c && (!importantSnIsFull(a.app_sn) || (!s && importantIsKindEntry(a))) && (!a.picked_up_by_id || a.picked_up_by_id === me)) || null;
 }
 // Isaac 2026-11-25 call: an Important List entry whose reason is NEW APPLICATOR or USED APPLICATOR makes a job that is a "New App" / "Used App", not a replacement.
 // Same stored values as Replacement For App Not Here (so Final QC, shipping and billing are untouched); only the wording and the locked Work Performed / Outcome differ.
+// What the job itself says: made from a NEW / USED APPLICATOR entry, or the technician chose New App / Used App (a [New App] / [Used App] tag in the notes).
+function importantKindFromNotes(r) {
+  const t = String((r && r.tech_notes) || '') + ' | ' + String((r && r.check_in_notes) || '');
+  const all = t.match(/\[(New|Used) App\]/g); if (all) return all[all.length - 1].indexOf('Used') >= 0 ? 'Used' : 'New';
+  const m = /Important List(?: entry)?: (NEW|USED) APPLICATOR/i.exec(t);
+  return m ? (m[1].toUpperCase() === 'USED' ? 'Used' : 'New') : '';
+}
+// A job that has no unit of its own because none was received: made from a New / Used / "app not here" Important List entry.
+function jobHasNoReceivedUnit(r) {
+  return !!r && !String(r.app_sn || '').trim() && (!!importantKindFromNotes(r) || /Important List(?: entry)?: REPLACING APP NOT HERE/i.test(String(r.tech_notes || '') + ' ' + String(r.check_in_notes || '')));
+}
 function importantAppKind(r) {
   try {
     if (!r || !APP.session) return '';
+    const noted = importantKindFromNotes(r); if (noted) return noted;
     const a = importantAlertFor(r.clinic, r.app_sn, APP.session.user_id); const why = String(a && a.reason || '');
     return /^USED APPLICATOR/i.test(why) ? 'Used' : /^NEW APPLICATOR/i.test(why) ? 'New' : '';
   } catch (e) { return ''; }
@@ -17533,7 +17592,7 @@ async function renderActiveJobs() {
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">App Type *</div>
-            <select class="wip-val" id="jt-${r.request_id}" onchange="autoFillOutgoingShockPct(document.getElementById('jw-${r.request_id}')?.value, this.value, 'jso-${r.request_id}'); const b=document.getElementById('jref110btn-${r.request_id}'); if(b) b.style.display = (this.value && !this.value.includes('S')) ? '' : 'none'; checkSnAppTypeSMismatch('${r.app_sn||''}', this.value);">
+            <select class="wip-val" id="jt-${r.request_id}" data-prev-type="${r.app_type||''}" onchange="refFullRetype('${r.request_id}', this); autoFillOutgoingShockPct(document.getElementById('jw-${r.request_id}')?.value, this.value, 'jso-${r.request_id}'); const b=document.getElementById('jref110btn-${r.request_id}'); if(b) b.style.display = (this.value && !this.value.includes('S')) ? '' : 'none'; checkSnAppTypeSMismatch('${r.app_sn||''}', this.value);">
               <option value="">Select</option>
               ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'].map(o=>`<option value="${o}" ${r.app_type===o?'selected':''}>${o}</option>`).join('')}
             </select>
@@ -17548,8 +17607,10 @@ async function renderActiveJobs() {
                already correctly implied by work_done. -->
           ${(() => {
             const derived = appKind ? {work_performed:'none', outcome:'exchange', shipment_context:'REPLACING_APP_NOT_HERE'} : (r.work_performed ? {work_performed:r.work_performed, outcome:r.outcome, shipment_context:r.shipment_context} : deriveWorkPerformedOutcome(r.work_done, r.tech_notes));
-            const lockAttr = appKind ? ' disabled title="Set by the Important List: ' + appKind + ' App"' : '';
+            const chosenTag = /\[(New|Used) App\]/.test(String(r.tech_notes || ''));   // the technician's own choice stays editable; only the Important List locks it
+            const lockAttr = (appKind && !chosenTag) ? ' disabled title="Set by the Important List: ' + appKind + ' App"' : '';
             const outcomeKey = derived.outcome ? derived.outcome + '|' + (derived.shipment_context||'') : '';
+            const newUsed = (!lockAttr && !clinicIsTrtStock(r.clinic) && newUsedOutcomeAllowed(derived.work_performed)) ? ['New', 'Used'].map(k => `<option value="exchange|REPLACING_APP_NOT_HERE|${k}" ${chosenTag && appKind === k ? 'selected' : ''}>${k} App</option>`).join('') : '';
             return `
           <div class="wip-field">
             <div class="wip-label">Work Performed *</div>
@@ -17562,7 +17623,7 @@ async function renderActiveJobs() {
             <div class="wip-label">Outcome *</div>
             <select class="wip-val" id="jout-${r.request_id}"${lockAttr} onchange="onInlineWorkPartsChange('${r.request_id}')">
               <option value="">Select...</option>
-              ${outcomeOptionsHtml(outcomeKey, clinicIsTrtStock(r.clinic), appKind)}
+              ${outcomeOptionsHtml((chosenTag && newUsed) ? '' : outcomeKey, clinicIsTrtStock(r.clinic), lockAttr ? appKind : '')}${newUsed}
             </select>
           </div>`;
           })()}
@@ -17659,7 +17720,7 @@ async function renderActiveJobs() {
                 <div class="wip-label">Ref Drive Levels 1-10 Actual <span style="color:var(--faint);font-weight:400">(= Outgoing Shock Count)</span></div>
                 <div style="display:flex;gap:6px">
                   <input class="wip-val" id="jref110-${r.request_id}" value="${r.shock_outgoing||''}" readonly style="background:var(--panel);color:var(--muted)">
-                  <button type="button" class="tb-btn" id="jref110btn-${r.request_id}" style="flex-shrink:0;padding:0 10px;display:${is100AppType?'':'none'}" data-rid="${r.request_id}" onclick="const so=document.getElementById('jso-${r.request_id}'), rd=document.getElementById('jref110-${r.request_id}'); if(so){so.value=refFullValue('${r.request_id}'); if(rd) rd.value=so.value;}">${(r.shock_outgoing||'').includes('%')||!(r.app_type||'').includes('S')?'100%':'100k'}</button>
+                  <button type="button" class="tb-btn" id="jref110btn-${r.request_id}" style="flex-shrink:0;padding:0 10px;display:${is100AppType?'':'none'}" data-rid="${r.request_id}" onclick="const so=document.getElementById('jso-${r.request_id}'), rd=document.getElementById('jref110-${r.request_id}'); if(so){so.value=refFullValue('${r.request_id}'); if(rd) rd.value=so.value;}">${(r.shock_outgoing||'').includes('%')||!(r.app_type||'').includes('S')?'100%':Math.round((appTypeRatedCapacity(r.app_type)||100000)/1000)+'k'}</button>
                 </div>
               </div>
               <div>
@@ -18420,7 +18481,11 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     const sr = APP.data.service.find(r=>r.request_id===id);
     const liveSnEl = document.getElementById('snEditSn-'+id);
     const currentSn = (liveSnEl && liveSnEl.offsetParent !== null ? liveSnEl.value : sr?.app_sn || '').trim();
+    if (jobHasNoReceivedUnit(sr) && wu !== 'REPLACEMENT FOR APP NOT HERE') {
+      toast('No unit came in for this job, so it cannot be sent as Return Same Unit. Choose the outcome New App, Used App or Replacement For App Not Here, and enter the serial you are sending from TRT Stock.', 10000); return;
+    }
     if (!currentSn) { toast('Applicator Serial Number required before sending to Final QC'); return; }
+    if (!String(sr?.app_sn || '').trim()) { toast('The serial you typed is not saved yet. Press Save next to the serial, then send the job.', 8000); return; }
     if (!confirmSerialType(currentSn, appType)) return;
   }
   // Client-requested (2026-09-17, Isaac): the "click here if App SN
@@ -18564,6 +18629,11 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
     outgoing_service_job_id: findOutgoingServiceJobId(replSn.toUpperCase(), id),
     user: APP.session.name,
   };
+  // The technician chose New App / Used App: the stored work type is the same as Replacement For App Not Here, so the choice is kept as a short tag in the notes.
+  const chosenKind = selectedNewUsedKind(id);
+  const outcomeBox = document.getElementById('jout-' + id);
+  if (!chosenKind && outcomeBox && !outcomeBox.disabled && outcomeBox.value && params.tech_notes) params.tech_notes = params.tech_notes.replace(/(\s*\|\s*)?\[(New|Used) App\]/g, '').replace(/^\s*\|\s*/, '');
+  if (chosenKind && importantKindFromNotes(Object.assign({}, APP.data.service.find(x => x.request_id === id), { tech_notes: params.tech_notes })) !== chosenKind) params.tech_notes = (params.tech_notes ? params.tech_notes + ' | ' : '') + '[' + chosenKind + ' App]';
   // Client-requested (2026-08-24): same prefixed-note pattern used
   // elsewhere in this app (see saveQuickUpdate's SCRAP note) -- Client
   // History's timeline only ever renders tech_notes, so this is the one
@@ -19070,6 +19140,24 @@ const OUTCOME_OPTIONS = [
 const TRT_STOCK_ALLOWED_OUTCOME_VALUES = new Set(['return_to_customer|HERE', 'to_mts|HERE', 'upgrade|', 'scrap_ooo|HERE', 'waiting_parts|HERE']);
 // Isaac 2026-11-09: the four outcomes on a TRT Stock job.
 const TRT_STOCK_OUTCOME_LABEL_OVERRIDES = { 'return_to_customer|HERE': 'Service complete - Back to Stock', 'waiting_parts|HERE': 'Waiting on Parts from MTS - Back to Stock' };
+function newUsedOutcomeAllowed(workPerformed) { return workPerformed === 'none' || workPerformed === 'checked_cleaned'; }
+// Adds or removes the two choices as Work Performed changes, keeps the field names ("New App SN") in step with the choice.
+function syncNewUsedOutcome(id) {
+  const wp = document.getElementById('jwp-' + id), out = document.getElementById('jout-' + id); if (!wp || !out || out.disabled) return;
+  const row = (APP.data.service || []).find(x => x.request_id === id); if (!row || clinicIsTrtStock(row.clinic)) return;
+  const allowed = newUsedOutcomeAllowed(wp.value);
+  ['New', 'Used'].forEach(k => {
+    const v = 'exchange|REPLACING_APP_NOT_HERE|' + k; let o = [...out.options].find(x => x.value === v);
+    if (allowed && !o) { o = document.createElement('option'); o.value = v; o.textContent = k + ' App'; out.appendChild(o); }
+    if (!allowed && o) { if (o.selected) out.value = ''; o.remove(); }
+  });
+}
+function selectedNewUsedKind(id) { const m = /\|(New|Used)$/.exec(document.getElementById('jout-' + id)?.value || ''); return m ? m[1] : ''; }
+function relabelReplacementFields(id) {
+  const card = document.getElementById('jcard-' + id); if (!card) return;
+  const kind = selectedNewUsedKind(id), from = kind ? /(Replacement|New|Used) App (Type|SN)/ : /(New|Used) App (Type|SN)/, word = kind ? kind + ' App' : 'Replacement App';
+  card.querySelectorAll('.wip-label').forEach(el => { if (from.test(el.textContent)) el.textContent = el.textContent.replace(from, word + ' $2'); });
+}
 function outcomeOptionsHtml(selectedKey, isTrtStock, appKind) {
   // Units are no longer sent back to MTS, they are fixed in house (Isaac 2026-11-02: "Just no more MTS"). The option stays only on a job that already carries it, so an old MTS job can still be opened.
   // Return to TRT Stock is no longer an outcome either (Isaac 2026-11-02: Taylor checks a returned unit in to TRT Stock and bills it from the Return to Stock tab). Same rule: kept only on a job that already carries it.
@@ -19093,6 +19181,7 @@ function outcomeOptionsHtml(selectedKey, isTrtStock, appKind) {
 // it's always read, now just driven by the two clean new fields instead
 // of a tech picking the compound value directly.
 function onInlineWorkPartsChange(id) {
+  syncNewUsedOutcome(id);
   const wp = document.getElementById('jwp-'+id)?.value || '';
   const outRaw = document.getElementById('jout-'+id)?.value || '';
   const [outcome, shipmentContext] = outRaw.split('|');
@@ -19100,6 +19189,7 @@ function onInlineWorkPartsChange(id) {
   const hiddenSel = document.getElementById('jw-'+id);
   if (hiddenSel) hiddenSel.value = legacy;
   onInlineWorkChange(id); // hidden select has no listener of its own -- called directly, same as before
+  relabelReplacementFields(id);
 }
 // Client-requested (2026-09-08 call): same split for Ad-Hoc/Quick Update
 // -- identical pattern to onInlineWorkPartsChange above, just against the
@@ -22999,7 +23089,7 @@ async function searchHistory() {
   // The sheet is drawn BEFORE the no-matches early return below. A search can
   // match arrivals without matching a single applicator card (a doctor's name,
   // say), and the table used to be skipped in exactly that case.
-  const sheetRows = (result.clinicHistory || []).filter(r => historyRowMatchesFilter(r, APP.ui.historyFilter, todayStr) && historyRowHasPart(r, histPart));
+  const sheetRows = (result.clinicHistory || []).filter(r => historyRowMatchesFilter(r, APP.ui.historyFilter, todayStr) && historyRowHasPart(r, histPart)).sort(historyNewestFirst);
   const sheetEl = document.getElementById('historySheet');
   // If the safety ceiling cut the list, say so in the header (only when no chip is
   // narrowing it further, since the total then no longer describes what is shown).
@@ -23297,6 +23387,15 @@ function historyPlain(s) {
 // bench) for shipped rows with no billing date. Removed 2026-09-30: 121 shipped rows
 // had none, and a bench date under the heading "Ship Date" is a guess that reads as
 // a fact. Blank means TechFlow has no shipping date for it, which is true.
+// When something last happened to a record (made, work finished, sent out). A late "confirmed" tick on an old shipment does not move it.
+function historyActivityAt(r) {
+  return [r && r.created_at, r && r.work_completed_at, r && r.sent_out_at_raw, r && r.checked_in_at].map(v => String(v || '').replace(' ', 'T').slice(0, 19)).sort().pop() || String((r && r.date) || '');
+}
+function historyNewestFirst(x, y) {
+  const a = historyActivityAt(x), z = historyActivityAt(y);
+  if (a.slice(0, 10) === z.slice(0, 10)) { const s = (y.status === 'Shipped' ? 1 : 0) - (x.status === 'Shipped' ? 1 : 0); if (s) return s; }
+  return z.localeCompare(a);
+}
 function historyShipDate(r) {
   return r.shipped_date || '';
 }
@@ -24940,6 +25039,86 @@ function liveWorkTypeCounts(rows, range) {
   });
   return counts;
 }
+// Parts used, counted from "Parts replaced" on finished jobs. The electrode (spelled "electode" in the shop's parts list) is left out (it is replaced on nearly every refurb), and so is "no problem found".
+function partTagsOf(r) {
+  return String((r && r.parts_replaced) || '').split(',').map(t => plainText(t).trim()).filter(t => t && !/elect?r?ode/i.test(t) && !/^no[- ]?problem[- ]?found$/i.test(t));
+}
+function partRows(rows, from, to) {
+  return (rows || []).filter(r => { if (!r || r.voided || r.status === 'Voided') return false; const s = r.work_completed_at || r.sent_to_mts_at; if (!s) return false; const d = nyDateFromTs(s); return d >= from && d <= to; });
+}
+function partCounts(rows) {
+  const m = new Map(); rows.forEach(r => partTagsOf(r).forEach(t => { const k = t.toLowerCase(); const v = m.get(k) || { name: t, n: 0 }; v.n++; m.set(k, v); }));
+  return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+}
+function partBarsHtml(list, empty) {
+  if (!list.length) return '<div class="empty-state compact">' + empty + '</div>';
+  const top = list[0].n;
+  return '<div class="part-bars">' + list.map(x => '<div class="part-bar"><span class="part-bar-name" title="' + escapeHtml(x.name) + '">' + escapeHtml(x.name) + '</span><span class="part-bar-track"><span style="width:' + Math.max(3, Math.round(x.n / top * 100)) + '%"></span></span><b class="part-bar-n">' + x.n + '</b></div>').join('') + '</div>';
+}
+function renderLiveParts() {
+  const el = document.getElementById('liveParts'); if (!el) return;
+  const list = partCounts(partRows(APP.data.service, liveRangeStart(liveRange), nyDateFromTs(new Date().toISOString()))).slice(0, 8);
+  el.innerHTML = '<div class="mini-chart-title">Most Used Parts · ' + LIVE_RANGE_TITLE[liveRange] + '</div>' + partBarsHtml(list, 'No parts recorded ' + LIVE_RANGE_LABEL[liveRange]);
+}
+const PART_PERIODS = [['weeks12', 'Past 12 weeks'], ['lastmonth', 'Last month'], ['lastquarter', 'Last quarter'], ['year', 'Past 12 months'], ['ytd', 'Year to date']];
+function partPeriod(key, todayStr) {
+  const today = todayStr || nyDateFromTs(new Date().toISOString()), y = +today.slice(0, 4), m = +today.slice(5, 7);
+  const iso = (yy, mm, dd) => new Date(Date.UTC(yy, mm - 1, dd)).toISOString().slice(0, 10);
+  if (key === 'lastmonth') return { from: iso(y, m - 1, 1), to: iso(y, m, 0) };
+  if (key === 'lastquarter') { const start = Math.floor((m - 1) / 3) * 3 + 1; return { from: iso(y, start - 3, 1), to: iso(y, start, 0) }; }
+  if (key === 'ytd') return { from: y + '-01-01', to: today };
+  if (key === 'year') return { from: iso(y - 1, m, +today.slice(8, 10) + 1), to: today };
+  return { from: iso(y, m, +today.slice(8, 10) - 83), to: today };
+}
+function setPartPeriod(key) { APP.ui.partPeriod = key; renderKpiParts(); }
+function renderKpiParts() {
+  const el = document.getElementById('kpiPartsBody'); if (!el) return;
+  const key = APP.ui.partPeriod || 'weeks12', range = partPeriod(key), rows = partRows(APP.data.service, range.from, range.to);
+  const tabs = document.getElementById('kpiPartsTabs');
+  if (tabs) tabs.innerHTML = PART_PERIODS.map(p => '<button class="ptab' + (p[0] === key ? ' on' : '') + '" onclick="setPartPeriod(\'' + p[0] + '\')">' + p[1] + '</button>').join('');
+  const byTech = new Map(); rows.forEach(r => { const t = plainText(r.technician || '').trim(); if (!t || t === '—') return; if (!byTech.has(t)) byTech.set(t, []); byTech.get(t).push(r); });
+  const techs = [...byTech.entries()].map(([name, rs]) => ({ name, top: partCounts(rs).slice(0, 3) })).filter(t => t.top.length).sort((a, b) => a.name.localeCompare(b.name));
+  el.innerHTML = '<div class="mini-chart-panel"><div class="mini-chart-title">Most Used Parts · ' + usDateText(range.from) + ' to ' + usDateText(range.to) + '</div>' + partBarsHtml(partCounts(rows).slice(0, 12), 'No parts recorded in this period') + '</div>'
+    + '<div class="mini-chart-panel"><div class="mini-chart-title">Top 3 Parts per Technician</div>' + (techs.length ? '<div class="part-techs">' + techs.map(t => '<div class="part-tech"><b>' + escapeHtml(t.name) + '</b>' + partBarsHtml(t.top, '') + '</div>').join('') + '</div>' : '<div class="empty-state compact">No parts recorded in this period</div>') + '</div>';
+}
+// Feedback from the floor (Isaac 2026-11-30). Stored as an internal ticket whose title starts with "Feedback:", so no database change is needed. Everyone sees their own with its status; admins see all and set the status.
+const FEEDBACK_PREFIX = 'Feedback: ';
+const FEEDBACK_STATUS = [['open', 'Received'], ['in_progress', 'Being worked on'], ['resolved', 'Done'], ['closed', 'Not planned']];
+async function openFeedback() {
+  document.getElementById('feedbackModal').classList.add('show');
+  await renderFeedbackList();
+}
+async function renderFeedbackList() {
+  const el = document.getElementById('fbList'); if (!el || !APP.session) return;
+  el.innerHTML = '<div style="font-size:12px;color:var(--muted)">Loading…</div>';
+  const admin = APP.session.role === 'admin';
+  let q = sb.from('tickets').select('ticket_id,title,details,status,created_by,created_at').like('title', FEEDBACK_PREFIX + '%');
+  if (!admin) q = q.eq('created_by', APP.session.user_id);
+  const { data, error } = await q.order('created_at', { ascending: false }).limit(100);
+  if (error) { el.innerHTML = '<div style="font-size:12px;color:var(--danger)">Could not load the list. Your new feedback can still be sent.</div>'; return; }
+  const label = s => (FEEDBACK_STATUS.find(x => x[0] === s) || [s, s])[1];
+  el.innerHTML = '<div class="fl">' + (admin ? 'All feedback' : 'Your feedback') + '</div>' + ((data || []).length ? data.map(t => '<div style="border-top:1px solid var(--border);padding:8px 0">'
+    + '<div style="font-size:13px;white-space:pre-wrap">' + escapeHtml(t.details || String(t.title || '').slice(FEEDBACK_PREFIX.length)) + '</div>'
+    + '<div style="display:flex;gap:8px;align-items:center;margin-top:4px;font-size:11px;color:var(--muted)">' + (admin ? escapeHtml(techIdToName(t.created_by) || '') + ' · ' : '') + usDateText(nyDateFromTs(t.created_at))
+    + (admin ? '<select class="fi" style="width:auto;padding:2px 6px;font-size:11px" onchange="setFeedbackStatus(\'' + jsAttr(t.ticket_id) + '\', this.value)">' + FEEDBACK_STATUS.map(x => '<option value="' + x[0] + '"' + (x[0] === t.status ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select>' : '<b>' + escapeHtml(label(t.status)) + '</b>') + '</div></div>').join('') : '<div style="font-size:12px;color:var(--muted);padding:6px 0">Nothing yet.</div>');
+}
+async function submitFeedback() {
+  if (!APP.session || APP.session.view_only) { toast('View-only accounts cannot send feedback'); return; }
+  const box = document.getElementById('fbText'), text = (box?.value || '').trim();
+  if (!text) { toast('Write your feedback first'); return; }
+  const btn = document.getElementById('fbSend'); if (btn.disabled) return; btn.disabled = true;
+  try {
+    const { error } = await sb.from('tickets').insert({ type: 'note', priority: 'normal', status: 'open', title: FEEDBACK_PREFIX + text.replace(/\s+/g, ' ').slice(0, 80), details: text, created_by: APP.session.user_id });
+    if (error) { toast(friendlyError(error, 'Could not send it')); return; }
+    box.value = ''; toast('Sent. You can follow its status here.');
+    await renderFeedbackList();
+  } finally { btn.disabled = false; }
+}
+async function setFeedbackStatus(ticketId, status) {
+  if (!APP.session || APP.session.role !== 'admin' || APP.session.view_only) return;
+  const { error } = await sb.from('tickets').update({ status, resolved_at: status === 'resolved' ? new Date().toISOString() : null, resolved_by: status === 'resolved' ? APP.session.user_id : null }).eq('ticket_id', ticketId);
+  if (error) toast(friendlyError(error, 'Could not save the status')); else toast('Status saved');
+}
 function setPt(btn) {
   btn.closest('.ptabs').querySelectorAll('.ptab').forEach(b => b.classList.remove('on'));
   btn.classList.add('on');
@@ -24972,9 +25151,18 @@ function shockUnitToggleHtml(idsCsv) {
   </div>`;
 }
 // Isaac 2026-11-18: the full-capacity shortcut buttons read 100% in percent mode and 100k in count mode, and fill 100% or 100,000 to match
-function refFullValue(rid) { return (document.getElementById('jso-' + rid)?.dataset.unit || '%') === '#' ? '100,000' : '100%'; }
+function refFullCount(rid, appType) { return (appTypeRatedCapacity(appType || document.getElementById('jt-' + rid)?.value) || 100000).toLocaleString('en-US'); }
+function refFullLabel(rid) { return Math.round((appTypeRatedCapacity(document.getElementById('jt-' + rid)?.value) || 100000) / 1000) + 'k'; }
+function refFullValue(rid) { return (document.getElementById('jso-' + rid)?.dataset.unit || '%') === '#' ? refFullCount(rid) : '100%'; }
+// App Type changed: a field that held the OLD type's full value gets the new one; anything else a person typed is left alone.
+function refFullRetype(rid, select) {
+  const before = refFullCount(rid, select.dataset.prevType || ''), now = refFullCount(rid, select.value);
+  if (select.dataset.prevType && before !== now) ['jso-', 'jref110-', 'jref1116-'].forEach(k => { const el = document.getElementById(k + rid); if (el && el.value.trim() === before) el.value = now; });
+  select.dataset.prevType = select.value;
+  refFullSync(rid);
+}
 function refFullSync(rid) {
-  const lbl = (document.getElementById('jso-' + rid)?.dataset.unit || '%') === '#' ? '100k' : '100%';
+  const lbl = (document.getElementById('jso-' + rid)?.dataset.unit || '%') === '#' ? refFullLabel(rid) : '100%';
   document.querySelectorAll('button[data-rid="' + rid + '"]').forEach(b => { b.textContent = lbl; });
 }
 function setShockUnit(btn, unit, idsCsv) {
@@ -24988,7 +25176,8 @@ function setShockUnit(btn, unit, idsCsv) {
     input.placeholder = unit === '%' ? 'e.g. 42%' : 'e.g. 340,000';
     // Isaac 2026-11-18: the automatic full-capacity value follows the unit (100% <-> 100,000); anything a person typed is left alone
     const cur = (input.value || '').trim();
-    if (unit === '#' && cur === '100%') input.value = '100,000'; else if (unit === '%' && cur === '100,000') input.value = '100%';
+    const rowId = id.replace(/^[a-z0-9]+-/, ''), full = refFullCount(rowId);
+    if (unit === '#' && cur === '100%') input.value = full; else if (unit === '%' && cur === full) input.value = '100%';
     if (id.indexOf('jso-') === 0) refFullSync(id.slice(4));
   });
 }
@@ -29236,7 +29425,7 @@ function renderLiveCharts() {
       'CHECKED/CLEANED': 'Checked/Cleaned', 'SCRAP': 'Scrap',
     };
     const shortLabel = w => WT_SHORT[w] || (w.charAt(0) + w.slice(1).toLowerCase());
-    const labels = entries.map(([w]) => shortLabel(w));
+    const labels = entries.map(([w, c]) => wtEmpty ? shortLabel(w) : shortLabel(w) + '  ' + c);
     const data = entries.map(([,c]) => c);
     // Validated categorical palette (validate_palette.js) -- the app's own
     // semantic tokens (navy/success/warning/danger/purple) FAILED
@@ -29255,7 +29444,7 @@ function renderLiveCharts() {
           responsive: true, maintainAspectRatio: false, cutout: '65%',
           plugins: {
             legend: { position: 'right', labels: { color: textColor, boxWidth: 9, boxHeight: 9, padding: 10, usePointStyle: true, pointStyle: 'rectRounded', font: { size: 12 } } },
-            tooltip: { callbacks: { label: ctx => wtEmpty ? ' Nothing recorded in this period' : ` ${ctx.label}: ${ctx.raw}` } }
+            tooltip: { callbacks: { label: ctx => wtEmpty ? ' Nothing recorded in this period' : ` ${ctx.label}` } }
           }
         }
       }));
@@ -29429,6 +29618,7 @@ async function renderKpiHistory() {
 }
 
 async function renderKpiDashboard() {
+  try { renderKpiParts(); } catch (e) {}
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const gridColor = isDark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.06)';
   const textColor = isDark ? '#9aa0b6' : '#596070';
