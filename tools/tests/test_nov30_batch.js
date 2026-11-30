@@ -39,7 +39,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const now = new Date().toISOString();
     APP.data.service = [job('P1', 'c', { work_completed_at: now, parts_replaced: 'electode-replaced, electrode, motor, o-ring' }), job('P2', 'c', { work_completed_at: now, parts_replaced: 'motor, Electrode-Housing, no-problem-found' }), job('P3', 'c', { work_completed_at: now, parts_replaced: 'motor', voided: true })];
     o.parts = partCounts(partRows(APP.data.service, '2000-01-01', '2999-01-01')).map(x => x.name + ':' + x.n).join(',');
-    renderLiveParts(); o.livePanel = document.getElementById('liveParts').textContent; renderKpiParts(); o.kpiPanel = document.getElementById('kpiPartsBody').textContent; o.periodTabs = document.querySelectorAll('#kpiPartsTabs .ptab').length;
+    renderLiveParts(); o.livePanel = document.getElementById('liveParts').textContent; renderKpiParts(); o.kpiPanel = document.getElementById('kpiPartsBody').textContent; o.periodTabs = document.querySelectorAll('#kpiPeriodTabs .ptab').length;
     o.periods = ['lastmonth', 'lastquarter', 'ytd', 'year', 'weeks12'].map(k => { const p = partPeriod(k, '2026-02-15'); return p.from + '..' + p.to; });
     // full shot count follows the App Type
     const sel = document.createElement('select'); sel.id = 'jt-Q'; sel.innerHTML = ['100 APP', '200 S APP', '350 S APP', '500 S APP', '1 MIL S APP'].map(x => '<option>' + x + '</option>').join(''); document.body.appendChild(sel);

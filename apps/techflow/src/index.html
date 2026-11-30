@@ -4518,7 +4518,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           </div>
           <div class="panel pp">
             <div class="p-title" style="margin-bottom:4px">Check-In</div>
-            <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Scan or type applicator serial → auto-lookup SWID, clinic, doctor + email</div>
+            <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Scan or type the serial and the clinic details fill in</div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
               <div class="fg" style="margin:0"><label class="fl">Applicator Serial *</label><input class="fi" id="mwCiSn" placeholder="OP155XXXXXXX" oninput="autoLookupSwidMyWork()">
                 <!-- Client-requested (2026-09-03 call): same bypass as the
@@ -4680,7 +4680,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
       <!-- ADMIN PANEL -->
       <div class="view" id="view-admin">
         <div class="pg-hd">
-          <div><div class="pg-title" id="adminPanelTitle">Admin Panel</div><div class="pg-sub" id="adminPanelSub">Control station — Check-In · Final QC · Activity Feed</div></div>
+          <div><div class="pg-title" id="adminPanelTitle">Admin Panel</div><div class="pg-sub" id="adminPanelSub">Check-in, Final QC and recent activity</div></div>
           <div style="display:flex;gap:8px" id="adminExportBtnWrap"><button class="secondary-action" onclick="exportCSV()">↓ Export</button></div>
         </div>
 
@@ -4711,7 +4711,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
         <div class="panel" style="margin-bottom:11px" id="adminCheckInPanel">
           <div class="p-hd">
             <span class="p-title">Check-In · Taylor</span>
-            <span class="p-meta">Scan or type applicator serial → auto-lookup SWID, clinic, doctor + email</span>
+            <span class="p-meta">Scan or type the serial and the clinic details fill in</span>
           </div>
           <div class="pp">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-bottom:10px">
@@ -4984,7 +4984,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
            bucketed by period instead of today/this-week. -->
       <div class="view" id="view-kpihistory">
         <div class="pg-hd" style="margin-bottom:14px">
-          <div><div class="pg-title">KPI History</div><div class="pg-sub">Real aggregation from the same timestamps Live Room uses — click a row to drill into its sub-periods.</div></div>
+          <div><div class="pg-title">KPI History</div><div class="pg-sub">Click a row to see the shorter periods inside it.</div></div>
           <div class="ptabs" id="kpiHistoryBucketTabs">
             <button class="ptab" onclick="setKpiHistoryBucket(this,'quarter')">Quarter</button>
             <button class="ptab on" onclick="setKpiHistoryBucket(this,'month')">Month</button>
@@ -5006,27 +5006,24 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
 
       <div class="view" id="view-kpidash">
         <div class="pg-hd" style="margin-bottom:14px">
-          <div><div class="pg-title">KPI Dashboard</div><div class="pg-sub">Real Supabase aggregation — no simulated data. Sparse charts reflect real, low current volume, not a bug.</div></div>
+          <div><div class="pg-title">KPI Dashboard</div></div>
+          <div class="ptabs" id="kpiPeriodTabs"></div>
         </div>
 
         <!-- 1. Production Throughput & Part Drivers -->
         <div class="panel" style="margin-bottom:14px">
-          <div class="p-hd"><span class="p-title">Production Throughput &amp; Part Drivers</span></div>
+          <div class="p-hd"><span class="p-title">Production Throughput</span></div>
           <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px">
             <div class="mini-chart-panel">
-              <div class="mini-chart-title">Weekly Throughput by Work Type · Last 8 Weeks (by ship date)</div>
+              <div class="mini-chart-title" id="kpiTtlThroughput">Units Shipped per Week by Work Type · Last 8 Weeks</div>
               <div class="chart-with-aside">
                 <div class="chart-container" style="height:240px"><canvas id="kpiThroughputChart"></canvas></div>
                 <aside class="chart-aside" id="kpiThroughputSummary"></aside>
               </div>
             </div>
             <div class="kpi-3col">
-              <div class="mini-chart-panel">
-                <div class="mini-chart-title">Top Repair / Part Drivers · Last 12 Weeks</div>
-                <div class="chart-container" style="height:260px"><canvas id="kpiTopDriversChart"></canvas></div>
-              </div>
-              <div class="mini-chart-panel">
-                <div class="mini-chart-title">Weekly Trend · Top 3 Drivers</div>
+              <div class="mini-chart-panel" style="grid-column:1 / -1">
+                <div class="mini-chart-title" id="kpiTtlTrend">Top 3 Parts by Week · Past 12 Weeks</div>
                 <div class="chart-container" style="height:260px"><canvas id="kpiDriverTrendChart"></canvas></div>
               </div>
             </div>
@@ -5034,7 +5031,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
         </div>
 
         <div class="panel" style="margin-bottom:14px">
-          <div class="p-hd"><span class="p-title">Parts</span><div class="ptabs" id="kpiPartsTabs"></div></div>
+          <div class="p-hd"><span class="p-title">Parts</span></div>
           <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px" id="kpiPartsBody"></div>
         </div>
 
@@ -5073,7 +5070,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
                 </div>
               </div>
               <div class="mini-chart-panel" style="grid-column:span 1">
-                <div class="mini-chart-title">Daily Units Tested · Last 14 Days</div>
+                <div class="mini-chart-title" id="kpiTtlTested">Units Tested per Day · Last 14 Days</div>
                 <div class="chart-container" style="height:140px"><canvas id="kpiUnitsTestedChart"></canvas></div>
               </div>
             </div>
@@ -5096,7 +5093,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
                 <div class="kpi-body">
                   <div class="kpi-lbl">Average Turn Around Time Per Customer</div>
                   <div class="kpi-val" id="kpiAvgTurnaround">—</div>
-                  <div class="kpi-d" id="kpiAvgTurnaroundSub">dock-in → ship, last 90 days</div>
+                  <div class="kpi-d" id="kpiAvgTurnaroundSub">days from arrival to shipping, last 90 days</div>
                 </div>
               </div>
             </div>
@@ -5185,7 +5182,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
       <!-- BILLING LOG -->
       <div class="view" id="view-billing">
         <div class="pg-hd">
-          <div><div class="pg-title">Billing Log</div><div class="pg-sub">Auto-populated on Final QC Pass · Leithan adds shipping + tracking</div></div>
+          <div><div class="pg-title">Billing Log</div><div class="pg-sub">Billing lines, shipping and tracking</div></div>
           <div style="display:flex;gap:8px;align-items:center">
             
             <!-- Client-requested (2026-09-10, Isaac): date range can filter
@@ -5228,7 +5225,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
              session already did by hand for the 9/4 "only 9 records"
              question, now a real on-screen answer. -->
         <div class="panel" style="margin-bottom:11px">
-          <div class="p-hd"><span class="p-title">Billing Export Diagnostics</span><span class="p-meta">pick a date to see the full pipeline</span></div>
+          <div class="p-hd"><span class="p-title">Billing Export Check</span><span class="p-meta">pick a date to see that day’s numbers</span></div>
           <div style="padding:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             <input type="date" id="billingDiagDate" class="fi" style="width:150px" onchange="loadBillingDiagnostics()">
           </div>
@@ -5282,7 +5279,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
       <!-- RECHARGE SHEET -->
       <div class="view" id="view-recharge">
         <div class="pg-hd">
-          <div><div class="pg-title">Recharge Sheet</div><div class="pg-sub">MTS_OW100_WIP_E_006 · V.07 · 1:1 filled PDF, generated from the real form template</div></div>
+          <div><div class="pg-title">Recharge Sheet</div><div class="pg-sub">Fill in and download the official recharge sheet · form MTS_OW100_WIP_E_006 V.07</div></div>
         </div>
 
         <!-- 1. Customer -->
@@ -5506,7 +5503,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
       <!-- REPAIR / MTS FORM -->
       <div class="view" id="view-repair">
         <div class="pg-hd">
-          <div><div class="pg-title">Repair &amp; MTS Log</div><div class="pg-sub">Distributor Complaint Form · Replaces Excel fill → Drive upload workflow</div></div>
+          <div><div class="pg-title">Repair &amp; MTS Log</div><div class="pg-sub">Distributor complaint form</div></div>
           <div style="display:flex;gap:8px;align-items:center">
             <span class="dhr-tag"><span class="si" data-icon="scale"></span> DHR Required</span>
             <button class="btn-g" onclick="closeRepairForm()" id="rfBackBtn" style="display:none">← All Forms</button>
@@ -5769,7 +5766,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
               <div class="pg-title">Tickets</div>
               <span class="compliance-impact-tag"><span class="si" data-icon="alertTriangle"></span> DEVIATION = COMPLIANCE RECORD</span>
             </div>
-            <div class="pg-sub">Incidents · Complaints · Deviations · Follow-ups · Internal notes — Deviation tickets trigger DHR documentation</div>
+            <div class="pg-sub">Incidents, complaints, deviations, follow-ups and internal notes</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center">
             <button class="primary-action" onclick="openNewTicket()">+ New Ticket</button>
@@ -5886,7 +5883,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
             <button class="close-btn" onclick="closeModal('voidModal')">✕</button>
           </div>
           <div class="modal-body">
-            <div class="alert-strip" id="voidStrip">This action voids the record. It stays in the database for audit purposes but is excluded from all reporting and KPIs.</div>
+            <div class="alert-strip" id="voidStrip">This action voids the record. It stays on record for audits and is left out of all reports and KPIs.</div>
             <div style="background:var(--panel);border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-bottom:14px;font-size:11px">
               <div style="font-family:var(--mono);font-size:11px;color:var(--blue);font-weight:500;margin-bottom:2px" id="voidRecordId">—</div>
               <div style="font-size:13px;font-weight:500" id="voidRecordDesc">—</div>
@@ -6043,7 +6040,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           <div class="modal-body">
             <input type="hidden" id="wdRequestId">
             <div id="wdDesc" style="font-weight:600;margin-bottom:10px"></div>
-            <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:12px">Both choices void this waiting record. It stays in the database and the Audit Log, and you will be asked for a reason and a note on the next step.</div>
+            <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:12px">Both choices void this waiting record. It stays on record and in the Audit Log, and you will be asked for a reason and a note on the next step.</div>
             <button class="btn-g" style="width:100%;margin-bottom:8px;text-align:left;padding:10px 12px" onclick="waitDeleteChoose(false)"><b>Remove from Waiting on Replacements only</b><br><span style="font-size:11px;color:var(--muted)">Anything on the Important Spreadsheet for this serial stays.</span></button>
             <button class="btn-g" style="width:100%;text-align:left;padding:10px 12px" onclick="waitDeleteChoose(true)"><b>Remove and also clear it from the Important Spreadsheet</b><br><span style="font-size:11px;color:var(--muted)">Also marks this serial's open Important Spreadsheet entries as handled.</span></button>
             <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px" id="wdLinkBox"><div style="font-weight:600;font-size:12px;margin-bottom:6px">Already replaced? Link it instead of voiding</div><select class="fi" id="wdLinkTo" style="width:100%;margin-bottom:6px"></select><button class="btn-p" style="width:100%;margin:0" onclick="waitLinkToReplacement()">Link to the replacement (nothing is voided)</button></div>
@@ -6271,7 +6268,7 @@ table:has(#mwImpSpreadHistoryBody) th:nth-child(1) { width: 18%; } table:has(#mw
           <div id="replacementsQuar" style="overflow-x:auto"></div>
         </div>
         <div class="panel" style="margin-top:16px">
-          <div class="p-hd"><span class="p-title">Switches</span><span class="p-meta">read-only here; each is changed with one line in the database</span></div>
+          <div class="p-hd"><span class="p-title">Switches</span><span class="p-meta">read only</span></div>
           <div id="replacementsSwitches" style="padding:12px;font-size:13px"></div>
         </div>
         <div class="panel" style="margin-top:16px">
@@ -10931,6 +10928,10 @@ async function refreshWorkTypesAndParts() {
     sb.from('repair_parts').select('name,part_group,color').eq('active', true).order('name'),
   ]);
   let parts = partsRes.data;
+  // "Track" needs the column from migration 100; until it is run the buttons and the dashboard card stay hidden.
+  const tracked = await sb.from('repair_parts').select('name').eq('tracked', true);
+  APP.trackedPartsReady = !tracked.error;
+  APP.data.trackedParts = new Set(((!tracked.error && tracked.data) || []).map(t => t.name));
   if (partsRes.error) { const plain = await sb.from('repair_parts').select('name').eq('active', true).order('name'); parts = plain.data; }   // part_group/color do not exist yet (migration 92)
   APP.data.workTypes = (types||[]).map(t=>t.name).filter(n => String(n).toUpperCase() !== 'RETURN TO STOCK' || canDoReturnToStock());
   APP.data.repairParts = (parts||[]).map(p=>p.name);
@@ -11301,7 +11302,7 @@ function toggleTabAccessPanel() {
 }
 function renderTabAccessPanel() {
   const p = document.getElementById('tabAccessPanel'); if (!p || p.style.display === 'none') return;
-  if (!tabAccessReady()) { p.innerHTML = '<div class="pp" style="font-size:13px;color:var(--muted)">Tab access is not switched on yet. It needs one database step first (migration 86).</div>'; return; }
+  if (!tabAccessReady()) { p.innerHTML = '<div class="pp" style="font-size:13px;color:var(--muted)">Tab access is not switched on yet.</div>'; return; }
   const manage = isTabAccessManager(), cat = tabCatalog(), users = (APP.data.users || []).filter(u => u.active);
   const roleName = (r) => r === 'admin' ? 'Admin' : r === 'billing' ? 'Billing / Final QC' : r === 'cs' ? 'Customer Service' : 'Technician';
   const changed = users.filter(tabDraftChanged).length;
@@ -11812,7 +11813,7 @@ async function renderReplacements() {
   if (err) {
     const pending = replNotApplied(err);
     notice.innerHTML = '<div class="panel pp" style="margin-bottom:16px">' + (pending
-      ? '<b>Not switched on in the database yet.</b> This screen reads tables that the database change (migration 83) creates. Once it has been applied this fills in by itself.'
+      ? '<b>Not switched on yet.</b> This screen reads tables that the database change (migration 83) creates. Once it has been applied this fills in by itself.'
       : '<b>Could not load.</b> ' + escapeHtml(err.message || 'Unknown error')) + '</div>';
     list.innerHTML = ''; stockList.innerHTML = ''; transitList.innerHTML = '';
     ['replacementsMeta', 'replacementsStockMeta', 'replacementsTransitMeta'].forEach(i => { document.getElementById(i).textContent = ''; });
@@ -11853,7 +11854,7 @@ async function replacementsTimeline() {
   const sn = (document.getElementById('replacementsSerial').value || '').trim();
   if (!sn) { box.innerHTML = ''; return; }
   const { data, error } = await sb.rpc('serial_timeline', { p_sn: sn });
-  if (error) { box.innerHTML = '<div style="padding:12px">' + (replNotApplied(error) ? 'Not switched on in the database yet.' : escapeHtml(error.message || 'Could not load.')) + '</div>'; return; }
+  if (error) { box.innerHTML = '<div style="padding:12px">' + (replNotApplied(error) ? 'Not switched on yet.' : escapeHtml(error.message || 'Could not load.')) + '</div>'; return; }
   box.innerHTML = (data && data.length) ? '<table class="tbl"><thead><tr><th>When</th><th>What happened</th><th>Where</th><th>Clinic</th><th>Why</th></tr></thead><tbody>'
     + data.map(e => '<tr' + (e.is_corrected ? ' style="opacity:.55;text-decoration:line-through"' : '') + '><td>' + escapeHtml(replDate(e.occurred_at)) + '</td>'
       + '<td>' + escapeHtml(String(e.event_type || '').replace(/_/g, ' ').toLowerCase()) + (e.is_corrected ? ' (corrected)' : '') + (e.legacy_source ? ' (imported)' : '') + '</td>'
@@ -11869,7 +11870,7 @@ async function replClinicLedger() {
   const name = (document.getElementById('replacementsClinic').value || '').trim();
   if (!name) { box.innerHTML = ''; meta.textContent = ''; return; }
   const { data, error } = await sb.rpc('client_ledger', { p_clinic: name });
-  if (error) { box.innerHTML = '<div style="padding:12px">' + (replNotApplied(error) ? 'Not switched on in the database yet.' : escapeHtml(error.message || 'Could not load.')) + '</div>'; meta.textContent = ''; return; }
+  if (error) { box.innerHTML = '<div style="padding:12px">' + (replNotApplied(error) ? 'Not switched on yet.' : escapeHtml(error.message || 'Could not load.')) + '</div>'; meta.textContent = ''; return; }
   meta.textContent = (data || []).length + ' event' + ((data || []).length === 1 ? '' : 's') + ', by the date each happened';
   box.innerHTML = (data && data.length) ? '<table class="tbl"><thead><tr><th>Event date</th><th>Direction</th><th>Activity</th><th>Serial</th><th>Case</th><th>Job</th><th>Status</th></tr></thead><tbody>'
     + data.map(e => '<tr' + (e.event_status === 'corrected' ? ' style="opacity:.55;text-decoration:line-through"' : '') + '><td>' + escapeHtml(replDate(e.occurred_at)) + '</td>'
@@ -20156,7 +20157,7 @@ function renderCheckedInTriage() {
   if (!body) return;
 
   if (!rows.length) {
-    body.innerHTML = '<div class="empty-state compact">Nothing waiting — synced units will appear here</div>';
+    body.innerHTML = '<div class="empty-state compact">Nothing waiting. Units appear here when they are ready.</div>';
     return;
   }
 
@@ -21297,7 +21298,7 @@ async function renderAdmin() {
     if (el) el.style.display = isFullAdmin ? '' : 'none';
   });
   document.getElementById('adminPanelTitle').textContent = isFullAdmin ? 'Admin Panel' : (isPerry ? 'Awaiting Shipping · Box & Ship' : 'Final QC Queue');
-  document.getElementById('adminPanelSub').textContent = isFullAdmin ? 'Control station — Check-In · Final QC · Activity Feed' : (isPerry ? 'Stage shipments, add tracking' : 'Pre-ship review + billing trigger');
+  document.getElementById('adminPanelSub').textContent = isFullAdmin ? 'Check-in, Final QC and recent activity' : (isPerry ? 'Stage shipments, add tracking' : 'Pre-ship review + billing trigger');
   if (isFullAdmin) { renderAdminTechViewPicker(); renderAdminTechViewJobs(); }
 
   const finalQcPanelEl = document.getElementById('finalQcPanel');
@@ -21942,8 +21943,8 @@ async function logClinicReplacedStock(result, prefix) {
     } catch (mergeThrown) { /* a failed look-up must never stop the normal insert below */ }
     // The clinic that got the replacement (Isaac 2026-11-02) is its own column (migration 90). Until that exists the row is saved without it, so the check-in never fails.
     let { error } = await sb.from('clinic_replaced_stock').insert(info.clinic ? Object.assign({ replaced_clinic: info.clinic }, row) : row);
-    if (error && info.clinic) { ({ error } = await sb.from('clinic_replaced_stock').insert(row)); if (!error && !logClinicReplacedStock.told) { logClinicReplacedStock.told = true; toast('Checked in. The clinic name was not saved yet (needs migration 90).'); } }
-    if (error) toast('Checked in. The Awaiting Original Return list is not set up yet (needs migration 87), so that answer was not saved.');
+    if (error && info.clinic) { ({ error } = await sb.from('clinic_replaced_stock').insert(row)); if (!error && !logClinicReplacedStock.told) { logClinicReplacedStock.told = true; toast('Checked in. The clinic name could not be saved yet. Tell an admin.'); } }
+    if (error) toast('Checked in. The Awaiting Original Return list is not switched on yet, so that answer was not saved.');
   } catch (e) { /* never break a check-in */ }
 }
 // Return to Stock: units Taylor checked in to TRT Stock wait here for the provider sheet, then the blue button bills them (Isaac 2026-11-02).
@@ -22215,7 +22216,7 @@ async function renderReplacedStockTab() {
   const q = (document.getElementById('replacedStockSearch')?.value || '').trim().toLowerCase();
   const { data, error } = await sb.from('clinic_replaced_stock').select('*').order('created_at', { ascending: false }).limit(1000);
   const countEl = document.getElementById('replacedStockCount');
-  if (error) { replacedStockRows = []; body.innerHTML = '<tr><td colspan="6" class="empty-state compact">This list needs one database step (migration 87) before it can show anything.</td></tr>'; if (countEl) countEl.textContent = '—'; return; }
+  if (error) { replacedStockRows = []; body.innerHTML = '<tr><td colspan="6" class="empty-state compact">This list is not switched on yet.</td></tr>'; if (countEl) countEl.textContent = '—'; return; }
   replacedStockRows = data || [];
   const rq = rtsSearchQ();
   const rows = waitingOriginalRows(replacedStockRows).concat(replacedStockRows).filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q))).filter(r => !rq || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => String(v || '').toLowerCase().includes(rq)));
@@ -24185,7 +24186,7 @@ function openHighlightPicker(ev, key) {
   const d = document.createElement('div'); d.id = 'hlPicker'; d.style.cssText = 'position:fixed;z-index:960;left:' + Math.max(8, Math.min(window.innerWidth - 220, b.left - 150)) + 'px;top:' + (b.bottom + 6) + 'px;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow-lg);padding:8px 10px;display:flex;align-items:center;gap:8px';
   d.innerHTML = Object.keys(HL_COLORS).map(c => '<button type="button" title="' + c + '" aria-label="' + c + '" onclick="setRowHighlight(\'' + jsAttr(key) + '\',\'' + c + '\')" style="width:22px;height:22px;border-radius:50%;border:2px solid var(--border);background:' + HL_COLORS[c].replace(/[\d.]+\)$/, '.85)') + ';cursor:pointer;padding:0"></button>').join('')
     + '<button type="button" class="tb-btn" style="padding:3px 8px;font-size:11px" onclick="setRowHighlight(\'' + jsAttr(key) + '\',\'\')">Clear</button>'
-    + (APP.data.hlShared === false ? '<span style="font-size:10.5px;color:var(--muted);max-width:130px">Saved on this computer only until the database step is done</span>' : '');
+    + (APP.data.hlShared === false ? '<span style="font-size:10.5px;color:var(--muted);max-width:130px">Saved on this computer only for now</span>' : '');
   document.body.appendChild(d);
   setTimeout(() => document.addEventListener('click', function off(e) { if (!d.contains(e.target)) { d.remove(); document.removeEventListener('click', off); } }), 0);
 }
@@ -24662,7 +24663,7 @@ function partGroupOf(tag) {
 function partColorOf(tag) { const c = ((APP.data.partMeta || {})[tag] || {}).color || ''; return PART_COLORS.includes(c) ? c : ''; }
 async function savePartMeta(name, patch) {
   const { error } = await sb.from('repair_parts').update(patch).eq('name', name);
-  if (error) { toast((error.code === '42703' || /part_group|color/.test(error.message || '')) ? 'Groups and colours need one database step first (migration 92). Nothing was changed.' : friendlyError(error, 'Could not save')); return false; }
+  if (error) { toast((error.code === '42703' || /part_group|color/.test(error.message || '')) ? 'Groups and colours are not switched on yet. Nothing was changed.' : friendlyError(error, 'Could not save')); return false; }
   APP.data.partMeta = APP.data.partMeta || {}; const m = APP.data.partMeta[name] = APP.data.partMeta[name] || {};
   if (patch.part_group !== undefined) m.group = patch.part_group || ''; if (patch.color !== undefined) m.color = patch.color || '';
   return true;
@@ -24685,10 +24686,33 @@ function togglePartColorPicker(name, btn) {
 document.addEventListener('click', (e) => { const p = document.getElementById('partColorPop'); if (!p) return; if (p.contains(e.target) || (e.target.closest && e.target.closest('[title="Pick a colour"]'))) return; closePartColorPopup(); });
 function partDragStart(ev, name) { try { ev.dataTransfer.setData('text/plain', name); ev.dataTransfer.effectAllowed = 'move'; } catch (e) {} }
 function partDrop(ev, group) { ev.preventDefault(); let name = ''; try { name = ev.dataTransfer.getData('text/plain'); } catch (e) {} if (name) setPartGroup(name, group); }
+function partTrackButtonHtml(t) {
+  if (!APP.trackedPartsReady) return '';
+  const on = (APP.data.trackedParts || new Set()).has(t);
+  return '<button type="button" data-name="' + escapeHtml(t) + '" onclick="event.stopPropagation();togglePartTracked(this.dataset.name)" title="' + (on ? 'Stop tracking on the KPI Dashboard' : 'Track on the KPI Dashboard') + '" style="border:1px solid currentColor;border-radius:9px;background:' + (on ? 'rgba(255,255,255,.25)' : 'transparent') + ';color:inherit;font:inherit;font-size:10px;padding:0 6px;cursor:pointer">' + (on ? 'Tracking ✓' : 'Track') + '</button>';
+}
+async function togglePartTracked(name) {
+  if (!APP.session || APP.session.role !== 'admin' || APP.session.view_only) { toast('Only an admin can change this'); return; }
+  const set = APP.data.trackedParts || new Set(), next = !set.has(name);
+  const { data, error } = await sb.from('repair_parts').update({ tracked: next }).eq('name', name).select('name');
+  if (error || !data || !data.length) { toast(error ? friendlyError(error, 'Could not save') : 'Could not save that part'); return; }
+  if (next) set.add(name); else set.delete(name);
+  APP.data.trackedParts = set;
+  logAudit('system', next ? 'Part tracking started' : 'Part tracking stopped', name);
+  toast(next ? name + ' is now tracked on the KPI Dashboard' : name + ' is no longer tracked');
+  renderWorkTypesAndPartsAdmin();
+}
+// A tracked part is counted even if it is one the other charts leave out: someone asked to watch it.
+function trackedPartStats(rows) {
+  return [...(APP.data.trackedParts || [])].sort().map(name => {
+    const k = name.trim().toLowerCase();
+    return { name, n: rows.filter(r => String(r.parts_replaced || '').split(',').some(t => plainText(t).trim().toLowerCase() === k)).length };
+  });
+}
 function partChipAdminHtml(t) {
   const col = partColorOf(t), n = escapeHtml(t);
   const picker = false ? '<span style="display:inline-flex;gap:4px;margin-left:2px">' + PART_COLORS.map(c => '<button type="button" title="Use this colour" data-name="' + n + '" data-color="' + c + '" onclick="setPartColor(this.dataset.name, this.dataset.color)" style="width:16px;height:16px;border-radius:50%;background:' + c + ';border:1px solid #0003;padding:0;cursor:pointer"></button>').join('') + '<button type="button" data-name="' + n + '" data-color="" onclick="setPartColor(this.dataset.name, this.dataset.color)" style="font-size:10px;padding:0 4px;border:1px solid currentColor;border-radius:8px;background:none;color:inherit;cursor:pointer">none</button></span>' : '';
-  return '<span class="hf-btn on" draggable="true" data-name="' + n + '" ondragstart="partDragStart(event, this.dataset.name)" style="display:inline-flex;align-items:center;gap:6px;cursor:grab;' + (col ? 'background:' + col + ';border-color:' + col + ';color:#fff;' : '') + '">' + n + '<button type="button" title="Pick a colour" data-name="' + n + '" onclick="togglePartColorPicker(this.dataset.name, this)" style="width:18px;height:18px;flex:none;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35);background:' + (col || 'conic-gradient(#e11d48,#f59e0b,#22c55e,#06b6d4,#6366f1,#d946ef,#e11d48)') + ';padding:0;cursor:pointer"></button><button type="button" title="Remove" data-name="' + n + '" onclick="removeRepairPartUi(this.dataset.name)" style="background:none;border:none;color:inherit;cursor:pointer;font-weight:700;padding:0;font-size:13px">✕</button>' + picker + '</span>';
+  return '<span class="hf-btn on" draggable="true" data-name="' + n + '" ondragstart="partDragStart(event, this.dataset.name)" style="display:inline-flex;align-items:center;gap:6px;cursor:grab;' + (col ? 'background:' + col + ';border-color:' + col + ';color:#fff;' : '') + '">' + n + '<button type="button" title="Pick a colour" data-name="' + n + '" onclick="togglePartColorPicker(this.dataset.name, this)" style="width:18px;height:18px;flex:none;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35);background:' + (col || 'conic-gradient(#e11d48,#f59e0b,#22c55e,#06b6d4,#6366f1,#d946ef,#e11d48)') + ';padding:0;cursor:pointer"></button><button type="button" title="Remove" data-name="' + n + '" onclick="removeRepairPartUi(this.dataset.name)" style="background:none;border:none;color:inherit;cursor:pointer;font-weight:700;padding:0;font-size:13px">✕</button>' + picker + '' + partTrackButtonHtml(t) + '</span>';
 }
 async function addWorkTypeUi() {
   const input = document.getElementById('newWorkTypeInput');
@@ -24933,7 +24957,7 @@ async function renderViewersList() {
   const box = document.getElementById('vwList');
   if (!box) return;
   const { data, error } = await sb.from('external_viewers').select('email,user_id,active,created_at').order('created_at');
-  if (error) { box.innerHTML = '<div style="font-size:12px;color:var(--text2)">View-only accounts are not switched on in the database yet.</div>'; return; }
+  if (error) { box.innerHTML = '<div style="font-size:12px;color:var(--text2)">View-only accounts are not switched on yet.</div>'; return; }
   if (!data.length) { box.innerHTML = '<div style="font-size:12px;color:var(--text2)">No view-only accounts yet.</div>'; return; }
   const { data: us } = await sb.from('users').select('user_id,name,role').in('user_id', data.map(v => v.user_id));
   const byId = {}; (us || []).forEach(u => { byId[u.user_id] = u; });
@@ -25052,8 +25076,8 @@ function partCounts(rows) {
 }
 function partBarsHtml(list, empty) {
   if (!list.length) return '<div class="empty-state compact">' + empty + '</div>';
-  const top = list[0].n;
-  return '<div class="part-bars">' + list.map(x => '<div class="part-bar"><span class="part-bar-name" title="' + escapeHtml(x.name) + '">' + escapeHtml(x.name) + '</span><span class="part-bar-track"><span style="width:' + Math.max(3, Math.round(x.n / top * 100)) + '%"></span></span><b class="part-bar-n">' + x.n + '</b></div>').join('') + '</div>';
+  const top = Math.max(1, list[0].n);
+  return '<div class="part-bars">' + list.map(x => '<div class="part-bar"><span class="part-bar-name" title="' + escapeHtml(x.name) + '">' + escapeHtml(x.name) + '</span><span class="part-bar-track"><span style="width:' + (x.n ? Math.max(3, Math.round(x.n / top * 100)) : 0) + '%"></span></span><b class="part-bar-n">' + x.n + '</b></div>').join('') + '</div>';
 }
 function renderLiveParts() {
   const el = document.getElementById('liveParts'); if (!el) return;
@@ -25070,15 +25094,58 @@ function partPeriod(key, todayStr) {
   if (key === 'year') return { from: iso(y - 1, m, +today.slice(8, 10) + 1), to: today };
   return { from: iso(y, m, +today.slice(8, 10) - 83), to: today };
 }
-function setPartPeriod(key) { APP.ui.partPeriod = key; renderKpiParts(); }
+function setPartPeriod(key) { APP.ui.partPeriod = key; renderKpiParts(); renderKpiDashboard(); }
+function kpiPeriodKey() { return APP.ui.partPeriod || 'weeks12'; }
+function kpiPeriodName(key) { return (PART_PERIODS.find(p => p[0] === key) || PART_PERIODS[0])[1]; }
+function renderKpiPeriodTabs() {
+  const el = document.getElementById('kpiPeriodTabs'); if (!el) return;
+  el.innerHTML = PART_PERIODS.map(p => '<button class="ptab' + (p[0] === kpiPeriodKey() ? ' on' : '') + '" onclick="setPartPeriod(\'' + p[0] + '\')">' + (p[0] === 'weeks12' ? 'Current' : p[1]) + '</button>').join('');
+}
+function weekStartOf(day) { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); }
+// The dashboard's charts for a past period, worked out from the job records and Final QC results (the stored database summaries can only look back from today).
+// qc = Final QC results {request_id, result, fail_category, performed_at}; snaps = daily backlog counts. Voided jobs are left out. Days are US Eastern; weeks start Monday.
+function kpiPeriodData(range, svc, qc, snaps, bucket) {
+  const inR = d => !!d && d >= range.from && d <= range.to;
+  const days = Math.round((new Date(range.to) - new Date(range.from)) / 86400000) + 1;
+  const dead = new Set((svc || []).filter(r => r.voided || r.status === 'Voided').map(r => r.request_id));
+  const add = (m, k, n) => m.set(k, (m.get(k) || 0) + (n === undefined ? 1 : n));
+  const tp = new Map(); (svc || []).forEach(r => { if (dead.has(r.request_id) || !r.sent_out_at_raw) return; const d = nyDateFromTs(r.sent_out_at_raw); if (inR(d)) add(tp, weekStartOf(d) + '|' + (r.work_done || 'UNSPECIFIED')); });
+  const throughput = [...tp.entries()].map(([k, n]) => ({ week_start: k.split('|')[0], work_done: k.slice(11), unit_count: n }));
+  const events = (qc || []).filter(e => !dead.has(e.request_id)).slice().sort((a, z) => String(a.performed_at).localeCompare(String(z.performed_at)));
+  const first = new Map(); events.forEach(e => { if (!first.has(e.request_id)) first.set(e.request_id, e); });
+  const fpyBucket = (bucket === 'week' || days > 45) ? 'week' : 'day', fm = new Map();
+  first.forEach(e => { const d = nyDateFromTs(e.performed_at); if (!inR(d)) return; const k = fpyBucket === 'week' ? weekStartOf(d) : d; const v = fm.get(k) || { period_start: k, passed: 0, total: 0 }; v.total++; if (e.result === 'pass') v.passed++; fm.set(k, v); });
+  const fails = { functional: 0, cosmetic: 0 }, tested = new Map();
+  events.forEach(e => { const d = nyDateFromTs(e.performed_at); if (!inR(d)) return; if (e.result === 'fail' && fails[e.fail_category] !== undefined) fails[e.fail_category]++; add(tested, days <= 31 ? d : weekStartOf(d)); });
+  const snapRows = (snaps || []).filter(s => inR(s.snapshot_date)).sort((a, z) => a.snapshot_date.localeCompare(z.snapshot_date));
+  const lastSnap = new Map(); snapRows.forEach(s => lastSnap.set(weekStartOf(s.snapshot_date), s.backlog_count));
+  const shipped = new Map(); throughput.forEach(t => add(shipped, t.week_start, t.unit_count));
+  const weeks = [...new Set([...lastSnap.keys(), ...shipped.keys()])].sort();
+  return {
+    days, fpyBucket, throughput, fails,
+    fpy: [...fm.values()].sort((a, z) => a.period_start.localeCompare(z.period_start)),
+    tested: [...tested.entries()].sort().map(([d, n]) => ({ test_date: d, unit_count: n })),
+    testedByWeek: days > 31,
+    snaps: snapRows,
+    backlogVsThroughput: weeks.map(w => ({ week_start: w, backlog: lastSnap.has(w) ? lastSnap.get(w) : null, shipped: shipped.get(w) || 0 })),
+    turnaround: (svc || []).filter(r => !dead.has(r.request_id) && r.status === 'Shipped' && r.date && inR(r.shipped_date)).map(r => (new Date(r.shipped_date) - new Date(r.date)) / 86400000).filter(d => d >= 0),
+  };
+}
+// Weekly use of the three most used parts in the period (the electrode left out).
+function partTrend(svc, range) {
+  const rows = partRows(svc, range.from, range.to), top = partCounts(rows).slice(0, 3).map(x => x.name), out = new Map();
+  rows.forEach(r => { const w = weekStartOf(nyDateFromTs(r.work_completed_at || r.sent_to_mts_at)); partTagsOf(r).forEach(t => { const name = top.find(n => n.toLowerCase() === t.toLowerCase()); if (name) out.set(w + '|' + name, (out.get(w + '|' + name) || 0) + 1); }); });
+  return { top, weeks: [...new Set([...out.keys()].map(k => k.slice(0, 10)))].sort(), count: (w, name) => out.get(w + '|' + name) || 0 };
+}
 function renderKpiParts() {
   const el = document.getElementById('kpiPartsBody'); if (!el) return;
   const key = APP.ui.partPeriod || 'weeks12', range = partPeriod(key), rows = partRows(APP.data.service, range.from, range.to);
-  const tabs = document.getElementById('kpiPartsTabs');
-  if (tabs) tabs.innerHTML = PART_PERIODS.map(p => '<button class="ptab' + (p[0] === key ? ' on' : '') + '" onclick="setPartPeriod(\'' + p[0] + '\')">' + p[1] + '</button>').join('');
+  renderKpiPeriodTabs();
   const byTech = new Map(); rows.forEach(r => { const t = plainText(r.technician || '').trim(); if (!t || t === '—') return; if (!byTech.has(t)) byTech.set(t, []); byTech.get(t).push(r); });
   const techs = [...byTech.entries()].map(([name, rs]) => ({ name, top: partCounts(rs).slice(0, 3) })).filter(t => t.top.length).sort((a, b) => a.name.localeCompare(b.name));
-  el.innerHTML = '<div class="mini-chart-panel"><div class="mini-chart-title">Most Used Parts · ' + usDateText(range.from) + ' to ' + usDateText(range.to) + '</div>' + partBarsHtml(partCounts(rows).slice(0, 12), 'No parts recorded in this period') + '</div>'
+  const watched = trackedPartStats(rows).sort((a, z) => z.n - a.n);
+  el.innerHTML = (watched.length ? '<div class="mini-chart-panel"><div class="mini-chart-title">Tracked Parts · ' + usDateText(range.from) + ' to ' + usDateText(range.to) + '</div>' + partBarsHtml(watched.map(w => ({ name: w.name, n: w.n })), '') + '</div>' : '')
+    + '<div class="mini-chart-panel"><div class="mini-chart-title">Most Used Parts · ' + usDateText(range.from) + ' to ' + usDateText(range.to) + '</div>' + partBarsHtml(partCounts(rows).slice(0, 12), 'No parts recorded in this period') + '</div>'
     + '<div class="mini-chart-panel"><div class="mini-chart-title">Top 3 Parts per Technician</div>' + (techs.length ? '<div class="part-techs">' + techs.map(t => '<div class="part-tech"><b>' + escapeHtml(t.name) + '</b>' + partBarsHtml(t.top, '') + '</div>').join('') + '</div>' : '<div class="empty-state compact">No parts recorded in this period</div>') + '</div>';
 }
 // Feedback from the floor (Isaac 2026-11-30). Stored as an internal ticket whose title starts with "Feedback:", so no database change is needed. Everyone sees their own with its status; admins see all and set the status.
@@ -27870,7 +27937,7 @@ function openVoidModal(requestId, source, desc) {
     document.getElementById('voidConfirmBtn').textContent = 'Add Correction Entry →';
     document.getElementById('voidConfirmBtn').style.background = 'var(--blue)';
   } else {
-    strip.textContent = 'This action voids the record. It stays in the database for audit purposes but is excluded from reporting and KPIs.';
+    strip.textContent = 'This action voids the record. It stays on record for audits and is left out of reports and KPIs.';
     strip.style.background = 'var(--danger-s)'; strip.style.color = 'var(--danger)';
     strip.style.borderColor = 'rgba(201,42,42,.2)';
     document.getElementById('voidConfirmBtn').textContent = 'Confirm Void →';
@@ -28852,11 +28919,11 @@ function renderBillingDiagnostics() {
     </div>`;
   };
   el.innerHTML = `
-    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Pipeline for <b style="font-family:var(--mono)">${c.dateStr}</b> <span style="color:var(--faint)">· counts are for the Eastern-time workday · click any row to see the applicators + clinics behind it</span></div>
-    ${section('work', 'Tech Work Completed', c.workDone, 'work_completed_at that day')}
-    ${section('qc', 'Final QC Passed', c.qcPassed, 'a final-QC pass event that day')}
-    ${section('bill', 'Billing Entries Created', c.billed, 'billing row created that day')}
-    ${section('ship', 'Shipped', c.shipped, 'ship date stamped that day')}
+    <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Numbers for <b style="font-family:var(--mono)">${c.dateStr}</b> <span style="color:var(--faint)">· counts are for the Eastern-time workday · click any row to see the applicators + clinics behind it</span></div>
+    ${section('work', 'Tech Work Completed', c.workDone, 'work finished that day')}
+    ${section('qc', 'Final QC Passed', c.qcPassed, 'passed Final QC that day')}
+    ${section('bill', 'Billing Entries Created', c.billed, 'billing line created that day')}
+    ${section('ship', 'Shipped', c.shipped, 'ship date on that day')}
     ${section('verified', 'Shipment Verified (Perry)', c.verified, 'Perry confirmed that day')}
     <div style="display:flex;justify-content:space-between;padding:5px 0;font-size:12px"><span>Exported to Accounting</span><span style="font-weight:700">${c.wasExported ? '✓' : '✗'}</span></div>
     <div style="margin-top:8px;font-size:11px;color:var(--faint);line-height:1.5">
@@ -29650,24 +29717,43 @@ async function renderKpiDashboard() {
     if (turnaroundDays.length) {
       const avg = turnaroundDays.reduce((a,b)=>a+b,0) / turnaroundDays.length;
       avgTurnaroundEl.textContent = avg.toFixed(1) + ' days';
-      if (avgTurnaroundSubEl) avgTurnaroundSubEl.textContent = `dock-in → ship, ${turnaroundDays.length} unit${turnaroundDays.length!==1?'s':''}, last 90 days`;
+      if (avgTurnaroundSubEl) avgTurnaroundSubEl.textContent = `arrival to shipping, ${turnaroundDays.length} unit${turnaroundDays.length!==1?'s':''}, last 90 days`;
     } else {
       avgTurnaroundEl.textContent = '—';
       if (avgTurnaroundSubEl) avgTurnaroundSubEl.textContent = 'no shipped units in the last 90 days';
     }
   }
 
-  const [
-    { data: throughput }, { data: drivers }, { data: fpy }, { data: failCats },
-    { data: unitsTested }, { data: backlogVsThroughput },
-  ] = await Promise.all([
-    sb.rpc('kpi_weekly_throughput', { p_weeks: 8 }),
-    sb.rpc('kpi_top_repair_drivers', { p_weeks: 12, p_limit: 10 }),
-    sb.rpc('kpi_fpy', { p_bucket: kpiFpyBucket, p_periods: kpiFpyBucket === 'day' ? 14 : 8 }),
-    sb.rpc('kpi_fail_categories', { p_days: 30 }),
-    sb.rpc('kpi_daily_units_tested', { p_days: 14 }),
-    sb.rpc('kpi_backlog_vs_throughput', { p_weeks: 8 }),
-  ]);
+  const periodKey = kpiPeriodKey(), current = periodKey === 'weeks12', periodRange = partPeriod(periodKey);
+  const periodLabel = kpiPeriodName(periodKey) + ' (' + usDateText(periodRange.from) + ' to ' + usDateText(periodRange.to) + ')';
+  let throughput, fpy, failCats, unitsTested, backlogVsThroughput, past = null;
+  if (current) {
+    [{ data: throughput }, { data: fpy }, { data: failCats }, { data: unitsTested }, { data: backlogVsThroughput }] = await Promise.all([
+      sb.rpc('kpi_weekly_throughput', { p_weeks: 8 }),
+      sb.rpc('kpi_fpy', { p_bucket: kpiFpyBucket, p_periods: kpiFpyBucket === 'day' ? 14 : 8 }),
+      sb.rpc('kpi_fail_categories', { p_days: 30 }),
+      sb.rpc('kpi_daily_units_tested', { p_days: 14 }),
+      sb.rpc('kpi_backlog_vs_throughput', { p_weeks: 8 }),
+    ]);
+  } else {
+    const [qcRes, snapRes] = await Promise.all([
+      fetchAllRows(() => sb.from('qc_events').select('request_id,result,fail_category,performed_at').eq('qc_stage', 'final').order('performed_at')),
+      fetchAllRows(() => sb.from('backlog_snapshots').select('snapshot_date,backlog_count').order('snapshot_date')),
+    ]);
+    if (qcRes.error || snapRes.error) toast('Could not load this period. Try again.');
+    past = kpiPeriodData(periodRange, APP.data.service, qcRes.data || [], snapRes.data || [], kpiFpyBucket);
+    throughput = past.throughput; fpy = past.fpy; failCats = [past.fails]; unitsTested = past.tested; backlogVsThroughput = past.backlogVsThroughput;
+  }
+  const setTitle = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+  setTitle('kpiTtlThroughput', 'Units Shipped per Week by Work Type · ' + (current ? 'Last 8 Weeks' : periodLabel));
+  setTitle('kpiTtlTrend', 'Top 3 Parts by Week · ' + (current ? 'Past 12 Weeks' : periodLabel));
+  setTitle('kpiTtlTested', current ? 'Units Tested per Day · Last 14 Days' : 'Units Tested per ' + (past.testedByWeek ? 'Week' : 'Day') + ' · ' + kpiPeriodName(periodKey));
+  ['kpiFunctionalFails', 'kpiCosmeticFails'].forEach(id => { const sub = document.getElementById(id)?.parentElement?.querySelector('.kpi-d'); if (sub) sub.textContent = current ? 'last 30 days' : kpiPeriodName(periodKey).toLowerCase(); });
+  if (past && avgTurnaroundEl) {
+    const t = past.turnaround;
+    avgTurnaroundEl.textContent = t.length ? (t.reduce((a, x) => a + x, 0) / t.length).toFixed(1) + ' days' : '—';
+    if (avgTurnaroundSubEl) avgTurnaroundSubEl.textContent = t.length ? 'arrival to shipping, ' + t.length + ' unit' + (t.length !== 1 ? 's' : '') + ', ' + kpiPeriodName(periodKey).toLowerCase() : 'no units shipped in this period';
+  }
 
   Chart.defaults.font.family = "'Inter', sans-serif";
   Chart.defaults.font.size = 12;
@@ -29749,31 +29835,13 @@ async function renderKpiDashboard() {
   }
 
   // 1b. Top repair/part drivers -- horizontal bar, ranked desc
-  const tdCtx = document.getElementById('kpiTopDriversChart');
-  let top3 = [];
-  if (tdCtx) {
-    const rows = drivers||[];
-    top3 = rows.slice(0,3).map(r=>r.tag);
-    try {
-      window._kpiCharts.push(new Chart(tdCtx, {
-        type: 'bar',
-        data: { labels: rows.map(r=>r.tag), datasets: [{ data: rows.map(r=>r.occurrences), backgroundColor:'#1D4ED8', borderRadius:4 }] },
-        options: { indexAxis:'y', responsive:true, maintainAspectRatio:false,
-          plugins:{legend:{display:false}},
-          scales:{ x:{beginAtZero:true, grid:{color:gridColor}, ticks:{color:textColor}}, y:{grid:{display:false}, ticks:{color:textColor, font:{size:9}}} } }
-      }));
-    } catch(e) {}
-  }
-
-  // 1c. Weekly trend for the top-3 drivers just learned above
   const dtCtx = document.getElementById('kpiDriverTrendChart');
+  const trend = partTrend(APP.data.service, periodRange), top3 = trend.top;
   if (dtCtx && top3.length) {
-    const { data: trend } = await sb.rpc('kpi_driver_weekly_trend', { p_tags: top3, p_weeks: 12 });
-    const rows = trend||[];
-    const weeks = [...new Set(rows.map(r=>r.week_start))].sort();
+    const weeks = trend.weeks;
     const datasets = top3.map((tag,i) => ({
       label: tag, borderColor: palette[i % palette.length], backgroundColor:'transparent', tension:.35, pointRadius:2,
-      data: weeks.map(w => rows.find(r=>r.week_start===w && r.tag===tag)?.occurrences || 0),
+      data: weeks.map(w => trend.count(w, tag)),
     }));
     try {
       window._kpiCharts.push(new Chart(dtCtx, {
@@ -29819,7 +29887,7 @@ async function renderKpiDashboard() {
     const headlineEl = document.getElementById('kpiFpyHeadline');
     const trendEl = document.getElementById('kpiFpyTrend');
     const subEl = document.getElementById('kpiFpyHeadlineSub');
-    const unit = kpiFpyBucket === 'day' ? 'day' : 'week';
+    const unit = (past ? past.fpyBucket : kpiFpyBucket) === 'day' ? 'day' : 'week';
     const pooled = rs => {
       const t = rs.reduce((s,r) => s + Number(r.total||0), 0);
       if (!t) return null;
@@ -29830,7 +29898,7 @@ async function renderKpiDashboard() {
       headlineEl.textContent = overall === null ? '—' : overall.toFixed(1) + '%';
       if (subEl) subEl.textContent = overall === null
         ? 'no units through final QC in this window'
-        : `pooled across ${fpyRows.length} ${unit}${fpyRows.length!==1?'s':''}`;
+        : `across ${fpyRows.length} ${unit}${fpyRows.length!==1?'s':''}`;
     }
     if (trendEl) {
       trendEl.innerHTML = '';
@@ -29844,7 +29912,7 @@ async function renderKpiDashboard() {
           const rounded = Math.round(pp * 10) / 10;
           const dir = rounded > 0 ? 'up' : rounded < 0 ? 'dn' : 'flat';
           trendEl.innerHTML = trendChipHtml(
-            dir, `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)}pp`,
+            dir, `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)} points`,
             `vs prior ${n} ${unit}${n!==1?'s':''}`);
         }
       }
@@ -29864,7 +29932,7 @@ async function renderKpiDashboard() {
         type:'bar',
         // Bug fix (2026-09-14): test_date is a bare SQL date column --
         // same UTC-midnight parsing risk as wk() above, same fix.
-        data:{ labels: rows.map(r=>new Date(r.test_date + 'T12:00:00Z').toLocaleDateString('en-US', {timeZone:'America/New_York',weekday:'short'})),
+        data:{ labels: rows.map(r=>past ? wk(r.test_date) : new Date(r.test_date + 'T12:00:00Z').toLocaleDateString('en-US', {timeZone:'America/New_York',weekday:'short'})),
           datasets:[{ data: rows.map(r=>r.unit_count), backgroundColor:'#1D4ED8', borderRadius:4 }] },
         options:{ responsive:true, maintainAspectRatio:false, plugins:{legend:{display:false}},
           scales:{ y:{beginAtZero:true, grid:{color:gridColor}, ticks:{color:textColor, stepSize:1}}, x:{grid:{display:false}, ticks:{color:textColor}} } }
@@ -29877,7 +29945,7 @@ async function renderKpiDashboard() {
   // earlier data points.
   const btCtx = document.getElementById('kpiBacklogTrendChart');
   if (btCtx) {
-    const { data: snaps } = await sb.from('backlog_snapshots').select('*').order('snapshot_date', {ascending:true}).limit(120);
+    const snaps = past ? past.snaps : (await sb.from('backlog_snapshots').select('*').order('snapshot_date', {ascending:true}).limit(120)).data;
     const rows = snaps||[];
     try {
       window._kpiCharts.push(new Chart(btCtx, {
