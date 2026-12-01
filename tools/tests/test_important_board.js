@@ -59,7 +59,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     as('u-cs'); await assignImportantAlert('a3', 'u-b'); out.csAssignedAnyway = db.find(x => x.alert_id === 'a3').picked_up_by;
     as('u-adm'); await assignImportantAlert('a3', 'u-b'); out.assigned = db.find(x => x.alert_id === 'a3').picked_up_by; out.jobStillTechB = APP.data.service[1].technician;
     await assignImportantAlert('a3', ''); out.unassigned = db.find(x => x.alert_id === 'a3').picked_up_by;
-    // admins assign others, not themselves; a priority change; a unit in the Ready Queue goes into the technician's Active Jobs
+    // admins assign others, not themselves; a priority change; assigning a unit in the Ready Queue no longer grabs it (Isaac 2026-11-30)
     as('u-adm'); renderImportantSpreadsheetBody(T); out.selfInList = [...[...document.querySelectorAll('#bT select')].find(s => [...s.options].some(o => o.textContent === 'Unassigned')).options].some(o => o.value === 'u-adm');
     toasts.length = 0; await assignImportantAlert('a3', 'u-adm'); out.selfBlocked = db.find(x => x.alert_id === 'a3').picked_up_by === null && /Another admin/.test(toasts[0] || '');
     db.push({ alert_id: 'a7', app_sn: 'OP155990699', clinic_name: 'Q Clinic', reason: 'HERE', priority_set: 'overnight', resolved: false, picked_up_by: null, created_by: 'u-cs', created_at: '2026-11-14T10:00:00Z' }); await refreshPriorityAlerts();
@@ -103,7 +103,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.redCard && r.plainCard, 'a unit on the board is light red on the Active Jobs card, and plain when it is not');
   ok(r.fq.n === 2 && r.fq.firstSn && r.fq.firstGreen && !r.fq.secondGreen && r.fq.block, 'Final QC pins the unit on the board at the top, in green: ' + JSON.stringify(r.fq));
   ok(r.selfInList === false && r.selfBlocked, 'an admin cannot assign an entry to themselves');
-  ok(r.grab === true, 'assigning an entry whose unit is in the Ready Queue puts the job into that technician Active Jobs');
+  ok(r.grab === false, 'assigning an entry whose unit is in the Ready Queue does not grab the job (Isaac 2026-11-30: the technician presses Add to active jobs)');
   ok(r.prio === '2_day', 'an admin can change the shipping priority: ' + r.prio);
   ok(r.suggest.length >= 1 && /Alpha Clinic | OP155990601 · In Progress/.test(r.suggest.join('~')) && r.picked[0] === 'Alpha Clinic' && r.picked[1] === 'OP155990601', 'typing a clinic suggests clinic, serial and where it is now; picking fills clinic and serial: ' + JSON.stringify(r.picked));
   ok(r.restHidden === true && r.restShown === true, 'the reason comes first: the rest of the window appears once a reason is picked');
