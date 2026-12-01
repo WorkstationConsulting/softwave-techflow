@@ -6046,7 +6046,7 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
             <div style="font-weight:700;color:var(--navy);margin:14px 0 6px">Important List</div>
             <div style="margin-bottom:8px">The Important box at the top of My Active Jobs, and the Important List tab, show what Customer Service or an admin flagged with Flag Priority: the reason, the shipping priority, the cartridges going with the job (in bold), who it is assigned to, the technician who has the job, and where the unit is now.</div>
             <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Add to active jobs:</b> Shows on an entry assigned to you that has no job in your Active Jobs yet. If the unit is already checked in, it is grabbed for you. If you already have the job, it is linked to the entry. If the unit is not here yet (New Applicator, Used Applicator, Replacing App Not Here), TechFlow makes the job for you without a serial; add the serial when the unit exists. You are asked to confirm first.</div>
-            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Claim &rarr;:</b> Claiming an entry whose unit is not here puts the job in your Active Jobs straight away, with no extra click. If an admin assigns the entry to you, the job is already in your Active Jobs.</div>
+            <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Claim &rarr;:</b> Claiming an entry whose unit is not here puts the job in your Active Jobs straight away, with no extra click. If an admin assigns the entry to you, press Add to active jobs to start it. If it is reassigned before you start work, the job moves to the new person.</div>
             <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>New App / Used App:</b> When the reason is New Applicator or Used Applicator, the job opens with Work Performed set to None and the Outcome locked to New App or Used App; you can&rsquo;t change either. Pick the App Type, then enter the serial in New App SN or Used App SN. It must be in TRT Stock and marked Ready, the same as any replacement. Then press Transfer to Final QC &rarr; and place the applicator on the Final QC rack.</div>
             <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Pick up &amp; add SN &rarr;:</b> Shows on an entry assigned to you whose unit is waiting for a replacement with another technician. Press it to take the job and add the serial.</div>
             <div style="margin-bottom:8px;padding-left:14px;text-indent:-14px">&bull; <b>Status:</b> Assigned, In progress, Failed QC &middot; being fixed (it failed Final QC and came back to you), Waiting for Final QC, Passed Final QC, Shipped, or Picked up (a customer pickup that was handed over).</div>
@@ -10126,36 +10126,25 @@ async function demoApi(action, p) {
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
         action:'Important board entry assigned', detail:`${before?.app_sn||'No SN'} \u2192 ${to ? (techIdToName(to)||'technician') : 'unassigned'}`,
         app_sn: before?.app_sn||'', entity_type:'priority_alert'}).then(()=>{});
-      // A unit still waiting in the Ready Queue goes straight into that technician's Active Jobs (same claim as picking it up).
-      if (to && before?.app_sn && !(((APP.data.users || []).find(u => u.user_id === to) || {}).role === 'billing')) {
-        const { data: jobClaimed } = await withRetry(() => sb.from('service_requests')
-          .update({technician:to, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'checked_in'})
-          .eq('app_sn', before.app_sn).eq('status', 'checked_in').select(), {label:'Claim job for assigned entry'});
-        if (jobClaimed && jobClaimed.length) {
-          sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
-            action:'Job assigned (from Important List)', detail:`to ${techIdToName(to)||'technician'}`, request_id:jobClaimed[0].request_id, app_sn:before.app_sn, entity_type:'service_request'}).then(()=>{});
-          await refreshServiceData();
-        }
-      }
-      // Isaac 2026-11-25 call: an entry whose unit is not here (new / used applicator, replacement for an app not here) that is assigned to a technician puts the job straight into THAT technician's Active Jobs.
-        // Made like Add to active jobs makes it (checked in under the clinic, no serial, ad hoc), then handed to the assignee. Only when the clinic has no job for the entry yet.
-      if (to && before && !(((APP.data.users || []).find(u => u.user_id === to) || {}).role === 'billing') && (importantIsKindEntry(before) || IMPORTANT_NOT_HERE.includes(before.reason)) && !/CART/i.test(before.app_type || '') && plainText(before.clinic || '').trim()) {
-          const existing = importantJobFor(before);
-          if (!existing || (importantIsKindEntry(before) && existing.status === 'TRT Stock')) {
-            const clinic = plainText(before.clinic || '').trim();
-            const full = importantSnIsFull(before.app_sn) && !importantIsKindEntry(before);
-            const created = await api('check_in', { app_sn: full ? String(before.app_sn).trim().toUpperCase() : '', swid: '', clinic, app_type: before.app_type || '', doctor: '', priority: before.priority_set || 'Regular', shock_reported: '', notes: 'Added from the Important List' + (before.reason ? ': ' + before.reason : ''), created_by: APP.session.name, user: APP.session.name, sn_unknown: !full, sn_unknown_reason: full ? '' : 'Important List entry: ' + (before.reason || 'unit not here yet') + '. The serial is added when the unit arrives.', ad_hoc: true });
-            if (created && created.request_id) {
-              const { data: made } = await withRetry(() => sb.from('service_requests')
-                .update({technician:to, status:'in_progress', grabbed_at:new Date().toISOString(), pre_grab_status:'checked_in'})
-                .eq('request_id', created.request_id).eq('status', 'checked_in').select(), {label:'Give new job to assigned tech'});
-              if (made && made.length) {
-                sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
-                  action:'Job assigned (from Important List)', detail:`made for ${techIdToName(to)||'technician'}: ${clinic}`, request_id:created.request_id, app_sn:'', entity_type:'service_request'}).then(()=>{});
-              }
+      // Isaac 2026-11-30: assigning only assigns. The technician gets the Add to active jobs button; nothing is created or moved here, so a wrong assignment never leaves a job behind.
+      // Reassigning: a job that was already made for the first technician moves to the new one, but only while that technician has not started work on it.
+      const oldTo = before && before.picked_up_by_id;
+      if (to && oldTo && to !== oldTo && before && !(((APP.data.users || []).find(u => u.user_id === to) || {}).role === 'billing')) {
+        const oldName = techIdToName(oldTo) || '', job = importantUnitFor(before);
+        if (job && job.status === 'In Progress' && job.technician === oldName) {
+          const { data: seen } = await sb.from('audit_log').select('action').eq('request_id', job.request_id).in('action', ['Work saved', 'Sent to Final QC', 'Service completed: waiting on carts']).limit(1);
+          if (job.work_completed_at || (seen && seen.length)) {
+            toast(oldName + ' has already started this job, so it stays with them. Ask them to put it back first.', 8000);
+          } else {
+            const { data: moved } = await withRetry(() => sb.from('service_requests')
+              .update({ technician: to, grabbed_at: new Date().toISOString() })
+              .eq('request_id', job.request_id).eq('status', 'in_progress').eq('technician', oldTo).select('request_id'), { label: 'Move job to the new technician' });
+            if (moved && moved.length) {
+              sb.from('audit_log').insert({ actor: APP.session.user_id, role_at_time: APP.session.role, category: 'work', action: 'Job moved with reassignment (Important List)', detail: `${oldName} \u2192 ${techIdToName(to) || 'technician'}`, request_id: job.request_id, app_sn: job.app_sn || '', entity_type: 'service_request' }).then(() => {});
               await refreshServiceData();
             }
           }
+        }
       }
       await refreshPriorityAlerts();
       return true;
