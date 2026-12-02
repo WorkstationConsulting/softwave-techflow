@@ -10098,8 +10098,8 @@ async function demoApi(action, p) {
       if (!resolved || !resolved.length) { toast('Already resolved.'); await refreshPriorityAlerts(); return null; }
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Priority alert resolved', app_sn:resolved[0].app_sn, entity_type:'priority_alert',
-        detail: (() => { const j = importantUnitNow(resolved[0].app_sn); return j ? ('Job status when handled: ' + importantStatus({app_sn: resolved[0].app_sn}) + (j.tracking ? ' \u00b7 tracking ' + j.tracking : '') + (j.confirmed_shipped_at ? ' \u00b7 scanned out ' + nyDateFromTs(j.confirmed_shipped_at) : '')) : 'No job found for this serial'; })(),
-        request_id: (importantUnitNow(resolved[0].app_sn) || {}).request_id || null}).then(()=>{});
+        detail: (() => { const ent = D.priorityAlerts.find(x => x.alert_id === p.alert_id) || { app_sn: resolved[0].app_sn }; const j = importantUnitFor(ent); return j ? ('Job status when handled: ' + importantStatus(ent) + (j.tracking ? ' \u00b7 tracking ' + j.tracking : '') + (j.confirmed_shipped_at ? ' \u00b7 scanned out ' + nyDateFromTs(j.confirmed_shipped_at) : '')) : 'No job found for this serial'; })(),
+        request_id: (importantUnitFor(D.priorityAlerts.find(x => x.alert_id === p.alert_id) || { app_sn: resolved[0].app_sn }) || {}).request_id || null}).then(()=>{});
       await refreshPriorityAlerts();
       return true;
     }
@@ -15363,13 +15363,15 @@ const IMPORTANT_SPREADSHEET_HISTORY_TARGETS = [
   { body: 'mwImpSpreadHistoryBody', search: 'mwImpSpreadHistorySearch', count: 'mwImpSpreadHistoryCount' },
 ];
 // Isaac 2026-11-18: a handled entry shows the job it was tied to: where it got to (Passed Final QC / Shipped), when it was scanned out, the tracking number, and a link to the job.
-function importantJobCell(sn) {
-  const r = importantUnitNow(sn); if (!r) return '<span class="imp-job imp-job-none">No job found</span>';
-  const st = importantStatus({ app_sn: sn }), label = st === 'Open' ? plainText(r.status) : st;
+function importantJobCell(entry) {
+  const a = (entry && typeof entry === 'object') ? entry : { app_sn: entry };
+  const r = importantUnitFor(a); if (!r) return '<span class="imp-job imp-job-none">No job found</span>';
+  const st = importantStatus(a), label = st === 'Open' ? plainText(r.status) : st;
   const done = /Shipped|Picked up|Passed/.test(label), tone = done ? 'done' : /Fail/.test(label) ? 'bad' : 'busy';
   const line = (k, v, mono) => '<span class="imp-job-line"><span class="imp-job-k">' + k + '</span><span class="' + (mono ? 'mono ' : '') + 'imp-job-v">' + v + '</span></span>';
   return '<a href="#" class="imp-job" onclick="showWorkDoneDetails(' + "'" + jsAttr(r.request_id) + "'" + ');return false" title="Open the job">'
     + '<span class="imp-job-top"><span class="imp-job-pill ' + tone + '">' + escapeHtml(label) + '</span><span class="imp-job-open">Open job \u2192</span></span>'
+    + (String(r.replacement_sn || '').trim() ? line('Unit sent', escapeHtml(String(r.replacement_sn).toUpperCase()), true) : '')
     + (r.confirmed_shipped_at ? line('Scanned out', escapeHtml(usDateText(nyDateFromTs(r.confirmed_shipped_at)))) : '')
     + (r.tracking ? line('Tracking', escapeHtml(r.tracking), true) : '') + '</a>';
 }
@@ -15412,7 +15414,7 @@ function renderImportantSpreadsheetHistoryBody(t) {
   const rowHtml = (a, k, open) => `<tr class="imp-dayrow" data-day="${k}"${open ? '' : ' hidden'}>
       <td class="imp-cell"><div class="mono imp-sn">${a.app_sn||'—'}</div><div class="imp-sub">${a.app_type||''}</div><div class="imp-sub imp-faint">Added ${fmt(a.timestamp)}</div></td>
       <td class="imp-cell">${a.clinic||'Unknown'}</td>
-      <td class="imp-cell">${importantJobCell(a.app_sn)}</td>
+      <td class="imp-cell">${importantJobCell(a)}</td>
       <td class="imp-cell">${importantCartTrackingCell(a)}</td>
       <td class="imp-cell"><div>${a.resolved_by||'<span style="color:var(--faint)">—</span>'}</div><div class="imp-sub imp-faint">${fmt(a.resolved_at)}</div></td>
     </tr>`;
@@ -17182,13 +17184,22 @@ function importantJobFor(a) {
   if (!a) return null;
   const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn), c = plainText(a.clinic || '').trim().toLowerCase(), since = String(a.timestamp || '');
   const own = importantKindJobFor(a); if (own) return own;
-  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (c && plainText(r.clinic || '').trim().toLowerCase() === c && (String(r.checked_in_at || '') >= since || importantJobIsOpen(r)))));
+  const sent = importantSentJobFor(a); if (sent) return sent;
+  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (c && plainText(r.clinic || '').trim().toLowerCase() === c && (String(r.checked_in_at || '') >= since || String(r.created_at || '') >= since || importantJobIsOpen(r)))));
   return rows.sort((x, y) => String(y.checked_in_at || y.date || '').localeCompare(String(x.checked_in_at || x.date || '')))[0] || null;
 }
 // "Add to active jobs" is only for starting the work: not once a job exists that has moved past the Ready Queue (in someone's Active Jobs, in Final QC, shipped), which would make a duplicate.
 // Isaac 2026-11-24 (Barrington Back and Body): an entry with no full serial ("OP155") follows the clinic's job. A job still being worked counts even if Taylor checked it in before the entry was added.
 function importantJobIsOpen(r) { return !!r && !['Shipped', 'TRT Stock', 'Merged', 'Voided', 'Pending Tracking'].includes(String(r.status || '')); }
-function importantUnitFor(a) { return importantKindJobFor(a) || (importantSnIsFull(a && a.app_sn) ? importantUnitNow(a.app_sn) : importantJobFor(a)); }
+function importantUnitFor(a) { return importantKindJobFor(a) || importantSentJobFor(a) || (importantSnIsFull(a && a.app_sn) ? importantUnitNow(a.app_sn) : importantJobFor(a)); }
+// The job that sent the entry's unit out: the entry names a full serial, and a job made after the entry carries that serial as its REPLACEMENT serial (the job itself has no serial of its own).
+// Without this, a handled entry read "No job found", or showed an older shipment of the same unit.
+function importantSentJobFor(a) {
+  if (!a || !importantSnIsFull(a.app_sn)) return null;
+  const sn = String(a.app_sn).trim().toUpperCase(), since = String(a.timestamp || '').replace(' ', 'T').slice(0, 16);
+  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && String(r.replacement_sn || '').trim().toUpperCase() === sn && String(r.created_at || r.checked_in_at || '').replace(' ', 'T').slice(0, 16) >= since);
+  return rows.sort((x, y) => String(y.created_at || y.checked_in_at || '').localeCompare(String(x.created_at || x.checked_in_at || '')))[0] || null;
+}
 // The job TechFlow made for a New / Used entry: same clinic, no serial of its own, made after the entry, and its notes say which kind it is.
 function importantKindJobFor(a) {
   if (!a || !importantIsKindEntry(a)) return null;
