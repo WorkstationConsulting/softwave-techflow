@@ -5035,7 +5035,7 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 
         <!-- 1. Production Throughput & Part Drivers -->
         <div class="panel" style="margin-bottom:14px">
-          <div class="p-hd"><span class="p-title">Production Throughput</span></div>
+          <div class="p-hd"><span class="p-title">Production Throughput and Parts</span></div>
           <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px">
             <div class="mini-chart-panel">
               <div class="mini-chart-title" id="kpiTtlThroughput">Units Shipped per Week by Work Type · Last 8 Weeks</div>
@@ -5050,17 +5050,11 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
                 <div class="chart-container" style="height:260px"><canvas id="kpiDriverTrendChart"></canvas></div>
               </div>
             </div>
+            <div class="mini-chart-title" style="margin-top:6px">Parts</div>
+            <div style="display:grid;grid-template-columns:1fr;gap:16px" id="kpiPartsBody"></div>
+            <div class="mini-chart-title" style="margin-top:6px">Sent to Final QC per Technician</div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px" id="kpiWorkBody"></div>
           </div>
-        </div>
-
-        <div class="panel" style="margin-bottom:14px">
-          <div class="p-hd"><span class="p-title">Parts</span></div>
-          <div class="pp" style="display:grid;grid-template-columns:1fr;gap:16px" id="kpiPartsBody"></div>
-        </div>
-
-        <div class="panel" style="margin-bottom:14px">
-          <div class="p-hd"><span class="p-title">Sent to Final QC per Technician</span></div>
-          <div class="pp" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px" id="kpiWorkBody"></div>
         </div>
 
         <!-- 2. First Pass Yield & QC Performance -->
@@ -6068,7 +6062,7 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
           <div class="modal-body">
             <input type="hidden" id="wdRequestId">
             <div id="wdDesc" style="font-weight:600;margin-bottom:10px"></div>
-            <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:12px">Both choices void this waiting record. It stays on record and in the Audit Log, and you will be asked for a reason and a note on the next step.</div>
+            <div style="font-size:12px;color:var(--muted);line-height:1.55;margin-bottom:12px">Both choices void this waiting record. It stays in the database and the Audit Log, and you will be asked for a reason and a note on the next step.</div>
             <button class="btn-g" style="width:100%;margin-bottom:8px;text-align:left;padding:10px 12px" onclick="waitDeleteChoose(false)"><b>Remove from Waiting on Replacements only</b><br><span style="font-size:11px;color:var(--muted)">Anything on the Important Spreadsheet for this serial stays.</span></button>
             <button class="btn-g" style="width:100%;text-align:left;padding:10px 12px" onclick="waitDeleteChoose(true)"><b>Remove and also clear it from the Important Spreadsheet</b><br><span style="font-size:11px;color:var(--muted)">Also marks this serial's open Important Spreadsheet entries as handled.</span></button>
             <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px" id="wdLinkBox"><div style="font-weight:600;font-size:12px;margin-bottom:6px">Already replaced? Link it instead of voiding</div><select class="fi" id="wdLinkTo" style="width:100%;margin-bottom:6px"></select><button class="btn-p" style="width:100%;margin:0" onclick="waitLinkToReplacement()">Link to the replacement (nothing is voided)</button></div>
@@ -23089,7 +23083,8 @@ async function searchHistory() {
   // The sheet is drawn BEFORE the no-matches early return below. A search can
   // match arrivals without matching a single applicator card (a doctor's name,
   // say), and the table used to be skipped in exactly that case.
-  const sheetRows = (result.clinicHistory || []).filter(r => historyRowMatchesFilter(r, APP.ui.historyFilter, todayStr) && historyRowHasPart(r, histPart)).sort(historyNewestFirst);
+  const sheetRows = (result.clinicHistory || []).filter(r => historyRowMatchesFilter(r, APP.ui.historyFilter, todayStr) && historyRowHasPart(r, histPart));
+  sheetRows.sort(historyNewestFirst);   // newest activity first (Isaac 2026-11-30)
   const sheetEl = document.getElementById('historySheet');
   // If the safety ceiling cut the list, say so in the header (only when no chip is
   // narrowing it further, since the total then no longer describes what is shown).
