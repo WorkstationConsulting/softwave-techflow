@@ -10092,6 +10092,7 @@ async function demoApi(action, p) {
         .delete().eq('alert_id', p.alert_id), {label:'Delete priority alert'});
       if (error) { toast(friendlyError(error, 'Delete failed')); return null; }
       await refreshPriorityAlerts();
+      await refreshPriorityAlertsHistory();
       return true;
     }
     case 'resolve_priority_alert': {
@@ -10105,6 +10106,7 @@ async function demoApi(action, p) {
         detail: (() => { const ent = D.priorityAlerts.find(x => x.alert_id === p.alert_id) || { app_sn: resolved[0].app_sn }; const j = importantUnitFor(ent); return j ? ('Job status when handled: ' + importantStatus(ent) + (j.tracking ? ' \u00b7 tracking ' + j.tracking : '') + (j.confirmed_shipped_at ? ' \u00b7 scanned out ' + nyDateFromTs(j.confirmed_shipped_at) : '')) : 'No job found for this serial'; })(),
         request_id: (importantUnitFor(D.priorityAlerts.find(x => x.alert_id === p.alert_id) || { app_sn: resolved[0].app_sn }) || {}).request_id || null}).then(()=>{});
       await refreshPriorityAlerts();
+      await refreshPriorityAlertsHistory();
       return true;
     }
     case 'update_priority_alert_priority': {
@@ -15465,6 +15467,11 @@ function importantWhoCell(a, when) {
     + line('Handled by', a.resolved_by ? escapeHtml(a.resolved_by) : none)
     + '<div class="imp-sub imp-faint">' + when + '</div>';
 }
+// Isaac 2026-12-03: many entries were typed with only "OP155S", so a search by serial also looks at the unit on the job and the unit that was sent.
+function importantHistoryMatches(a, q) {
+  const j = importantUnitFor(a) || {};
+  return [a.app_sn, j.app_sn, j.replacement_sn, plainText(a.clinic || ''), a.doctor].some(v => String(v || '').toLowerCase().includes(q));
+}
 function renderImportantSpreadsheetHistoryTable() {
   IMPORTANT_SPREADSHEET_HISTORY_TARGETS.forEach(renderImportantSpreadsheetHistoryBody);
 }
@@ -15473,7 +15480,7 @@ function renderImportantSpreadsheetHistoryBody(t) {
   if (!bodyEl) return;
   const q = (document.getElementById(t.search)?.value||'').trim().toLowerCase();
   const all = APP.data.priorityAlertsHistory || [];
-  const rows = q ? all.filter(a => (a.app_sn||'').toLowerCase().includes(q) || (a.clinic||'').toLowerCase().includes(q) || (a.doctor||'').toLowerCase().includes(q)) : all;
+  const rows = q ? all.filter(a => importantHistoryMatches(a, q)) : all;
   const countEl = document.getElementById(t.count);
   if (countEl) countEl.textContent = `${rows.length} handled`;
   const fmt = (ts) => ts ? new Date(ts).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'}) : '\u2014';
