@@ -12060,6 +12060,12 @@ function finalQcShippedLabel(r) {
   const back = (APP.data.service || []).some(x => x && !x.voided && x.request_id !== r.request_id && x.app_sn && x.app_sn === r.app_sn && x.status === 'TRT Stock');
   return 'Shipped (replacement ' + ref + ')' + (back ? ' \u00b7 now in TRT Stock' : '');
 }
+// A "replacement for app not here" job can carry the clinic's own serial. That unit never left from here: the replacement did (found 2026-12-03). Display and warnings only.
+function originalNotReceived(r, sn) {
+  if (!r || String(r.work_done || '').trim().toUpperCase() !== 'REPLACEMENT FOR APP NOT HERE') return false;
+  const own = String(r.app_sn || '').trim().toUpperCase(), sent = String(r.replacement_sn || '').trim().toUpperCase();
+  return !!own && !!sent && own !== sent && (!sn || own === String(sn).trim().toUpperCase());
+}
 function statusBadge(s, row, skipStockNote) {
   if (s === 'Shipped' && row && row.priority === 'Pickup') return '<span class="badge b-shipped">PICKED UP</span>';
   if (s === 'Pending Final QC' && row && finalQcShippedVia(row)) return '<span class="badge b-shipped" title="Final QC is not waiting on this record: the replacement already shipped">' + escapeHtml(finalQcShippedLabel(row)).toUpperCase() + '</span>';
@@ -12068,6 +12074,7 @@ function statusBadge(s, row, skipStockNote) {
   if (s === 'Voided') return '<span class="badge b-fail" style="text-decoration:line-through">VOIDED</span>';
   // Isaac 2026-11-18: after Final QC passes it the tag reads PASSED QC (hover says why); it becomes SHIPPED once the shipment is scanned (confirmed_shipped_at).
   if (s === 'Shipped' && row && !row.confirmed_shipped_at) return '<span class="badge b-final" title="Passed Final QC. It will read Shipped once it is scanned out on Scan to Ship.">PASSED QC</span>';
+  if (s === 'Shipped' && originalNotReceived(row)) return '<span class="badge b-shipped" title="' + escapeHtml(String(row.replacement_sn).trim()) + ' went out. ' + escapeHtml(String(row.app_sn).trim()) + ' was not here.">REPLACEMENT SENT</span>';
   const map = {
     'Checked In':       ['b-pending', 'CHECKED IN'],
     'In Progress':      ['b-wip',     'IN PROGRESS'],
@@ -14285,6 +14292,7 @@ function serialLifetimeHtml(sn, own, asRepl) {
     const served = (!(x.replacement_sn || '').trim()) ? replacementJobFor(x, all) : null;
     rows.push({ x, role: served
       ? 'TRT Stock work, used for replacement for ' + ((returnedFromInfo(served) || {}).clinic || served.clinic || 'a clinic')
+      : originalNotReceived(x, sn) ? 'Not here: ' + (x.clinic || 'the clinic') + ' was given ' + escapeHtml(String(x.replacement_sn).trim()) + ' in place of this unit'
       : (clinicIsTrtStock(x.clinic) ? 'TRT Stock work' : 'In for service from ' + (x.clinic || 'an unknown clinic')) });
   });
   asRepl.forEach(x => rows.push({ x, role: 'Sent out as the replacement for ' + ((returnedFromInfo(x) || {}).clinic || x.clinic || 'a clinic')
@@ -22279,7 +22287,7 @@ const WAITING_ORIGINAL_FROM = '2026-11-15';
 function waitingOriginalRows(have) {
   const done = new Set((have || []).map(x => String(x.replaced_by_serial || '').toUpperCase()).filter(Boolean));
   return (APP.data.service || []).filter(r => r && historyIsLive(r) && String(r.work_done || '').toUpperCase() === 'REPLACEMENT FOR APP NOT HERE' && r.replacement_sn && r.checked_in_at && nyDateFromTs(r.checked_in_at) >= WAITING_ORIGINAL_FROM && !done.has(String(r.replacement_sn).toUpperCase()))
-    .map(r => ({ id: 'w-' + r.request_id, _derived: true, received_from_clinic: plainText(r.clinic), received_serial: null, replaced_by_serial: String(r.replacement_sn).toUpperCase(), replaced_clinic: plainText(r.clinic), _by: r.technician || '', created_at: r.work_completed_at || r.checked_in_at }));
+    .map(r => ({ id: 'w-' + r.request_id, _derived: true, received_from_clinic: plainText(r.clinic), received_serial: null, known_serial: originalNotReceived(r) ? String(r.app_sn).trim().toUpperCase() : '', replaced_by_serial: String(r.replacement_sn).toUpperCase(), replaced_clinic: plainText(r.clinic), _by: r.technician || '', created_at: r.work_completed_at || r.checked_in_at }));
 }
 // The one we are waiting on for a clinic (used when Taylor checks in a returned unit and types the clinic).
 function waitingOriginalFor(clinic) {
@@ -22315,8 +22323,8 @@ async function renderReplacedStockTab() {
   if (error) { replacedStockRows = []; body.innerHTML = '<tr><td colspan="6" class="empty-state compact">This list is not switched on yet.</td></tr>'; if (countEl) countEl.textContent = '—'; return; }
   replacedStockRows = data || [];
   const rq = rtsSearchQ();
-  const rows = waitingOriginalRows(replacedStockRows).concat(replacedStockRows).filter(r => !q || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q))).filter(r => !rq || [r.received_from_clinic, r.received_serial, r.replaced_by_serial, r.replaced_clinic].some(v => String(v || '').toLowerCase().includes(rq)));
-  const rowHtml = r => r._derived ? '<tr style="background:var(--flag-s)"><td>' + escapeHtml(r.received_from_clinic || '\u2014') + '</td><td><input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Clinic serial (when given)" style="width:150px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveWaitingOriginalSerial(\'' + jsAttr(String(r.id).slice(2)) + '\')">Save</button></td><td class="mono">' + escapeHtml(r.replaced_by_serial) + '</td><td>' + escapeHtml(r.replaced_clinic || '\u2014') + '</td><td>' + escapeHtml(r._by) + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>' : '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) + ' <a href="#" data-rid="' + escapeHtml(String(r.id)) + '" style="font-size:11px" onclick="editReplacedSerial(&quot;' + jsAttr(String(r.id)) + '&quot;);return false">Edit</a>' : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>';
+  const rows = waitingOriginalRows(replacedStockRows).concat(replacedStockRows).filter(r => !q || [r.received_from_clinic, r.received_serial, r.known_serial, r.replaced_by_serial, r.replaced_clinic].some(v => (v || '').toLowerCase().includes(q))).filter(r => !rq || [r.received_from_clinic, r.received_serial, r.known_serial, r.replaced_by_serial, r.replaced_clinic].some(v => String(v || '').toLowerCase().includes(rq)));
+  const rowHtml = r => r._derived ? '<tr style="background:var(--flag-s)"><td>' + escapeHtml(r.received_from_clinic || '\u2014') + '</td><td><input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Clinic serial (when given)" style="width:150px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveWaitingOriginalSerial(\'' + jsAttr(String(r.id).slice(2)) + '\')">Save</button>' + (r.known_serial ? '<div class="rr-meta" style="font-size:10px">The job says their unit is <span class="mono">' + escapeHtml(r.known_serial) + '</span></div>' : '') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial) + '</td><td>' + escapeHtml(r.replaced_clinic || '\u2014') + '</td><td>' + escapeHtml(r._by) + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>' : '<tr><td>' + escapeHtml(r.received_from_clinic || '—') + '</td><td class="mono">' + (r.received_serial ? escapeHtml(r.received_serial) + ' <a href="#" data-rid="' + escapeHtml(String(r.id)) + '" style="font-size:11px" onclick="editReplacedSerial(&quot;' + jsAttr(String(r.id)) + '&quot;);return false">Edit</a>' : '<input class="fi" id="rpsn-' + escapeHtml(String(r.id)) + '" placeholder="Add serial" style="width:130px;padding:4px 6px;font-size:12px" autocomplete="off"> <button type="button" class="tb-btn" onclick="saveReplacedSerial(\'' + jsAttr(String(r.id)) + '\')">Save</button>') + '</td><td class="mono">' + escapeHtml(r.replaced_by_serial || 'N/A') + '</td><td>' + escapeHtml(r.replaced_clinic || '—') + '</td><td>' + escapeHtml(techIdToName(r.created_by) || '') + '</td><td class="mono" style="font-size:11px;color:var(--muted)">' + escapeHtml(nyDateFromTs(r.created_at)) + '</td></tr>';
   // Isaac 2026-11-18: jobs sent out as REPLACEMENT FOR APP NOT HERE whose original has not come back are their own section; everything else stays in Awaiting Original Return
   const nhJobs = new Set((APP.data.service || []).filter(x => x && historyIsLive(x) && String(x.work_done || '').toUpperCase() === 'REPLACEMENT FOR APP NOT HERE').map(x => x.request_id));
   const isNotHere = r => r._derived || (r.request_id && nhJobs.has(r.request_id) && !r.received_serial);
@@ -22336,7 +22344,7 @@ function rtsFromMtsAsk() {
 }
 function passedNotShippedInfo(sn) {
   const s = String(sn || '').trim().toUpperCase(); if (!s) return null;
-  const mine = (APP.data.service || []).filter(r => r && historyIsLive(r) && ((r.app_sn || '').trim().toUpperCase() === s || (r.replacement_sn || '').trim().toUpperCase() === s));
+  const mine = (APP.data.service || []).filter(r => r && historyIsLive(r) && !originalNotReceived(r, s) && ((r.app_sn || '').trim().toUpperCase() === s || (r.replacement_sn || '').trim().toUpperCase() === s));
   const newest = mine.slice().sort((a, b) => String(b.checked_in_at || b.date || '').localeCompare(String(a.checked_in_at || a.date || '')))[0];
   // only when the unit's newest record is the passed one: a unit already checked in again since is not asked twice
   if (!newest || newest.status !== 'Shipped' || newest.confirmed_shipped_at || newest.priority === 'Pickup' || clinicIsTrtStock(newest.clinic || '')) return null;
@@ -23408,6 +23416,7 @@ function historyWhereNow(a) {
     if (last) {
       // The unit's newest record says where it is. Plain steps, in the order the unit moves.
       const r = last.r, stt = r.status;
+      if (last.own && originalNotReceived(r, sn)) return 'Not logged back from ' + r.clinic + ' \u00b7 replacement: ' + escapeHtml(String(r.replacement_sn).trim().toUpperCase());
       if (stt === 'Checked In') return 'In the Ready Queue' + (r.date ? ' \u00b7 checked in ' + r.date : '');
       if (stt === 'In Progress') return 'In Active Jobs';
       if (stt === 'Pending Final QC') return 'Awaiting Final QC';
@@ -23890,7 +23899,7 @@ function historyFields(r, all, ix) {
   const via = (usedFor && !r.tracking) ? wentOut.ids.map(id => all.find(x => x.request_id === id)).find(x => x && x.tracking) : null;
   return {
     usedFor,
-    statusLabel: (r.status === 'Pending Final QC' && finalQcShippedVia(r)) ? finalQcShippedLabel(r) : (r.status === 'Shipped' && stockNote) ? stockNote.label : (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status === 'Shipped' && !r.tracking && !r.confirmed_shipped_at) ? 'No tracking on file' : (r.status === 'Shipped' && !r.confirmed_shipped_at && !clinicIsTrtStock(r.clinic || '')) ? 'Passed Final QC' : (r.status || ''),
+    statusLabel: (r.status === 'Pending Final QC' && finalQcShippedVia(r)) ? finalQcShippedLabel(r) : (r.status === 'Shipped' && stockNote) ? stockNote.label : (usedFor && r.status === 'Shipped') ? 'Used for replacement' : (r.status === 'Shipped' && r.priority === 'Pickup') ? 'Picked up' : (r.status === 'Shipped' && !r.tracking && !r.confirmed_shipped_at) ? 'No tracking on file' : (r.status === 'Shipped' && !r.confirmed_shipped_at && !clinicIsTrtStock(r.clinic || '')) ? 'Passed Final QC' : (r.status === 'Shipped' && originalNotReceived(r)) ? 'Replacement sent' : (r.status || ''),
     clinic: (usedFor || (mtsKindOf(r) && mtsBlankClinic(r))) ? 'TRT Stock' : (r.clinic || ''), mtsKind: mtsKindOf(r), date: r.date || '', appSn: r.app_sn || '',
     shocks,
     // A percentage over 100 cannot be true (17 records have one, e.g. "100000%"). It is

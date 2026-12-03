@@ -17,7 +17,7 @@ global.APP = { data: { service: [], applicators: [], customers: [], stockState: 
 global.statusBadge = (s) => '<span class="badge">' + (s || '') + '</span>';
 global.toast = () => {};
 eval([
-  'jsAttr', 'historyWhereNow', 'splitTicketNotes', 'noteHtml', 'clinicIsTrtStock', 'returnedFromInfo', 'stockUnitStatusNote', 'historyClinicEmail', 'historySheetHeight', 'historyIsLive', 'historyRealValue', 'historyDoctor', 'historySaneMfg', 'historyTodayNY', 'historyIndex', 'historyMoreRowHtml', 'historySheetMore', 'historySheetScroll', 'historyForm', 'historyWentOut', 'historyTrackingAlso', 'historyFields', 'mtsKindOf', 'mtsBlankClinic', 'stockFromMts', 'shockText',
+  'jsAttr', 'historyWhereNow', 'originalNotReceived', 'splitTicketNotes', 'noteHtml', 'clinicIsTrtStock', 'returnedFromInfo', 'stockUnitStatusNote', 'historyClinicEmail', 'historySheetHeight', 'historyIsLive', 'historyRealValue', 'historyDoctor', 'historySaneMfg', 'historyTodayNY', 'historyIndex', 'historyMoreRowHtml', 'historySheetMore', 'historySheetScroll', 'historyForm', 'historyWentOut', 'historyTrackingAlso', 'historyFields', 'mtsKindOf', 'mtsBlankClinic', 'stockFromMts', 'shockText',
   'escapeHtml', 'isoNextDay', 'isoIsWeekend', 'isoNextWorkDay', 'nyDateFromTs',
   'shopDayFromTs', 'currentShopDay', 'historyPlain', 'historyShipDate',
   'historyMtsCell', 'historyCols', 'historyPrefGet', 'historyPrefSet', 'historyViewState', 'historyBilled', 'historyRechargeKey', 'historyRechargeLink', 'billingLineReady', 'historyVisitHtml', 'historyTimelineHtml',
