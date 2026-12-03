@@ -4617,7 +4617,7 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
             </div>
             <div class="tbl-wrap" style="max-height:300px">
               <table><thead><tr>
-                <th>Entry</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Handled</th>
+                <th>Entry</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Who did what</th>
               </tr></thead><tbody id="mwImpSpreadHistoryBody"></tbody></table>
             </div>
           </div>
@@ -6163,7 +6163,7 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
           </div>
           <div class="tbl-wrap" style="max-height:400px">
             <table><thead><tr>
-              <th>Entry</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Handled</th>
+              <th>Entry</th><th>Customer / Provider</th><th>Job (Final QC and shipping)</th><th>Cart tracking</th><th>Who did what</th>
             </tr></thead><tbody id="impSpreadHistoryBody"></tbody></table>
           </div>
         </div>
@@ -8039,9 +8039,14 @@ async function refreshPriorityAlertsHistory() {
     clinic: escapeHtml(a.clinic_name), app_sn: a.app_sn||'', swid: String(a.swid??''), app_type: a.app_type||'',
     priority_set: PRIORITY_FROM_DB[a.priority_set]||a.priority_set, reason: escapeHtml(a.reason),
     cart_count: a.cart_count||'', shipping_address: escapeHtml(a.shipping_address),
-    picked_up_by: a.picked_up_by ? techIdToName(a.picked_up_by) : '',
+    picked_up_by: a.picked_up_by ? techIdToName(a.picked_up_by) : '', picked_up_by_id: a.picked_up_by||null, picked_up_at: a.picked_up_at||'',
     resolved_at: a.resolved_at||'', resolved_by: a.resolved_by ? techIdToName(a.resolved_by) : '',
   }));
+  // Isaac 2026-12-03: the handled history says who assigned each entry as well.
+  try {
+    const { data: al } = await sb.from('audit_log').select('action,detail,actor,app_sn,created_at').in('action', ['Important board entry assigned', 'Priority alert picked up', 'Job linked to Important List entry']).order('created_at', { ascending: false }).limit(1000);
+    APP.data.priorityAlertsHistory.forEach(a => { a.assigned_by = importantAssignedBy(a, al || []); });
+  } catch (e) { /* the history still shows without it */ }
   // Isaac 2026-11-18: the tracking number Final QC adds to a handled cart entry. It is kept as an append-only line in the audit log; the newest line for an entry is the one shown.
   try {
     const { data: tl } = await sb.from('audit_log').select('detail,created_at').eq('action', 'Important cart tracking').order('created_at', { ascending: true }).limit(1000);
@@ -15387,6 +15392,32 @@ async function saveCartTracking(alertId) {
   if (error) { toast(friendlyError(error, 'Could not save the tracking')); return; }
   a.cart_tracking = v; toast('Tracking saved'); renderImportantSpreadsheetHistoryTable();
 }
+// Who gave an entry to the person who has it. The entry only stores that person, so this reads the line written at the same moment.
+// The time on the entry comes from the office computer's own clock (a minute or more out on some), so the nearest matching line within 10 minutes counts.
+function importantAssignedBy(a, lines) {
+  const at = Date.parse((a && a.picked_up_at) || ''), who = (a && a.picked_up_by) || ''; if (!at || !who) return '';
+  const sn = String(a.app_sn || '').trim().toUpperCase();
+  let best = null, gap = 600001;
+  (lines || []).forEach(x => {
+    const lineSn = String(x.app_sn || '').trim().toUpperCase(); if (lineSn && !sn.startsWith(lineSn)) return;
+    const given = x.action === 'Important board entry assigned' ? String(x.detail || '').replace(/ \[staging\]$/, '').endsWith('\u2192 ' + who) : x.actor === a.picked_up_by_id;
+    const d = Math.abs(Date.parse(x.created_at) - at);
+    if (given && d < gap) { best = x; gap = d; }
+  });
+  return best ? (techIdToName(best.actor) || '') : '';
+}
+// The four names on a handled entry: who added it, who it was assigned to and by whom, who did the work on the job, who marked it handled.
+function importantWhoCell(a, when) {
+  const none = '<span style="color:var(--faint)">\u2014</span>';
+  const line = (k, v) => '<div class="imp-sub"><span class="imp-faint">' + k + '</span> ' + v + '</div>';
+  const job = importantUnitFor(a);
+  const given = !a.picked_up_by ? none : escapeHtml(a.picked_up_by) + (!a.assigned_by ? '' : a.assigned_by === a.picked_up_by ? ' (took it)' : ' by ' + escapeHtml(a.assigned_by));
+  return line('Added by', a.created_by ? escapeHtml(a.created_by) : none)
+    + line('Assigned to', given)
+    + line('Work by', job && job.technician ? escapeHtml(plainText(job.technician)) : none)
+    + line('Handled by', a.resolved_by ? escapeHtml(a.resolved_by) : none)
+    + '<div class="imp-sub imp-faint">' + when + '</div>';
+}
 function renderImportantSpreadsheetHistoryTable() {
   IMPORTANT_SPREADSHEET_HISTORY_TARGETS.forEach(renderImportantSpreadsheetHistoryBody);
 }
@@ -15410,7 +15441,7 @@ function renderImportantSpreadsheetHistoryBody(t) {
       <td class="imp-cell">${a.clinic||'Unknown'}</td>
       <td class="imp-cell">${importantJobCell(a)}</td>
       <td class="imp-cell">${importantCartTrackingCell(a)}</td>
-      <td class="imp-cell"><div>${a.resolved_by||'<span style="color:var(--faint)">—</span>'}</div><div class="imp-sub imp-faint">${fmt(a.resolved_at)}</div></td>
+      <td class="imp-cell">${importantWhoCell(a, fmt(a.resolved_at))}</td>
     </tr>`;
   bodyEl.innerHTML = rows.length ? groups.map((g, gi) => {
     const open = q ? true : (g.k in APP.ui.impDayOpen ? !!APP.ui.impDayOpen[g.k] : gi === 0);
