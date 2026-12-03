@@ -1,6 +1,6 @@
 # One card for a TRT Stock replacement: decisions and design
 
-Status 12/01/2026: **decisions made, not built.** Nothing in this note is live.
+Status 12/03/2026: **built, switched off, not live.** It shows only when the page is opened with `?onecard=1`. Built: the Send to Clinic outcome and the swap after Final QC. Different from the protections below: it runs the same two saves as by hand (no new database function), so if the second save fails the stock service stays saved and the person is told. Not built: creating a clinic job from the card (decision 4); admin undo is the existing Send back plus Use a different unit (decision 5 is not enforced as admin only). Test: `tools/tests/test_one_card_replacement.js`.
 
 ## What was asked (11/30 and 12/01)
 Service a TRT Stock unit and send it to a clinic as its replacement from one job card, instead of finishing the stock job and then logging the clinic's replacement separately. Two billing records come out of it: the stock unit's service and the clinic's replacement. It must not bill wrongly or take wrong input.

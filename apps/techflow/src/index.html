@@ -17949,6 +17949,7 @@ async function renderActiveJobs() {
           <div class="inline-minor">
             ${clinicIsTrtStock(r.clinic || '') ? '' : `<button type="button" class="inline-delete-job" onclick="returnToReadyQueue('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Return to Ready Queue</button>`}
             <button type="button" class="inline-delete-job" onclick="confirmDeleteActiveJob('${r.request_id}','${(r.app_sn||'').replace(/'/g,"\\'")}')">Delete this job</button>
+            ${canSwapUnit(r) ? `<button type="button" class="inline-delete-job" onclick="useDifferentUnit('${r.request_id}')">Use a different unit</button>` : ''}
           </div>
           <div class="inline-done-wrap">
             <!-- Client-requested (2026-09-03, Isaac): "make TRT Stock...
@@ -18272,6 +18273,11 @@ function onInlineWorkChange(id) {
       doneBtn.textContent = 'Waiting on parts → Needs Work →';
       if (doneLabelEl) doneLabelEl.textContent = 'Goes back to TRT Stock under Needs Work · not ready until finished at 100%';
       doneBtn.setAttribute('onclick', `completeInternalStock('${id}', true)`);
+    }
+    if (isTrtStockRow && oneCardOn() && (document.getElementById('jout-'+id)?.value || '') === 'send_to_clinic|HERE') {
+      doneBtn.textContent = 'Send to clinic →';
+      if (doneLabelEl) doneLabelEl.textContent = 'Finishes the stock service, then sends this unit to Final QC for the clinic you pick';
+      doneBtn.setAttribute('onclick', `openSendToClinic('${id}')`);
     }
     { const cartsBtn = document.getElementById('jcarts-'+id); if (cartsBtn) cartsBtn.style.display = (cartsSendOn() && cartsReady() && (rtsC ? !!liveReplSn : (!toBacklog && !isInternalComplete && !isTrtStockRow))) ? '' : 'none'; }
     // Client-requested (2026-09-17, Isaac): "when they have replacement
@@ -18678,7 +18684,9 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   // is exactly what deriveWorkPerformedOutcome falls back to computing
   // for the other entry points that don't have this UI yet.
   const outRaw = document.getElementById('jout-'+id)?.value || '';
-  const [outVal, shipCtxVal] = outRaw.split('|');
+  const [outPicked_, shipCtxVal] = outRaw.split('|');
+  const outVal = outPicked_ === 'send_to_clinic' ? 'return_to_customer' : outPicked_;
+  if (markDone && outPicked_ === 'send_to_clinic') { openSendToClinic(id); return; }
   // Outcome is marked required on the card but was never enforced: 9 of the last 350 finished jobs went to billing with no Outcome (OP155S006948). A stock return has no Outcome choice, so it is exempt.
   if (markDone && document.getElementById('jout-'+id) && !outRaw && wu !== 'RETURN TO STOCK') { toast('Select an Outcome before sending this job on.', 6000); return; }
   const params = {
@@ -19251,6 +19259,7 @@ function outcomeOptionsHtml(selectedKey, isTrtStock, appKind) {
   // Return to TRT Stock is no longer an outcome either (Isaac 2026-11-02: Taylor checks a returned unit in to TRT Stock and bills it from the Return to Stock tab). Same rule: kept only on a job that already carries it.
   const opts = (isTrtStock ? OUTCOME_OPTIONS.filter(o => TRT_STOCK_ALLOWED_OUTCOME_VALUES.has(o.value)) : OUTCOME_OPTIONS.filter(o => o.value !== 'waiting_parts|HERE')).filter(o => (o.value !== 'to_mts|HERE' && o.value !== 'to_stock|HERE') || selectedKey === o.value);
   if (isTrtStock) { const ord = ['return_to_customer|HERE', 'waiting_parts|HERE', 'upgrade|', 'scrap_ooo|HERE']; opts.sort((x, y) => (ord.indexOf(x.value) + 1 || 99) - (ord.indexOf(y.value) + 1 || 99)); }
+  if (isTrtStock && oneCardOn()) opts.splice(1, 0, { value: 'send_to_clinic|HERE', label: 'Service complete - Send to Clinic' });
   return opts.map(o => {
     let label = isTrtStock ? (TRT_STOCK_OUTCOME_LABEL_OVERRIDES[o.value] || o.label) : o.label;
     if (appKind && o.value === 'exchange|REPLACING_APP_NOT_HERE') label = appKind + ' App';   // Isaac 2026-11-25
@@ -22739,6 +22748,96 @@ async function scrapReplacementFulfillment(id) {
     if (made && made !== 'exists') toast('Replacement ' + String(raw.replacement_sn).toUpperCase() + ' sent to Final QC for ' + (dest || raw.clinic_name));
     return made;
   } catch (e) { return null; /* the scrap itself has already saved */ }
+}
+// One card for a TRT Stock replacement (Isaac 2026-12-01). Off unless the page is opened with ?onecard=1. It runs the same two saves as doing it by hand, so billing and the export are unchanged.
+function oneCardOn() { return /[?&]onecard=1\b/.test(String(location.search || '')); }
+function sameSeries(a, b) { return !a || !b || /\bS APP\b/i.test(a) === /\bS APP\b/i.test(b); }
+// Clinic jobs that can take this unit: open, no replacement yet, same series, and not in somebody else's Active Jobs.
+function oneCardClinicJobs(stockJob, appType) {
+  const me = APP.session && APP.session.name;
+  return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.request_id !== stockJob.request_id && !clinicIsTrtStock(r.clinic) && !String(r.replacement_sn || '').trim()
+    && (['Checked In', 'Waiting for Replacement', 'Backlog'].includes(r.status) || (r.status === 'In Progress' && r.technician === me))
+    && sameSeries(r.app_type, appType))
+    .sort((a, b) => plainText(a.clinic || '').localeCompare(plainText(b.clinic || '')));
+}
+function openSendToClinic(id) {
+  const job = (APP.data.service || []).find(r => r.request_id === id); if (!job || !oneCardOn()) return;
+  const sn = String(job.app_sn || '').trim().toUpperCase(), appType = document.getElementById('jt-' + id)?.value || job.app_type || '';
+  if (!sn) { toast('Save the serial on this job first'); return; }
+  if (!appType) { toast('App Type required'); return; }
+  const list = oneCardClinicJobs(job, appType);
+  if (!list.length) { toast('No clinic is waiting for a unit of this type. Add the clinic job first (Important List or Ad-Hoc), then come back here.', 9000); return; }
+  document.getElementById('oneCardModal')?.remove();
+  const bg = document.createElement('div'); bg.className = 'modal-bg show'; bg.id = 'oneCardModal';
+  bg.innerHTML = `<div class="modal" style="max-width:520px"><h3>Send ${escapeHtml(sn)} to a clinic</h3>
+    <select class="fi" id="ocJob" style="width:100%"><option value="">Pick the clinic's job...</option>${list.map(r => `<option value="${escapeHtml(r.request_id)}">${r.clinic || 'Unknown'} · ${escapeHtml(r.app_sn || 'unit not here')} · ${escapeHtml(r.status)}</option>`).join('')}</select>
+    <div id="ocReview" style="margin:12px 0;font-size:12px;line-height:1.6"></div>
+    <div style="display:flex;gap:8px"><button type="button" class="btn-p" style="margin:0;flex:1" id="ocGo" disabled>Confirm and send</button><button type="button" class="tb-btn" id="ocCancel">Cancel</button></div></div>`;
+  document.body.appendChild(bg);
+  const pick = bg.querySelector('#ocJob'), go = bg.querySelector('#ocGo');
+  pick.onchange = () => {
+    const c = list.find(r => r.request_id === pick.value); go.disabled = !c;
+    bg.querySelector('#ocReview').innerHTML = !c ? '' : `<b>1. Stock service</b>: ${escapeHtml(sn)}, finished and recorded as TRT Stock work (no charge).<br><b>2. Clinic</b>: ${c.clinic || 'Unknown'} gets ${escapeHtml(sn)}${c.app_sn ? ' in place of ' + escapeHtml(c.app_sn) : ' (their unit is not here)'}. It goes to Final QC; the clinic is charged when it passes.`;
+  };
+  bg.querySelector('#ocCancel').onclick = () => bg.remove();
+  go.onclick = async () => { go.disabled = true; const done = await sendToClinic(id, pick.value, appType); if (done) bg.remove(); else go.disabled = false; };
+}
+let oneCardBusy = false;
+// Check everything first, then the stock completion, then the clinic job. If the second step cannot be saved the unit is simply back in stock, finished, and the person is told.
+async function sendToClinic(stockId, clinicId, appType) {
+  if (oneCardBusy) return false;
+  oneCardBusy = true;
+  try {
+    const job = (APP.data.service || []).find(r => r.request_id === stockId), c = (APP.data.service || []).find(r => r.request_id === clinicId);
+    if (!job || !c) { toast('Pick the clinic job again'); return false; }
+    const sn = String(job.app_sn || '').trim().toUpperCase();
+    const { data: now, error } = await sb.from('service_requests').select('status,replacement_sn,voided').eq('request_id', clinicId).maybeSingle();
+    if (error || !now) { toast('Could not check the clinic job. Nothing was saved.'); return false; }
+    if (now.voided || String(now.replacement_sn || '').trim() || now.status !== (STATUS_TO_DB[c.status] || c.status)) { toast('That clinic job has changed. Nothing was saved; press Sync and try again.', 8000); return false; }
+    const { data: used, error: usedErr } = await sb.from('service_requests').select('request_id,clinic_name').eq('replacement_sn', sn).eq('voided', false).in('status', ['in_progress', 'pending_final_qc', 'waiting_carts', 'waiting_replacement', 'backlog']);
+    if (usedErr) { toast('Could not check the unit. Nothing was saved.'); return false; }
+    if (used && used.length) { toast(sn + ' is already on an open job for ' + used[0].clinic_name + '. Nothing was saved.', 8000); return false; }
+    await completeInternalStock(stockId);
+    const after = (APP.data.service || []).find(r => r.request_id === stockId);
+    if (!after || after.status !== 'TRT Stock') return false;   // the stock step said why
+    const notHere = !String(c.app_sn || '').trim();
+    const sent = await api('update_status', { request_id: clinicId, status: 'Done', app_type: c.app_type || appType,
+      work_done: notHere ? 'REPLACEMENT FOR APP NOT HERE' : 'REPLACEMENT', work_performed: 'none', outcome: 'exchange', shipment_context: notHere ? 'REPLACING_APP_NOT_HERE' : 'REPLACING_APP_HERE',
+      replacement_sn: sn, replacement_app_type: appType, outgoing_service_job_id: stockId, technician_id: APP.session.user_id, user: APP.session.name });
+    if (!sent || sent.status !== 'Pending Final QC' || String(sent.replacement_sn || '').toUpperCase() !== sn) {
+      toast('The stock service was saved and ' + sn + ' is in TRT Stock, but the clinic job was NOT sent. Put the serial on the clinic job by hand.', 15000); return true;
+    }
+    toast(sn + ' sent to Final QC for ' + plainText(c.clinic || ''), 8000);
+    return true;
+  } finally { oneCardBusy = false; }
+}
+// A replacement that came back from Final QC can be swapped: the old unit returns to TRT Stock under Needs Work and the job is ready for another serial.
+function canSwapUnit(r) {
+  return oneCardOn() && !!r && !clinicIsTrtStock(r.clinic) && r.status === 'In Progress' && !!String(r.replacement_sn || '').trim()
+    && (!!r.qc_final_ever_failed || /Sent back from Final QC/i.test(String(r.tech_notes || '')));
+}
+async function useDifferentUnit(id) {
+  const job = (APP.data.service || []).find(r => r.request_id === id); if (!canSwapUnit(job) || oneCardBusy) return;
+  const old = String(job.replacement_sn).trim().toUpperCase();
+  const why = (prompt('Why is ' + old + ' not being sent? This is kept on the job.') || '').trim();
+  if (!why) return;
+  oneCardBusy = true;
+  try {
+    const { data: lines, error: lineErr } = await sb.from('billing_entries').select('request_id').eq('request_id', id).eq('voided', false);
+    if (lineErr) { toast('Could not check billing. Nothing was changed.'); return; }
+    if (lines && lines.length) { toast('This job already has a billing line, so an admin has to correct it (Voids and Corrections). Nothing was changed.', 10000); return; }
+    const back = await restoreWronglyUsedUnit(old, plainText(job.clinic || ''));
+    if (!back.restored) { toast(back.message + ' Nothing was changed.', 10000); return; }
+    await advanceStockCondition(old, 'needs_work');
+    const { data: raw } = await sb.from('service_requests').select('tech_notes').eq('request_id', id).maybeSingle();
+    const note = old + ' not sent: ' + why;
+    const { data: upd, error } = await sb.from('service_requests').update({ replacement_sn: null, outgoing_service_job_id: null, tech_notes: note + (raw && raw.tech_notes ? ' | ' + raw.tech_notes : '') })
+      .eq('request_id', id).eq('status', 'in_progress').eq('voided', false).select('request_id');
+    if (error || !upd || !upd.length) { toast(old + ' is back in TRT Stock, but the clinic job still names it. Change the serial by hand.', 12000); return; }
+    sb.from('audit_log').insert({ actor: APP.session.user_id, role_at_time: APP.session.role, category: 'work', action: 'Replacement unit swapped after Final QC', detail: note, request_id: id, app_sn: old, entity_type: 'service_request' }).then(() => {});
+    await refreshServiceData(); renderActiveJobs();
+    toast(old + ' is back in TRT Stock under Needs Work. Enter the new serial.', 8000);
+  } finally { oneCardBusy = false; }
 }
 function findOutgoingServiceJobId(replSn, excludeRequestId) {
   if (!replSn) return null;
