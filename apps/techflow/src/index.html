@@ -2962,6 +2962,7 @@ tr.imp-dayrow[hidden] { display: none; }
 @media (max-width: 900px) { .imp-actions { flex-wrap: wrap; } }
 #impSpreadSearch, #impSpreadHistorySearch, #mwImpSpreadSearch, #mwImpSpreadHistorySearch { width: 270px !important; max-width: 100%; }
 #impSpreadCount, #impSpreadHistoryCount, #mwImpSpreadCount, #mwImpSpreadHistoryCount { white-space: nowrap; padding: 0 6px 0 2px; }
+#impSpreadHistoryDeleted[hidden], #mwImpSpreadHistoryDeleted[hidden] { display: none !important; }
 .two-col-billing { grid-template-columns: 1fr !important; }
 .two-col-billing > div:last-child { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
 .two-col-billing > div:last-child .panel { margin-bottom: 0 !important; }
@@ -4614,6 +4615,7 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
               <span class="p-title">History — Handled</span>
               <input type="text" id="mwImpSpreadHistorySearch" placeholder="Search serial, clinic or doctor…" style="margin-left:auto;padding:5px 9px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--panel);outline:none;width:170px" oninput="renderImportantSpreadsheetHistoryTable()">
               <span class="p-meta mono" style="font-size:11px" id="mwImpSpreadHistoryCount">—</span>
+              <button type="button" class="tb-btn" id="mwImpSpreadHistoryDeleted" hidden style="display:inline-flex;align-items:center;gap:5px;padding:5px 8px;flex-shrink:0" onclick="openImportantDeleted('mwImpSpreadHistorySearch')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span class="imp-del-n"></span></button>
             </div>
             <div class="tbl-wrap" style="max-height:300px">
               <table><thead><tr>
@@ -6159,6 +6161,7 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
             <div style="display:flex;gap:8px;align-items:center;margin-left:auto">
               <input type="text" id="impSpreadHistorySearch" placeholder="Search serial, clinic or doctor…" class="fi" style="width:180px;padding:5px 10px" oninput="renderImportantSpreadsheetHistoryTable()">
               <span class="p-meta" id="impSpreadHistoryCount">—</span>
+              <button type="button" class="tb-btn" id="impSpreadHistoryDeleted" hidden style="display:inline-flex;align-items:center;gap:5px;padding:5px 8px;flex-shrink:0" onclick="openImportantDeleted('impSpreadHistorySearch')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span class="imp-del-n"></span></button>
             </div>
           </div>
           <div class="tbl-wrap" style="max-height:400px">
@@ -15392,8 +15395,8 @@ async function executeDeleteImportantSpreadsheetAlert() {
 // 2026-08-15) -- same one-render-function-for-both-containers pattern as
 // renderImportantSpreadsheetBody above.
 const IMPORTANT_SPREADSHEET_HISTORY_TARGETS = [
-  { body: 'impSpreadHistoryBody', search: 'impSpreadHistorySearch', count: 'impSpreadHistoryCount' },
-  { body: 'mwImpSpreadHistoryBody', search: 'mwImpSpreadHistorySearch', count: 'mwImpSpreadHistoryCount' },
+  { body: 'impSpreadHistoryBody', search: 'impSpreadHistorySearch', count: 'impSpreadHistoryCount', del: 'impSpreadHistoryDeleted' },
+  { body: 'mwImpSpreadHistoryBody', search: 'mwImpSpreadHistorySearch', count: 'mwImpSpreadHistoryCount', del: 'mwImpSpreadHistoryDeleted' },
 ];
 // Isaac 2026-11-18: a handled entry shows the job it was tied to: where it got to (Passed Final QC / Shipped), when it was scanned out, the tracking number, and a link to the job.
 // Why an entry has no job to show: a cart order has no unit; a job for it may have been removed.
@@ -15401,7 +15404,7 @@ function importantNoJobText(a) {
   if (/CART/i.test(a.app_type || '') && !String(a.app_sn || '').trim()) return 'Carts only, no unit to follow';
   const c = plainText(a.clinic || '').trim().toLowerCase(), since = String(a.timestamp || '').slice(0, 10);
   const removed = !!c && !!since && (APP.data.service || []).some(r => r && r.status === 'Voided' && plainText(r.clinic || '').trim().toLowerCase() === c && String(r.created_at || r.checked_in_at || '').slice(0, 10) >= since);
-  return removed ? 'The job was removed (see Deleted)' : 'No job found';
+  return removed ? 'The job was removed (see deleted items)' : 'No job found';
 }
 function importantJobCell(entry) {
   const a = (entry && typeof entry === 'object') ? entry : { app_sn: entry };
@@ -15505,19 +15508,45 @@ function renderImportantSpreadsheetHistoryBody(t) {
       <td class="imp-cell">${importantCartTrackingCell(a)}</td>
       <td class="imp-cell">${importantWhoCell(a, fmt(a.resolved_at))}</td>
     </tr>`;
-  const deleted = (APP.data.importantDeleted || []).filter(d => !q || d.app_sn.toLowerCase().includes(q) || d.clinic.toLowerCase().includes(q));
-  const delOpen = q ? true : !!APP.ui.impDayOpen.deleted;
-  const delHtml = !deleted.length ? '' : `<tr class="imp-dayhead" data-day="deleted" tabindex="0" role="button" aria-expanded="${delOpen}" onclick="toggleImpDay(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleImpDay(this)}"><td colspan="5"><span class="imp-caret">${delOpen ? '▾' : '▸'}</span> <b>Deleted</b> <span class="imp-sub" style="display:inline;margin-left:8px">${deleted.length} on record</span></td></tr>`
-    + deleted.map(d => `<tr class="imp-dayrow" data-day="deleted"${delOpen ? '' : ' hidden'}>
-      <td class="imp-cell"><div class="mono imp-sn">${escapeHtml(d.app_sn) || '—'}</div><div class="imp-sub">${d.job ? 'Job removed from Active Jobs' : 'Entry deleted from the list'}</div></td>
-      <td class="imp-cell">${escapeHtml(d.clinic)}</td>
-      <td class="imp-cell" colspan="2"><div class="imp-sub">${escapeHtml(d.extra) || 'No other details were kept'}</div></td>
-      <td class="imp-cell"><div class="imp-sub"><span class="imp-faint">${d.job ? 'Removed by' : 'Deleted by'}</span> ${escapeHtml(d.by) || '—'}</div><div class="imp-sub imp-faint">${fmt(d.at)}</div></td>
-    </tr>`).join('');
-  bodyEl.innerHTML = delHtml + (rows.length ? groups.map((g, gi) => {
+  const found = importantDeletedMatching(q).length, delBtn = document.getElementById(t.del);
+  if (delBtn) {
+    const total = (APP.data.importantDeleted || []).length, tip = q && found ? 'See deleted items (' + found + ' match your search)' : 'See deleted items';
+    delBtn.hidden = !total; delBtn.title = tip; delBtn.setAttribute('aria-label', tip);
+    const n = delBtn.querySelector('.imp-del-n'); if (n) n.textContent = q && found ? String(found) : '';
+  }
+  bodyEl.innerHTML = (rows.length ? groups.map((g, gi) => {
     const open = q ? true : (g.k in APP.ui.impDayOpen ? !!APP.ui.impDayOpen[g.k] : gi === 0);
     return `<tr class="imp-dayhead" data-day="${g.k}" tabindex="0" role="button" aria-expanded="${open}" onclick="toggleImpDay(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleImpDay(this)}"><td colspan="5"><span class="imp-caret">${open ? '▾' : '▸'}</span> <b>${dayLabel(g.k)}</b> <span class="imp-sub" style="display:inline;margin-left:8px">${g.rows.length} handled</span></td></tr>` + g.rows.map(a => rowHtml(a, g.k, open)).join('');
-  }).join('') : `<tr><td colspan="5" class="empty-state compact">${q?'No matching serial or clinic':'Nothing handled yet'}</td></tr>`);
+  }).join('') : `<tr><td colspan="5" class="empty-state compact">${q ? 'No matching serial or clinic' + (found ? '. ' + found + ' deleted item' + (found === 1 ? ' matches' : 's match') + ': press the trash icon above.' : '') : 'Nothing handled yet'}</td></tr>`);
+}
+function importantDeletedMatching(q) {
+  return (APP.data.importantDeleted || []).filter(d => !q || d.app_sn.toLowerCase().includes(q) || d.clinic.toLowerCase().includes(q));
+}
+// The deleted items, in their own pop-up so they are not mixed in with the handled entries. It starts with whatever is typed in the history search.
+function openImportantDeleted(searchId) {
+  const fmt = (ts) => ts ? new Date(ts).toLocaleString('en-US', {timeZone:'America/New_York',month:'numeric',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}) : '\u2014';
+  document.getElementById('importantDeletedBg')?.remove();
+  const bg = document.createElement('div'); bg.id = 'importantDeletedBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
+  bg.innerHTML = '<div class="modal-card" role="dialog" aria-label="Deleted items" style="width:760px;max-width:94vw"><div class="modal-hd"><div class="modal-title">Deleted items</div><button type="button" class="close-btn" id="impDelClose" aria-label="Close">\u2715</button></div><div class="modal-body">'
+    + '<input type="text" class="fi" id="impDelSearch" placeholder="Search serial or clinic\u2026" autocomplete="off" style="width:100%;margin-bottom:10px">'
+    + '<div class="tbl-wrap" style="max-height:55vh"><table><thead><tr><th>Entry</th><th>Customer / Provider</th><th>Details</th><th>Who and when</th></tr></thead><tbody id="impDelBody"></tbody></table></div></div></div>';
+  document.body.appendChild(bg);
+  const input = bg.querySelector('#impDelSearch'); input.value = document.getElementById(searchId)?.value || '';
+  const draw = () => {
+    const list = importantDeletedMatching(input.value.trim().toLowerCase());
+    bg.querySelector('#impDelBody').innerHTML = list.length ? list.map(d => `<tr>
+      <td class="imp-cell"><div class="mono imp-sn">${escapeHtml(d.app_sn) || '\u2014'}</div><div class="imp-sub">${d.job ? 'Job removed from Active Jobs' : 'Entry deleted from the list'}</div></td>
+      <td class="imp-cell">${escapeHtml(d.clinic)}</td>
+      <td class="imp-cell"><div class="imp-sub">${escapeHtml(d.extra) || 'No other details were kept'}</div></td>
+      <td class="imp-cell"><div class="imp-sub"><span class="imp-faint">${d.job ? 'Removed by' : 'Deleted by'}</span> ${escapeHtml(d.by) || '\u2014'}</div><div class="imp-sub imp-faint">${fmt(d.at)}</div></td>
+    </tr>`).join('') : '<tr><td colspan="4" class="empty-state compact">No matching serial or clinic</td></tr>';
+  };
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  input.oninput = draw; bg.querySelector('#impDelClose').onclick = close;
+  bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
+  document.addEventListener('keydown', onKey);
+  draw(); input.focus();
 }
 function toggleImpDay(head) {
   const k = head.getAttribute('data-day'), body = head.parentNode; if (!body) return;

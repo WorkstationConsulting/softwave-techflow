@@ -36,8 +36,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     o.count = del.length; o.kinds = del.map(d => (d.job ? 'job ' : 'entry ') + d.clinic).join('|');
     APP.data.priorityAlertsHistory = []; renderImportantSpreadsheetHistoryTable();
     const body = document.getElementById('impSpreadHistoryBody');
-    o.closed = [...body.querySelectorAll('tr.imp-dayrow')].every(x => x.hidden); o.head = body.textContent.replace(/\s+/g, ' ');
-    toggleImpDay(body.querySelector('tr.imp-dayhead')); o.opened = [...body.querySelectorAll('tr.imp-dayrow')].every(x => !x.hidden);
+    o.head = body.textContent.replace(/\s+/g, ' ');
+    const btn = document.getElementById('impSpreadHistoryDeleted'); o.btn = !btn.hidden && btn.title;
+    btn.click(); const pop = () => document.getElementById('importantDeletedBg');
+    o.pop = pop().textContent.replace(/\s+/g, ' '); o.popRows = pop().querySelectorAll('#impDelBody tr').length;
+    pop().querySelector('#impDelClose').click(); o.shut = !pop();
+    document.getElementById('impSpreadHistorySearch').value = 'zz old'; renderImportantSpreadsheetHistoryTable();
+    o.hint = body.textContent; btn.click(); o.found = pop().querySelectorAll('#impDelBody tr').length; pop().querySelector('#impDelClose').click();
+    document.getElementById('impSpreadHistorySearch').value = ''; APP.data.importantDeleted = []; renderImportantSpreadsheetHistoryTable(); o.noBtn = btn.hidden && getComputedStyle(btn).display === 'none';
+    APP.data.importantDeleted = del;
     const cell = (e) => importantJobCell(e).replace(/<[^>]+>/g, '');
     o.carts = cell({ app_sn: '', app_type: '100 CART', clinic: 'Zz Cart Clinic', timestamp: '2026-12-01T10:00:00Z' });
     APP.data.service = [Object.assign({}, job, { status: 'Voided', app_sn: '' })];
@@ -50,7 +57,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.noDelete, 'if the record cannot be written, nothing is deleted and the admin is told');
   ok(/has been worked on/.test(r.warn) && /Mark Handled/.test(r.warn) && !/worked on/.test(r.noWarn), 'the delete box warns only when work was done');
   ok(r.count === 3 && /job Zz One Clinic/.test(r.kinds) && !/Not Listed/.test(r.kinds), 'deleted entries and removed jobs of listed customers show once each: ' + r.kinds);
-  ok(r.closed && r.opened && /Deleted 3 on record/.test(r.head) && /Removed by Ada/.test(r.head), 'the history has a closed Deleted drop-down that opens');
+  ok(r.btn === 'See deleted items' && !/Deleted|Removed by/.test(r.head) && r.popRows === 3 && /Removed by Ada/.test(r.pop) && r.shut, 'deleted items sit behind a trash button, not in the handled table, and open and close');
+  ok(/1 deleted item matches/.test(r.hint) && r.found === 1 && r.noBtn, 'a search that only matches a deleted item says so; no button when nothing was deleted');
   ok(r.carts === 'Carts only, no unit to follow' && /job was removed/.test(r.removed) && r.none === 'No job found', 'an entry with no job says why: ' + [r.carts, r.removed, r.none].join(' / '));
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
