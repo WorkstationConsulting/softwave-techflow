@@ -46,7 +46,7 @@ const FILES = ['index.html', 'vercel.json', 'favicon.ico', 'logo.png', 'recharge
       framework: null, buildCommand: null, installCommand: null,
       outputDirectory: null, devCommand: null,
     },
-    meta: { note: 'staging: everything built from the 2026-10-16 and 2026-10-19 calls' },
+    meta: { note: 'staging: current source, 2026-12-04' },
   };
 
   const r = await fetch(`https://api.vercel.com/v13/deployments?teamId=${TEAM}&forceNew=1&skipAutoDetectionConfirmation=1`, {
