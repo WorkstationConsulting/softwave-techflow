@@ -17282,7 +17282,9 @@ function importantJobFor(a) {
   const own = importantKindJobFor(a); if (own) return own;
   const sent = importantSentJobFor(a); if (sent) return sent;
   const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (c && plainText(r.clinic || '').trim().toLowerCase() === c && (String(r.checked_in_at || '') >= since || String(r.created_at || '') >= since || importantJobIsOpen(r)))));
-  return rows.sort((x, y) => String(y.checked_in_at || y.date || '').localeCompare(String(x.checked_in_at || x.date || '')))[0] || null;
+  // The stock work done on the unit a clinic is being sent sits under the clinic's name too. When the clinic's own job is here, the entry follows that one (found 2026-12-04).
+  const own_ = rows.filter(r => r.replacement_sn || !rows.some(x => x !== r && x.outgoing_service_job_id === r.request_id));
+  return own_.sort((x, y) => String(y.checked_in_at || y.date || '').localeCompare(String(x.checked_in_at || x.date || '')))[0] || null;
 }
 // "Add to active jobs" is only for starting the work: not once a job exists that has moved past the Ready Queue (in someone's Active Jobs, in Final QC, shipped), which would make a duplicate.
 // Isaac 2026-11-24 (Barrington Back and Body): an entry with no full serial ("OP155") follows the clinic's job. A job still being worked counts even if Taylor checked it in before the entry was added.
