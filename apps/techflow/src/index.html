@@ -17675,7 +17675,6 @@ async function renderActiveJobs() {
     // autoFillOutgoingShockPct already draws for Outgoing Shock Count
     // itself (100-series always recharges to full 100%; S-series varies
     // shot-by-shot and genuinely needs the real measured value typed in).
-    const is100AppType = !!r.app_type && !r.app_type.includes('S');
     const isUpgrade = currentWork === 'UPGRADE TO';
     const snOptional = REPLACEMENT_SN_OPTIONAL.has(currentWork);
     const kindWord = appKind ? appKind + ' App' : 'Replacement App';   // Isaac 2026-11-25: Used App Type / New App Type
@@ -17719,7 +17718,7 @@ async function renderActiveJobs() {
         <div class="inline-grid">
           <div class="wip-field">
             <div class="wip-label">App Type *</div>
-            <select class="wip-val" id="jt-${r.request_id}" data-prev-type="${r.app_type||''}" onchange="refFullRetype('${r.request_id}', this); autoFillOutgoingShockPct(document.getElementById('jw-${r.request_id}')?.value, this.value, 'jso-${r.request_id}'); const b=document.getElementById('jref110btn-${r.request_id}'); if(b) b.style.display = (this.value && !this.value.includes('S')) ? '' : 'none'; checkSnAppTypeSMismatch('${r.app_sn||''}', this.value);">
+            <select class="wip-val" id="jt-${r.request_id}" data-prev-type="${r.app_type||''}" onchange="refFullRetype('${r.request_id}', this); autoFillOutgoingShockPct(document.getElementById('jw-${r.request_id}')?.value, this.value, 'jso-${r.request_id}'); checkSnAppTypeSMismatch('${r.app_sn||''}', this.value);">
               <option value="">Select</option>
               ${['100 APP','100 S APP','200 S APP','350 S APP','500 S APP','1 MIL S APP'].map(o=>`<option value="${o}" ${r.app_type===o?'selected':''}>${o}</option>`).join('')}
             </select>
@@ -17847,7 +17846,7 @@ async function renderActiveJobs() {
                 <div class="wip-label">Ref Drive Levels 1-10 Actual <span style="color:var(--faint);font-weight:400">(= Outgoing Shock Count)</span></div>
                 <div style="display:flex;gap:6px">
                   <input class="wip-val" id="jref110-${r.request_id}" value="${r.shock_outgoing||''}" readonly style="background:var(--panel);color:var(--muted)">
-                  <button type="button" class="tb-btn" id="jref110btn-${r.request_id}" style="flex-shrink:0;padding:0 10px;display:${is100AppType?'':'none'}" data-rid="${r.request_id}" onclick="const so=document.getElementById('jso-${r.request_id}'), rd=document.getElementById('jref110-${r.request_id}'); if(so){so.value=refFullValue('${r.request_id}'); if(rd) rd.value=so.value;}">${(r.shock_outgoing||'').includes('%')||!(r.app_type||'').includes('S')?'100%':Math.round((appTypeRatedCapacity(r.app_type)||100000)/1000)+'k'}</button>
+                  <button type="button" class="tb-btn" id="jref110btn-${r.request_id}" style="flex-shrink:0;padding:0 10px" data-rid="${r.request_id}" onclick="const so=document.getElementById('jso-${r.request_id}'), rd=document.getElementById('jref110-${r.request_id}'); if(so){so.value=refFullValue('${r.request_id}'); if(rd) rd.value=so.value;}">${(r.shock_outgoing||'').includes('%')||!(r.app_type||'').includes('S')?'100%':Math.round((appTypeRatedCapacity(r.app_type)||100000)/1000)+'k'}</button>
                 </div>
               </div>
               <div>
@@ -18127,11 +18126,6 @@ async function renderActiveJobs() {
       // visibility (is100AppType) was only computed at initial render from
       // the stale cached app_type, so a restored App Type value needs the
       // same recompute autoFillOutgoingShockPct's onchange already does.
-      const jtEl = document.getElementById('jt-'+reopenId);
-      if (fieldSnapshot['jt-'+reopenId] && jtEl) {
-        const b = document.getElementById('jref110btn-'+reopenId);
-        if (b) b.style.display = (jtEl.value && !jtEl.value.includes('S')) ? '' : 'none';
-      }
     }
     // Restore Parts Replaced chips -- see partsSnapshot above.
     if (partsSnapshot) setRepairTags('jp-'+reopenId, partsSnapshot);
