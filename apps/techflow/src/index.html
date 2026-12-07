@@ -10011,7 +10011,7 @@ async function demoApi(action, p) {
       return { ok:true, units: doneIds.size };
     }
     case 'add_priority_alert': {
-      if (p.app_sn && p.app_type) {
+      if (p.app_sn && p.app_type && importantSnIsFull(p.app_sn)) {   // 2026-12-07: a prefix such as OP155S is not a serial and no longer goes into the serial list
         // Same two-step pattern as Check-In: upsert first in case this SN
         // has never been seen before, then an unconditional update since
         // ignoreDuplicates would otherwise silently skip setting the type
@@ -13778,6 +13778,7 @@ async function renderLiveRoom() {
 }
 
 async function pickUpPriorityAlert(alertId) {
+  { const e0 = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (e0 && importantStatus(e0) === 'Waiting for Final QC') { toast('Already in Final QC. Nothing to claim.'); return; } }
   const result = await api('pick_up_priority_alert', {alert_id: alertId});
   if (!result) return; // case already toasted the real error
   if (result.picked_up_by === APP.session.name) {
@@ -15326,8 +15327,8 @@ function renderImportantSpreadsheetBody(t) {
       <td class="imp-cell">${assignCell}${doneBy}</td>
       <td class="imp-cell">${importantStatusBadge(a)}</td>
       <td class="imp-cell"><div class="imp-actions">
-        ${(!a.picked_up_by && (!isBilling || canFinalQC())) ? `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim \u2192</button>` : ''}
-        ${((a.picked_up_by || isBilling) && (isAdmin || canFinalQC())) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px${importantCanHandle(a) ? '' : ';opacity:.45;cursor:not-allowed'}" ${importantCanHandle(a) ? '' : 'aria-disabled="true" title="' + IMPORTANT_HANDLE_WAIT + '"'} onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : ''}
+        ${(!a.picked_up_by && (!isBilling || canFinalQC())) ? (importantStatus(a) === 'Waiting for Final QC' ? `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px;opacity:.45;cursor:not-allowed" aria-disabled="true" title="Already in Final QC. Nothing to claim." onclick="toast('Already in Final QC. Nothing to claim.')">Claim \u2192</button>` : `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim \u2192</button>`) : ''}
+        ${((a.picked_up_by || isBilling || importantStatus(a) === 'Waiting for Final QC') && (isAdmin || canFinalQC())) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px${importantCanHandle(a) ? '' : ';opacity:.45;cursor:not-allowed'}" ${importantCanHandle(a) ? '' : 'aria-disabled="true" title="' + IMPORTANT_HANDLE_WAIT + '"'} onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : ''}
         ${isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;color:var(--danger);border-color:var(--danger)" onclick="confirmDeleteImportantSpreadsheetAlert('${a.alert_id}')">Delete</button>` : ''}
       </div></td>
       <td class="imp-cell"><span style="font-size:11px;color:var(--text2)">${a.created_by ? escapeHtml(a.created_by) : '\u2014'}</span></td>
@@ -24791,6 +24792,8 @@ async function submitPriority() {
   // the system before). Only enforced when "here" is yes or unanswered.
   // [Clarifies 8/13-followup's "if replacement app not here it should be
   // a replacement" -- this was the missing piece.]
+  // Isaac 2026-12-07 (In Motion, Sozo): a prefix such as OP155S is not a serial. A unit that is here needs its full serial, or the box ticked.
+  if (appSn && !isCartType && isHere !== 'no' && !importantSnIsFull(appSn)) { toast(`${appSn} is not a full serial number. Enter the whole serial, or tick the box if you do not have it yet.`); return; }
   if (appSn && isHere !== 'no') {
     const { data: known } = await sb.from('applicators').select('app_sn').eq('app_sn', appSn).maybeSingle();
     if (!known) { toast(`${appSn} isn't a serial number on file — check it, or leave it blank if not yet known.`); return; }
