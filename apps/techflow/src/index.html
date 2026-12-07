@@ -13778,7 +13778,6 @@ async function renderLiveRoom() {
 }
 
 async function pickUpPriorityAlert(alertId) {
-  { const e0 = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (e0 && importantStatus(e0) === 'Waiting for Final QC') { toast('Already in Final QC. Nothing to claim.'); return; } }
   const result = await api('pick_up_priority_alert', {alert_id: alertId});
   if (!result) return; // case already toasted the real error
   if (result.picked_up_by === APP.session.name) {
@@ -15327,8 +15326,8 @@ function renderImportantSpreadsheetBody(t) {
       <td class="imp-cell">${assignCell}${doneBy}</td>
       <td class="imp-cell">${importantStatusBadge(a)}</td>
       <td class="imp-cell"><div class="imp-actions">
-        ${(!a.picked_up_by && (!isBilling || canFinalQC())) ? (importantStatus(a) === 'Waiting for Final QC' ? `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px;opacity:.45;cursor:not-allowed" aria-disabled="true" title="Already in Final QC. Nothing to claim." onclick="toast('Already in Final QC. Nothing to claim.')">Claim \u2192</button>` : `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim \u2192</button>`) : ''}
-        ${((a.picked_up_by || isBilling || importantStatus(a) === 'Waiting for Final QC') && (isAdmin || canFinalQC())) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px${importantCanHandle(a) ? '' : ';opacity:.45;cursor:not-allowed'}" ${importantCanHandle(a) ? '' : 'aria-disabled="true" title="' + IMPORTANT_HANDLE_WAIT + '"'} onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : ''}
+        ${(!a.picked_up_by && (!isBilling || canFinalQC())) ? `<button class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="pickUpPriorityAlert('${a.alert_id}')">Claim \u2192</button>` : ''}
+        ${((a.picked_up_by || isBilling) && (isAdmin || canFinalQC())) ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px${importantCanHandle(a) ? '' : ';opacity:.45;cursor:not-allowed'}" ${importantCanHandle(a) ? '' : 'aria-disabled="true" title="' + IMPORTANT_HANDLE_WAIT + '"'} onclick="resolveImportantSpreadsheetAlert('${a.alert_id}')">Mark Handled</button>` : ''}
         ${isAdmin ? `<button class="tb-btn" style="padding:3px 8px;font-size:11px;color:var(--danger);border-color:var(--danger)" onclick="confirmDeleteImportantSpreadsheetAlert('${a.alert_id}')">Delete</button>` : ''}
       </div></td>
       <td class="imp-cell"><span style="font-size:11px;color:var(--text2)">${a.created_by ? escapeHtml(a.created_by) : '\u2014'}</span></td>
@@ -17384,10 +17383,19 @@ function importantAppKind(r) {
   } catch (e) { return ''; }
 }
 // Link a job to its Important List entry: the entry gets the job's real serial (so the highlight, the status and the Final QC block all follow it) and is given to the tech who has the job.
-async function importantLinkJob(row) {
+// Isaac 2026-12-07: an entry added for a unit that is already in Final QC goes to whoever did the job. It can still be claimed again; the status column shows where the unit is.
+async function importantAutoAssignFinalQc(entry) {
+  if (!entry || entry.picked_up_by_id || importantStatus(entry) !== 'Waiting for Final QC') return;
+  const job = importantUnitFor(entry), uid = job && job.technician ? techNameToId(job.technician) : null; if (!uid) return;
+  const { error } = await withRetry(() => sb.from('priority_alerts').update({ picked_up_by: uid, picked_up_at: new Date().toISOString() }).eq('alert_id', entry.alert_id).is('picked_up_by', null), { label: 'Assign entry to the tech who did the job' });
+  if (error) return;
+  sb.from('audit_log').insert({ actor: APP.session.user_id, role_at_time: APP.session.role, category: 'work', action: 'Important board entry assigned', detail: (entry.app_sn || 'No SN') + ' \u2192 ' + (job.technician || 'technician') + ' (automatic: the unit is already in Final QC)', app_sn: entry.app_sn || '', entity_type: 'priority_alert' }).then(() => {});
+  await refreshPriorityAlerts();
+}
+async function importantLinkJob(row, alertOverride) {
   try {
     if (!row || !APP.session) return null;
-    const me = APP.session.user_id, a = importantAlertFor(row.clinic, row.app_sn, me); if (!a) return null;
+    const me = APP.session.user_id, a = alertOverride || importantAlertFor(row.clinic, row.app_sn, me); if (!a) return null;
     const sn = String(row.app_sn || '').trim().toUpperCase(), upd = {};
     if (sn && String(a.app_sn || '').toUpperCase() !== sn) upd.app_sn = sn;
     if (!a.picked_up_by_id) { upd.picked_up_by = me; upd.picked_up_at = new Date().toISOString(); }
@@ -17401,6 +17409,49 @@ async function importantLinkJob(row) {
   } catch (e) { return null; }
 }
 // The red box on My Work: add the job to Active Jobs. A checked-in job is grabbed; one already in my Active Jobs is just linked; with no job yet, Ad-Hoc opens with the clinic and serial filled in.
+function importantIsHereEntry(a) { return !!a && !importantIsKindEntry(a) && !IMPORTANT_NOT_HERE.some(k => String(a.reason || '').indexOf(k) === 0) && !/CART/i.test(a.app_type || ''); }
+// Ready Queue units, the ones whose clinic name looks most like the entry's first.
+function importantReadyPickerRows(a, q) {
+  const stop = new Set(['chiropractic', 'chiro', 'clinic', 'health', 'wellness', 'llc', 'inc', 'center', 'centre', 'the', 'and', 'of', 'integrative', 'family', 'care']);
+  const toks = t => plainText(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w && !stop.has(w));
+  const want = new Set(toks(a.clinic)), needle = String(q || '').trim().toLowerCase();
+  return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.status === 'Checked In')
+    .map(r => ({ r, score: toks(r.clinic).filter(w => want.has(w)).length }))
+    .filter(x => !needle || (plainText(x.r.clinic || '') + ' ' + (x.r.app_sn || '')).toLowerCase().includes(needle))
+    .sort((x, y) => y.score - x.score || String(y.r.checked_in_at || '').localeCompare(String(x.r.checked_in_at || '')));
+}
+function importantOpenReadyPicker(alertId) {
+  const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a) return;
+  document.getElementById('importantPickBg')?.remove();
+  const bg = document.createElement('div'); bg.id = 'importantPickBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
+  bg.innerHTML = '<div class="modal-card" role="dialog" aria-label="Pick the unit from the Ready Queue" style="width:760px;max-width:94vw"><div class="modal-hd"><div class="modal-title">Pick the unit from the Ready Queue</div><button type="button" class="close-btn" id="impPickClose" aria-label="Close">\u2014</button></div><div class="modal-body">'
+    + '<div class="imp-sub" style="margin-bottom:8px">This entry for <b>' + (plainText(a.clinic || '') || 'this clinic') + '</b> has no full serial yet. Pick the unit you are holding. It becomes your active job and its serial is written on the entry.</div>'
+    + '<input type="text" class="fi" id="impPickSearch" placeholder="Search clinic or serial..." autocomplete="off" style="width:100%;margin-bottom:10px">'
+    + '<div class="tbl-wrap" style="max-height:55vh"><table><thead><tr><th>Serial</th><th>Clinic</th><th>Checked in</th><th></th></tr></thead><tbody id="impPickBody"></tbody></table></div></div></div>';
+  document.body.appendChild(bg);
+  const input = bg.querySelector('#impPickSearch');
+  const draw = () => {
+    const list = importantReadyPickerRows(a, input.value);
+    bg.querySelector('#impPickBody').innerHTML = list.length ? list.map(x => `<tr>
+      <td class="imp-cell"><div class="mono imp-sn">${escapeHtml(x.r.app_sn) || '\u2014'}</div><div class="imp-sub">${escapeHtml(x.r.app_type || '')}</div></td>
+      <td class="imp-cell">${x.r.clinic || '\u2014'}${x.score ? ' <span class="imp-sub imp-faint">(similar name)</span>' : ''}</td>
+      <td class="imp-cell"><div class="imp-sub">${escapeHtml(x.r.checked_in_at ? nyDateFromTs(x.r.checked_in_at) : '')}</div></td>
+      <td class="imp-cell"><button type="button" class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="importantPickReady('${jsAttr(alertId)}','${jsAttr(x.r.request_id)}')">Pick</button></td>
+    </tr>`).join('') : '<tr><td colspan="4" class="empty-state compact">Nothing in the Ready Queue matches. If the unit is not there, ask Taylor to check it in first.</td></tr>';
+  };
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  input.oninput = draw; bg.querySelector('#impPickClose').onclick = close; bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
+  document.addEventListener('keydown', onKey); draw(); input.focus();
+}
+async function importantPickReady(alertId, requestId) {
+  document.getElementById('importantPickBg')?.remove();
+  const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a) return;
+  await grabOrder(requestId);
+  const g = (APP.data.service || []).find(r => r.request_id === requestId);
+  if (g && g.technician === APP.session.name && g.status === 'In Progress') { await importantLinkJob(g, a); toast('Picked ' + (g.app_sn || 'the unit') + ' and linked it to the entry'); }
+  else toast('The unit was not picked up. Someone may have it already: check the Ready Queue.');
+}
 async function importantAddToActive(alertId, auto) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a || !APP.session) return;
   if (!importantCanAddToActive(a)) { toast('This one already has a job that has moved on. Nothing to add.'); try { renderImportantSection(); } catch (e) {} return; }
@@ -17418,6 +17469,8 @@ async function importantAddToActive(alertId, auto) {
     if (g && g.technician === APP.session.name) { try { await importantLinkJob(g); } catch (e) {} } else toast('Could not grab it. Someone may have it already: check the TRT Stock tab.');
     return;
   }
+  // Isaac 2026-12-07 (In Motion, Sozo): a unit that is HERE but has no full serial on its entry is picked from the Ready Queue, never made into a blank job.
+  if (importantIsHereEntry(a) && !full) { importantOpenReadyPicker(alertId); return; }
   // Isaac 2026-11-24: no job yet (a new or used applicator, or a replacement for an app that is not here): check it in and claim it here, the same record the Ad-Hoc form makes, without the form.
   if (!/CART/i.test(a.app_type || '')) {
     const clinic = plainText(a.clinic || '').trim(); if (!clinic) { toast('This entry has no clinic yet. Ask an admin to add it.'); return; }
@@ -24822,6 +24875,7 @@ async function submitPriority() {
     priority_set:document.getElementById('prLevel').value,
     reason: reasonType + (document.getElementById('prReason').value.trim() ? ' \u2014 ' + document.getElementById('prReason').value.trim() : ''), created_by:APP.session.name});
   if (!result) return;
+  try { await importantAutoAssignFinalQc(result); } catch (e) {}
   ['prClinic','prSn','prType','prHere','prCartCount','prAddress','prReason','prReasonType'].forEach(i => document.getElementById(i).value='');
   prReasonChanged();
   togglePriorityCartCount();
