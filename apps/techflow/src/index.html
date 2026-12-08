@@ -1549,6 +1549,7 @@ details.fqc-fold:not([open]) > summary.fqc-day-hd { margin-bottom: 0; }
 .cat-mts    { background: var(--panel);     color: var(--muted); border: 1px solid var(--border); }
 .cat-repair { background: var(--warning-s); color: var(--warning); }
 .cat-system { background: var(--panel);     color: var(--faint); border: 1px solid var(--border); }
+.cat-record { background: var(--panel);     color: var(--muted); border: 1px solid var(--border); }
 .cat-billing{ background: var(--purple-s);  color: var(--purple); }
 .cat-void   { background: var(--danger-s);  color: var(--danger); }
 .export-bar { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-top: 1px solid var(--border); background: var(--panel); }
@@ -5738,6 +5739,7 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
           <button class="audit-filter-btn" onclick="setAuditFilter(this,'billing')">Billing</button>
           <button class="audit-filter-btn" onclick="setAuditFilter(this,'void')">Voids</button>
           <button class="audit-filter-btn" onclick="setAuditFilter(this,'system')">System</button>
+          <button class="audit-filter-btn" onclick="setAuditFilter(this,'record')" title="Every field that changed on a job, billing line, stock record or Important List entry, recorded by the database itself">Record changes</button>
           <div style="margin-left:auto;display:flex;gap:7px;align-items:center">
             <input type="month" id="auditMonthFilter" class="fi" style="width:155px;padding:5px 9px;font-size:11px" onchange="renderAuditLog()">
             <input type="text" id="auditSearch" placeholder="Search SN, tech, action…" class="fi" style="width:190px;padding:5px 9px;font-size:11px" oninput="debouncedRenderAuditLog()">
@@ -6707,7 +6709,14 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 // inspection, no getSession() race.
 const SUPABASE_URL = 'https://vqgdqjiobsxktkdalsgb.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZxZ2RxamlvYnN4a3RrZGFsc2diIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMyODk3NTQsImV4cCI6MjA5ODg2NTc1NH0.6AO7IbLr0XTbQeQbETiH5YglpevAy6swSp7eYdwc7QY';
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// Isaac 2026-12-08: the database records every change to the shop's records itself (migration 101). It learns WHO from the X-Client-Info header, which the page already sends and the server already allows: the signed-in person's id is added to it.
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { global: { fetch: (url, opts) => {
+  try {
+    const uid = APP && APP.session && APP.session.user_id;
+    if (uid && String(url).indexOf(SUPABASE_URL) === 0) { const h = new Headers((opts && opts.headers) || {}); h.set('X-Client-Info', (h.get('X-Client-Info') || 'supabase-js-web') + ' person/' + uid); return fetch(url, Object.assign({}, opts, { headers: h })); }
+  } catch (e) {}
+  return fetch(url, opts);
+} } });
 // Staging and production share ONE database, so a test on the staging link is a real write. Every audit-log row written from staging, a Vercel preview or localhost
 // carries the tag below in its detail, so test activity is found with: select * from audit_log where detail like '%[staging]%'. The live site is never tagged.
 const STAGING_TAG = '[staging]';
@@ -25674,7 +25683,7 @@ const AUDIT_CATEGORIES = {
   qc: {label:'QC', cls:'cat-qc'}, work: {label:'Work', cls:'cat-work'},
   ship: {label:'Ship', cls:'cat-ship'}, mts: {label:'MTS', cls:'cat-mts'},
   repair: {label:'Repair', cls:'cat-repair'}, billing: {label:'Billing', cls:'cat-billing'},
-  void: {label:'Void', cls:'cat-void'}, system: {label:'System', cls:'cat-system'},
+  void: {label:'Void', cls:'cat-void'}, system: {label:'System', cls:'cat-system'}, record: {label:'Record', cls:'cat-record'},
 };
 
 async function logAudit(category, action, detail, requestId='', appSn='', techName='') {
