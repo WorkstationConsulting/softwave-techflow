@@ -16,7 +16,9 @@ async function q(sql) {
   const sn = pick[0].app_sn;
   const reqs = (await q("select request_id from service_requests where app_sn = '" + sn + "'")).map(x => x.request_id);
   const users = await q('select user_id, name from users');
-  const all = await q("select created_at, actor, action, detail, request_id, app_sn from audit_log where app_sn = '" + sn + "' or request_id in (" + reqs.map(i => "'" + i + "'").join(',') + ') order by created_at asc');
+  // 2026-12-08: the database's field-by-field rows (category "record") are not steps; the Audit Log screen shows those.
+  const all = await q("select created_at, actor, action, detail, request_id, app_sn from audit_log where category <> 'record' and (app_sn = '" + sn + "' or request_id in (" + reqs.map(i => "'" + i + "'").join(',') + ')) order by created_at asc');
+  let excluded = '';
 
   const els = {};
   let orStr = '';
@@ -24,7 +26,7 @@ async function q(sql) {
   global.escapeHtml = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   global.techIdToName = (id) => (users.find(u => u.user_id === id) || {}).name || '';
   let asked = null;
-  const chain = { select() { return chain; }, or(s) { orStr = s; return chain; }, order(col, o) { asked = o; return chain; }, limit() { return Promise.resolve({ data: all.slice(), error: null }); } };   // the server answers in the order the page asks for
+  const chain = { select() { return chain; }, or(s) { orStr = s; return chain; }, neq(col, v) { excluded = col + '=' + v; return chain; }, order(col, o) { asked = o; return chain; }, limit() { return Promise.resolve({ data: all.slice(), error: null }); } };   // the server answers in the order the page asks for
   global.sb = { from: (t) => { ok('reads the audit log table', t === 'audit_log'); return chain; } };
   global.setTimeout = (fn) => { global.__later = fn; return 0; };
   eval(grab('plainAction') + ';global.plainAction=plainAction;' + grab('stepWhen') + ';global.stepWhen=stepWhen;' + grab('stepHtml') + ';global.stepHtml=stepHtml;' + grab('historyDetailText') + ';global.historyDetailText=historyDetailText;' + grab('serialMoveHistHtml') + ';' + grab('loadMovementHistory') + ';global.serialMoveHistHtml=serialMoveHistHtml;global.loadMovementHistory=loadMovementHistory;');
@@ -37,6 +39,7 @@ async function q(sql) {
   const shown = (out.match(/class="mv-step"/g) || []).length;   // 2026-11-22: one plain-words step per audit row
   ok('query matches by serial and by every request id of the unit', orStr.includes('app_sn.eq.' + sn) && reqs.every(i => orStr.includes(i)), orStr.slice(0, 120));
   ok('every audit row for the unit is shown (' + all.length + ')', shown === all.length, shown + ' shown');
+  ok('the database record rows are left out of the steps', excluded === 'category=record', excluded);
   ok('each row names a person', all.every(e => global.techIdToName(e.actor)) ? out.split('Someone').length === 1 : true);
   const seq = out.split('class="mv-step"').slice(1).map(c => c.replace(/<span class="mv-t">[^<]*<\/span>/, '').replace(/<[^>]*>/g, '').replace(/^[^>]*>/, '').trim()).reverse();   // newest first on screen; reverse to compare in the order things happened
   ok('the steps are in plain words, newest first (Isaac 2026-11-22): the latest recorded step is at the top', seq.length === all.length && seq.every((a, i) => a.includes(/^Unit checked in/i.test(all[i].action) ? '' : escapeHtml(plainAction(all[i].action, historyDetailText(all[i].detail))))) && all.length > 1);
