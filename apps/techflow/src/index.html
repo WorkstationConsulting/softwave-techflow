@@ -20841,7 +20841,7 @@ function doAhLookup() {
   }
 
   const openMatches = APP.data.service.filter(r => (r.app_sn||'').toUpperCase() === sn &&
-    r.status !== 'Shipped' && r.status !== 'Voided' && r.status !== 'Checked In' && r.status !== 'Backlog' && r.status !== 'Waiting for Replacement');
+    r.status !== 'Shipped' && r.status !== 'Voided' && r.status !== 'Merged' && r.status !== 'Checked In' && r.status !== 'Backlog' && r.status !== 'Waiting for Replacement');   // Isaac 2026-12-08 (OP155S003548): a merged record is finished, not an open job; it made the unit look open after it was removed
   const openMatch = openMatches.sort((a,b) => (b.date||'').localeCompare(a.date||''))[0];
   if (openMatch) {
     if (openMatch.status === 'TRT Stock') {
