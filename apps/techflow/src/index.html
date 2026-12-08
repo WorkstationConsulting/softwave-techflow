@@ -8974,6 +8974,19 @@ async function demoApi(action, p) {
       // and can't be thrown away -- get it out of Active Jobs by marking it
       // shipped instead, keeping it on the books.
       if (isFulfillmentRecord(sr) || sr.db_billing_status === 'WAITING_FINAL_QC') { toast(FULFILLMENT_LOCK_MSG); return null; }
+      if (backToStockOnRemove(sr)) {
+        const { error: stockErr } = await withRetry(() => sb.from('service_requests')
+          .update({ status: 'stocked', technician: null, grabbed_at: null, pre_grab_status: null })
+          .eq('request_id', p.request_id).eq('status', 'in_progress'), {label: 'Put billed stock unit back'});
+        if (stockErr) { toast(friendlyError(stockErr, 'Could not clear it from your Active Jobs')); return null; }
+        await advanceStockCondition(sr.app_sn, sr.work_completed_at ? 'ready' : 'needs_work', false);
+        sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work',
+          action:'Billed job cleared from Active Jobs', detail:`${sr.clinic||''} · ${sr.app_sn||''} -- already billed and never shipped; back in TRT Stock`,
+          request_id:p.request_id, app_sn:sr.app_sn||'', entity_type:'service_request'}).then(()=>{});
+        await refreshServiceData();
+        toast('Already billed, so it was not deleted. The unit is back in TRT Stock.');
+        return true;
+      }
       if (sr.db_billing_status || sr.work_completed_at) {
         const { error: shipErr } = await withRetry(() => sb.from('service_requests')
           .update({ status: 'shipped', technician: null, grabbed_at: null })
@@ -14382,7 +14395,7 @@ async function loadCardFlows(wrapId, sn, ids) {
   const fill = (html) => { const b = document.getElementById(wrapId); if (b) b.querySelectorAll('.mv-flow').forEach(el => { el.innerHTML = typeof html === 'function' ? html(el.dataset.rid) : html; }); };
   if (!conds.length) { fill('<span style="color:var(--muted)">No steps are recorded.</span>'); return; }
   let rows = [];
-  try { const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).order('created_at', { ascending: true }).limit(600); if (error) throw error; rows = (data || []).slice().sort((x, y) => String(x.created_at).localeCompare(String(y.created_at))); }
+  try { const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).neq('category', 'record').order('created_at', { ascending: true }).limit(600); if (error) throw error; rows = (data || []).slice().sort((x, y) => String(x.created_at).localeCompare(String(y.created_at))); }
   catch (e) { fill('<span style="color:var(--muted)">The steps could not be loaded just now.</span>'); return; }
   fill(rid => {
     const mine = rows.filter(e => e.request_id === rid);
@@ -14409,7 +14422,7 @@ async function loadMovementHistory(elId, sn, ids) {
   if (!conds.length) { el.textContent = 'Nothing recorded.'; return; }
   let rows = [];
   try {
-    const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).order('created_at', { ascending: true }).limit(400);
+    const { data, error } = await sb.from('audit_log').select('created_at,actor,action,detail,request_id').or(conds.join(',')).neq('category', 'record').order('created_at', { ascending: true }).limit(400);
     if (error) throw error;
     rows = data || [];
   } catch (e) { const again = document.getElementById(elId); if (again) again.textContent = 'The movement history could not be loaded just now.'; return; }
@@ -16240,7 +16253,7 @@ async function showTrtLastActivityModal(appSn) {
   // just the two most recent log rows, which could both be the same
   // person acting twice in a row.
   const { data, error } = await sb.from('audit_log').select('*')
-    .eq('app_sn', appSn).order('created_at', {ascending:false}).limit(20);
+    .eq('app_sn', appSn).neq('category', 'record').order('created_at', {ascending:false}).limit(20);
   if (error) { body.innerHTML = `<div class="empty-state">Couldn't load activity history.</div>`; return; }
   const seenActors = new Set();
   const lastTwo = [];
@@ -17268,6 +17281,14 @@ function fillTrtStockDatalist() {
   dl.innerHTML = [...trtStockReadySet()].sort().map(sn => '<option value="' + sn + '"></option>').join('');
 }
 
+// Isaac 2026-12-08 (OP155002818): removing a billed job marked it "shipped" although the unit never left. It goes back to stock when it was claimed from TRT Stock,
+// already has its billing line (so stocking it adds no charge), has no tracking or scan, and has not been sent out as another job's replacement.
+function backToStockOnRemove(sr) {
+  if (!sr || sr.pre_grab_status !== 'stocked' || !sr.db_billing_status || !String(sr.app_sn || '').trim() || String(sr.replacement_sn || '').trim() || sr.tracking || sr.confirmed_shipped_at) return false;
+  const sn = String(sr.app_sn).trim().toUpperCase(), since = String(sr.checked_in_at || '');
+  return !(APP.data.service || []).some(r => r && r !== sr && historyIsLive(r) && String(r.replacement_sn || '').trim().toUpperCase() === sn && String(r.created_at || r.checked_in_at || '') >= since);
+}
+
 // The Important board (Isaac 2026-11-14): the Important Spreadsheet. Customer service and admins add an entry (a reason from the list, a serial that may or may not be in the building yet); an admin can assign it to a technician.
 // The technician sees what is assigned to them under their Active Jobs with where the unit is now; a unit on the board is highlighted light red on its Active Jobs card and green at the top of the Final QC queue.
 // Entries live in priority_alerts (the existing Important Spreadsheet table); nothing new is needed in the database.
@@ -17293,6 +17314,7 @@ function importantStatus(a) {
   if (/CART/i.test(a.app_type || '') && !String(a.app_sn || '').trim()) return (a.picked_up_by_id || a.picked_up_by) ? 'In progress' : 'Open';   // a cart entry has no unit to follow: claiming it is starting it
   const r = importantUnitFor(a), st = r ? String(r.status || '') : '';
   const isPickup = /pick\s*up/i.test(a.priority_set || '');   // Isaac 2026-11-24 (OP155S008042): a pickup that was handed over says Picked up, not Shipped
+  if (st === 'Shipped' && !isPickup && !r.confirmed_shipped_at && !r.tracking && r.qc_final !== 'pass' && (clinicIsTrtStock(r.clinic || '') || r.pre_grab_status === 'stocked')) return 'In TRT Stock';
   if (st === 'Shipped') return isPickup ? 'Picked up' : (r.confirmed_shipped_at ? 'Shipped' : 'Passed Final QC');
   if (st === 'Pending Tracking') return 'Passed Final QC';
   if (st === 'Pending Final QC') return 'Waiting for Final QC';
@@ -17360,7 +17382,7 @@ function importantStockUnitFor(a) {
   const s = String(a.app_sn).trim().toUpperCase();
   return trtStockPileRows().find(r => String(r.app_sn || '').trim().toUpperCase() === s) || null;
 }
-function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In' || ((importantIsKindEntry(a) || !!importantStockUnitFor(a)) && j.status === 'TRT Stock'); }
+function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In' || j.status === 'Waiting for Replacement' || ((importantIsKindEntry(a) || !!importantStockUnitFor(a)) && j.status === 'TRT Stock'); }
 // A serial that is only a prefix ("OP155S") cannot be matched to a job; the clinic name is used until a job gives it the real serial.
 function importantSnIsFull(sn) { return /\d{4,}\s*$/.test(String(sn || '').trim()); }
 function importantAlertFor(clinic, sn, me) {
@@ -17419,10 +17441,30 @@ async function importantLinkJob(row, alertOverride) {
 }
 // The red box on My Work: add the job to Active Jobs. A checked-in job is grabbed; one already in my Active Jobs is just linked; with no job yet, Ad-Hoc opens with the clinic and serial filled in.
 function importantIsHereEntry(a) { return !!a && !importantIsKindEntry(a) && !IMPORTANT_NOT_HERE.some(k => String(a.reason || '').indexOf(k) === 0) && !/CART/i.test(a.app_type || ''); }
+// The words of a clinic name that tell clinics apart ("Wellbrook Family Chiro" and "Wellbrook Family Chiropractic" share "wellbrook").
+function importantClinicWords(t) {
+  const stop = new Set(['chiropractic', 'chiro', 'clinic', 'health', 'wellness', 'llc', 'inc', 'center', 'centre', 'the', 'and', 'of', 'integrative', 'family', 'care']);
+  return plainText(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w && !stop.has(w));
+}
+// Isaac 2026-12-08 (Nick, Wellbrook): the jobs in Waiting on Replacements that an entry is about. A full serial names the unit; otherwise the clinic name is compared.
+function importantWaitingMatches(a, q) {
+  if (!a || importantIsKindEntry(a) || /CART/i.test(a.app_type || '')) return [];
+  const full = importantSnIsFull(a.app_sn), sn = String(a.app_sn || '').trim().toUpperCase(), want = new Set(importantClinicWords(a.clinic)), needle = String(q || '').trim().toLowerCase();
+  return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.status === 'Waiting for Replacement')
+    .filter(r => full ? String(r.app_sn || '').trim().toUpperCase() === sn : importantClinicWords(r.clinic).some(w => want.has(w)))
+    .filter(r => !needle || (plainText(r.clinic || '') + ' ' + (r.app_sn || '')).toLowerCase().includes(needle));
+}
+// Moves a waiting job into my Active Jobs and ties it to the entry.
+async function importantTakeWaiting(alertId, requestId) {
+  const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a || !APP.session) return;
+  const w = (APP.data.service || []).find(r => r.request_id === requestId); if (!w) return;
+  if (w.technician === APP.session.name) await resumeWaitingReplacement(requestId); else await pickUpWaitingReplacement(requestId);
+  const g = (APP.data.service || []).find(r => r.request_id === requestId);
+  if (g && g.technician === APP.session.name && g.status === 'In Progress') await importantLinkJob(g, a);
+}
 // Ready Queue units, the ones whose clinic name looks most like the entry's first.
 function importantReadyPickerRows(a, q) {
-  const stop = new Set(['chiropractic', 'chiro', 'clinic', 'health', 'wellness', 'llc', 'inc', 'center', 'centre', 'the', 'and', 'of', 'integrative', 'family', 'care']);
-  const toks = t => plainText(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w && !stop.has(w));
+  const toks = importantClinicWords;
   const want = new Set(toks(a.clinic)), needle = String(q || '').trim().toLowerCase();
   return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.status === 'Checked In')
     .map(r => ({ r, score: toks(r.clinic).filter(w => want.has(w)).length }))
@@ -17434,14 +17476,22 @@ function importantOpenReadyPicker(alertId) {
   document.getElementById('importantPickBg')?.remove();
   const bg = document.createElement('div'); bg.id = 'importantPickBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '900';
   bg.innerHTML = '<div class="modal-card" role="dialog" aria-label="Pick the unit from the Ready Queue" style="width:760px;max-width:94vw"><div class="modal-hd"><div class="modal-title">Pick the unit from the Ready Queue</div><button type="button" class="close-btn" id="impPickClose" aria-label="Close">\u2014</button></div><div class="modal-body">'
-    + '<div class="imp-sub" style="margin-bottom:8px">This entry for <b>' + (plainText(a.clinic || '') || 'this clinic') + '</b> has no full serial yet. Pick the unit you are holding. It becomes your active job and its serial is written on the entry.</div>'
+    + '<div class="imp-sub" style="margin-bottom:8px">This entry for <b>' + (plainText(a.clinic || '') || 'this clinic') + '</b> has no full serial yet. Pick the unit it is about. It becomes your active job and its serial is written on the entry.</div>'
+    + (importantIsHereEntry(a) ? '' : '<button type="button" class="tb-btn" id="impPickNew" style="margin-bottom:10px">None of these: add a new job</button>')
     + '<input type="text" class="fi" id="impPickSearch" placeholder="Search clinic or serial..." autocomplete="off" style="width:100%;margin-bottom:10px">'
     + '<div class="tbl-wrap" style="max-height:55vh"><table><thead><tr><th>Serial</th><th>Clinic</th><th>Checked in</th><th></th></tr></thead><tbody id="impPickBody"></tbody></table></div></div></div>';
   document.body.appendChild(bg);
   const input = bg.querySelector('#impPickSearch');
   const draw = () => {
+    const waiting = importantWaitingMatches(a, input.value);
     const list = importantReadyPickerRows(a, input.value);
-    bg.querySelector('#impPickBody').innerHTML = list.length ? list.map(x => `<tr>
+    const waitingHtml = waiting.map(r => `<tr>
+      <td class="imp-cell"><div class="mono imp-sn">${escapeHtml(r.app_sn) || '\u2014'}</div><div class="imp-sub">${escapeHtml(r.app_type || '')}</div></td>
+      <td class="imp-cell">${r.clinic || '\u2014'}<div class="imp-sub"><b>Waiting on replacement</b>${r.technician ? ' \u00b7 ' + escapeHtml(r.technician) : ''}</div></td>
+      <td class="imp-cell"><div class="imp-sub">${escapeHtml(r.checked_in_at ? nyDateFromTs(r.checked_in_at) : '')}</div></td>
+      <td class="imp-cell"><button type="button" class="tb-btn dark" style="padding:3px 8px;font-size:11px" onclick="importantPickReady('${jsAttr(alertId)}','${jsAttr(r.request_id)}')">Pick</button></td>
+    </tr>`).join('');
+    bg.querySelector('#impPickBody').innerHTML = (waiting.length || list.length) ? waitingHtml + list.map(x => `<tr>
       <td class="imp-cell"><div class="mono imp-sn">${escapeHtml(x.r.app_sn) || '\u2014'}</div><div class="imp-sub">${escapeHtml(x.r.app_type || '')}</div></td>
       <td class="imp-cell">${x.r.clinic || '\u2014'}${x.score ? ' <span class="imp-sub imp-faint">(similar name)</span>' : ''}</td>
       <td class="imp-cell"><div class="imp-sub">${escapeHtml(x.r.checked_in_at ? nyDateFromTs(x.r.checked_in_at) : '')}</div></td>
@@ -17452,16 +17502,18 @@ function importantOpenReadyPicker(alertId) {
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   input.oninput = draw; bg.querySelector('#impPickClose').onclick = close; bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
   document.addEventListener('keydown', onKey); draw(); input.focus();
+  const addNew = bg.querySelector('#impPickNew'); if (addNew) addNew.onclick = () => { close(); importantAddToActive(alertId, false, true); };
 }
 async function importantPickReady(alertId, requestId) {
   document.getElementById('importantPickBg')?.remove();
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a) return;
+  if (((APP.data.service || []).find(r => r.request_id === requestId) || {}).status === 'Waiting for Replacement') { await importantTakeWaiting(alertId, requestId); return; }
   await grabOrder(requestId);
   const g = (APP.data.service || []).find(r => r.request_id === requestId);
   if (g && g.technician === APP.session.name && g.status === 'In Progress') { await importantLinkJob(g, a); toast('Picked ' + (g.app_sn || 'the unit') + ' and linked it to the entry'); }
   else toast('The unit was not picked up. Someone may have it already: check the Ready Queue.');
 }
-async function importantAddToActive(alertId, auto) {
+async function importantAddToActive(alertId, auto, skipWaiting) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a || !APP.session) return;
   if (!importantCanAddToActive(a)) { toast('This one already has a job that has moved on. Nothing to add.'); try { renderImportantSection(); } catch (e) {} return; }
   const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn) && !importantIsKindEntry(a), c = plainText(a.clinic || '').trim().toLowerCase();
@@ -17470,6 +17522,8 @@ async function importantAddToActive(alertId, auto) {
   if (mine) { await importantLinkJob(mine); toast('Linked to your active job ' + (mine.app_sn || '')); return; }
   const ready = (APP.data.service || []).find(r => match(r) && r.status === 'Checked In');
   if (ready) { await grabOrder(ready.request_id); return; }
+  const waiting = skipWaiting ? [] : importantWaitingMatches(a);
+  if (waiting.length) { if (full) await importantTakeWaiting(alertId, waiting[0].request_id); else importantOpenReadyPicker(alertId); return; }
   const stockUnit = importantStockUnitFor(a);
   if (stockUnit) {
     if (!auto && !confirm('Grab ' + sn + ' from TRT Stock into your Active Jobs?\n\nIt is the unit for ' + (plainText(a.clinic || '') || 'this entry') + '. Inspect and service it, then send it out as the replacement.')) return;
@@ -17506,7 +17560,7 @@ function importantRowHtml(a) {
   return '<div class="ready-row" style="background:var(--flag-s);border-left:3px solid var(--danger);cursor:pointer" title="Click for the details" onclick="importantShowDetails(\'' + jsAttr(a.alert_id) + '\')"><div class="rr-body"><div class="rr-name"><span class="mono">' + escapeHtml(a.app_sn || 'No serial') + '</span> <span class="badge b-pending">' + (a.reason || '') + '</span> ' + importantStatusBadge(a) + '</div>'
     + '<div class="rr-meta">' + where + '</div>'
     + (a.cart_count ? '<div class="rr-meta">Cartridges: <b>' + escapeHtml(a.cart_count) + '</b></div>' : '') + '<div class="rr-meta" style="font-size:10px;color:var(--faint)">' + (a.clinic ? a.clinic + ' \u00b7 ' : '') + 'Added ' + escapeHtml(when) + (a.created_by ? ' by ' + escapeHtml(a.created_by) : '') + '</div></div>'
-    + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && importantWaitingElsewhere(a) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();pickUpWaitingReplacement(\'' + jsAttr(importantWaitingElsewhere(a).request_id) + '\')">Pick up &amp; add SN \u2192</button>' : '') + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && importantCanAddToActive(a) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();importantAddToActive(\'' + jsAttr(a.alert_id) + '\')">Add to active jobs</button>' : '') + '</div>';
+    + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && importantWaitingElsewhere(a) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();importantTakeWaiting(\'' + jsAttr(a.alert_id) + '\',\'' + jsAttr(importantWaitingElsewhere(a).request_id) + '\')">Pick up &amp; add SN \u2192</button>' : '') + (APP.session && !APP.session.view_only && APP.session.role !== 'billing' && a.picked_up_by_id === APP.session.user_id && !importantWaitingElsewhere(a) && importantCanAddToActive(a) ? '<button type="button" class="tb-btn dark" style="flex-shrink:0;align-self:center;padding:5px 12px;font-size:12px;white-space:nowrap" onclick="event.stopPropagation();importantAddToActive(\'' + jsAttr(a.alert_id) + '\')">Add to active jobs</button>' : '') + '</div>';
 }
 function importantShowDetails(alertId) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a) return;
@@ -25686,6 +25740,46 @@ const AUDIT_CATEGORIES = {
   void: {label:'Void', cls:'cat-void'}, system: {label:'System', cls:'cat-system'}, record: {label:'Record', cls:'cat-record'},
 };
 
+// Isaac 2026-12-08: the database's own audit rows carry table and column names. Screens and exports show them in plain words; the stored row is untouched.
+const AUDIT_THING = { service_requests: 'Job', billing_entries: 'Billing line', stock_records: 'TRT Stock entry', priority_alerts: 'Important List entry', applicators: 'Serial list entry', qc_events: 'QC result', void_records: 'Void', correction_records: 'Correction', mts_events: 'MTS record', recharge_generations: 'Recharge sheet', cartridge_shipments: 'Cartridge shipment' };
+const AUDIT_FIELD = { app_sn: 'Serial', replacement_sn: 'Replacement serial', clinic_name: 'Clinic', swid: 'SWID', app_type: 'App type', entered_at: 'Went into stock', exited_at: 'Left stock', entered_by: 'Put in by', confirmed_shipped_at: 'Scanned out', confirmed_shipped_by: 'Scanned out by', picked_up_by: 'Assigned to', picked_up_at: 'Assigned at', resolved: 'Handled', resolved_at: 'Handled at', resolved_by: 'Handled by', grabbed_at: 'Claimed at', checked_in_at: 'Checked in', checked_in_by: 'Checked in by', work_done: 'Work done', work_completed_at: 'Work completed', actual_shock_count: 'Actual shock count', outgoing_shock_count: 'Outgoing shock count', customer_reported_shock: 'Reported shock count', ref_drive_110: 'Ref drive 1-10', ref_drive_1116: 'Ref drive 11-16', tech_notes: 'Tech notes', qc_status: 'QC status', sent_to_mts: 'Sent to MTS', is_final_pass: 'Final pass', qc_stage: 'QC stage', performed_by: 'Done by', performed_at: 'Done at', billing_status: 'Billing status', final_qc_status: 'Final QC', billing_type: 'Billing type', void_reason: 'Void reason', scheduled_date: 'Scheduled for', priority_set: 'Priority', cart_count: 'Cartridges', recharge_count: 'Recharge count', electrode_sn: 'Electrode serial' };
+const AUDIT_FIELD_HIDE = ['form_snapshot', 'pdf_path', 'pdf_url', 'sheet_row_key', 'created_at', 'updated_at', 'series', 'design_updates', 'service_display_id', 'id'];
+function auditPlainValue(table, key, v) {
+  v = String(v == null ? '' : v).trim();
+  if (v === '(blank)' || v === '') return 'blank';
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) return plainText(techIdToName(v)) || '';
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) { const d = new Date(v); if (!isNaN(d)) return d.toLocaleString('en-US', { timeZone: 'America/New_York', month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(',', ''); }
+  if (v === 'true') return 'yes';
+  if (v === 'false') return 'no';
+  if (table === 'service_requests' && /status$/.test(key) && STATUS_FROM_DB[v]) return STATUS_FROM_DB[v];
+  if (/^[A-Za-z0-9]+(_[A-Za-z0-9]+)+$/.test(v)) return v.toLowerCase().replace(/_/g, ' ').replace(/\b(trt|mts|qc)\b/g, m => m.toUpperCase());
+  return v;
+}
+function auditShown(e) {
+  const m = e && e.category === 'record' && /^Record (created|changed|deleted) \((\w+)\)$/.exec(String(e.action || ''));
+  if (!m) return { action: e.action, detail: e.detail };
+  const verb = m[1], table = m[2];
+  let body = String(e.detail || '').replace(/ \(back end\)$/, ''), clinic = '';
+  const bar = body.indexOf(' | ');
+  if (bar >= 0 && !/^[a-z0-9_]+: /.test(body)) { clinic = body.slice(0, bar); body = body.slice(bar + 3); }
+  const parts = [];
+  body.split(/; (?=[a-z][a-z0-9_]*: )/).forEach(piece => {
+    const p = /^([a-z][a-z0-9_]*): ([\s\S]*)$/.exec(piece); if (!p) return;
+    const key = p[1], raw = p[2];
+    if (AUDIT_FIELD_HIDE.includes(key) || /_id$/.test(key)) return;
+    const label = AUDIT_FIELD[key] || (key.charAt(0).toUpperCase() + key.slice(1)).replace(/_/g, ' ');
+    if (verb === 'changed') {
+      const at = raw.indexOf(' -> '); if (at < 0) return;
+      const from = auditPlainValue(table, key, raw.slice(0, at)), to = auditPlainValue(table, key, raw.slice(at + 4));
+      if (from || to) parts.push(label + ': ' + (from || 'someone') + ' \u2192 ' + (to || 'someone'));
+    } else {
+      if (key === 'clinic_name' || key === 'app_sn' || ['false', '0', '0.00', '{}', ''].includes(raw.trim())) return;
+      const val = auditPlainValue(table, key, raw); if (val) parts.push(label + ': ' + val);
+    }
+  });
+  return { action: (AUDIT_THING[table] || 'Record') + ' ' + verb, detail: [clinic, parts.join('; ')].filter(Boolean).join(' | ') };
+}
+
 async function logAudit(category, action, detail, requestId='', appSn='', techName='') {
   // entity_id is a real uuid column, but this app's IDs (request_id like
   // "SW-1627", alert_id, etc) are all custom text, never uuids -- passing
@@ -25767,9 +25861,9 @@ async function renderAuditLog(append=false) {
           <div class="audit-cat"><span class="audit-cat-badge ${cat.cls}">${cat.label}</span></div>
           <div style="width:64px;flex-shrink:0;font-size:11px;font-weight:600;color:var(--text)">${e.tech||'—'}</div>
           <div class="audit-body">
-            <span style="font-weight:600;color:var(--text)">${escapeHtml(e.action)}</span>
+            <span style="font-weight:600;color:var(--text)">${escapeHtml(auditShown(e).action)}</span>
             ${ids ? ` <span style="color:var(--faint);margin:0 4px">·</span> ${ids}` : ''}
-            ${e.detail ? `<div style="color:var(--muted);font-size:11px;margin-top:2px;font-family:var(--mono)">${escapeHtml(e.detail)}</div>` : ''}
+            ${auditShown(e).detail ? `<div style="color:var(--muted);font-size:11px;margin-top:2px;font-family:var(--mono)">${escapeHtml(auditShown(e).detail)}</div>` : ''}
           </div>
         </div>`;
       }).join('')
@@ -25802,7 +25896,7 @@ async function exportAuditCSV() {
   let entries = [...fetched].reverse(); // chronological for export
 
   const headers = ['timestamp','category','action','detail','request_id','app_sn','tech','user_id'];
-  const rows = entries.map(e => headers.map(h => `"${String(e[h]||'').replace(/"/g,'""')}"`).join(','));
+  const rows = entries.map(e => Object.assign({}, e, auditShown(e))).map(e => headers.map(h => `"${String(e[h]||'').replace(/"/g,'""')}"`).join(','));
   const csv = [headers.join(','), ...rows].join('\n');
   // Real live bug (2026-09-08, reported: "let's fix wtv that extra ǎË
   // is"): a CSV with no UTF-8 BOM opened in Excel on Windows defaults to

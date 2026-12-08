@@ -22,7 +22,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     return o;
   });
   ok(r.status === 'Assigned', 'waiting with another tech and assigned: status is Assigned, not Failed QC: ' + r.status);
-  ok(/Pick up &amp; add SN/.test(r.rowJohn) && /pickUpWaitingReplacement\('J1'\)/.test(r.rowJohn), 'the assigned tech gets "Pick up & add SN" on the entry');
+  ok(/Pick up &amp; add SN/.test(r.rowJohn) && /importantTakeWaiting\('a1','J1'\)/.test(r.rowJohn), 'the assigned tech gets "Pick up & add SN" on the entry');
   ok(!/Pick up &amp; add SN/.test(r.rowMagen), 'the tech who already has it does not');
   ok(!/Pick up &amp; add SN/.test(r.rowOther), 'someone it is not assigned to does not');
   ok(r.unassigned === 'Failed QC · waiting for replacement', 'an unassigned entry keeps saying where it is: ' + r.unassigned);
