@@ -15,7 +15,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(voided.length === 0, 'every job removed since then has the removal recorded' + (voided.length ? ': ' + voided.slice(0, 5).map(x => x.request_id).join(', ') : ''));
   const bill = await q(`select b.request_id from billing_entries b where b.billing_created_at > '${f}'::timestamptz + interval '1 minute' and not exists (select 1 from audit_log a where a.request_id=b.request_id and a.action='Record created (billing_entries)')`);
   ok(bill.length === 0, 'every billing line created since then is recorded' + (bill.length ? ': ' + bill.slice(0, 5).map(x => x.request_id).join(', ') : ''));
-  const noSn = await q(`select count(*)::int n from audit_log a where a.created_at > '${f}'::timestamptz and a.created_at > (select s0.created_at from service_requests s0 where s0.request_id=a.request_id) + interval '10 minutes' and a.request_id is not null and coalesce(a.app_sn,'')='' and exists (select 1 from service_requests s where s.request_id=a.request_id and coalesce(s.app_sn, s.replacement_sn,'')<>'')`);
-  ok(noSn[0].n === 0, 'no audit row for a job with a serial is missing that serial (' + noSn[0].n + ')');
+  // a serial can legitimately be added to a job after earlier rows were written, so that is proved in the migration's own tests; here: every record row names its job
+  const noReq = await q(`select count(*)::int n from audit_log a where a.category='record' and a.entity_type='service_requests' and a.request_id is null`);
+  ok(noReq[0].n === 0, 'every record row for a job names the job (' + noReq[0].n + ')');
   console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });
