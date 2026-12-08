@@ -68,6 +68,8 @@ accounting), **Alexa** (looks clinics up for a living), **Leithan** (does Final 
     the shared database, and anything you noticed on the way (unpushed work, a leaked secret, a stale doc) is
     reported in the same reply, plainly, with what you have and have not verified. Do not leave it for later.
 
+14. **Any SQL for Tobiloba to run is pasted IN THE CHAT, in a code block, every time (standing rule; he has said it more than once).** A migration file in the repo is not enough: he runs SQL from the chat. Paste the full text of the migration and, separately, its rollback, in the same reply that mentions them. Never say "the SQL is in file X" without also pasting it.
+
 ---
 
 ## 3. Repository and branches
