@@ -8987,6 +8987,9 @@ async function demoApi(action, p) {
         toast('Already billed, so it was not deleted. The unit is back in TRT Stock.');
         return true;
       }
+      // Found 2026-12-09 (Sozo Chiropractic, Los Angeles Chargers): finished work with NO billing line is not "already billed". Marking it shipped took it out of Final QC and it was never billed, so it never reached the export.
+      // It stays in the technician's Active Jobs; an admin voids it if it really is a mistake.
+      if (!sr.db_billing_status && sr.work_completed_at) { toast('This job has finished work that has not been billed yet, so it cannot be removed here. Send it to Final QC, or ask an admin to void it if it is a mistake.', 8000); return null; }
       if (sr.db_billing_status || sr.work_completed_at) {
         const { error: shipErr } = await withRetry(() => sb.from('service_requests')
           .update({ status: 'shipped', technician: null, grabbed_at: null })

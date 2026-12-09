@@ -40,6 +40,24 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok  ' : 'FAIL  ') + m)
     const e = { alert_id: 'a2', timestamp: '2026-12-08T10:00:00Z', clinic: 'TRT Stock', app_sn: 'OP155002818', app_type: '100 APP', reason: 'HERE', resolved: false };
     APP.data.service = [Object.assign({}, sr, { status: 'Shipped' })]; o.closed = importantStatus(e);
     APP.data.service = [Object.assign({}, sr, { status: 'Shipped', qc_final: 'pass' })]; o.passed = importantStatus(e);
+    // removing a job from Active Jobs through the real api, with the database stubbed: nothing may be marked shipped unless it is billed
+    const writes = []; sb.from = (tb) => { const rec = { tb, op: null, payload: null }; writes.push(rec); const chain = new Proxy(function () {}, { get(_, k) { if (k === 'then') return (res, rej) => Promise.resolve({ data: [{ request_id: 'x' }], error: null }).then(res, rej); if (k === 'single' || k === 'maybeSingle') return () => Promise.resolve({ data: {}, error: null }); return (...a) => { if (['update', 'insert', 'delete', 'upsert'].includes(k)) { rec.op = k; rec.payload = a[0]; } return chain; }; } }); return chain; };
+    const toasts = []; window.toast = (m) => toasts.push(String(m)); window.confirm = () => true;
+    APP.session = { user_id: 'u-nick', name: 'Nick', role: 'tech', view_only: false };
+    const ip = (id, o) => Object.assign(mapServiceRow({ request_id: id, app_sn: 'OP155S990911', clinic_name: 'ZZ GUARD', swid: 1, status: 'in_progress', work_done: 'REPAIR-REFURB', app_type: '100 S APP', checked_in_at: '2026-12-02T15:00:00Z', voided: false, priority: 'regular' }, {}), Object.assign({ technician: 'Nick' }, o));
+    const statusWrites = (st) => writes.filter(w => w.tb === 'service_requests' && w.op === 'update' && w.payload && w.payload.status === st).length;
+    APP.data.service = [ip('SW-UNB', { work_completed_at: '2026-12-02T16:00:00Z', db_billing_status: '' })];
+    writes.length = 0; toasts.length = 0; const u = await api('delete_active_job', { request_id: 'SW-UNB' });
+    o.unbilled = { result: u, shipped: statusWrites('shipped'), voided: writes.filter(w => w.payload && w.payload.voided === true).length, toast: toasts.join(' ') };
+    APP.data.service = [ip('SW-STK', { work_completed_at: '2026-12-02T16:00:00Z', db_billing_status: 'READY', pre_grab_status: 'stocked', clinic: 'TRT Stock' })];
+    writes.length = 0; const k = await api('delete_active_job', { request_id: 'SW-STK' });
+    o.stock = { result: k, shipped: statusWrites('shipped'), stocked: statusWrites('stocked') };
+    APP.data.service = [ip('SW-BIL', { work_completed_at: '2026-12-02T16:00:00Z', db_billing_status: 'READY', pre_grab_status: 'checked_in' })];
+    writes.length = 0; const b2 = await api('delete_active_job', { request_id: 'SW-BIL' });
+    o.billed = { result: b2, shipped: statusWrites('shipped'), stocked: statusWrites('stocked') };
+    APP.data.service = [ip('SW-NEW', {})];
+    writes.length = 0; const n = await api('delete_active_job', { request_id: 'SW-NEW' });
+    o.fresh = { result: n, shipped: statusWrites('shipped'), voided: writes.filter(w => w.payload && w.payload.voided === true).length };
     return o;
   });
   const flat = x => x.action + ' | ' + x.detail;
@@ -56,6 +74,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok  ' : 'FAIL  ') + m)
   ok(!r.noBill && !r.shippedOut && !r.clinicJob && !r.usedAsRepl, 'not when unbilled (would add a charge), shipped, a clinic job, or sent out as a replacement');
   ok(r.closed === 'In TRT Stock', 'a closed stock record is not called Passed Final QC: ' + r.closed);
   ok(r.passed === 'Passed Final QC', 'a real Final QC pass still says so: ' + r.passed);
+  ok(r.unbilled.result === null && r.unbilled.shipped === 0 && r.unbilled.voided === 0 && /not been billed/.test(r.unbilled.toast), 'finished work with no billing line is not marked shipped, and the tech is told why: ' + JSON.stringify(r.unbilled));
+  ok(r.stock.shipped === 0 && r.stock.stocked === 1, 'a billed stock unit goes back to stock, not shipped: ' + JSON.stringify(r.stock));
+  ok(r.billed.shipped === 1 && r.billed.stocked === 0, 'an ordinary billed job still leaves Active Jobs as before: ' + JSON.stringify(r.billed));
+  ok(r.fresh.shipped === 0 && r.fresh.voided === 1, 'a job with no work done is still removed the usual way (voided): ' + JSON.stringify(r.fresh));
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();
