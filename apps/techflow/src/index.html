@@ -7458,6 +7458,10 @@ function wireTopbarScrollFade() {
 // billing_source switch is 'service' (migration 84) a line exists from the moment the work is done, as WAITING_FINAL_QC, and must
 // not appear in the accounting export as billable until Final QC passes.
 function billingLineReady(r) { return r.db_billing_status === 'READY' || r.db_billing_status === 'EXPORTED'; }
+// Isaac 2026-12-09: a replacement for an app that is NOT here, once its replacement serial is filled in, is not billable. Works on a raw row (work_done, replacement_sn).
+function replacementNotHereNoCharge(sr) { return !!sr && String(sr.work_done || '').trim().toUpperCase() === 'REPLACEMENT FOR APP NOT HERE' && !!String(sr.replacement_sn || '').trim(); }
+// The line is held (not READY) on a job that has passed or shipped: shown as no charge in the export instead of READY.
+function heldNoChargeLine(r) { return !!r && r.db_billing_status === 'WAITING_FINAL_QC' && replacementNotHereNoCharge(r) && (r.final_qc_status === 'PASSED' || r.status === 'Shipped' || r.qc_final === 'pass'); }
 function mapServiceRow(r, qc) {
   return {
     request_id: r.request_id, date: nyDateFromTs(r.checked_in_at), checked_in_at: r.checked_in_at||'', created_at: r.created_at||'',
@@ -9579,6 +9583,9 @@ async function demoApi(action, p) {
         // confirmed it yet.
         const billPatch = { sent_out_at: new Date().toISOString() };
         if (locked[0].entry_source === 'ad_hoc' && /replacement sent with the (returned|MTS) unit/i.test(locked[0].tech_notes || '')) billPatch.final_qc_status = 'PASSED'; // fulfillment only: still not billable
+        // Isaac 2026-12-09: a REPLACEMENT FOR APP NOT HERE record with its replacement serial filled in is fulfillment, not a charge; only the original job is billed when the unit arrives.
+        // The trigger has just made this line READY; it is held here in the same write that attaches the tracking (same wording as the lines made by makeReplacementFinalQcEntry).
+        if (replacementNotHereNoCharge(locked[0])) { billPatch.billing_status = 'WAITING_FINAL_QC'; billPatch.final_qc_status = 'PASSED'; }
         if (p.credit_note) billPatch.credit_note = p.credit_note;
         if (p.cartridges) billPatch.cartridges_sent = p.cartridges;
         if (p.tracking) billPatch.tracking_number = p.tracking;
@@ -28857,7 +28864,8 @@ function accountingRowFields(r) {
   // r.db_billing_status is non-empty on every row with a real billing_
   // entries record regardless of how it was created (see
   // refreshServiceData's billing_entries join).
-  const isBillable = r.qc_final === 'pass' || r.status === 'Shipped' || r.status === 'Pending Tracking' || billingLineReady(r);
+  const noCharge = heldNoChargeLine(r);   // Isaac 2026-12-09: replacement for app not here, held line = no charge, never READY
+  const isBillable = !noCharge && (r.qc_final === 'pass' || r.status === 'Shipped' || r.status === 'Pending Tracking' || billingLineReady(r));
   // Client-requested (2026-09-10, Isaac): the "Needs Review" column and
   // status are removed from the export -- every row just carries its real
   // values now. Billing Status is only READY vs IN PROGRESS (has the work
@@ -28945,7 +28953,7 @@ function accountingRowFields(r) {
     requested_priority: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.requested_priority || ''),
     tracking: r.tracking || '',
     backup_sheets: r.provider_form_link || '',
-    billing_status: isBillable ? 'READY' : 'IN PROGRESS',
+    billing_status: noCharge ? 'NO CHARGE' : isBillable ? 'READY' : 'IN PROGRESS',
     _confirmedShipped: !!r.confirmed_shipped_at, // for the "Confirmed shipped only" filter; not an export column
     _needsReviewFlag: false, // Needs Review removed per Isaac (2026-09-10); kept as a stable key for any old reference
   };
