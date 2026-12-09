@@ -19,7 +19,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
       const x = accountingRowFields(mapServiceRow(row, {}));
       for (const [key, raw] of [['check_in_notes', row.check_in_notes], ['clinic_name', row.clinic_name], ['doctor_name', row.doctor_name]]) {
         if (!raw || x[key] === undefined) continue; out.checked++;
-        if (exportCellText(x[key]) !== raw.trim() && exportCellText(x[key]) !== raw) out.bad.push([row.app_sn, key, raw.slice(0, 50), exportCellText(x[key]).slice(0, 50)]);
+        const want = key === 'check_in_notes' ? exportNoteClean(raw) : raw;   // 2026-12-09: the system's own fragments ("Came from X") are left out of the notes cells on purpose; escapes must still be real characters
+        if (exportCellText(x[key]) !== want.trim() && exportCellText(x[key]) !== want) out.bad.push([row.app_sn, key, raw.slice(0, 50), exportCellText(x[key]).slice(0, 50)]);
       }
     }
     for (const row of five) { const x = accountingRowFields(mapServiceRow(row, {})); out.five[row.app_sn] = { actual: x.shock_actual, outgoing: x.shock_outgoing, notes: exportCellText(x.check_in_notes) }; }

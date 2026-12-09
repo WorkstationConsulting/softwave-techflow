@@ -7458,6 +7458,15 @@ function wireTopbarScrollFade() {
 // billing_source switch is 'service' (migration 84) a line exists from the moment the work is done, as WAITING_FINAL_QC, and must
 // not appear in the accounting export as billable until Final QC passes.
 function billingLineReady(r) { return r.db_billing_status === 'READY' || r.db_billing_status === 'EXPORTED'; }
+// Isaac 2026-12-09: real work (checked/cleaned, refurb, repair) on a unit with no applicator serial and no replacement serial.
+function jobWorkedWithoutSerial(r) { return !!r && ['CHECKED/CLEANED', 'REFURB', 'REPAIR', 'REPAIR-REFURB'].includes(String(r.work_done || '').trim().toUpperCase()) && !String(r.app_sn || '').trim() && !String(r.replacement_sn || '').trim(); }
+// Isaac 2026-12-09: the notes the system writes by itself (where a unit came from, that an earlier job "never went out") are bookkeeping for the shop; they are left out of the accounting export, which already has its own clinic and billing line. The stored notes are untouched.
+function exportNoteClean(t) {
+  let s = String(t == null ? '' : t);
+  s = s.replace(/(^|\s*[|·]\s*)Came from [^|·]*/g, '$1').replace(/\s*\|\s*Returned to TRT Stock from [^|·]*(?:·\s*(?:replaced by [^|·\s]+|No replacement yet[^|]*|replacement [^|]+))?/g, '');
+  s = s.replace(/(?:\s*·\s*)?Internal unit: it passed Final QC for .*? but never went out\.?/g, '');
+  return s.replace(/\s*\|(\s*\|)+/g, ' |').replace(/^\s*[|·]\s*/, '').replace(/\s*[|·]\s*$/, '').trim();
+}
 function mapServiceRow(r, qc) {
   return {
     request_id: r.request_id, date: nyDateFromTs(r.checked_in_at), checked_in_at: r.checked_in_at||'', created_at: r.created_at||'',
@@ -9458,6 +9467,8 @@ async function demoApi(action, p) {
       // tech_notes so it's visible right where they'll see it next, not
       // buried in a log only admins can read.
       const isFinalPass = p.result === 'pass';
+      // Isaac 2026-12-09 (SW-4561 Innate Technologies): work done on a unit with no serial at all cannot be passed; it would ship and bill a unit nobody can identify.
+      { const qcRow = D.service.find(x => x.request_id === p.request_id); if (isFinalPass && jobWorkedWithoutSerial(qcRow)) { toast('This job has no serial number (applicator or replacement). Send it back to the tech to add the serial before it can pass.', 8000); return null; } }
       const patch = { qc_status: p.result, qc_by: APP.session.user_id, qc_at: new Date().toISOString() };
       // Bug fix (2026-09-10): this was declared inside the `if (isFinalPass)`
       // block below but referenced again further down at case scope (the
@@ -28877,7 +28888,7 @@ function accountingRowFields(r) {
     // Client-requested (2026-09-15, Isaac): "as a new column on the
     // billing export please" -- Taylor's real intake note (migration 75,
     // check_in_notes), separate from tech_notes.
-    check_in_notes: r.check_in_notes || '',
+    check_in_notes: exportNoteClean(r.check_in_notes),
     // Client-requested (2026-09-08 call): "include it in Accounting
     // exports for reconciliation" (migration 66/67).
     service_display_id: r.service_display_id || '',
@@ -28928,7 +28939,7 @@ function accountingRowFields(r) {
     // with that exact text, so appended tech content (QC FAILED:, SCRAP:,
     // "Used to replace:", "Tech Marked As Unknown") survives untouched, and
     // pre-migration-75 rows (legacy:true) export exactly as they did before.
-    tech_notes: splitTicketNotes(r).tech,
+    tech_notes: exportNoteClean(splitTicketNotes(r).tech),
     // "Cartridges Sent" is written at Final QC pass time (fqCarts field) and
     // only ever required for Leithan/billing -- everyone else passing Final
     // QC leaves it blank, and on backlog units Leithan has no way to know
