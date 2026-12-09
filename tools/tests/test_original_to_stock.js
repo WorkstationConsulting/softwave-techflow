@@ -46,5 +46,5 @@ let fails = 0; const ok = (c, m) => { console.log((c ? '  ok  ' : 'FAIL  ') + m)
   ok(r.skip.res === 'skip' && !r.skip.writes.length, 'a TRT Stock job writes nothing');
   ok(r.fail.res === 'failed' && !r.fail.writes.some(w => /applicators|audit_log/.test(w)), 'a failed insert does not touch the applicator or claim success');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
-  await b.close(); console.log(fails ? fails + ' FAILED' : 'all ok'); process.exit(fails ? 1 : 0);
+  await b.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })();
