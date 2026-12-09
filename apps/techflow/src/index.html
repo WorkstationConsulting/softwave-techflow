@@ -9731,6 +9731,8 @@ async function demoApi(action, p) {
       // accounting-sheet push must never delay or block the QC pass the
       // shop floor is waiting on. See pushFinalQcRowToAccountingSheet.
       if (isFinalPass) pushFinalQcRowToAccountingSheet(p.request_id).catch(()=>{});
+      // Isaac 2026-12-09: the clinic's own unit that was replaced goes back to TRT Stock (Needs Work). Awaited so the pile is right on the next refresh; never blocks the pass.
+      if (isFinalPass && patch.status === 'shipped') { try { await originalUnitToStock(locked[0]); } catch (e) { console.error('original unit to stock', e); } }
       } catch (postErr) {
         console.error('final_qc: post-pass step failed', postErr);
         toast('Unit passed QC — but a follow-up step errored (' + (postErr?.message || postErr) + '). Cartridges/tracking may need manual entry; the pass itself is recorded.');
@@ -16041,6 +16043,35 @@ async function advanceStockCondition(appSn, condition, close) {
     if (close) row.exited_at = nowIso;
     await sb.from('stock_records').insert(row);
   }
+}
+// Isaac 2026-12-09 (OP155001904 Gunderman): when a clinic's unit that is HERE is replaced (REPLACEMENT or REPAIR-REPLACEMENT) and the replacement leaves,
+// the unit that came in goes back to TRT Stock under Needs Work, "they see who worked on it last". Complete service already does this for RETURN TO STOCK;
+// the exchange path never did. Only the stock pile entry (stock_records) is written: no service record, no billing line, so nothing changes in the export.
+// A unit that is already in the pile or is being worked on another job is left alone. A replacement for an app that is NOT here has no serial, so it never matches.
+function originalUnitComesBack(sr) {
+  if (!sr) return false;
+  const w = String(sr.work_done || '').toUpperCase();
+  if (w !== 'REPLACEMENT' && w !== 'REPAIR-REPLACEMENT') return false;
+  const sn = String(sr.app_sn || '').trim().toUpperCase(), rep = String(sr.replacement_sn || '').trim().toUpperCase();
+  if (!/^OP155[A-Z]?\d{3,}$/.test(sn) || !rep || rep === sn) return false;
+  return !clinicIsTrtStock(sr.clinic_name != null ? sr.clinic_name : sr.clinic);
+}
+async function originalUnitToStock(sr) {
+  if (!originalUnitComesBack(sr)) return 'skip';
+  const sn = String(sr.app_sn).trim();
+  const busy = ((APP.data && APP.data.service) || []).some(r => r.app_sn && String(r.app_sn).toUpperCase() === sn.toUpperCase() && r.request_id !== sr.request_id && !r.voided
+    && !['Shipped', 'Voided', 'Merged', 'TRT Stock'].includes(r.status));
+  if (busy) return 'busy';
+  const { data: open } = await sb.from('stock_records').select('stock_record_id').eq('app_sn', sn).is('exited_at', null).limit(1);
+  if (open && open.length) return 'already';
+  const { error } = await sb.from('stock_records').insert({ app_sn: sn, condition: 'needs_work', source: 'manual', entered_by: APP.session.user_id });
+  if (error) return 'failed';
+  sb.from('applicators').update({ status: 'trt_stock', current_customer_swid: 0 }).eq('app_sn', sn).then(() => {});
+  sb.from('audit_log').insert({ actor: APP.session.user_id, role_at_time: APP.session.role, category: 'work',
+    action: 'Unit that came in moved to TRT Stock (Needs Work) after its replacement shipped',
+    detail: 'Came from ' + String(sr.clinic_name != null ? sr.clinic_name : sr.clinic || '') + ' | replaced by ' + sr.replacement_sn,
+    request_id: sr.request_id, app_sn: sn, entity_type: 'service_request' }).then(() => {});
+  return 'moved';
 }
 // Phase 2 (2026-09-08, Workflow Refactor): condition label/badge for a
 // current_stock_state row -- shared by the TRT Stock tab render below.
