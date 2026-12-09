@@ -7,9 +7,21 @@
 //   6 a customer line has a clinic, a serial and an SWID
 // Argv[2] = page to test (the patched production file, for example). Prints the offending jobs; exits 1 when a rule fails.
 const path = require('path'); const env = require('../lib/env');
-const file = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname, '../../apps/techflow/src/index.html');
+const fileArg = process.argv.slice(2).find(x => !x.startsWith('--'));
+const file = fileArg ? path.resolve(fileArg) : path.resolve(__dirname, '../../apps/techflow/src/index.html');
 const q = async (sql) => { const r = await (await fetch('https://api.supabase.com/v1/projects/' + env.supabaseRef + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + env.supabaseToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) })).json(); if (!Array.isArray(r)) throw new Error('query failed: ' + JSON.stringify(r).slice(0, 200)); return r; };
-let fails = 0; const ok = (c, m, list) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) { fails++; (list || []).slice(0, 25).forEach(x => console.log('        ' + x)); if ((list || []).length > 25) console.log('        ... and ' + (list.length - 25) + ' more'); } };
+// Ratchet (2026-12-09): the live data already holds known offenders (listed in export_live_baseline.json, to be cleared with Isaac and Amanda). A rule fails only when it
+// finds an offender that is NOT in the baseline, so a NEW problem stops the release and the old ones stay visible without blocking every deploy. Fixed offenders drop out;
+// `--update-baseline` rewrites the file (use it only after a person has agreed the remaining ones are known).
+const fs = require('fs'); const BASE_FILE = path.join(__dirname, 'export_live_baseline.json');
+const baseline = fs.existsSync(BASE_FILE) ? JSON.parse(fs.readFileSync(BASE_FILE, 'utf8')) : {}; const seen = {}; const UPDATE = process.argv.includes('--update-baseline');
+const keyOf = (x) => String(x).replace(/\s+/g, ' ').trim().split(' ').slice(0, 3).join(' ');
+let fails = 0; const ok = (c, m, list) => {
+  list = list || []; const keys = list.map(keyOf); seen[m] = keys; const known = new Set(baseline[m] || []); const fresh = list.filter((x, i) => !known.has(keys[i]));
+  if (c) { console.log('PASS  ' + m); return; }
+  if (!fresh.length) { console.log('KNOWN ' + m + ' (' + list.length + ' already on the baseline list, none new)'); return; }
+  fails++; console.log('FAIL  ' + m + ' (' + fresh.length + ' NEW, ' + (list.length - fresh.length) + ' already known)'); fresh.slice(0, 25).forEach(x => console.log('        ' + x)); if (fresh.length > 25) console.log('        ... and ' + (fresh.length - 25) + ' more');
+};
 (async () => {
   const jobs = await q('select * from service_requests');
   const lines = await q('select * from billing_entries');
@@ -65,5 +77,6 @@ let fails = 0; const ok = (c, m, list) => { console.log((c ? 'PASS  ' : 'FAIL  '
   ok(!r.dup.length, 'no two jobs export the same unit, clinic, finish day and work as customer lines (possible double billing)', r.dup);
   ok(!r.noClinic.length && !r.noSerial.length && !r.noSwid.length, 'every customer line has a clinic, a serial and an SWID', [].concat(r.noClinic.map(x => 'no clinic ' + x), r.noSerial.map(x => 'no serial ' + x), r.noSwid.map(x => 'no SWID ' + x)));
   ok(!errs.length, 'no page errors ' + errs.join('|'));
-  console.log(fails ? '\n' + fails + ' RULES BROKEN' : '\nALL PASS'); process.exit(fails ? 1 : 0);
+  if (UPDATE) { fs.writeFileSync(BASE_FILE, JSON.stringify(seen, null, 1)); console.log('baseline written: ' + BASE_FILE); process.exit(0); }
+  console.log(fails ? '\n' + fails + ' RULES BROKEN' : '\nALL PASS (known offenders: ' + Object.values(seen).reduce((n, a) => n + a.length, 0) + ', listed in export_live_baseline.json)'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.message); process.exit(1); });
