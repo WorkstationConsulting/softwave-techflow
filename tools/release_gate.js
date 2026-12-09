@@ -6,7 +6,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawnSync } = require('child_process');
 const target = path.resolve(process.argv[2] || path.join(__dirname, 'deploy', 'patched.html'));
 const sha = crypto.createHash('sha256').update(fs.readFileSync(target)).digest('hex');
-const only = ['invariants', 'important', 'stock', 'faq', 'us_dates', 'final_qc', 'replacement', 'grab', 'other_waiting', 'row_cap', 'rts', 'mts', 'billing', 'complete', 'audit', 'dec09'];
+const only = ['invariants', 'important', 'stock', 'faq', 'us_dates', 'final_qc', 'replacement', 'grab', 'other_waiting', 'row_cap', 'rts', 'mts', 'billing', 'complete', 'audit', 'dec09', 'cart_handle'];
 // Three tests read the page's SOURCE TEXT (they search the code for a call), which the production build reformats, so on the built file they fail even on what is already live.
 // They are run on the source file instead; every other test runs on the exact file that will be deployed.
 const SOURCE_TEXT = ['test_grab_from_stock', 'test_nov21_mts_modal_highlight', 'test_trt_stock_na'];

@@ -15374,6 +15374,8 @@ function renderImportantSpreadsheetBody(t) {
 }
 function importantCanHandle(a) {
   if (!a) return false;
+  // A cartridge entry is marked handled FIRST; its tracking number is added afterwards in the history (importantCartTrackingCell). Waiting for tracking here left it greyed out for good (Leithan, 2026-12-09).
+  if (/CART/i.test(String(a.app_type || ''))) return true;
   if (/pick\s*up/i.test(String(a.priority_set || '')) || String(a.cart_tracking || '').trim()) return true;
   const j = importantUnitFor(a);
   return !!(j && (String(j.tracking || '').trim() || j.confirmed_shipped_at));
