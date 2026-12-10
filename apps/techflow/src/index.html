@@ -7457,7 +7457,8 @@ function wireTopbarScrollFade() {
 // A billing line only counts as billable once it is READY or EXPORTED. Today every line is READY, so this changes nothing; when the
 // billing_source switch is 'service' (migration 84) a line exists from the moment the work is done, as WAITING_FINAL_QC, and must
 // not appear in the accounting export as billable until Final QC passes.
-function billingLineReady(r) { return r.db_billing_status === 'READY' || r.db_billing_status === 'EXPORTED'; }
+// A voided billing line is never billable, whatever status it was left in (Restore Med, OP155005601: line voided 11/07, the export still said READY).
+function billingLineReady(r) { return !r.bill_voided && (r.db_billing_status === 'READY' || r.db_billing_status === 'EXPORTED'); }
 // Isaac 2026-12-09: real work (checked/cleaned, refurb, repair) on a unit with no applicator serial and no replacement serial.
 function jobWorkedWithoutSerial(r) { return !!r && ['CHECKED/CLEANED', 'REFURB', 'REPAIR', 'REPAIR-REFURB'].includes(String(r.work_done || '').trim().toUpperCase()) && !String(r.app_sn || '').trim() && !String(r.replacement_sn || '').trim(); }
 // Isaac 2026-12-09: the notes the system writes by itself (where a unit came from, that an earlier job "never went out") are bookkeeping for the shop; they are left out of the accounting export, which already has its own clinic and billing line. The stored notes are untouched.
@@ -7601,7 +7602,7 @@ async function loadServiceData() {
     fetchAllRows(() => sb.from('service_requests').select('*').in('status', ACTIVE_STATUSES).order('checked_in_at', {ascending:false}).order('request_id')),
     fetchAllRows(() => sb.from('service_requests').select('*').not('status', 'in', `(${ACTIVE_STATUSES.join(',')})`).order('checked_in_at', {ascending:false}).order('request_id')),
     fetchAllRows(() => sb.from('qc_events').select('request_id,qc_stage,result,performed_at').order('qc_event_id')),
-    fetchAllRows(() => sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type,billing_created_at,clinic_name,swid,work_done,customer_reported_shock,actual_shock_count').order('billing_id')),
+    fetchAllRows(() => sb.from('billing_entries').select('request_id,refurb_cost,shipping_cost,tracking_number,credit_note,sent_out_at,cartridges_sent,shipped_by,confirmed_shipped_at,confirmed_shipped_by,billing_status,final_qc_status,billing_type,billing_created_at,clinic_name,swid,work_done,customer_reported_shock,actual_shock_count,voided').order('billing_id')),
     fetchAllRows(() => sb.from('current_stock_state').select('app_sn,condition,source,entered_at').order('app_sn')),
   ]);
   if (activeErr || recentErr) { serviceRefreshFailedAt = Date.now(); toast('Load service data failed: '+(activeErr||recentErr).message); return; }
@@ -7648,6 +7649,7 @@ function applyBillingFields(row, b) {
   // billing_created_at is about the moment Final QC passed (a database trigger fires on the pass): the accounting export can filter by it (2026-09-10, Isaac).
   row.billed_date = nyDateFromTs(b.billing_created_at);
   // db_ prefix: the stored billing_entries columns, not the export's own computed billing_status (migration 63).
+  row.bill_voided = !!b.voided;
   row.db_billing_status = b.billing_status||''; row.final_qc_status = b.final_qc_status||''; row.billing_type = b.billing_type||'';
   // the billing line's own clinic: for a unit returned to TRT Stock the line stays under the clinic it came from
   row.bill_clinic = b.clinic_name || ''; row.bill_swid = b.swid;
@@ -7780,7 +7782,7 @@ function applyServiceRealtimeChange(eventType, newRow, oldRow) {
     mapped.shipped_date = existing.shipped_date; mapped.sent_out_at_raw = existing.sent_out_at_raw; mapped.cartridges_sent = existing.cartridges_sent;
     mapped.shipped_by = existing.shipped_by; mapped.confirmed_shipped_at = existing.confirmed_shipped_at;
     mapped.confirmed_shipped_by = existing.confirmed_shipped_by;
-    ['billed_date', 'db_billing_status', 'final_qc_status', 'billing_type', 'bill_clinic', 'bill_swid', 'bill_work_done', 'bill_reported', 'bill_actual'].forEach(k => { if (existing[k] !== undefined) mapped[k] = existing[k]; });
+    ['billed_date', 'db_billing_status', 'final_qc_status', 'billing_type', 'bill_clinic', 'bill_swid', 'bill_work_done', 'bill_reported', 'bill_actual', 'bill_voided'].forEach(k => { if (existing[k] !== undefined) mapped[k] = existing[k]; });
     Object.assign(existing, mapped); // update in place -- keeps array identity/order stable
   } else {
     APP.data.service.push(mapped); // e.g. a check-in from another device
@@ -28870,7 +28872,7 @@ function accountingRowFields(r) {
   // r.db_billing_status is non-empty on every row with a real billing_
   // entries record regardless of how it was created (see
   // refreshServiceData's billing_entries join).
-  const isBillable = r.qc_final === 'pass' || r.status === 'Shipped' || r.status === 'Pending Tracking' || billingLineReady(r);
+  const isBillable = !r.bill_voided && (r.qc_final === 'pass' || r.status === 'Shipped' || r.status === 'Pending Tracking' || billingLineReady(r));   // a voided billing line is never billable
   // Client-requested (2026-09-10, Isaac): the "Needs Review" column and
   // status are removed from the export -- every row just carries its real
   // values now. Billing Status is only READY vs IN PROGRESS (has the work
