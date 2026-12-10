@@ -4,7 +4,7 @@ const q=async(sql)=>JSON.parse(await(await fetch('https://api.supabase.com/v1/pr
 (async()=>{
 const jobs=await q('select * from service_requests'),lines=await q('select * from billing_entries'),st=await q('select app_sn,condition,source,entered_at from current_stock_state'),users=await q('select user_id,name from users');
 const br=await env.playwright.chromium.launch({executablePath:env.chromiumExe});const pg=await br.newPage();
-await pg.goto(require('url').pathToFileURL(require('path').resolve(__dirname,'../../apps/techflow/src/index.html')).href,{waitUntil:'load'});await pg.waitForTimeout(1200);
+await pg.goto(require('url').pathToFileURL(require('path').resolve(process.argv[2]||require('path').join(__dirname,'../../apps/techflow/src/index.html'))).href,{waitUntil:'load'});await pg.waitForTimeout(1200);
 const r=await pg.evaluate(({jobs,lines,st,users})=>{APP.data.users=users;const lb={};lines.forEach(b=>lb[b.request_id]=b);
  APP.data.service=jobs.map(j=>{const m=mapServiceRow(j,{});if(lb[j.request_id])applyBillingFields(m,lb[j.request_id]);return m;});
  APP.data.stockState={};st.forEach(s=>APP.data.stockState[s.app_sn]=s);
@@ -17,4 +17,4 @@ const r=await pg.evaluate(({jobs,lines,st,users})=>{APP.data.users=users;const l
  return {missing,dups,unshown};},{jobs,lines,st,users});
 await br.close();
 const fails=[];if(r.missing.length)fails.push('open stock record not listed: '+r.missing.join(','));if(r.dups)fails.push('listed twice: '+r.dups);if(r.unshown)fails.push('not drawn: '+r.unshown);
-console.log(fails.length?'FAIL '+fails.join(' | '):'PASS every open stock record is listed once');process.exit(fails.length?1:0);})();
+console.log(fails.length?'FAIL '+fails.join(' | '):'PASS every open stock record is listed once\nALL CHECKS PASSED');process.exitCode=fails.length?1:0;})();
