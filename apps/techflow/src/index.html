@@ -2207,6 +2207,22 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .ptab.on { background: var(--seg-on); color: var(--text); border: 0; box-shadow: var(--seg-shadow); }
 .stab-badge { font-size: 11.5px; font-weight: 600; }
 
+/* KPI Dashboard filters (Isaac 2026-12-10): a pill-shaped segmented control for the period, a calendar range, and app-type check boxes */
+.kpi-filterbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.kpi-seg { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--fill); }
+.kpi-seg button { height: 30px; padding: 0 16px; border-radius: 999px; border: 0; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background .15s var(--ease), color .15s, box-shadow .15s; }
+.kpi-seg button:hover { color: var(--text); }
+.kpi-seg button.on { background: var(--seg-on); color: var(--text); box-shadow: var(--seg-shadow); }
+.kpi-dates { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.kpi-dates input[type=date] { height: 30px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; }
+.kpi-types { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.kpi-types .kpi-types-lbl { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.kpi-types .kpi-types-note { flex-basis: 100%; font-size: 11.5px; color: var(--muted); }
+.kpi-type { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 12px; cursor: pointer; user-select: none; transition: background .15s var(--ease), border-color .15s; }
+.kpi-type input { margin: 0; accent-color: var(--navy); }
+.kpi-type:hover { border-color: var(--navy); }
+.kpi-type.on { background: var(--fill); border-color: var(--navy); font-weight: 600; }
+
 /* ── status badges: sentence case, soft ── */
 .badge { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; padding: 2px 9px; line-height: 1.55; }
 
@@ -5033,8 +5049,9 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
       <div class="view" id="view-kpidash">
         <div class="pg-hd" style="margin-bottom:14px">
           <div><div class="pg-title">KPI Dashboard</div></div>
-          <div class="ptabs" id="kpiPeriodTabs"></div>
+          <div class="kpi-filterbar" id="kpiPeriodTabs"></div>
         </div>
+        <div class="kpi-types" id="kpiAppTypeBar"></div>
 
         <!-- 1. Production Throughput & Part Drivers -->
         <div class="panel" style="margin-bottom:14px">
@@ -5185,6 +5202,8 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
             <button class="hf-btn" onclick="setHistFilter(this,'needs_replacement')">Needs Replacement</button>
             <button class="hf-btn" onclick="setHistFilter(this,'return_to_stock')">Return to Stock</button>
             <button class="hf-btn" onclick="setHistFilter(this,'checked_in_today')">Checked In Today</button>
+            <!-- Isaac 2026-12-10: "a date checked in filter ... it's only available for the current day". Any day or range of check-in dates (the date the unit was checked in, US Eastern). -->
+            <span class="hf-dates" title="Show only arrivals checked in on these dates" style="margin-left:8px;display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text2)">Checked in <input type="date" id="histFrom" onchange="setHistDates()" style="padding:4px 6px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--bg);color:var(--text)"> to <input type="date" id="histTo" onchange="setHistDates()" style="padding:4px 6px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--bg);color:var(--text)"><button class="hf-btn" id="histDatesClear" onclick="clearHistDates()" style="display:none">Clear dates</button></span>
             <select id="histPartFilter" onchange="setHistPart(this.value)" title="Show only units that had this part replaced" style="margin-left:8px;padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--bg);color:var(--text)"><option value="">Any part</option></select>
             <button class="hf-btn" id="histGridToggle" onclick="toggleHistGridView()" style="margin-left:8px">⊞ Grid View</button>
           </div>
@@ -8554,14 +8573,14 @@ async function demoApi(action, p) {
         const recent = D.applicators.filter(a => a.last_serviced)
           .sort((a,b) => (b.last_serviced||'').localeCompare(a.last_serviced||''))
           .slice(0,25);
-        const recentUnknown = unknownAll.slice().sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,15);
+        const recentUnknown = unknownAll.filter(historyDateOk).sort((a,b) => (b.date||'').localeCompare(a.date||'')).slice(0,15);
         // The sheet is the screen now, so opening it with nothing typed shows
         // EVERY arrival, newest first. It used to stop at 150, and Isaac's first
         // look at it was "it only shows a few records, not all of them". The cap
         // below is a safety ceiling, not a page size, and the header says so
         // if it is ever hit.
         const everyArrival = D.service
-          .filter(historyIsLive)
+          .filter(r => historyIsLive(r) && historyDateOk(r))
           .sort((a, b) => (b.checked_in_at||'').localeCompare(a.checked_in_at||''));
         return {applicators: recent, customers: [], unknownCheckins: recentUnknown,
           clinicHistory: everyArrival.slice(0, HISTORY_ROW_CAP), clinicHistoryTotal: everyArrival.length, isRecent: true};
@@ -8583,7 +8602,7 @@ async function demoApi(action, p) {
       // is found through the job it went out on as well as through its own name.
       const searchIx = historyIndex(D.service);
       const matchedArrivals = D.service
-        .filter(r => historyIsLive(r) && ((r.clinic||'').toLowerCase().includes(q)
+        .filter(r => historyIsLive(r) && historyDateOk(r) && ((r.clinic||'').toLowerCase().includes(q)
           || (!(r.replacement_sn||'').trim() && (searchIx.outgoing.get(r.request_id) || []).some(x => x.request_id !== r.request_id && (x.clinic||'').toLowerCase().includes(q)))
           || (r.app_sn||'').toLowerCase().includes(q)
           || (r.replacement_sn||'').toLowerCase().includes(q)
@@ -8605,7 +8624,7 @@ async function demoApi(action, p) {
           (c.clinic||'').toLowerCase().includes(q) ||
           (c.swid||'').toLowerCase().includes(q) ||
           (c.primary_doctor||'').toLowerCase().includes(q)).slice(0,20),
-        unknownCheckins: unknownAll.filter(r => (r.clinic||'').toLowerCase().includes(q)).slice(0,15),
+        unknownCheckins: unknownAll.filter(r => historyDateOk(r) && (r.clinic||'').toLowerCase().includes(q)).slice(0,15),
       };
     }
     // Real VLOOKUP semantics -- exact match on ONE chosen field, returns
@@ -23417,6 +23436,11 @@ document.addEventListener('scroll', (e) => { if (lkSuggestState.input && !(e.tar
 // Parts filter for Client History. parts_replaced is the tech's free list of parts for that visit (already escaped by mapServiceRow).
 function historyRowHasPart(r, part) { return !part || String((r && r.parts_replaced) || '').toLowerCase().indexOf(escapeHtml(part).toLowerCase()) >= 0; }
 function setHistPart(v) { APP.ui.historyPart = v || ''; searchHistory(); }
+// Check-in date range for Client History (Isaac 2026-12-10). r.date is the day the unit was checked in (US Eastern). One date alone means that single day. Stored as ISO; the page shows it in the browser's own date format.
+function historyDateRange() { let f = (APP.ui.historyFrom || '').trim(), t = (APP.ui.historyTo || '').trim(); if (f && !t) t = f; if (t && !f) f = t; if (f && t && f > t) { const x = f; f = t; t = x; } return f ? { from: f, to: t } : null; }
+function historyDateOk(r) { const g = historyDateRange(); if (!g) return true; const d = String((r && r.date) || ''); return !!d && d >= g.from && d <= g.to; }
+function setHistDates() { const a = document.getElementById('histFrom'), b = document.getElementById('histTo'); APP.ui.historyFrom = a ? a.value : ''; APP.ui.historyTo = b ? b.value : ''; const c = document.getElementById('histDatesClear'); if (c) c.style.display = (APP.ui.historyFrom || APP.ui.historyTo) ? '' : 'none'; searchHistory(); }
+function clearHistDates() { const a = document.getElementById('histFrom'), b = document.getElementById('histTo'); if (a) a.value = ''; if (b) b.value = ''; setHistDates(); }
 function fillHistPartFilter() {
   const sel = document.getElementById('histPartFilter'); if (!sel) return;
   const parts = (APP.data.repairParts || []).slice().sort((a, b) => a.localeCompare(b)), cur = APP.ui.historyPart || '';
@@ -23470,7 +23494,8 @@ async function searchHistory() {
     });
   // Parts filter (Isaac 2026-11-02, "track how long fixes last"): only units that had the chosen part replaced.
   const histPart = APP.ui.historyPart || '';
-  const filtered = !histPart ? filteredByChip : filteredByChip.filter(a => APP.data.service.some(r => r.app_sn === a.app_sn && historyIsLive(r) && historyRowHasPart(r, histPart)));
+  const filteredByPart = !histPart ? filteredByChip : filteredByChip.filter(a => APP.data.service.some(r => r.app_sn === a.app_sn && historyIsLive(r) && historyRowHasPart(r, histPart)));
+  const filtered = !historyDateRange() ? filteredByPart : filteredByPart.filter(a => APP.data.service.some(r => r.app_sn === a.app_sn && historyIsLive(r) && historyDateOk(r)));
 
   // The sheet is drawn BEFORE the no-matches early return below. A search can
   // match arrivals without matching a single applicator card (a doctor's name,
@@ -25489,6 +25514,7 @@ const PART_PERIODS = [['weeks12', 'Past 12 weeks'], ['lastmonth', 'Last month'],
 function partPeriod(key, todayStr) {
   const today = todayStr || nyDateFromTs(new Date().toISOString()), y = +today.slice(0, 4), m = +today.slice(5, 7);
   const iso = (yy, mm, dd) => new Date(Date.UTC(yy, mm - 1, dd)).toISOString().slice(0, 10);
+  if (key === 'custom') { let f = APP.ui.kpiFrom || iso(y, m, +today.slice(8, 10) - 29), t = APP.ui.kpiTo || today; if (f > t) { const x = f; f = t; t = x; } return { from: f, to: t }; }
   if (key === 'lastmonth') return { from: iso(y, m - 1, 1), to: iso(y, m, 0) };
   if (key === 'lastquarter') { const start = Math.floor((m - 1) / 3) * 3 + 1; return { from: iso(y, start - 3, 1), to: iso(y, start, 0) }; }
   if (key === 'ytd') return { from: y + '-01-01', to: today };
@@ -25497,10 +25523,32 @@ function partPeriod(key, todayStr) {
 }
 function setPartPeriod(key) { APP.ui.partPeriod = key; renderKpiParts(); renderKpiDashboard(); }
 function kpiPeriodKey() { return APP.ui.partPeriod || 'weeks12'; }
-function kpiPeriodName(key) { return (PART_PERIODS.find(p => p[0] === key) || PART_PERIODS[0])[1]; }
+function kpiPeriodName(key) { return key === 'custom' ? 'Custom range' : (PART_PERIODS.find(p => p[0] === key) || PART_PERIODS[0])[1]; }
+// App-type filter for the KPI Dashboard (Isaac 2026-12-10): tick one or more app types and every number on the page is worked out from those units only. None ticked = all of them.
+function kpiAppTypeNum(t) { const m = /^(\d+)\s*(MIL)?/i.exec(t); return m ? (+m[1]) * (m[2] ? 1000 : 1) : 1e9; }
+function kpiAppTypeList() { const set = new Set(); (APP.data.service || []).forEach(r => { const t = String(r.app_type || '').trim(); if (t && t !== '(unknown)') set.add(t); }); return [...set].sort((a, b) => kpiAppTypeNum(a) - kpiAppTypeNum(b) || a.localeCompare(b)); }
+function kpiAppTypesOn() { return APP.ui.kpiAppTypes || []; }
+function kpiSvc() { const on = kpiAppTypesOn(); return on.length ? APP.data.service.filter(r => on.includes(String(r.app_type || '').trim())) : APP.data.service; }
+function toggleKpiAppType(t) { const on = new Set(kpiAppTypesOn()); if (on.has(t)) on.delete(t); else on.add(t); APP.ui.kpiAppTypes = [...on]; renderKpiParts(); renderKpiDashboard(); }
+function clearKpiAppTypes() { APP.ui.kpiAppTypes = []; renderKpiParts(); renderKpiDashboard(); }
+function setKpiDates() {
+  const a = document.getElementById('kpiFrom'), b = document.getElementById('kpiTo'), today = nyDateFromTs(new Date().toISOString());
+  let f = a && a.value, t = b && b.value; if (!f || !t) return;
+  if (t > today) t = today; if (f > t) { const x = f; f = t; t = x; }
+  APP.ui.kpiFrom = f; APP.ui.kpiTo = t; renderKpiParts(); renderKpiDashboard();
+}
 function renderKpiPeriodTabs() {
   const el = document.getElementById('kpiPeriodTabs'); if (!el) return;
-  el.innerHTML = PART_PERIODS.map(p => '<button class="ptab' + (p[0] === kpiPeriodKey() ? ' on' : '') + '" onclick="setPartPeriod(\'' + p[0] + '\')">' + (p[0] === 'weeks12' ? 'Current' : p[1]) + '</button>').join('');
+  const key = kpiPeriodKey();
+  el.innerHTML = '<div class="kpi-seg">' + PART_PERIODS.map(p => '<button class="' + (p[0] === key ? 'on' : '') + '" onclick="setPartPeriod(\'' + p[0] + '\')">' + (p[0] === 'weeks12' ? 'Current' : p[1]) + '</button>').join('') + '<button class="' + (key === 'custom' ? 'on' : '') + '" onclick="setPartPeriod(\'custom\')">Custom</button></div>'
+    + (key === 'custom' ? (() => { const r = partPeriod('custom'); return '<span class="kpi-dates"><input type="date" id="kpiFrom" value="' + r.from + '" max="' + r.to + '" onchange="setKpiDates()"> to <input type="date" id="kpiTo" value="' + r.to + '" onchange="setKpiDates()"></span>'; })() : '');
+  const bar = document.getElementById('kpiAppTypeBar');
+  if (bar) {
+    const on = kpiAppTypesOn(), list = kpiAppTypeList();
+    bar.innerHTML = '<span class="kpi-types-lbl">App types</span><label class="kpi-type' + (on.length ? '' : ' on') + '"><input type="checkbox" ' + (on.length ? '' : 'checked ') + 'onchange="clearKpiAppTypes()">All</label>'
+      + list.map(t => '<label class="kpi-type' + (on.includes(t) ? ' on' : '') + '"><input type="checkbox" ' + (on.includes(t) ? 'checked ' : '') + 'onchange="toggleKpiAppType(\'' + jsAttr(t) + '\')">' + escapeHtml(t) + '</label>').join('')
+      + (on.length ? '<span class="kpi-types-note">Showing only ' + on.slice().sort((x, y) => kpiAppTypeNum(x) - kpiAppTypeNum(y) || x.localeCompare(y)).map(escapeHtml).join(', ') + '. The backlog history charts are recorded for all app types together, so they are not filtered.</span>' : '');
+  }
 }
 function weekStartOf(day) { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7); return d.toISOString().slice(0, 10); }
 // The dashboard's charts for a past period, worked out from the job records and Final QC results (the stored database summaries can only look back from today).
@@ -25540,7 +25588,7 @@ function partTrend(svc, range) {
 }
 function renderKpiParts() {
   const el = document.getElementById('kpiPartsBody'); if (!el) return;
-  const key = APP.ui.partPeriod || 'weeks12', range = partPeriod(key), rows = partRows(APP.data.service, range.from, range.to);
+  const key = APP.ui.partPeriod || 'weeks12', range = partPeriod(key), rows = partRows(kpiSvc(), range.from, range.to);
   renderKpiPeriodTabs();
   const byTech = new Map(); rows.forEach(r => { const t = plainText(r.technician || '').trim(); if (!t || t === '—') return; if (!byTech.has(t)) byTech.set(t, []); byTech.get(t).push(r); });
   const techs = [...byTech.entries()].map(([name, rs]) => ({ name, top: partCounts(rs).slice(0, 3) })).filter(t => t.top.length).sort((a, b) => a.name.localeCompare(b.name));
@@ -25548,7 +25596,7 @@ function renderKpiParts() {
   const today = nyDateFromTs(new Date().toISOString());
   const qcCard = (title, list) => '<div class="mini-chart-panel"><div class="mini-chart-title">' + title + '</div>' + partBarsHtml(list, 'Nothing sent to Final QC') + '</div>';
   const work = document.getElementById('kpiWorkBody');
-  if (work) work.innerHTML = qcCard('Today', sentToQcByTech(APP.data.service, today, today)) + qcCard(usDateText(range.from) + ' to ' + usDateText(range.to), sentToQcByTech(APP.data.service, range.from, range.to));
+  if (work) work.innerHTML = qcCard('Today', sentToQcByTech(kpiSvc(), today, today)) + qcCard(usDateText(range.from) + ' to ' + usDateText(range.to), sentToQcByTech(kpiSvc(), range.from, range.to));
   el.innerHTML = (watched.length ? '<div class="mini-chart-panel"><div class="mini-chart-title">Tracked Parts · ' + usDateText(range.from) + ' to ' + usDateText(range.to) + '</div>' + partBarsHtml(watched.map(w => ({ name: w.name, n: w.n })), '') + '</div>' : '')
     + '<div class="mini-chart-panel"><div class="mini-chart-title">Most Used Parts · ' + usDateText(range.from) + ' to ' + usDateText(range.to) + '</div>' + partBarsHtml(partCounts(rows).slice(0, 12), 'No parts recorded in this period') + '</div>'
     + '<div class="mini-chart-panel"><div class="mini-chart-title">Top 3 Parts per Technician</div>' + (techs.length ? '<div class="part-techs">' + techs.map(t => '<div class="part-tech"><b>' + escapeHtml(t.name) + '</b>' + partBarsHtml(t.top, '') + '</div>').join('') + '</div>' : '<div class="empty-state compact">No parts recorded in this period</div>') + '</div>';
@@ -30141,7 +30189,7 @@ async function renderKpiDashboard() {
   // Client-requested (2026-09-02): same redefinition as renderLiveRoom's
   // currentBacklog (kept in sync, same formula) -- Checked In + TRT Stock +
   // Needs Sorting + Credit Hold.
-  document.getElementById('kpiCurrentBacklog').textContent = APP.data.service.filter(r =>
+  document.getElementById('kpiCurrentBacklog').textContent = kpiSvc().filter(r =>
     ['Checked In', 'TRT Stock', 'Needs Sorting', 'Credit Hold'].includes(r.status)
   ).length;
 
@@ -30153,7 +30201,7 @@ async function renderKpiDashboard() {
   // asked specifically "how long it takes to send out apps after it comes
   // in our dock" -- this is exactly that, in days.
   const turnaroundCutoff = localDateStr(new Date(Date.now() - 90*24*60*60*1000));
-  const turnaroundDays = APP.data.service
+  const turnaroundDays = kpiSvc()
     .filter(r => r.status === 'Shipped' && r.date && r.shipped_date && r.date >= turnaroundCutoff)
     .map(r => (new Date(r.shipped_date) - new Date(r.date)) / 86400000)
     .filter(d => d >= 0); // guards against a bad/backdated checked_in_at producing a negative span
@@ -30170,7 +30218,8 @@ async function renderKpiDashboard() {
     }
   }
 
-  const periodKey = kpiPeriodKey(), current = periodKey === 'weeks12', periodRange = partPeriod(periodKey);
+  // With app types ticked the server summaries (which cannot be split by app type) are not used: the same numbers are worked out here from the ticked units only.
+  const periodKey = kpiPeriodKey(), current = periodKey === 'weeks12' && !kpiAppTypesOn().length, periodRange = partPeriod(periodKey);
   const periodLabel = kpiPeriodName(periodKey) + ' (' + usDateText(periodRange.from) + ' to ' + usDateText(periodRange.to) + ')';
   let throughput, fpy, failCats, unitsTested, backlogVsThroughput, past = null;
   if (current) {
@@ -30187,7 +30236,8 @@ async function renderKpiDashboard() {
       fetchAllRows(() => sb.from('backlog_snapshots').select('snapshot_date,backlog_count').order('snapshot_date')),
     ]);
     if (qcRes.error || snapRes.error) toast('Could not load this period. Try again.');
-    past = kpiPeriodData(periodRange, APP.data.service, qcRes.data || [], snapRes.data || [], kpiFpyBucket);
+    const kSvc = kpiSvc(), kIds = kpiAppTypesOn().length ? new Set(kSvc.map(r => r.request_id)) : null;
+    past = kpiPeriodData(periodRange, kSvc, kIds ? (qcRes.data || []).filter(e => kIds.has(e.request_id)) : (qcRes.data || []), snapRes.data || [], kpiFpyBucket);
     throughput = past.throughput; fpy = past.fpy; failCats = [past.fails]; unitsTested = past.tested; backlogVsThroughput = past.backlogVsThroughput;
   }
   const setTitle = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
@@ -30282,7 +30332,7 @@ async function renderKpiDashboard() {
 
   // 1b. Top repair/part drivers -- horizontal bar, ranked desc
   const dtCtx = document.getElementById('kpiDriverTrendChart');
-  const trend = partTrend(APP.data.service, periodRange), top3 = trend.top;
+  const trend = partTrend(kpiSvc(), periodRange), top3 = trend.top;
   if (dtCtx && top3.length) {
     const weeks = trend.weeks;
     const datasets = top3.map((tag,i) => ({

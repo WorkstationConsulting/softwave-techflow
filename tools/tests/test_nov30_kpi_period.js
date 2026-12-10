@@ -41,7 +41,7 @@ const all = async (base) => { let out = [], off = 0; for (;;) { const p = await 
     const o = {}; const rpc = [], writes = [];
     const chain = (res) => { const c = new Proxy(function () {}, { get: (_, k) => k === 'then' ? (f) => f(res()) : k === 'update' ? (v) => { writes.push(v); return c; } : () => c }); return c; };
     sb.from = () => chain(() => ({ data: [{ name: 'motor-replaced' }], error: null })); sb.rpc = async (n) => { rpc.push(n); return { data: [], error: null }; }; window.fetchAllRows = async () => ({ data: [], error: null });
-    APP.ui.partPeriod = 'weeks12'; await renderKpiDashboard(); o.currentRpc = rpc.includes('kpi_weekly_throughput'); o.tabs = [...document.querySelectorAll('#kpiPeriodTabs .ptab')].map(t => t.textContent).join('|');
+    APP.ui.partPeriod = 'weeks12'; await renderKpiDashboard(); o.currentRpc = rpc.includes('kpi_weekly_throughput'); o.tabs = [...document.querySelectorAll('#kpiPeriodTabs .kpi-seg button')].map(t => t.textContent).join('|');
     rpc.length = 0; APP.ui.partPeriod = 'lastmonth'; await renderKpiDashboard(); o.pastRpc = rpc.filter(n => n !== 'kpi_daily_calendar').length; o.title = document.getElementById('kpiTtlThroughput').textContent; o.trendTitle = document.getElementById('kpiTtlTrend').textContent;
     o.bar = !!document.getElementById('kpiTopDriversChart');
     // tracking
@@ -51,7 +51,7 @@ const all = async (base) => { let out = [], off = 0; for (;;) { const p = await 
     APP.session.role = 'tech'; writes.length = 0; await togglePartTracked('motor-replaced'); o.techBlocked = writes.length === 0;
     o.page = document.body.innerHTML; return o;
   });
-  ok(r.currentRpc && r.tabs === 'Current|Last month|Last quarter|Past 12 months|Year to date', 'one period filter at the top; Current uses the same database summaries as before: ' + r.tabs);
+  ok(r.currentRpc && r.tabs === 'Current|Last month|Last quarter|Past 12 months|Year to date|Custom', 'one period filter at the top; Current uses the same database summaries as before: ' + r.tabs);
   ok(r.pastRpc === 0 && /Last month \(\d\d\/\d\d\/\d{4} to/.test(r.title) && /Last month/.test(r.trendTitle), 'a past period retitles the charts and uses its own figures: ' + r.title);
   ok(!r.bar, 'the old part-drivers bar chart (it showed the electrode) is gone');
   ok(r.hidden && r.shown && r.wrote === '{"tracked":true}' && r.card && r.techBlocked, 'Track: hidden until switched on, admin only, and a tracked part gets its own card');
