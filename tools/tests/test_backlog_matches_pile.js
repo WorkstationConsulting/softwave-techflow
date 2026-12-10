@@ -16,7 +16,7 @@ const others=APP.data.service.filter(r=>['Checked In','Needs Sorting','Credit Ho
 const expect=others+pile.length;
 const sns=pile.map(x=>String(x.app_sn||'').toUpperCase()).filter(Boolean);const dup=sns.length-new Set(sns).size;
 const naive=APP.data.service.filter(r=>r.status==='TRT Stock').length;
-goTo('live');await new Promise(r=>setTimeout(r,800));try{renderLiveRoom()}catch(e){}await new Promise(r=>setTimeout(r,500));
+goTo('live');await new Promise(r=>setTimeout(r,800));try{renderLiveRoom()}catch(e){}for(let i=0;i<25&&!/Current Backlog/i.test(document.getElementById('view-live').innerText);i++)await new Promise(r=>setTimeout(r,200));await new Promise(r=>setTimeout(r,300));
 const txt=document.getElementById('view-live').innerText;const m=/(\d+)\s*\n?\s*Current Backlog/i.exec(txt)||/Current Backlog\s*\n?\s*(\d+)/i.exec(txt);
 let kpi=null;try{goTo('kpidash');await new Promise(r=>setTimeout(r,300));try{await renderKpiDashboard()}catch(e){}await new Promise(r=>setTimeout(r,600));kpi=document.getElementById('kpiCurrentBacklog').textContent}catch(e){}
 return {expect,live:m?+m[1]:null,kpi:kpi===null?null:+kpi,dup,pile:pile.length,naive};},{jobs,lines,st,users});
