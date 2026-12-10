@@ -16133,7 +16133,7 @@ function stockConditionBadge(appSn) {
 // Select Ready units in the TRT Stock list and move them to Needs Work/Review in one go (Isaac 2026-11-14). Admins only: nobody else sees the boxes.
 var trtStockSel = new Set();
 function canMoveStockToReview() { return !!(APP.session && APP.session.role === 'admin' && !APP.session.view_only); }
-function trtStockReadySns() { return trtStockPileRows().filter(r => r.app_sn && ((APP.data.stockState || {})[r.app_sn] || {}).condition === 'ready').map(r => r.app_sn); }
+function trtStockReadySns() { return trtStockPileRows().concat(trtStockOnlyRows()).filter(r => r.app_sn && ((APP.data.stockState || {})[r.app_sn] || {}).condition === 'ready').map(r => r.app_sn); }
 function trtStockSelBarHtml() {
   if (!canMoveStockToReview()) return '';
   const ready = new Set(trtStockReadySns()); trtStockSel.forEach(s => { if (!ready.has(s)) trtStockSel.delete(s); });
@@ -16304,7 +16304,7 @@ async function grabFromStock(id) {
   // activity BEFORE grabbing it -- taken pre-grab so the modal shown after
   // reflects real prior history, not the "grabbed by you" entry the grab
   // itself is about to create.
-  if (String(id).startsWith('STOCK:')) return grabStockOnlyUnit(String(id).slice(6));
+  if (String(id).startsWith('STOCK:')) return grabStockOnlyUnit(String(id).slice(6));   // returns the new job
   const appSn = APP.data.service.find(r => r.request_id === id)?.app_sn || '';
   const result = await api('grab_from_stock', {request_id:id, technician:APP.session.name});
   // Same claim-lock race handling as grabOrder -- only a technician match
@@ -16335,6 +16335,7 @@ async function grabStockOnlyUnit(sn) {
   toast(sn + ' added to your active jobs');
   renderTrtStockTab(); renderActiveJobs();
   showTrtLastActivityModal(sn);
+  return (APP.data.service || []).find(r => r.request_id === ins.data[0].request_id) || null;
 }
 // Client-requested (2026-09-13 call, in-person): "if someone grabs an app
 // from TRT stock that's already been checked in... modal view of most
@@ -17004,7 +17005,7 @@ function renderWaitingReplacement() {
   // specific waiting job to a specific stock unit (App Type/series
   // matching well enough to auto-suggest is a bigger feature) -- just
   // the nudge Isaac actually asked for.
-  const stockCount = trtStockPileRows().length;
+  const stockCount = trtStockPileRows().length + trtStockOnlyRows().length;
   if (alertEl) {
     alertEl.style.display = stockCount > 0 ? '' : 'none';
     if (stockCount > 0) alertEl.innerHTML = `<div class="alert-strip" style="background:var(--panel);border-left:3px solid var(--navy);color:var(--text)">${stockCount} unit${stockCount===1?'':'s'} currently in TRT Stock — check if one can fill a job below.</div>`;
@@ -17499,7 +17500,7 @@ function importantIsKindEntry(a) { return /^(NEW|USED) APPLICATOR/i.test(String(
 function importantStockUnitFor(a) {
   if (!/^REPLACING/i.test(String(a && a.reason || '')) || !importantSnIsFull(a.app_sn)) return null;
   const s = String(a.app_sn).trim().toUpperCase();
-  return trtStockPileRows().find(r => String(r.app_sn || '').trim().toUpperCase() === s) || null;
+  return trtStockPileRows().concat(trtStockOnlyRows()).find(r => String(r.app_sn || '').trim().toUpperCase() === s) || null;
 }
 function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In' || j.status === 'Waiting for Replacement' || ((importantIsKindEntry(a) || !!importantStockUnitFor(a)) && j.status === 'TRT Stock'); }
 // A serial that is only a prefix ("OP155S") cannot be matched to a job; the clinic name is used until a job gives it the real serial.
@@ -17646,8 +17647,8 @@ async function importantAddToActive(alertId, auto, skipWaiting) {
   const stockUnit = importantStockUnitFor(a);
   if (stockUnit) {
     if (!auto && !confirm('Grab ' + sn + ' from TRT Stock into your Active Jobs?\n\nIt is the unit for ' + (plainText(a.clinic || '') || 'this entry') + '. Inspect and service it, then send it out as the replacement.')) return;
-    await grabFromStock(stockUnit.request_id);
-    const g = (APP.data.service || []).find(r => r.request_id === stockUnit.request_id);
+    const grabbed = await grabFromStock(stockUnit.request_id);
+    const g = stockUnit.stock_only ? grabbed : (APP.data.service || []).find(r => r.request_id === stockUnit.request_id);
     if (g && g.technician === APP.session.name) { try { await importantLinkJob(g); } catch (e) {} } else toast('Could not grab it. Someone may have it already: check the TRT Stock tab.');
     return;
   }

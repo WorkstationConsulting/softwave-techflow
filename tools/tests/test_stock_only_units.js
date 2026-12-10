@@ -14,7 +14,13 @@ const r=await pg.evaluate(({jobs,lines,st,users})=>{APP.data.users=users;const l
  const missing=Object.keys(APP.data.stockState).filter(sn=>{const k=L.key(sn);if(gone.has(k)||shown.has(k))return false;return !APP.data.service.some(x=>!x.voided&&x.status!=='Voided'&&L.key(x.app_sn)===k&&busy.includes(x.status));});
  const dups=trtStockOnlyRows().filter(o=>trtStockPileRows().some(p=>L.key(p.app_sn)===L.key(o.app_sn))).length;
  const unshown=trtStockOnlyRows().filter(o=>!html.includes(o.app_sn)).length;
- return {missing,dups,unshown};},{jobs,lines,st,users});
+ const only=trtStockOnlyRows(), readyOnly=only.filter(o=>(APP.data.stockState[o.app_sn]||{}).condition==='ready').map(o=>o.app_sn);
+ const readySns=new Set(trtStockReadySns().map(x=>L.key(x)));
+ const notSelectable=readyOnly.filter(sn=>!readySns.has(L.key(sn)));
+ let impMiss=[];only.forEach(o=>{const u=importantStockUnitFor({reason:'REPLACING APP HERE',app_sn:o.app_sn}); if(!u||u.app_sn!==o.app_sn)impMiss.push(o.app_sn)});
+ const badge=document.getElementById('trtStockCount')?document.getElementById('trtStockCount').textContent:'';
+ const total=trtStockPileRows().length+only.length;
+ return {missing,dups,unshown,notSelectable,impMiss,badgeOk:String(badge)===String(total),total,badge};},{jobs,lines,st,users});
 await br.close();
-const fails=[];if(r.missing.length)fails.push('open stock record not listed: '+r.missing.join(','));if(r.dups)fails.push('listed twice: '+r.dups);if(r.unshown)fails.push('not drawn: '+r.unshown);
+const fails=[];if(r.missing.length)fails.push('open stock record not listed: '+r.missing.join(','));if(r.dups)fails.push('listed twice: '+r.dups);if(r.unshown)fails.push('not drawn: '+r.unshown);if(r.notSelectable.length)fails.push('Ready stock-only unit cannot be selected for the bulk move: '+r.notSelectable.join(','));if(r.impMiss.length)fails.push('Important List cannot find the stock-only unit to grab: '+r.impMiss.join(','));if(!r.badgeOk)fails.push('tab count '+r.badge+' is not pile + stock-only '+r.total);
 console.log(fails.length?'FAIL '+fails.join(' | '):'PASS every open stock record is listed once\nALL CHECKS PASSED');process.exitCode=fails.length?1:0;})();
