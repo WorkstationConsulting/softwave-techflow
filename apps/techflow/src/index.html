@@ -13764,9 +13764,12 @@ async function renderLiveRoom() {
   // Sorting, 25 of those). Kept in sync with renderKpiDashboard's
   // kpiCurrentBacklog and kpi_capture_backlog_snapshot() (migration), same
   // as every prior redefinition of this KPI.
+  // TRT Stock here is the units really in the building (trtStockPileRows + stock-only units), not every record whose status is TRT Stock: that also counted
+  // units that had already gone out as a replacement, a second record for the same unit, and left out units that exist only as a stock record.
+  const stockPileNow = trtStockPileRows().concat(trtStockOnlyRows());
   const currentBacklog = APP.data.service.filter(r =>
-    ['Checked In', 'TRT Stock', 'Needs Sorting', 'Credit Hold'].includes(r.status)
-  ).length;
+    ['Checked In', 'Needs Sorting', 'Credit Hold'].includes(r.status)
+  ).length + stockPileNow.length;
   // Item 9 (2026-09-27 call). Ready Queue IS status "Checked In" -- the same
   // equivalence list_ready_queue uses, and the same one the 2026-09-02
   // redefinition above already relies on, so these two figures overlap on
@@ -13774,9 +13777,7 @@ async function renderLiveRoom() {
   const customerBacklog = APP.data.service.filter(r => r.status === 'Checked In').length;
   // A stocked unit counts as still-to-do unless the work done on it was a
   // refurb. REPAIR-REFURB counts as refurbished; plain REPAIR does not.
-  const trtStockUnrefurbished = APP.data.service.filter(r =>
-    r.status === 'TRT Stock' && !/REFURB/i.test(r.work_done || '')
-  ).length;
+  const trtStockUnrefurbished = stockPileNow.filter(r => !/REFURB/i.test(r.work_done || '')).length;
   const totalBacklog = customerBacklog + trtStockUnrefurbished +
     APP.data.service.filter(r => r.status === 'Needs Sorting').length;
   // Shop-wide First Pass Yield -- same formula as My Work's per-tech FTQ
@@ -30249,9 +30250,10 @@ async function renderKpiDashboard() {
   // Client-requested (2026-09-02): same redefinition as renderLiveRoom's
   // currentBacklog (kept in sync, same formula) -- Checked In + TRT Stock +
   // Needs Sorting + Credit Hold.
-  document.getElementById('kpiCurrentBacklog').textContent = kpiSvc().filter(r =>
-    ['Checked In', 'TRT Stock', 'Needs Sorting', 'Credit Hold'].includes(r.status)
-  ).length;
+  { const onTypes = kpiAppTypesOn(), pileNow = trtStockPileRows().concat(trtStockOnlyRows()).filter(r => !onTypes.length || onTypes.includes(String(r.app_type || '').trim()));
+    document.getElementById('kpiCurrentBacklog').textContent = kpiSvc().filter(r =>
+      ['Checked In', 'Needs Sorting', 'Credit Hold'].includes(r.status)
+    ).length + pileNow.length; }
 
   // Avg Turnaround: dock-in (checked_in_at, mapped to .date) -> ship
   // (billing_entries.sent_out_at, mapped to .shipped_date) -- both already
