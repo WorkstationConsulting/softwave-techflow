@@ -14210,6 +14210,7 @@ function clinicRecordCard(r) {
   return '<details class="cr-card"><summary><div class="cr-top">' + tile
     + '<div class="cr-main"><div class="cr-sn">' + escapeHtml(r.app_sn || (r.replacement_sn ? 'Replacement ' + r.replacement_sn : 'No serial')) + '</div>'
     + '<div class="cr-clinic">' + escapeHtml(r.clinic || 'Unknown clinic') + '</div>'
+    + (r.app_sn && r.replacement_sn && rep !== own ? '<div class="cr-repl" style="font-size:12px;color:var(--navy);font-weight:500">→ Replacement <span class="mono">' + escapeHtml(r.replacement_sn) + '</span></div>' : '')
     + '<div class="cr-meta"><span class="cr-work">' + escapeHtml(r.work_done || 'Work type not set') + '</span><span class="cr-id">' + escapeHtml(r.request_id) + '</span></div></div>'
     + '<div class="cr-side">' + statusBadge(r.status, r) + '<span class="cr-chev" aria-hidden="true"></span></div></div>'
     + (loc ? '<div class="cr-now"><span class="cr-pin" aria-hidden="true"></span><span class="cr-now-l">' + (whereRep ? 'Sent out ' + escapeHtml(rep) : 'Status') + '</span><span class="cr-now-t">' + loc + '</span></div>' : '')
@@ -16159,7 +16160,7 @@ async function trtStockMoveSelected() {
   toast(notMoved.length ? moved.length + ' moved. ' + notMoved.length + ' did not change: ' + notMoved.slice(0, 5).join(', ') + '. Press Sync and check them.' : moved.length + ' unit' + (moved.length === 1 ? '' : 's') + ' moved to Needs Work/Review', notMoved.length ? 9000 : 4000);
 }
 function renderTrtStockTab() {
-  const allTrt = trtStockPileRows();
+  const allTrt = trtStockPileRows().concat(trtStockOnlyRows());
   // trtStockCount doubles as this tab's nav badge (see stabTrtStock) --
   // always the true total, never the filtered search count, same
   // convention as confirmedShippedCount below.
@@ -16192,13 +16193,13 @@ function renderTrtStockTab() {
   // the row is non-destructive/read-only (unlike Grab), so no snapshot-
   // before-acting is needed here -- it can just query live.
   const rowHtml = r => `
-    <div class="ready-row" style="cursor:pointer" onclick="showTrtStockDetails('${jsAttr(r.request_id)}')">
+    <div class="ready-row" style="cursor:pointer" onclick="${r.stock_only ? `showTrtLastActivityModal('${jsAttr(r.app_sn)}')` : `showTrtStockDetails('${jsAttr(r.request_id)}')`}">
       <div class="rr-body">
         <div class="rr-name">${(canMoveStockToReview() && condOf(r) === 'ready' && r.app_sn) ? `<input type="checkbox" style="width:16px;height:16px;margin:0 8px 0 0;vertical-align:middle;cursor:pointer" ${trtStockSel.has(r.app_sn) ? 'checked' : ''} onclick="event.stopPropagation();trtStockToggleSel('${jsAttr(r.app_sn)}', this.checked)" title="Select to move to Needs Work/Review">` : ''}${r.app_type||'Unknown type'} ${stockConditionBadge(r.app_sn)}</div>
         <div class="rr-meta"><span class="mono">${r.app_sn||'no SN'}</span>${r.date?` <span style="color:var(--faint)">(in stock since ${stockSinceDate(r)})</span>`:''}</div>
         ${stockOrigin(r) ? `<div class="rr-meta" style="font-size:10px;font-weight:400">Came from ${stockOrigin(r)}</div>` : ''}
         ${stockReviewNoteHtml(r)}
-        <div onclick="event.stopPropagation()">${trtStockShockEditHtml(r)}</div>
+        ${r.stock_only ? '' : `<div onclick="event.stopPropagation()">${trtStockShockEditHtml(r)}</div>`}
       </div>
       <div style="display:flex;gap:6px;align-items:center" onclick="event.stopPropagation()"><button type="button" style="width:auto;height:auto;min-width:0;white-space:nowrap;display:inline-flex;align-items:center;font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border:1px solid var(--navy);border-radius:var(--r-sm);color:var(--navy);background:var(--panel);cursor:pointer" title="What the last tech did and any notes they left" onclick="event.stopPropagation();showTrtLastWork('${jsAttr(r.request_id)}')">Details</button>${unitEditPencil(r.request_id)}<button class="grab-btn" onclick="event.stopPropagation();grabFromStock('${r.request_id}')">Grab →</button></div>
     </div>`;
@@ -16303,6 +16304,7 @@ async function grabFromStock(id) {
   // activity BEFORE grabbing it -- taken pre-grab so the modal shown after
   // reflects real prior history, not the "grabbed by you" entry the grab
   // itself is about to create.
+  if (String(id).startsWith('STOCK:')) return grabStockOnlyUnit(String(id).slice(6));
   const appSn = APP.data.service.find(r => r.request_id === id)?.app_sn || '';
   const result = await api('grab_from_stock', {request_id:id, technician:APP.session.name});
   // Same claim-lock race handling as grabOrder -- only a technician match
@@ -16312,6 +16314,27 @@ async function grabFromStock(id) {
   renderTrtStockTab();
   renderActiveJobs();
   if (appSn) showTrtLastActivityModal(appSn);
+}
+// Grab a unit that is in the pile only as a stock record: close that stint (only one person wins), then open a TRT Stock job for the technician.
+async function grabStockOnlyUnit(sn) {
+  const now = new Date().toISOString();
+  const { data: closed, error } = await sb.from('stock_records').update({ exited_at: now }).eq('app_sn', sn).is('exited_at', null).select();
+  if (error) { toast(friendlyError(error, 'Claim failed')); return; }
+  if (!closed || !closed.length) { toast('Too late — someone else already took this unit.'); await refreshServiceData(); renderTrtStockTab(); return; }
+  const last = (APP.data.service || []).filter(r => String(r.app_sn || '').toUpperCase() === sn && !r.voided && r.status !== 'Voided').sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))[0] || {};
+  const techId = techNameToId(APP.session.name) || APP.session.user_id;
+  const row = { app_sn: sn, clinic_name: 'TRT Stock', swid: 0, priority: 'n_a', status: 'in_progress', technician: techId, grabbed_at: now, pre_grab_status: 'stocked', app_type: last.app_type || null, series: seriesFromSn(sn), checked_in_by: APP.session.user_id, tech_notes: 'Taken from TRT Stock (stock record)' };
+  const ins = await sb.from('service_requests').insert(row).select();
+  if (ins.error || !ins.data || !ins.data.length) {
+    await sb.from('stock_records').update({ exited_at: null }).eq('app_sn', sn).eq('exited_at', now);   // put it back in the pile
+    toast(friendlyError(ins.error, 'Could not take this unit'));
+    return;
+  }
+  sb.from('audit_log').insert({ actor: APP.session.user_id, role_at_time: APP.session.role, category: 'work', action: 'Claimed from TRT Stock', detail: 'Unit was in the pile as a stock record only', request_id: ins.data[0].request_id, entity_type: 'service_request' }).then(() => {});
+  await refreshServiceData();
+  toast(sn + ' added to your active jobs');
+  renderTrtStockTab(); renderActiveJobs();
+  showTrtLastActivityModal(sn);
 }
 // Client-requested (2026-09-13 call, in-person): "if someone grabs an app
 // from TRT stock that's already been checked in... modal view of most
@@ -17249,6 +17272,24 @@ function trtStockGoneSet() {
 function trtStockPileRows() {
   const L = trtStockLedger(), gone = trtStockGoneSet();
   return (APP.data.service || []).filter(r => { if (r.status !== 'TRT Stock') return false; const s = L.key(r.app_sn); return !s || (!gone.has(s) && L.when(r) >= (L.stockAt[s] || '')); });
+}
+// Units that are in the pile only as a stock record (no job row with status TRT Stock): the original unit auto-moved after its replacement shipped
+// (originalUnitToStock) and units parked by hand. They were invisible in the tab (Nick, 2026-12-10). Shown as synthetic rows, id 'STOCK:<serial>'.
+function trtStockOnlyRows() {
+  const L = trtStockLedger(), gone = trtStockGoneSet(), st = APP.data.stockState || {}, svc = APP.data.service || [];
+  const listed = new Set(trtStockPileRows().map(r => L.key(r.app_sn)));
+  const busyStat = ['Checked In', 'In Progress', 'Pending Final QC', 'Failed QC', 'Backlog', 'Needs Sorting', 'Credit Hold', 'Out of Order', 'Waiting for Replacement'];
+  const out = [];
+  Object.keys(st).forEach(sn => {
+    const k = L.key(sn);
+    if (!k || listed.has(k) || gone.has(k)) return;
+    const mine = svc.filter(r => r && !r.voided && r.status !== 'Voided' && L.key(r.app_sn) === k);
+    if (mine.some(r => busyStat.includes(r.status))) return;
+    const last = mine.slice().sort((a, b) => L.when(b).localeCompare(L.when(a)))[0] || {};
+    const at = String(st[sn].entered_at || '');
+    out.push({ request_id: 'STOCK:' + k, app_sn: k, clinic: 'TRT Stock', status: 'TRT Stock', app_type: last.app_type || '', work_done: '', technician: '', date: at ? nyDateFromTs(at) : (last.date || ''), created_at: at, checked_in_at: at, check_in_notes: '', tech_notes: '', stock_only: true });
+  });
+  return out;
 }
 function trtStockSerialSet() {
   const set = new Set(), gone = trtStockGoneSet();
