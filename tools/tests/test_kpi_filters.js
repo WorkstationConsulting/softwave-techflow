@@ -30,6 +30,15 @@ let bad = 0; const ok = (l, c, x) => { console.log((c ? 'PASS  ' : 'FAIL  ') + l
     out.bar = document.getElementById('kpiAppTypeBar').innerHTML; out.tabs = document.getElementById('kpiPeriodTabs').innerHTML; out.total = APP.data.service.length;
     return out;
   }, { jobs, lines, qcs, users, FROM, TO });
+  // Overlapping draws (a period click while another draw is still loading) must leave the NEWEST period on screen, and a period longer than the recorded history must start where the records start.
+  const ov = await pg.evaluate(async () => {
+    const chain = (res) => new Proxy(function () {}, { get: (_, k) => k === 'then' ? (f) => f(res()) : () => chain(res) });
+    sb.from = () => chain(() => ({ data: [], error: null })); sb.rpc = async () => ({ data: [], error: null }); window.fetchAllRows = async () => ({ data: [], error: null }); window.toast = () => {};
+    const sum = () => { const c = Chart.getChart('kpiThroughputChart'); return c ? c.data.datasets.reduce((a, d) => a + d.data.reduce((x, y) => x + (Number(y) || 0), 0), 0) : -1; };
+    APP.ui.kpiAppTypes = []; APP.ui.partPeriod = 'ytd';
+    const p1 = renderKpiDashboard(); APP.ui.partPeriod = 'lastmonth'; const p2 = renderKpiDashboard(); await Promise.all([p1, p2]);
+    return { start: kpiDataStart(), year: kpiRange('year'), yearRaw: partPeriod('year'), month: kpiRange('lastmonth'), weeks: kpiRange('weeks12'), sum: sum(), title: document.getElementById('kpiTtlThroughput').textContent };
+  });
   await br.close();
   const typeList = r.types.map(t => "'" + t.replace(/'/g, "''") + "'").join(',');
   const sqlShipped = (inList) => "select count(*)::int n from service_requests s join billing_entries b using(request_id) where not s.voided and s.status <> 'merged' and b.sent_out_at is not null and (b.sent_out_at at time zone 'America/New_York')::date between '" + FROM + "' and '" + TO + "' " + (inList ? 'and s.app_type in (' + inList + ')' : '');
@@ -52,6 +61,12 @@ let bad = 0; const ok = (l, c, x) => { console.log((c ? 'PASS  ' : 'FAIL  ') + l
   ok('a custom range typed backwards is read the right way round', r.back.from === FROM && r.back.to === TO);
   ok('the controls draw one check box per real app type plus All, the ticked one checked', (r.bar.match(/type="checkbox"/g) || []).length === r.types.length + 1 && /checked(="")? onchange="toggleKpiAppType/.test(r.bar));
   ok('the period buttons include Custom and the two date boxes appear when it is chosen', /Custom<\/button>/.test(r.tabs) && /id="kpiFrom"/.test(r.tabs) && /id="kpiTo"/.test(r.tabs));
+  const firstShip = await one("select (min(sent_out_at) at time zone 'America/New_York')::date::text d from billing_entries");
+  ok('the first recorded shipment day is found from the data', ov.start === firstShip.d, ov.start + ' vs ' + firstShip.d);
+  ok('Past 12 months starts where the records start, not a year back', ov.year.clipped === true && ov.year.from === ov.start && ov.year.to === ov.yearRaw.to);
+  ok('a period inside the recorded history is not changed', !ov.weeks.clipped && !ov.month.clipped);
+  const sMonth = await one("select count(*)::int n from service_requests s join billing_entries b using(request_id) where not s.voided and s.status <> 'merged' and b.sent_out_at is not null and (b.sent_out_at at time zone 'America/New_York')::date between '" + ov.month.from + "' and '" + ov.month.to + "'");
+  ok('after two overlapping draws the chart shows the NEWEST period (Last month), nothing left from the other', ov.sum === sMonth.n, ov.sum + ' vs ' + sMonth.n + ' | ' + ov.title);
   ok('no page errors ' + errs.join('|'), !errs.length);
   console.log(bad ? '\n' + bad + ' FAILED' : '\nALL PASS'); process.exit(bad ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack); process.exit(1); });

@@ -2318,6 +2318,16 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .hs-stat { border: 0; background: var(--fill); font-size: 12.5px; padding: 4px 12px; }
 .search-input-wrap input { background: var(--fill); border: 1px solid transparent; transition: background .15s var(--ease), border-color .15s, box-shadow .15s; }
 .search-input-wrap input:focus { background: var(--surface); border-color: var(--navy); box-shadow: 0 0 0 3px var(--navy-s2); }
+/* Client History filter row (Isaac 2026-12-10): the search shows only its icon until it is clicked or has text in it, so the filters have room; the row wraps instead of squeezing; the check-in dates stay on one line and are grey like the other controls */
+.history-search-bar { flex-wrap: wrap; }
+.history-search-bar .search-input-wrap { flex: 0 0 auto; width: 44px; transition: width .2s var(--ease); }
+.history-search-bar .search-input-wrap:focus-within, .history-search-bar .search-input-wrap:has(input:not(:placeholder-shown)) { width: 320px; }
+.history-search-bar .search-input-wrap input:not(:focus):placeholder-shown { color: transparent; cursor: pointer; }
+.history-search-bar .search-input-wrap input:not(:focus)::placeholder { color: transparent; }
+.history-filters { flex-wrap: wrap; align-items: center; }
+.hf-dates { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; white-space: nowrap; flex-shrink: 0; font-size: 12.5px; color: var(--text2); }
+.hf-dates input[type=date] { height: 30px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--text2); font-size: 12.5px; }
+.hf-dates input[type=date]:focus { outline: 0; background: var(--surface); box-shadow: 0 0 0 3px var(--navy-s2); }
 
 /* tabs stay on one line; on a narrow window they scroll sideways instead of stacking */
 .subtabs { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: fit-content; }
@@ -5203,7 +5213,7 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
             <button class="hf-btn" onclick="setHistFilter(this,'return_to_stock')">Return to Stock</button>
             <button class="hf-btn" onclick="setHistFilter(this,'checked_in_today')">Checked In Today</button>
             <!-- Isaac 2026-12-10: "a date checked in filter ... it's only available for the current day". Any day or range of check-in dates (the date the unit was checked in, US Eastern). -->
-            <span class="hf-dates" title="Show only arrivals checked in on these dates" style="margin-left:8px;display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text2)">Checked in <input type="date" id="histFrom" onchange="setHistDates()" style="padding:4px 6px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--bg);color:var(--text)"> to <input type="date" id="histTo" onchange="setHistDates()" style="padding:4px 6px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--bg);color:var(--text)"><button class="hf-btn" id="histDatesClear" onclick="clearHistDates()" style="display:none">Clear dates</button></span>
+            <span class="hf-dates" title="Show only arrivals checked in on these dates">Checked in <input type="date" id="histFrom" onchange="setHistDates()"> to <input type="date" id="histTo" onchange="setHistDates()"><button class="hf-btn" id="histDatesClear" onclick="clearHistDates()" style="display:none">Clear dates</button></span>
             <select id="histPartFilter" onchange="setHistPart(this.value)" title="Show only units that had this part replaced" style="margin-left:8px;padding:5px 8px;border-radius:var(--r-sm);border:1px solid var(--border);font-size:11px;background:var(--bg);color:var(--text)"><option value="">Any part</option></select>
             <button class="hf-btn" id="histGridToggle" onclick="toggleHistGridView()" style="margin-left:8px">⊞ Grid View</button>
           </div>
@@ -25523,6 +25533,10 @@ function partPeriod(key, todayStr) {
 }
 function setPartPeriod(key) { APP.ui.partPeriod = key; renderKpiParts(); renderKpiDashboard(); }
 function kpiPeriodKey() { return APP.ui.partPeriod || 'weeks12'; }
+// Shipments and Final QC results were first recorded on a certain day (the first shipped unit on file). A longer period (Past 12 months, Last quarter, a Custom range) cannot hold more than that,
+// so it starts there and says so, instead of a title that claims twelve months over seventeen weeks of data (Isaac 2026-12-10: "what it shows is not accurate").
+function kpiDataStart() { let m = ''; (APP.data.service || []).forEach(r => { const d = r.shipped_date; if (d && (!m || d < m)) m = d; }); return m; }
+function kpiRange(key) { const r = partPeriod(key), start = kpiDataStart(); return (start && r.from < start) ? { from: start, to: r.to, clipped: true, start } : { from: r.from, to: r.to }; }
 function kpiPeriodName(key) { return key === 'custom' ? 'Custom range' : (PART_PERIODS.find(p => p[0] === key) || PART_PERIODS[0])[1]; }
 // App-type filter for the KPI Dashboard (Isaac 2026-12-10): tick one or more app types and every number on the page is worked out from those units only. None ticked = all of them.
 function kpiAppTypeNum(t) { const m = /^(\d+)\s*(MIL)?/i.exec(t); return m ? (+m[1]) * (m[2] ? 1000 : 1) : 1e9; }
@@ -25547,6 +25561,7 @@ function renderKpiPeriodTabs() {
     const on = kpiAppTypesOn(), list = kpiAppTypeList();
     bar.innerHTML = '<span class="kpi-types-lbl">App types</span><label class="kpi-type' + (on.length ? '' : ' on') + '"><input type="checkbox" ' + (on.length ? '' : 'checked ') + 'onchange="clearKpiAppTypes()">All</label>'
       + list.map(t => '<label class="kpi-type' + (on.includes(t) ? ' on' : '') + '"><input type="checkbox" ' + (on.includes(t) ? 'checked ' : '') + 'onchange="toggleKpiAppType(\'' + jsAttr(t) + '\')">' + escapeHtml(t) + '</label>').join('')
+      + (kpiRange(key).clipped ? '<span class="kpi-types-note">Shipping and quality records start on ' + usDateText(kpiRange(key).start) + ', so this period shows from that day, not from ' + usDateText(partPeriod(key).from) + '.</span>' : '')
       + (on.length ? '<span class="kpi-types-note">Showing only ' + on.slice().sort((x, y) => kpiAppTypeNum(x) - kpiAppTypeNum(y) || x.localeCompare(y)).map(escapeHtml).join(', ') + '. The backlog history charts are recorded for all app types together, so they are not filtered.</span>' : '');
   }
 }
@@ -25588,7 +25603,7 @@ function partTrend(svc, range) {
 }
 function renderKpiParts() {
   const el = document.getElementById('kpiPartsBody'); if (!el) return;
-  const key = APP.ui.partPeriod || 'weeks12', range = partPeriod(key), rows = partRows(kpiSvc(), range.from, range.to);
+  const key = APP.ui.partPeriod || 'weeks12', range = kpiRange(key), rows = partRows(kpiSvc(), range.from, range.to);
   renderKpiPeriodTabs();
   const byTech = new Map(); rows.forEach(r => { const t = plainText(r.technician || '').trim(); if (!t || t === '—') return; if (!byTech.has(t)) byTech.set(t, []); byTech.get(t).push(r); });
   const techs = [...byTech.entries()].map(([name, rs]) => ({ name, top: partCounts(rs).slice(0, 3) })).filter(t => t.top.length).sort((a, b) => a.name.localeCompare(b.name));
@@ -30178,7 +30193,10 @@ async function renderKpiHistory() {
   body.innerHTML = rows.length ? rows.map(r => kpiHistoryRow(kpiHistoryBucket, r, 0)).join('') : '<tr><td colspan="9" class="empty-state compact">No data yet</td></tr>';
 }
 
+let kpiRunSeq = 0;
 async function renderKpiDashboard() {
+  // Two draws can overlap (a period click while the realtime refresh is still loading). Only the newest may paint: the older one used to finish later and leave the previous period's bars under the new period's numbers.
+  const myRun = ++kpiRunSeq, stale = () => myRun !== kpiRunSeq;
   try { renderKpiParts(); } catch (e) {}
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const gridColor = isDark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.06)';
@@ -30219,7 +30237,7 @@ async function renderKpiDashboard() {
   }
 
   // With app types ticked the server summaries (which cannot be split by app type) are not used: the same numbers are worked out here from the ticked units only.
-  const periodKey = kpiPeriodKey(), current = periodKey === 'weeks12' && !kpiAppTypesOn().length, periodRange = partPeriod(periodKey);
+  const periodKey = kpiPeriodKey(), current = periodKey === 'weeks12' && !kpiAppTypesOn().length, periodRange = kpiRange(periodKey);
   const periodLabel = kpiPeriodName(periodKey) + ' (' + usDateText(periodRange.from) + ' to ' + usDateText(periodRange.to) + ')';
   let throughput, fpy, failCats, unitsTested, backlogVsThroughput, past = null;
   if (current) {
@@ -30240,6 +30258,8 @@ async function renderKpiDashboard() {
     past = kpiPeriodData(periodRange, kSvc, kIds ? (qcRes.data || []).filter(e => kIds.has(e.request_id)) : (qcRes.data || []), snapRes.data || [], kpiFpyBucket);
     throughput = past.throughput; fpy = past.fpy; failCats = [past.fails]; unitsTested = past.tested; backlogVsThroughput = past.backlogVsThroughput;
   }
+  if (stale()) return;
+  (window._kpiCharts || []).forEach(c => { try { c.destroy(); } catch (e) {} }); window._kpiCharts = [];
   const setTitle = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
   setTitle('kpiTtlThroughput', 'Units Shipped per Week by Work Type · ' + (current ? 'Last 8 Weeks' : periodLabel));
   setTitle('kpiTtlTrend', 'Top 3 Parts by Week · ' + (current ? 'Past 12 Weeks' : periodLabel));
@@ -30442,6 +30462,7 @@ async function renderKpiDashboard() {
   const btCtx = document.getElementById('kpiBacklogTrendChart');
   if (btCtx) {
     const snaps = past ? past.snaps : (await sb.from('backlog_snapshots').select('*').order('snapshot_date', {ascending:true}).limit(120)).data;
+    if (stale()) return;
     const rows = snaps||[];
     try {
       window._kpiCharts.push(new Chart(btCtx, {
@@ -30479,6 +30500,7 @@ async function renderKpiDashboard() {
   const monday = new Date(now); monday.setDate(now.getDate() + (dow === 0 ? -6 : 1 - dow));
   const weekStartStr = localDateStr(monday);
   const { data: calRows } = await sb.rpc('kpi_daily_calendar', { p_week_start: weekStartStr });
+  if (stale()) return;
   document.getElementById('kpiCalendarWeekLabel').textContent = `Week of ${wk(weekStartStr)}`;
   document.getElementById('kpiCalendarGrid').innerHTML = (calRows||[]).map(r => `<div class="calendar-tile">
       <!-- Bug fix (2026-09-14): day_date is a bare SQL date column -- same
