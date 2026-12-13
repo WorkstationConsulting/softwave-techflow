@@ -8492,7 +8492,7 @@ const SHOWN_STATUS = {};
 async function statusUnchanged(requestId, shownLabel) {
   try {
     const { data, error } = await sb.from('service_requests').select('status').eq('request_id', requestId).maybeSingle();
-    if (error || !data) return '';
+    if (error || !data || !data.status) return '';
     if (shownLabel && shownLabel !== 'Voided' && data.status !== (STATUS_TO_DB[shownLabel] || shownLabel)) return null;
     return data.status;
   } catch (e) { return ''; }
@@ -9091,6 +9091,11 @@ async function demoApi(action, p) {
       return true;
     }
     case 'update_status': {
+      const patch = {};
+      if (p.status === 'Done') { patch.status = 'pending_final_qc'; patch.work_completed_at = new Date().toISOString(); } // Room QC stage removed -- straight to Final QC
+      else if (p.status === 'Waiting for Carts' && !cartsSendOn()) { toast('Sending to Waiting on Carts is switched off.'); return null; }
+      else if (p.status === 'Waiting for Carts') { const nowIso = new Date().toISOString(); patch.status = 'waiting_carts'; patch.work_completed_at = nowIso; patch.waiting_carts_at = nowIso; patch.waiting_carts_by = APP.session.user_id; }
+      else if (p.status) patch.status = STATUS_TO_DB[p.status] || p.status;
       // Checked before anything is written (replacement unit, applicator record), so a refusal leaves no half-save.
       const shownRow = D.service.find(r => r.request_id === p.request_id);
       const dbStatus = await statusUnchanged(p.request_id, SHOWN_STATUS[p.request_id] || (shownRow && shownRow.status));
@@ -9100,11 +9105,6 @@ async function demoApi(action, p) {
         await refreshServiceData();
         return null;
       }
-      const patch = {};
-      if (p.status === 'Done') { patch.status = 'pending_final_qc'; patch.work_completed_at = new Date().toISOString(); } // Room QC stage removed -- straight to Final QC
-      else if (p.status === 'Waiting for Carts' && !cartsSendOn()) { toast('Sending to Waiting on Carts is switched off.'); return null; }
-      else if (p.status === 'Waiting for Carts') { const nowIso = new Date().toISOString(); patch.status = 'waiting_carts'; patch.work_completed_at = nowIso; patch.waiting_carts_at = nowIso; patch.waiting_carts_by = APP.session.user_id; }
-      else if (p.status) patch.status = STATUS_TO_DB[p.status] || p.status;
       if (p.work_done) {
         patch.work_done = p.work_done;
         // Phase 3 (2026-09-08): if the caller already knows the real
