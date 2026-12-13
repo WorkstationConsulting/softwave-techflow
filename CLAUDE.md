@@ -490,3 +490,9 @@ Add an entry here for every change: what, why, how we know it works.
 - **Why not just compare with the app's cached copy:** live updates change that copy under an open form.
 - **What it does not cover:** two people editing different fields while the status stays the same (that needs a version number per row). The other save actions have their own status checks or none; not reviewed here.
 - **How we know:** `tools/tests/test_stale_save.js` runs the real save on a stand-in database: three out-of-date cases are refused and a normal save works; the old code fails the same test.
+
+### Billing and shipping (checked 12/13/2026)
+- **A line is created by the database**, when Final QC passes (`auto_create_billing`) or when a job moves to stock or MTS (`auto_create_billing_on_stock_or_mts`).
+- **Shipping has two steps:** a tracking number is entered (written to the billing line, then the job is set to shipped, as two separate writes), then Scan to Ship confirms it physically left.
+- **No-charge replacement lines:** the unit we send as a replacement gets its own line, kept as `WAITING_FINAL_QC`, so it can carry tracking and the scan without a second charge. The screen reads "Replacement, no charge".
+- **Open question for Amanda:** the accounting export still shows those rows as `READY` (any shipped job does) and has no charge column, so 32 units appear on two READY rows. Example: 307 Chiropractic Health Center, OP155001883 and replacement OP15500731. Not changed: an export change needs sign-off (rule 5).
