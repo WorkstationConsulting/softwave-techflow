@@ -8485,10 +8485,23 @@ async function ledgerMirrorRun(action, p, before, result) {
 }
 
 // ══ API LAYER ══════════════════════════════════════════════════════════════
+// STALE-SAVE GUARD (2026-12-13). A form drawn before someone else moved a job must not move it back.
+// SHOWN_STATUS holds the status each open form was drawn with (the live cache is no good for this: it updates under the form).
+const SHOWN_STATUS = {};
+// The job's status in the database if a save may go ahead, '' if it cannot be read (save as before), null if the job moved.
+async function statusUnchanged(requestId, shownLabel) {
+  try {
+    const { data, error } = await sb.from('service_requests').select('status').eq('request_id', requestId).maybeSingle();
+    if (error || !data) return '';
+    if (shownLabel && shownLabel !== 'Voided' && data.status !== (STATUS_TO_DB[shownLabel] || shownLabel)) return null;
+    return data.status;
+  } catch (e) { return ''; }
+}
 async function api(action, params={}) {
   // LEDGER MIRROR: remember the row as it was BEFORE the action (a unit's old clinic is only visible then).
   let before = null;
   try { if (params && params.request_id) before = (APP.data.service || []).find(r => r.request_id === params.request_id) || null; } catch (e) {}
+  try { if (action !== 'update_status' && params && params.request_id) delete SHOWN_STATUS[params.request_id]; } catch (e) {}
   const result = await demoApi(action, params);
   try { if (result !== null && result !== undefined) ledgerMirror(action, params, before, result); } catch (e) {}
   return result;
@@ -9078,6 +9091,15 @@ async function demoApi(action, p) {
       return true;
     }
     case 'update_status': {
+      // Checked before anything is written (replacement unit, applicator record), so a refusal leaves no half-save.
+      const shownRow = D.service.find(r => r.request_id === p.request_id);
+      const dbStatus = await statusUnchanged(p.request_id, SHOWN_STATUS[p.request_id] || (shownRow && shownRow.status));
+      delete SHOWN_STATUS[p.request_id];
+      if (dbStatus === null) {
+        toast('Not saved: someone else moved this job while you had it open. Check it and try again.');
+        await refreshServiceData();
+        return null;
+      }
       const patch = {};
       if (p.status === 'Done') { patch.status = 'pending_final_qc'; patch.work_completed_at = new Date().toISOString(); } // Room QC stage removed -- straight to Final QC
       else if (p.status === 'Waiting for Carts' && !cartsSendOn()) { toast('Sending to Waiting on Carts is switched off.'); return null; }
@@ -9381,14 +9403,16 @@ async function demoApi(action, p) {
       // tab -- voiding is supposed to freeze a record for audit purposes,
       // but a save already in flight (or started just before the void)
       // could otherwise silently overwrite fields on it afterward.
-      const { data: updated, error } = await withRetry(() => sb.from('service_requests')
-        .update(patch).eq('request_id', p.request_id).eq('voided', false)
-        .select(), {label:'Job update'});
+      // The status is checked again inside the write itself, for a change made in the moment since the check above.
+      const { data: updated, error } = await withRetry(() => {
+        const w = sb.from('service_requests').update(patch).eq('request_id', p.request_id).eq('voided', false);
+        return (dbStatus ? w.eq('status', dbStatus) : w).select();
+      }, {label:'Job update'});
       if (error) { toast(friendlyError(error, 'Update failed')); return null; }
       if (!updated || !updated.length) {
-        toast('This record was voided and can no longer be edited.');
+        toast('Not saved: this job was moved or voided while you were saving. Check it and try again.');
         await refreshServiceData();
-        return D.service.find(r=>r.request_id===p.request_id);
+        return null;
       }
       // Every save through here (My Work's inline update, Quick Update) was
       // previously invisible in the Audit Log -- the single most common
@@ -17760,6 +17784,7 @@ async function renderActiveJobs() {
   const myJobs = APP.data.service.filter(r => r.technician===me && r.status!=='Shipped');
   const active = myJobs.filter(r => r.status==='In Progress');
   const pending = myJobs.filter(r => r.status==='Pending Final QC');
+  active.forEach(r => { SHOWN_STATUS[r.request_id] = r.status; });
   document.getElementById('activeCount').textContent = active.length;
 
   // A QC fail routes the job straight back to 'in_progress' (see 'final_qc'
@@ -19291,7 +19316,7 @@ async function returnToReadyQueue(id, appSn) {
 
 async function updateJobStatus(id, status) {
   if (!status) return;
-  await api('update_status', {request_id:id, status, user:APP.session.name});
+  if (!(await api('update_status', {request_id:id, status, user:APP.session.name}))) return;
   toast(id+' → '+(status==='Done'?'Room QC':status));
   renderActiveJobs();
 }
@@ -20143,7 +20168,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
   if (waitingForReplacement) params.status = 'Waiting for Replacement';
 
   if (markDone && !waitingForReplacement && !(await confirmCompletionPreview(completionDraft(sr, params)))) return;
-  await api('update_status', params);
+  if (!(await api('update_status', params))) return;   // refused or failed: the reason was already shown, so claim nothing
   // Isaac 2026-11-06: an Ad-Hoc replacement for an app that is not here, with the clinic's serial unknown, goes on the Awaiting Original Return list with the received serial blank (Taylor adds it later).
   if (markDone && w === 'REPLACEMENT FOR APP NOT HERE' && sr && replacementSn) {
     if (!sr.app_sn) logUnknownReplacement(id, sr.clinic, replacementSn);
@@ -21024,6 +21049,7 @@ function doAhLookup() {
       return;
     }
     quMatchedRequestId = openMatch.request_id;
+    SHOWN_STATUS[openMatch.request_id] = openMatch.status;
     fillAdHocFromMatch(openMatch);
     updateAhSubmitBtnLabel();
     notice.innerHTML = (openMatch.technician && openMatch.technician !== APP.session.name)

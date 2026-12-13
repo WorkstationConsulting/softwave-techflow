@@ -455,3 +455,38 @@ A replacement is fulfillment, not work performed: Final QC follows the outgoing 
 Built: `complete_return_to_stock` bills the clinic's row as CUSTOMER_SERVICE; `makeReplacementFinalQcEntry` pre-inserts the fulfillment record's billing line as WAITING_FINAL_QC/PENDING (the pass trigger is ON CONFLICT DO NOTHING, so no READY charge appears; the line still carries tracking and the scan);
 `mtsReplacementFulfillment` does the same for Sent to MTS jobs from now on. The 24 jobs already at MTS are NOT touched. NOT built: stopping the stock-unit claim from creating a stock row merely because a unit was selected as the replacement.
 Tests: `scratchpad/test_rts_replacement_qc.js`, `test_mts_fulfillment.js`. "Where is the unit now" says where (e.g. "In Active Jobs"), never who (`openJobWhere`).
+
+---
+
+## 13. How it fits together, and why things changed (plain English, for Tobiloba)
+
+Add an entry here for every change: what, why, how we know it works.
+
+### The parts
+
+| Part | What it does | Who uses it | Saves to |
+|---|---|---|---|
+| Sign-in | Workstation login, then your own name and password | Everyone | `users` |
+| Intake and sorting | Logs a unit as it arrives | Taylor | `service_requests` (one row per visit) |
+| Bench work | Claim a job, record the work | Technicians | the same row |
+| Final QC | Pass or fail, electrical safety | Leithan | `qc_events` |
+| Stock | Spare units, replacements | Techs, shipping | `stock_records` |
+| Billing and shipping | Billing line, tracking number | Billing, shipping | `billing_entries` |
+| Recharge sheets | Readings per serial | Techs, Final QC | `recharge_generations` |
+| History and reports | Lookup, KPIs, Live Room, audit log | Office, admins | mostly reads; `audit_log` |
+
+`service_requests` is the spine; most other parts point to its `request_id`. Statuses in the database also include `waiting_carts` and `out_of_order`, which section 5 does not list.
+
+**Example (OP155S007802, Maui Spine & Pain):** checked in 12/10/2026, sorted, claimed and sent to Final QC 12/11/2026, passed at 4:07 PM, and the database created the billing line at the same moment.
+
+### Why a clinic cannot be billed twice for one visit
+`billing_entries` has `UNIQUE (request_id)` and `auto_create_billing` inserts with `ON CONFLICT (request_id) DO NOTHING` (checked in the live database 12/13/2026: no duplicates, although two jobs have two final-pass QC events). It is one line per **visit**: a unit that comes back gets a new row and can be billed again.
+
+### Changes
+
+**12/13/2026, stale-save guard (branch `fix/stale-save-guard`, NOT deployed).**
+- **Problem:** saving a job checked only that it was not voided. A form opened before someone else moved the job could move it back. Found by reading the code; no confirmed real case (the audit log cannot tell an overwrite from a normal button).
+- **Change:** each open form remembers the status it was drawn with (`SHOWN_STATUS`). `api('update_status')` compares it with the database before writing anything, and the write itself repeats the check. A refused save says "Not saved" and refreshes. Two buttons that claimed success after a refusal now stop.
+- **Why not just compare with the app's cached copy:** live updates change that copy under an open form.
+- **What it does not cover:** two people editing different fields while the status stays the same (that needs a version number per row). The other save actions have their own status checks or none; not reviewed here.
+- **How we know:** `tools/tests/test_stale_save.js` runs the real save on a stand-in database: three out-of-date cases are refused and a normal save works; the old code fails the same test.
