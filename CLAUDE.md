@@ -502,3 +502,5 @@ Add an entry here for every change: what, why, how we know it works.
 - **How:** `serialHistoryBodyHtml` builds the content for both the panel and the existing serial pop-up, so the two cannot differ. `toggleJobHistory` opens and closes it.
 - **The part that could break:** Active Jobs redraws itself on every live update. An open panel is moved onto the new card as it is, the same way the half-typed form is preserved. A corrected serial starts closed.
 - **How we know:** `tools/tests/test_active_job_history.js` draws the real screen on real rows with writes recorded (none happen).
+
+**12/14/2026, filter styling (same branch, its own commit, NOT deployed).** KPI app types are one rounded track like the period control (the checkboxes are still there, hidden, so keyboard and screen readers work). Client History search is a plain magnifier until used and sits on the same line as the chips; the date range and part list match the chips. Styling and markup only. Release it separately from functional changes (rule 8).
