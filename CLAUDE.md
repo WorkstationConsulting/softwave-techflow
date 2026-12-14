@@ -542,3 +542,5 @@ Add an entry here for every change: what, why, how we know it works.
 - **How we know:** `tools/tests/test_active_job_history.js` (open/close/hide rules, 43 real serials, redraw while typing), no undefined names, screenshots light, dark, 1280 and narrow plus other screens. Full suite and click audit NOT run.
 
 **12/14/2026, history panel in iPhone list style (staging only).** Grouped cards under section headers, label and value rows, earlier visits in one list that opens in place (chevron right, then down), counts as grey text instead of blue pills. Also fixed gaps around hyphens across the site (fixed-width figures were switched on for all text). History test passes; full suite and click audit NOT run.
+
+**12/14/2026, grouped look on every screen (staging only).** Flat white groups on soft grey, hairlines instead of shadows and tinted washes, white-thumb segmented tabs, rounded sign-in buttons. Gray theme keeps its contrast; dark is black with #1c1c1e groups. CSS only (the "grouped finish" block in design-v2). Checked: 27 screens in light, gray and dark with real rows. Click audit NOT run.

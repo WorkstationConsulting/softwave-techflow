@@ -3133,6 +3133,34 @@ input.fi, select.fi, input.wip-val, select.wip-val, textarea.fi, textarea.wip-va
 .job-inline-update [id^="jp-"] { column-gap: 8px; }
 .job-expand-btn, .job-hist-btn { border-radius: 999px; }
 @media (max-width: 1100px) { .job-card.with-hist > :first-child { border-radius: 23px 23px 0 0; } .job-card.with-hist .job-inline-update { border-radius: 0 0 23px 23px; } .job-hist.open, .job-hist.open .jh-scroll { border-radius: 0; } }
+
+/* ═══ grouped finish (2026-12-14): every screen follows the history panel. Flat white groups on a soft grey,
+   hairlines between rows instead of boxes and shadows, one white thumb in the segmented tabs. Look only. */
+:root:not([data-theme="dark"]):not([data-theme="gray"]) { --bg: #f2f2f7; --surface: #ffffff; --panel: #f2f2f7; --border: rgba(60, 60, 67, .13); --divider: rgba(60, 60, 67, .11); }
+[data-theme="dark"] { --bg: #000000; --surface: #1c1c1e; --panel: #2c2c2e; --border: rgba(84, 84, 88, .55); --divider: rgba(84, 84, 88, .45); }
+/* groups: no outline, no shadow, no wash of colour */
+.panel, .kpi-row, .smg, .mws-card, .mws-kpi, #view-live .mini-chart-panel, .stat-tile, .app-card, .history-detail, .void-rules, .immutable-banner, .score-strip { border: 0 !important; box-shadow: none !important; background-color: var(--surface); }
+.mws-card, .mws-kpi, #view-live .mini-chart-panel, .stat-tile { background-image: none !important; background-color: var(--surface) !important; }
+.panel, .kpi-row, .smg, .mws-card, .mws-kpi, #view-live .mini-chart-panel, .stat-tile, .void-rules { border-radius: 16px; }
+#view-live .mini-chart-panel * { background-image: none; }
+.stat-tile.lead .st-label { color: var(--text2); } .stat-tile.lead .st-cap { color: var(--muted); } .stat-tile.lead .st-num { color: var(--navy); }
+.job-card, .job-card:hover { box-shadow: none; border-color: transparent; }
+.jh-collapse { border-color: var(--border); }
+/* segmented tabs, as on iPhone */
+.subtabs { box-shadow: none; }
+.subtabs .tab-thumb { background: var(--seg-on); box-shadow: 0 1px 3px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04); }
+.subtabs .stab.on { color: var(--text); font-weight: 600; }
+.subtabs .stab.on .stab-badge { background: var(--fill); color: var(--text2); }
+[data-theme="dark"] .subtabs .tab-thumb { background: #636366; }
+/* tables: quiet column names, rows parted by one hairline, no upright rules */
+th { background: transparent !important; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--divider) !important; }
+.panel table td, .panel table th { border-left: 0 !important; border-right: 0 !important; }
+/* list boxes that sat apart become rows of one group */
+td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; border-style: solid !important; border-color: var(--divider) !important; border-radius: 0 !important; }
+#impSpreadBody, #mwImpSpreadBody, #qcImpSpreadBody, #impSpreadHistoryBody, #mwImpSpreadHistoryBody { border-spacing: 0; }
+.job-card:has(.board-move) { margin: 0; border-radius: 0; border-width: 0 0 1px; border-style: solid; border-color: var(--divider); }
+.job-card:has(.board-move) > :first-child { border-radius: 0; }
+#loginScreen button, #loginScreen input { border-radius: 14px !important; }
 </style>
 </head>
 <body>

@@ -233,3 +233,7 @@ Branch `feature/history-side-panel`, preview softwave-techflow-ajc2npwqi. Histor
 ## Staging 2026-12-14, fourth (NOT on production)
 
 Branch `feature/history-side-panel`: history panel restyled as iPhone grouped lists; hyphen spacing fixed.
+
+## Staging 2026-12-14, fifth (NOT on production)
+
+Branch `feature/history-side-panel`: grouped look on every screen (CSS only).
