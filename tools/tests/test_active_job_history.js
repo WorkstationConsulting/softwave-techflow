@@ -1,4 +1,4 @@
-// Rule: the History panel on an Active Jobs card shows exactly what clicking the serial shows, never changes anything, never disturbs the
+// Rule: the History panel on an Active Jobs card lists the serial's earlier records and part counts exactly, never changes anything, never disturbs the
 // job form, and stays as it was when the screen redraws. Real rows, real browser; the database is a stand-in that records any write.
 const env = require('../lib/env'); const path = require('path');
 const { chromium } = env.playwright;
@@ -15,7 +15,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const list = sns.map(s => "'" + s.replace(/'/g, "''") + "'").join(',');
   const audit = await q(`select created_at,actor,action,detail,request_id,app_sn,category from audit_log where upper(app_sn) in (${list}) or request_id in (select request_id from service_requests where upper(trim(app_sn)) in (${list}) or upper(trim(replacement_sn)) in (${list}))`);
 
-  const br = await chromium.launch({ executablePath: env.chromiumExe }); const pg = await br.newPage({ viewport: { width: 1200, height: 900 } });
+  const br = await chromium.launch({ executablePath: env.chromiumExe }); const pg = await br.newPage({ viewport: { width: 1440, height: 900 } });
   const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto(require('url').pathToFileURL(file).href, { waitUntil: 'load' }); await pg.waitForTimeout(1200);
 
@@ -56,22 +56,28 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     ['SW-TNOSN', 'SW-TPART'].forEach(id => { if (document.getElementById('jhbtn-' + id) || document.getElementById('jh-' + id)) bad('History offered on a job without a complete serial: ' + id); });
     if (box.querySelectorAll('.job-hist.open').length) bad('a panel is open before anyone asked');
 
-    // 2. Same content as clicking the serial, for every serial; the job form is not opened by the button.
-    const norm = (h) => h.replace(/(lf|smh)[a-z0-9]{2,8}/g, 'ID').replace(/ open=""/g, ' open=""');
+    // 2. For every serial the panel lists exactly the earlier records (counted here from the raw rows), counts each part the same way, hides system text, and keeps the full history one click away.
     let compared = 0;
     for (const m of mine) {
-      const btn = document.getElementById('jhbtn-' + m.request_id), panel = document.getElementById('jh-' + m.request_id);
+      const btn = document.getElementById("jhbtn-" + m.request_id), panel = document.getElementById("jh-" + m.request_id);
       btn.click();
-      if (document.getElementById('ju-' + m.request_id).classList.contains('open')) bad('the History button also opened the job form for ' + m.app_sn);
-      openSerialHistory(m.app_sn);
-      await wait(60);
-      const popup = document.querySelector('#serialHistoryBg .modal-body').innerHTML;
-      if (norm(panel.innerHTML) !== norm(popup)) bad('panel differs from the serial pop-up for ' + m.app_sn); else compared++;
-      if (!panel.classList.contains('open') || btn.getAttribute('aria-expanded') !== 'true') bad('panel did not open for ' + m.app_sn);
-      if (panel.querySelector('.wip-label,.wip-val')) bad('history contains form fields, which would confuse the job form');
-      document.getElementById('serialHistoryBg').remove();
-      btn.click();
-      if (panel.classList.contains('open') || panel.innerHTML || btn.getAttribute('aria-expanded') !== 'false') bad('panel did not close for ' + m.app_sn);
+      if (document.getElementById("ju-" + m.request_id).classList.contains("open")) bad("the History button also opened the job form for " + m.app_sn);
+      const sn = String(m.app_sn).trim().toUpperCase();
+      const want = jobs.filter(j => !j.voided && j.request_id !== m.request_id && String(j.app_sn || "").trim().toUpperCase() === sn && [j.work_done, j.parts_replaced, j.tech_notes].some(v => String(v || "").trim()));
+      const counts = {}; want.forEach(j => new Set(String(j.parts_replaced || "").split(",").map(x => x.trim().toLowerCase().replace(/^(electode|elctrode|eletrode|electrod)(?=$|[- ])/, "electrode")).filter(x => x && !/^no[- ]?problem[- ]?found$/.test(x))).forEach(k => counts[k] = (counts[k] || 0) + 1));
+      const shown = panel.querySelectorAll(".jh-last, .jh-earlier").length;
+      if (shown !== want.length) bad(sn + ": panel lists " + shown + " records, the rows say " + want.length);
+      const got = [...panel.querySelectorAll(".jh-count")].map(e => parseInt(e.textContent, 10)).sort(), exp = Object.values(counts).sort();
+      if (got.join() !== exp.join()) bad(sn + ": part counts " + got.join() + " but the rows say " + exp.join());
+      if (/Added from the Important List|Tech Marked As Unknown|Came from |\b\d{4}-\d{2}-\d{2}\b|undefined|\bnull\b|NaN/.test(panel.querySelector(".jh-scroll").textContent.replace(/https?:\S+/g, ""))) bad(sn + ": system text, an ISO date or an empty value is showing");
+      if (!want.length && !panel.querySelector(".jh-none")) bad(sn + ": nothing says there is no earlier service");
+      panel.querySelector(".jh-full").click(); await wait(40);
+      const popup = document.querySelector("#serialHistoryBg .modal-title"); if (!popup || popup.textContent !== sn) bad(sn + ": Full history did not open that serial"); else compared++;
+      document.getElementById("serialHistoryBg")?.remove();
+      if (!panel.classList.contains("open") || btn.getAttribute("aria-expanded") !== "true" || !panel.closest(".job-card").classList.contains("with-hist")) bad("panel did not open for " + sn);
+      if (panel.querySelector(".wip-label,.wip-val")) bad("history contains form fields, which would confuse the job form");
+      panel.querySelector(".jh-collapse").click();
+      if (panel.classList.contains("open") || panel.innerHTML || btn.getAttribute("aria-expanded") !== "false" || panel.closest(".job-card").classList.contains("with-hist")) bad("panel did not close for " + sn);
     }
     out.compared = compared; out.total = mine.length;
 
@@ -84,14 +90,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     document.getElementById('jhbtn-' + A.request_id).click(); document.getElementById('jhbtn-' + B.request_id).click(); await wait(200);
     const panel = document.getElementById('jh-' + A.request_id);
     const cards = panel.querySelectorAll('details'); cards.forEach(d => d.open = true);
-    const openCount = panel.querySelectorAll('details[open]').length; panel.scrollTop = 120; const top = panel.scrollTop;
+    const openCount = panel.querySelectorAll('details[open]').length; const sc = panel.querySelector(".jh-scroll"); sc.style.height = "150px"; sc.scrollTop = 60; const top = sc.scrollTop;
     const before = panel.innerHTML, readsBefore = auditReads;
     await renderActiveJobs(); await renderActiveJobs(); await wait(200);
     const after = document.getElementById('jh-' + A.request_id);
     if (after !== panel) bad('the open panel was rebuilt on redraw');
     if (!after.classList.contains('open') || after.innerHTML !== before) bad('the panel changed on redraw');
     if (after.querySelectorAll('details[open]').length !== openCount) bad('opened history entries closed on redraw');
-    if (after.scrollTop !== top) bad('scroll position lost: ' + top + ' -> ' + after.scrollTop);
+    if (after.querySelector(".jh-scroll").scrollTop !== top) bad("scroll position lost");
+    if (!after.closest(".job-card").classList.contains("with-hist")) bad("the side layout was lost on redraw");
     if (auditReads !== readsBefore) bad('the redraw loaded the history again');
     if (document.getElementById('jhbtn-' + A.request_id).getAttribute('aria-expanded') !== 'true') bad('button lost its open state');
     if (!document.getElementById('jh-' + B.request_id).classList.contains('open')) bad('a second open panel was lost');
@@ -121,7 +128,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   }, { jobs, users, sns, audit });
 
   ok(r.cards === r.expected, 'every job is drawn (' + r.cards + ' of ' + r.expected + ')');
-  ok(r.compared === r.total && r.total >= 20, 'the panel matches the serial pop-up for ' + r.compared + ' of ' + r.total + ' real serials');
+  ok(r.compared === r.total && r.total >= 20, 'the panel matches the real rows for ' + r.compared + ' of ' + r.total + ' real serials');
   r.fails.forEach(f => ok(false, f));
   ok(!r.fails.length, 'button, open and close, redraw while typing, corrected serial and hostile text all behave');
   ok(r.writes.length === 0, 'nothing was written to the database ' + JSON.stringify(r.writes.slice(0, 5)));
@@ -131,7 +138,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await pg.evaluate(async () => {
     await renderActiveJobs();
     const box = document.getElementById('activeJobs'); [...box.querySelectorAll('.job-card')].slice(2).forEach(c => c.remove());
-    document.body.appendChild(box); [...document.body.children].forEach(c => { if (c !== box) c.style.display = 'none'; }); box.style.cssText = 'display:block;padding:16px;max-width:900px';
+    document.body.appendChild(box); [...document.body.children].forEach(c => { if (c !== box) c.style.display = 'none'; }); box.style.cssText = 'display:block;padding:16px;max-width:1180px';
     box.querySelector('.job-hist-btn').click();
   });
   await pg.waitForTimeout(400); await pg.locator('#activeJobs').screenshot({ path: 'C:/tmp/jobhist_wide.png' });

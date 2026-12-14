@@ -1173,8 +1173,46 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .job-hist-btn span { display: inline-block; }
 .job-hist-btn[aria-expanded="true"] span { transform: rotate(90deg); }
 .job-hist { display: none; }
-.job-hist.open { display: block; max-height: 460px; overflow: auto; border-top: 1px solid var(--border); background: var(--surface); padding: 0 18px 16px; }
-.job-hist > div { border-top: 0 !important; }
+.job-card.with-hist { position: relative; padding-right: 380px; min-height: 560px; overflow: visible; }
+.job-hist.open { display: block; position: absolute; top: 0; right: 0; bottom: 0; width: 380px; border-left: 1px solid var(--border); background: var(--surface); }
+.jh-scroll { height: 100%; overflow: auto; padding: 18px 20px; }
+.jh-collapse { position: absolute; left: -15px; top: 50%; width: 30px; height: 34px; margin-top: -17px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; z-index: 2; }
+.jh-collapse::before, .jh-chev { content: ''; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 2px 2px 0 0; }
+.jh-collapse::before { transform: rotate(-135deg); color: var(--text); }
+.jh-collapse:focus-visible, .jh-full:focus-visible, .jh-card summary:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.jh-title { font-size: 21px; font-weight: 700; color: var(--text); }
+.jh-serial { font-size: 14px; color: var(--text2); margin: 2px 0 14px; }
+.jh-serial span { color: var(--navy); font-weight: 600; }
+.jh-card { border: 1px solid var(--border); border-radius: var(--r-sm); margin-bottom: 10px; overflow: hidden; }
+.jh-card summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text); list-style: none; }
+.jh-card summary::-webkit-details-marker { display: none; }
+.jh-chev { flex: none; transform: rotate(135deg); }
+.jh-card[open] .jh-chev { transform: rotate(-45deg); }
+.jh-last summary { background: var(--navy-s); }
+.jh-body { padding: 12px 14px; }
+.jh-fact { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text); margin-bottom: 7px; }
+.jh-fact svg { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--text2); }
+.jh-date { font-weight: 700; font-size: 14px; }
+.jh-note { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; font-size: 13px; line-height: 1.5; color: var(--text2); overflow-wrap: anywhere; }
+.jh-note p { margin: 0 0 6px; }
+.jh-note p:last-child { margin: 0; }
+.jh-none { padding: 14px; font-size: 13px; color: var(--muted); }
+.jh-h { font-size: 15px; font-weight: 700; color: var(--text); margin: 18px 0 8px; }
+.jh-part { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 10px; align-items: center; padding: 11px 14px; }
+.jh-part > div { display: contents; }
+.jh-part-d { grid-column: 1 / -1; grid-row: 2; }
+.jh-part .jh-count { grid-column: 2; grid-row: 1; }
+.jh-part + .jh-part { border-top: 1px solid var(--border); }
+.jh-part-n { font-size: 14px; font-weight: 700; color: var(--text); }
+.jh-part-d { font-size: 12px; color: var(--text2); margin-top: 2px; }
+.jh-count { flex: none; font-size: 12px; font-weight: 600; color: var(--navy); background: var(--navy-s); border-radius: var(--r-pill); padding: 3px 9px; white-space: nowrap; }
+.jh-full { display: block; width: 100%; margin-top: 8px; padding: 6px; font: inherit; font-size: 12.5px; color: var(--navy); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+@media (max-width: 1100px) {
+  .job-card.with-hist { padding-right: 0; min-height: 0; }
+  .job-hist.open { position: static; width: auto; border-left: 0; border-top: 1px solid var(--border); }
+  .jh-scroll { max-height: 460px; }
+  .jh-collapse { display: none; }
+}
 .inline-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
 .inline-grid.single { grid-template-columns: 1fr; }
 .inline-actions { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
@@ -14233,12 +14271,55 @@ function serialHistoryBodyHtml(u) {
   const asRepl = APP.data.service.filter(r => historyIsLive(r) && (r.replacement_sn || '').trim().toUpperCase() === u && (r.app_sn || '').toUpperCase() !== u);
   return (own.length || asRepl.length) ? serialLifetimeHtml(u, own, asRepl) : '<div class="empty-state">Nothing is recorded for this serial.</div>';
 }
-// Isaac 2026-12-10: the unit's history inside an open job in Active Jobs, so a technician does not have to leave the screen. Read-only: the same cards as clicking a serial.
+// Isaac 2026-12-10: the unit's history inside an open job in Active Jobs, so a technician does not have to leave the screen. Read-only.
+// Side panel (2026-12-14): the last service, what parts have been changed and how often, then earlier visits. The job being worked on is left out. "Full history" opens every event.
+function jobHistoryRecords(sn, requestId) {
+  return (APP.data.service || []).filter(r => historyIsLive(r) && r.request_id !== requestId && String(r.app_sn || '').trim().toUpperCase() === sn
+      && (String(r.work_done || '').trim() || String(r.parts_replaced || '').trim() || String(r.tech_notes || '').trim()))
+    .map(r => ({ r, day: (r.work_completed_at ? nyDateFromTs(r.work_completed_at) : '') || r.date || '' }))
+    .sort((a, b) => b.day.localeCompare(a.day) || String(b.r.checked_in_at || '').localeCompare(String(a.r.checked_in_at || '')));
+}
+function jobHistoryParts(records) {
+  const by = new Map();
+  records.forEach(({ r, day }) => {
+    new Set(plainText(r.parts_replaced || '').split(',').map(x => x.trim().toLowerCase().replace(/^ele?c?t?r?ode(?=$|[- ])/, 'electrode')).filter(x => x && !/^no[- ]?problem[- ]?found$/.test(x))).forEach(k => {
+      const p = by.get(k) || { key: k, n: 0, last: '' }; p.n++; if (day > p.last) p.last = day; by.set(k, p);
+    });
+  });
+  return [...by.values()].sort((a, b) => b.last.localeCompare(a.last) || b.n - a.n || a.key.localeCompare(b.key));
+}
+// How a record reads: the technician's own words, one thought per line, without the text the system writes by itself. Nothing is reworded. (tech_notes is already HTML-escaped.)
+function jobHistoryNoteHtml(notes) {
+  return exportNoteClean(notes).split(/\s+[|\u00b7]\s+/).map(x => x.trim()).filter(x => x && !/^(Added from the Important List|Tech Marked As Unknown|Taken from TRT Stock)/i.test(x)).map(x => '<p>' + x + '</p>').join('');
+}
+function jobHistoryPanelHtml(sn, requestId) {
+  const records = jobHistoryRecords(sn, requestId), parts = jobHistoryParts(records), today = localDateStr();
+  const words = (v) => String(v || '').toLowerCase().replace(/(^|[\s\/-])[a-z]/g, m => m.toUpperCase()).replace(/\b(Mts|Trt)\b/g, m => m.toUpperCase());
+  const icon = (p) => iconSvg(p, 16);
+  const calIcon = icon('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'), userIcon = icon('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'), wrenchIcon = ICONS.wrench;
+  const partName = (k) => { const n = k.replace(/[- ]replaced$/, '').replace(/-/g, ' ').trim(); return n.charAt(0).toUpperCase() + n.slice(1); };
+  const ago = (d) => { const n = Math.round((Date.parse(today) - Date.parse(d)) / 864e5); return !(n >= 0) ? '' : n === 0 ? 'today' : n === 1 ? '1 day ago' : n + ' days ago'; };
+  const when = (d) => d ? usDateText(d) : 'No date';
+  const work = (r) => r.work_done ? escapeHtml(words(r.work_done)) : 'Not recorded';
+  const facts = (r) => '<div class="jh-fact">' + userIcon + '<span><b>Technician:</b> ' + (r.technician || 'Not recorded') + '</span></div>'
+    + '<div class="jh-fact">' + wrenchIcon + '<span><b>Work performed:</b> ' + work(r) + '</span></div>'
+    + (jobHistoryNoteHtml(r.tech_notes) ? '<div class="jh-note">' + jobHistoryNoteHtml(r.tech_notes) + '</div>' : '');
+  const last = records[0], earlier = records.slice(1);
+  return '<div class="jh-head"><div class="jh-title">Service History</div><div class="jh-serial">Serial <span class="mono">' + escapeHtml(sn) + '</span></div></div>'
+    + (last ? '<details class="jh-card jh-last" open><summary>Most recent service<span class="jh-chev" aria-hidden="true"></span></summary><div class="jh-body">'
+        + '<div class="jh-fact jh-date">' + calIcon + '<span>' + when(last.day) + '</span></div>' + facts(last.r) + '</div></details>'
+      : '<div class="jh-card jh-none">No earlier service is recorded for this serial.</div>')
+    + (parts.length ? '<h4 class="jh-h">Part replacement history</h4><div class="jh-card jh-parts">' + parts.map(p => '<div class="jh-part"><div><div class="jh-part-n">' + escapeHtml(partName(p.key)) + '</div>'
+        + '<div class="jh-part-d">Last replaced ' + when(p.last) + (ago(p.last) ? ' \u00b7 ' + ago(p.last) : '') + '</div></div><span class="jh-count">' + p.n + ' replacement' + (p.n === 1 ? '' : 's') + '</span></div>').join('') + '</div>' : '')
+    + (earlier.length ? '<h4 class="jh-h">Earlier service</h4>' + earlier.map(x => '<details class="jh-card jh-earlier"><summary>' + when(x.day) + ' \u00b7 ' + work(x.r) + '<span class="jh-chev" aria-hidden="true"></span></summary><div class="jh-body">' + facts(x.r) + '</div></details>').join('') : '')
+    + '<button type="button" class="jh-full" onclick="openSerialHistory(\'' + jsAttr(sn) + '\')">Full history: every check-in, shipment and step</button>';
+}
 function toggleJobHistory(id) {
   const box = document.getElementById('jh-' + id), btn = document.getElementById('jhbtn-' + id); if (!box) return;
   const open = !box.classList.contains('open');
   box.classList.toggle('open', open);
-  box.innerHTML = open ? serialHistoryBodyHtml(box.dataset.sn) : '';
+  box.closest('.job-card')?.classList.toggle('with-hist', open);
+  box.innerHTML = open ? '<button type="button" class="jh-collapse" title="Close the history" aria-label="Close the history" onclick="toggleJobHistory(\'' + jsAttr(id) + '\')"></button><div class="jh-scroll">' + jobHistoryPanelHtml(box.dataset.sn, id) + '</div>' : '';
   if (btn) btn.setAttribute('aria-expanded', String(open));
 }
 function openSerialHistory(sn) {
@@ -18426,6 +18507,7 @@ async function renderActiveJobs() {
   openHistory.forEach(h => {
     const fresh = document.getElementById(h.el.id);
     if (!fresh || fresh.dataset.sn !== h.el.dataset.sn) return;   // the job left the list, or its serial was corrected: start closed
+    fresh.closest('.job-card')?.classList.add('with-hist');
     fresh.replaceWith(h.el);
     h.scrolled.forEach(([n, top]) => { n.scrollTop = top; });
     document.getElementById(h.el.id.replace(/^jh-/, 'jhbtn-'))?.setAttribute('aria-expanded', 'true');
