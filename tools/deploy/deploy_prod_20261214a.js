@@ -3,7 +3,7 @@ const TOKEN = require(path.resolve(__dirname, '../../tools/lib/env')).vercelToke
 const TEAM = 'team_LqzcFNo18i6Yx56ytg42feYA', PROJECT = 'prj_xPYu3hlemwuumQ2TBn1aXO5Z5r9V';
 const HOST = 'techflow.workstationconsulting.com';
 const EXPECT_LIVE = '37c457092bafb7abe8c8af550ace3759b34f4ada9812e4ad987bda45f8a7febf';
-const EXPECT_PATCH = '3f672bf97a9dfe9fe051b2d06d03d1d5410689e6611d282890c5cbd1d270c9e6';
+const EXPECT_PATCH = 'a2f2deabf4944e72ddb3b6e49ffb6b8d81d112bb69e4c8fc3ddc9ca948d991bd';
 const PREVIOUS = 'dpl_HRvrsSu3ieTc3oGXPTDxXYytnNsb';
 const DRY = process.argv.includes('--dry');
 const H = { Authorization: 'Bearer ' + TOKEN, 'Content-Type': 'application/json' };
