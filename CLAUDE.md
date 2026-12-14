@@ -519,3 +519,8 @@ Add an entry here for every change: what, why, how we know it works.
 - **How we know:** 168 searches give the same screen text on live and the release file; the provider form test passes (pencil fully visible).
 
 **12/14/2026, release 2026-12-14a deployed.** Live equals the tested file byte for byte. The export-fix commit was reverted on `release/2026-12-14` so billing export code is unchanged. Open for Amanda: Creative Wellness, replacement OP155S003072 shows as billable although the original job (OP155S003417, sent to MTS) is already billable.
+
+**12/14/2026, a "not here" Important List entry no longer jumps to an arriving or older unit (NOT deployed).**
+- **Problem:** an entry with a partial serial followed the clinic's newest job, and claiming that unit could write its serial onto the entry. Found on West Texas; the same had happened on 8 more entries, and Harold Meinzer's was tied to a September unit.
+- **Change:** importantJobFor / importantAlertFor skip, for not-here entries, ordinary arrivals and units already in the shop before the entry (unless something is sent on them, from stock, made from the list, or booked by the technician).
+- **How we know:** old and new matching run over all 117 real entries: 9 change, each checked; test_important_clinic_job and test_important_link_job hold the rules and fail on the current live file.

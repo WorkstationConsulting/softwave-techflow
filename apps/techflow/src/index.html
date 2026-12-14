@@ -17516,6 +17516,19 @@ function importantStatusBadge(a) {
   const t = importantStatus(a), cls = { 'Shipped': 'b-shipped', 'Picked up': 'b-shipped', 'Passed Final QC': 'b-pass', 'In progress': 'b-wip', 'Assigned': 'b-final', 'Waiting for Final QC': 'b-final', 'Failed Final QC': 'b-fail' }[t] || (/^Failed/.test(t) ? 'b-fail' : 'b-pending');
   return '<span class="badge ' + cls + '" title="Stays on the list until Final QC marks it handled">' + escapeHtml(t) + '</span>';
 }
+// 12/14/2026 (West Texas): an entry that says the unit is NOT here (a replacement, a new applicator, lost in transit) is about what we SEND. A unit that arrives from that clinic
+// afterwards is its own job: the entry must not jump to it, and claiming it must not write its serial onto the entry. An ordinary arrival = it has its own serial, nothing is being sent
+// out on it, it was not taken from TRT Stock, it was not made from the Important List, and it is not a job the technician booked in themselves (that is how the unit being sent is worked).
+function importantIsNotHereEntry(a) { return !!a && IMPORTANT_NOT_HERE.some(k => String(a.reason || '').indexOf(k) === 0); }
+function importantIsArrivalJob(r) {
+  const own = !!r && !!r.technician && (!r.checked_in_by || techIdToName(r.checked_in_by) === r.technician);
+  return !!r && !own && !!String(r.app_sn || '').trim() && !String(r.replacement_sn || '').trim() && r.pre_grab_status !== 'stocked'
+    && !/^(REPLACEMENT|UPGRADE|NEW APP|USED APP)/i.test(String(r.work_done || '')) && !/Important List/i.test(String(r.tech_notes || '') + ' ' + String(r.check_in_notes || ''));
+}
+// Nor is a unit that was already here, with its own serial, before the entry was written (Harold Meinzer: a job from September), unless something is being sent out on it or it came from stock.
+function importantIsOlderUnit(r, since) {
+  return !!since && !!String(r.app_sn || '').trim() && !String(r.replacement_sn || '').trim() && r.pre_grab_status !== 'stocked' && String(r.checked_in_at || '') < since && String(r.created_at || '') < since;
+}
 // The job an entry belongs to: by serial, or (entry has no full serial) the clinic's newest job started since the entry was added.
 function importantJobFor(a) {
   if (!a) return null;
@@ -17524,7 +17537,8 @@ function importantJobFor(a) {
   const sent = importantSentJobFor(a); if (sent) return sent;
   const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (c && plainText(r.clinic || '').trim().toLowerCase() === c && (String(r.checked_in_at || '') >= since || String(r.created_at || '') >= since || importantJobIsOpen(r)))));
   // The stock work done on the unit a clinic is being sent sits under the clinic's name too. When the clinic's own job is here, the entry follows that one (found 2026-12-04).
-  const own_ = rows.filter(r => r.replacement_sn || !rows.some(x => x !== r && x.outgoing_service_job_id === r.request_id));
+  const own_ = rows.filter(r => r.replacement_sn || !rows.some(x => x !== r && x.outgoing_service_job_id === r.request_id))
+    .filter(r => full || !importantIsNotHereEntry(a) || !(importantIsArrivalJob(r) || importantIsOlderUnit(r, since)));
   return own_.sort((x, y) => String(y.checked_in_at || y.date || '').localeCompare(String(x.checked_in_at || x.date || '')))[0] || null;
 }
 // "Add to active jobs" is only for starting the work: not once a job exists that has moved past the Ready Queue (in someone's Active Jobs, in Final QC, shipped), which would make a duplicate.
@@ -17566,12 +17580,12 @@ function importantStockUnitFor(a) {
 function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In' || j.status === 'Waiting for Replacement' || ((importantIsKindEntry(a) || !!importantStockUnitFor(a)) && j.status === 'TRT Stock'); }
 // A serial that is only a prefix ("OP155S") cannot be matched to a job; the clinic name is used until a job gives it the real serial.
 function importantSnIsFull(sn) { return /\d{4,}\s*$/.test(String(sn || '').trim()); }
-function importantAlertFor(clinic, sn, me) {
+function importantAlertFor(clinic, sn, me, job) {
   const c = plainText(clinic || '').trim().toLowerCase(), s = String(sn || '').trim().toUpperCase();
   const open = (APP.data.priorityAlerts || []).filter(a => a && !a.resolved);
   const bySn = s && open.find(a => String(a.app_sn || '').toUpperCase() === s); if (bySn) return bySn;
   if (!c) return null;
-  return open.find(a => plainText(a.clinic || '').trim().toLowerCase() === c && (!importantSnIsFull(a.app_sn) || (!s && importantIsKindEntry(a))) && (!a.picked_up_by_id || a.picked_up_by_id === me)) || null;
+  return open.find(a => plainText(a.clinic || '').trim().toLowerCase() === c && (!importantSnIsFull(a.app_sn) || (!s && importantIsKindEntry(a))) && !(importantIsNotHereEntry(a) && importantIsArrivalJob(job)) && (!a.picked_up_by_id || a.picked_up_by_id === me)) || null;
 }
 // Isaac 2026-11-25 call: an Important List entry whose reason is NEW APPLICATOR or USED APPLICATOR makes a job that is a "New App" / "Used App", not a replacement.
 // Same stored values as Replacement For App Not Here (so Final QC, shipping and billing are untouched); only the wording and the locked Work Performed / Outcome differ.
@@ -17590,7 +17604,7 @@ function importantAppKind(r) {
   try {
     if (!r || !APP.session) return '';
     const noted = importantKindFromNotes(r); if (noted) return noted;
-    const a = importantAlertFor(r.clinic, r.app_sn, APP.session.user_id); const why = String(a && a.reason || '');
+    const a = importantAlertFor(r.clinic, r.app_sn, APP.session.user_id, r); const why = String(a && a.reason || '');
     return /^USED APPLICATOR/i.test(why) ? 'Used' : /^NEW APPLICATOR/i.test(why) ? 'New' : '';
   } catch (e) { return ''; }
 }
@@ -17607,7 +17621,7 @@ async function importantAutoAssignFinalQc(entry) {
 async function importantLinkJob(row, alertOverride) {
   try {
     if (!row || !APP.session) return null;
-    const me = APP.session.user_id, a = alertOverride || importantAlertFor(row.clinic, row.app_sn, me); if (!a) return null;
+    const me = APP.session.user_id, a = alertOverride || importantAlertFor(row.clinic, row.app_sn, me, row); if (!a) return null;
     const sn = String(row.app_sn || '').trim().toUpperCase(), upd = {};
     if (sn && String(a.app_sn || '').toUpperCase() !== sn) upd.app_sn = sn;
     if (!a.picked_up_by_id) { upd.picked_up_by = me; upd.picked_up_at = new Date().toISOString(); }
