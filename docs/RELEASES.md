@@ -225,3 +225,7 @@ Updated later on 12/14: branch at bbc5724, deployment `dpl_AR6ZtwehzaY9JFmCC6K7M
 ## Staging 2026-12-14, second (NOT on production)
 
 Branch `feature/history-side-panel` at 2ba3925, deployment `dpl_BmkgASxVkCndQaCE7XVgWWVuTWUC`. Adds to the earlier staging build: the Active Jobs history opens as a side panel on the job card. It still carries the held voided-billing-line export fix, on staging only. Full suite and click audit not run for this change.
+
+## Staging 2026-12-14, third (NOT on production)
+
+Branch `feature/history-side-panel`, preview softwave-techflow-ajc2npwqi. History opens with the job card; iPhone type and softer shapes across the site; tighter job form. Full suite and click audit not run.
