@@ -213,3 +213,7 @@ Migration 101 "audit every change" (`apps/techflow/supabase/migrations/202612080
 ## Production 2026-12-08b (deployed 12/09/2026, just after midnight)
 Fingerprint `31e9ea326c39`, deployment `dpl_EijxvKhAc5yDs7zDjhgFRWmjnfH1`; rollback: `node tools/deploy/rollback_prod_20261208b.js` (back to `dpl_GgE8P9kb3mtZnrVhRooRbh2yqM1S`). Contents: the database audit rows read in plain words (no table or column names) and are left out of the unit step-by-step history; "Add to active jobs" picks the job up from Waiting on Replacements, matching a half-typed serial by clinic name; removing a billed job that was claimed from TRT Stock and never shipped puts the unit back in stock (no new billing line); the Important List says "In TRT Stock", not "Passed Final QC", for a closed stock record.
 Data: Tobiloba ran SQL on 12/08/2026 putting OP155S003117 (Mountain Valley Family Chiropractic) back into TRT Stock. Open with Isaac: OP155001001 and OP155002594 (closed with no tracking). 33 tests outside the known-old list fail in the full suite; 32 fail the same way on the previous release and need cleaning up.
+
+## Staging 2026-12-14 (NOT on production)
+
+Branch `feature/active-jobs-history` at bf4915e, deployment `dpl_7XwZmzie6NErPwrkunG8VsGDPtvd`. Staging only: History panel on Active Jobs cards, KPI app type and Client History filter styling, KPI and Client History date filters, voided billing line export fix, stale-save guard. Production unchanged (37c457092baf).
