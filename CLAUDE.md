@@ -512,3 +512,8 @@ Add an entry here for every change: what, why, how we know it works.
 - **Safety:** the write happens only if the record still holds the link that was shown; if the correction record cannot be written the old link is put back. A link-only edit creates no billing line (checked the triggers).
 - **Limit:** admin-only is enforced by the screen, not the database (same as the other admin actions).
 - **How we know:** `tools/tests/test_provider_form_fix.js`.
+
+**12/14/2026, provider form pencil no longer widens the column (release branch).**
+- **Problem:** the wider admin column pushed the Recharge PDF column off the history sheet at 1600px. Found by comparing the live file and the release file on the same records.
+- **Change:** the column keeps its old width; the pencil drops under the Form button if there is no room.
+- **How we know:** 168 searches give the same screen text on live and the release file; the provider form test passes (pencil fully visible).
