@@ -1177,39 +1177,37 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .job-hist.open { display: block; position: absolute; top: 0; right: 0; bottom: 0; width: 390px; border-left: 1px solid var(--border); background: var(--surface); }
 .job-card.with-hist .job-hist-btn { display: none; }
 .jh-new { flex: none; font-size: 12px; color: var(--muted); border: 1px dashed var(--border2); border-radius: var(--r-pill); padding: 4px 10px; }
-.jh-scroll { height: 100%; overflow: auto; padding: 18px 20px; }
+.jh-scroll { height: 100%; overflow: auto; padding: 20px 16px 24px; background: var(--panel); }
 .jh-collapse { position: absolute; left: -15px; top: 50%; width: 30px; height: 34px; margin-top: -17px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; z-index: 2; }
-.jh-collapse::before, .jh-chev { content: ''; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 2px 2px 0 0; }
-.jh-collapse::before { transform: rotate(-135deg); color: var(--text); }
-.jh-collapse:focus-visible, .jh-full:focus-visible, .jh-card summary:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.jh-title { font-size: 24px; font-weight: 700; color: var(--text); }
-.jh-serial { font-size: 14px; color: var(--text2); margin: 2px 0 14px; }
-.jh-serial span { color: var(--navy); font-weight: 600; }
-.jh-card { border: 1px solid var(--border); border-radius: var(--r-sm); margin-bottom: 10px; overflow: hidden; }
-.jh-card summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; cursor: pointer; font-size: 14px; font-weight: 700; color: var(--text); list-style: none; }
-.jh-card summary::-webkit-details-marker { display: none; }
-.jh-chev { flex: none; transform: rotate(135deg); }
-.jh-card[open] .jh-chev { transform: rotate(-45deg); }
-.jh-last summary { background: var(--navy-s); }
-.jh-body { padding: 12px 14px; }
-.jh-fact { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--text); margin-bottom: 7px; }
-.jh-fact svg { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--text2); }
-.jh-date { font-weight: 700; font-size: 14px; }
-.jh-note { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; font-size: 13px; line-height: 1.5; color: var(--text2); overflow-wrap: anywhere; }
-.jh-note p { margin: 0 0 6px; }
-.jh-note p:last-child { margin: 0; }
-.jh-none { padding: 14px; font-size: 13px; color: var(--muted); }
-.jh-h { font-size: 15px; font-weight: 700; color: var(--text); margin: 18px 0 8px; }
-.jh-part { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 10px; align-items: center; padding: 11px 14px; }
-.jh-part > div { display: contents; }
-.jh-part-d { grid-column: 1 / -1; grid-row: 2; }
-.jh-part .jh-count { grid-column: 2; grid-row: 1; }
-.jh-part + .jh-part { position: relative; }
-.jh-part + .jh-part::before { content: ''; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1px solid var(--border); }
-.jh-part-n { font-size: 14px; font-weight: 700; color: var(--text); }
-.jh-part-d { font-size: 12px; color: var(--text2); margin-top: 2px; }
-.jh-count { flex: none; font-size: 12px; font-weight: 600; color: var(--navy); background: var(--navy-s); border-radius: var(--r-pill); padding: 3px 9px; white-space: nowrap; }
-.jh-full { display: block; width: 100%; margin-top: 8px; padding: 6px; font: inherit; font-size: 12.5px; color: var(--navy); background: none; border: 0; text-decoration: underline; cursor: pointer; }
+.jh-collapse::before { content: ''; display: inline-block; width: 7px; height: 7px; border: solid var(--text); border-width: 2px 2px 0 0; transform: rotate(-135deg); }
+.jh-collapse:focus-visible, .jh-full:focus-visible, .jh-earlier summary:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.jh-head { padding: 0 4px; }
+.jh-title { font-size: 22px; font-weight: 700; letter-spacing: -.02em; color: var(--text); }
+.jh-serial { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.jh-h { font-size: 13px; font-weight: 600; color: var(--muted); margin: 22px 16px 7px; }
+.jh-card { background: var(--surface); border-radius: 16px; overflow: hidden; }
+.jh-head + .jh-card { margin-top: 16px; }
+.jh-card:last-child { margin-top: 22px; }
+.jh-row { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding: 10px 16px; font-size: 14px; color: var(--text); }
+/* one hairline between rows, inset from the leading edge as on iPhone */
+.jh-card > * + *::before, .jh-earlier > * + *::before { content: ''; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--border); }
+.jh-earlier { position: relative; }
+.jh-kv { align-items: baseline; }
+.jh-k { flex: none; color: var(--text); }
+.jh-v { text-align: right; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.jh-note { display: block; line-height: 1.45; overflow-wrap: anywhere; }
+.jh-note p { margin: 6px 0 0; color: var(--muted); }
+.jh-part-n { display: block; font-weight: 600; letter-spacing: -.01em; }
+.jh-sub { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); margin-top: 1px; }
+.jh-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.jh-earlier summary { cursor: pointer; list-style: none; user-select: none; }
+.jh-earlier summary::-webkit-details-marker { display: none; }
+.jh-chev { flex: none; width: 7px; height: 7px; margin-right: 3px; border: solid var(--ph); border-width: 2px 2px 0 0; border-radius: 1px; transform: rotate(45deg); transition: transform .2s; }
+.jh-earlier[open] .jh-chev { transform: rotate(135deg); }
+.jh-earlier summary:active, .jh-full:active { background: var(--fill); }
+.jh-none { padding: 14px 16px; font-size: 14px; color: var(--muted); }
+.jh-full { width: 100%; font: inherit; font-size: 14px; text-align: left; background: none; border: 0; cursor: pointer; }
+.jh-full .jh-part-n { color: var(--navy); }
 @media (max-width: 1100px) {
   .job-card.with-hist { padding-right: 0; min-height: 0; }
   .job-hist.open { position: static; width: auto; border-left: 0; border-top: 1px solid var(--border); }
@@ -3118,7 +3116,8 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
   --r-xs: 8px; --r-sm: 12px; --r: 18px; --r-lg: 22px;
 }
 body { -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
-.mono, .j-id, .swid-pill, .jh-serial span, .wip-val, .fi { font-variant-numeric: tabular-nums slashed-zero; }
+html, body { font-variant-numeric: normal; }   /* in Inter, fixed-width figures also push the hyphen apart ("Repair - Refurb") */
+.mono, .j-id, .swid-pill, .jh-serial span { font-variant-numeric: slashed-zero; }
 .job-card { border-radius: 24px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 12px 32px rgba(16, 24, 40, .08); }
 .job-card:hover { box-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 16px 40px rgba(16, 24, 40, .11); }
 .job-card > :first-child { border-radius: 23px 23px 0 0; }
@@ -3129,7 +3128,6 @@ body { -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; 
 input.fi, select.fi, input.wip-val, select.wip-val, textarea.fi, textarea.wip-val, .note-area { border-radius: 13px; }
 .panel, .mws-card, .mws-kpi, .kpi, #view-live .mini-chart-panel { border-radius: 22px; }
 .modal-card { border-radius: 28px; }
-.jh-card { border-radius: 18px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 14px rgba(16, 24, 40, .05); }
 .jh-collapse { border-radius: 999px; height: 30px; margin-top: -15px; box-shadow: 0 2px 10px rgba(16, 24, 40, .12); }
 .job-inline-update [id^="jp-"] .hf-btn { min-height: 26px; padding: 2px 9px; font-size: 11.5px; margin: 0 4px 3px 0 !important; max-width: 100%; text-align: left; line-height: 1.25; }
 .job-inline-update [id^="jp-"] { column-gap: 8px; }
@@ -14333,26 +14331,24 @@ function jobHistoryNoteHtml(notes) {
 function jobHistoryPanelHtml(sn, requestId) {
   const records = jobHistoryRecords(sn, requestId), parts = jobHistoryParts(records), today = localDateStr();
   const words = (v) => String(v || '').toLowerCase().replace(/(^|[\s\/-])[a-z]/g, m => m.toUpperCase()).replace(/\b(Mts|Trt)\b/g, m => m.toUpperCase());
-  const icon = (p) => iconSvg(p, 16);
-  const calIcon = icon('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'), userIcon = icon('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'), wrenchIcon = ICONS.wrench;
   const partName = (k) => { const n = k.replace(/[- ]replaced$/, '').replace(/-/g, ' ').trim(); return n.charAt(0).toUpperCase() + n.slice(1); };
   const ago = (d) => { const n = Math.round((Date.parse(today) - Date.parse(d)) / 864e5); return !(n >= 0) ? '' : n === 0 ? 'today' : n === 1 ? '1 day ago' : n + ' days ago'; };
   const when = (d) => d ? usDateText(d) : 'No date';
   const work = (r) => r.work_done ? escapeHtml(words(r.work_done)) : 'Not recorded';
-  const fitted = (r) => jobHistoryParts([{ r, day: '' }]).map(p => partName(p.key).toLowerCase()).join(', ');
-  const said = (r) => (fitted(r) ? '<p>Parts replaced: ' + escapeHtml(fitted(r)) + '.</p>' : '') + jobHistoryNoteHtml(r.tech_notes);
-  const facts = (r) => '<div class="jh-fact">' + userIcon + '<span><b>Technician:</b> ' + (r.technician || 'Not recorded') + '</span></div>'
-    + '<div class="jh-fact">' + wrenchIcon + '<span><b>Work performed:</b> ' + work(r) + '</span></div>'
-    + (said(r) ? '<div class="jh-note">' + said(r) + '</div>' : '');
+  const fitted = (r) => jobHistoryParts([{ r, day: '' }]).map(p => partName(p.key)).join(', ');
+  const row = (label, value) => '<div class="jh-row jh-kv"><span class="jh-k">' + label + '</span><span class="jh-v">' + value + '</span></div>';
+  const facts = (r) => row('Technician', r.technician || 'Not recorded')
+    + (fitted(r) ? row('Parts replaced', escapeHtml(fitted(r))) : '')
+    + (jobHistoryNoteHtml(r.tech_notes) ? '<div class="jh-row jh-note"><span class="jh-k">Notes</span>' + jobHistoryNoteHtml(r.tech_notes) + '</div>' : '');
+  const head = (t) => '<h4 class="jh-h">' + t + '</h4>';
   const last = records[0], earlier = records.slice(1);
   return '<div class="jh-head"><div class="jh-title">Service History</div><div class="jh-serial">Serial <span class="mono">' + escapeHtml(sn) + '</span></div></div>'
-    + (last ? '<details class="jh-card jh-last" open><summary>Most recent service<span class="jh-chev" aria-hidden="true"></span></summary><div class="jh-body">'
-        + '<div class="jh-fact jh-date">' + calIcon + '<span>' + when(last.day) + '</span></div>' + facts(last.r) + '</div></details>'
+    + (last ? head('Most recent service') + '<div class="jh-card jh-last">' + row('Date', when(last.day)) + row('Work performed', work(last.r)) + facts(last.r) + '</div>'
       : '<div class="jh-card jh-none">No earlier service is recorded for this serial.</div>')
-    + (parts.length ? '<h4 class="jh-h">Part replacement history</h4><div class="jh-card jh-parts">' + parts.map(p => '<div class="jh-part"><div><div class="jh-part-n">' + escapeHtml(partName(p.key)) + '</div>'
-        + '<div class="jh-part-d">Last replaced ' + when(p.last) + (ago(p.last) ? ' \u00b7 ' + ago(p.last) : '') + '</div></div><span class="jh-count">' + p.n + ' replacement' + (p.n === 1 ? '' : 's') + '</span></div>').join('') + '</div>' : '')
-    + (earlier.length ? '<h4 class="jh-h">Earlier service</h4>' + earlier.map(x => '<details class="jh-card jh-earlier"><summary>' + when(x.day) + ' \u00b7 ' + work(x.r) + '<span class="jh-chev" aria-hidden="true"></span></summary><div class="jh-body">' + facts(x.r) + '</div></details>').join('') : '')
-    + '<button type="button" class="jh-full" onclick="openSerialHistory(\'' + jsAttr(sn) + '\')">Full history: every check-in, shipment and step</button>';
+    + (parts.length ? head('Replaced parts') + '<div class="jh-card jh-parts">' + parts.map(p => '<div class="jh-row jh-part"><div><div class="jh-part-n">' + escapeHtml(partName(p.key)) + '</div>'
+        + '<div class="jh-sub">Last ' + when(p.last) + (ago(p.last) ? ' \u00b7 ' + ago(p.last) : '') + '</div></div><span class="jh-count">' + p.n + (p.n === 1 ? ' time' : ' times') + '</span></div>').join('') + '</div>' : '')
+    + (earlier.length ? head('Earlier service') + '<div class="jh-card">' + earlier.map(x => '<details class="jh-earlier"><summary class="jh-row"><span><span class="jh-part-n">' + work(x.r) + '</span><span class="jh-sub">' + when(x.day) + '</span></span><span class="jh-chev" aria-hidden="true"></span></summary>' + facts(x.r) + '</details>').join('') + '</div>' : '')
+    + '<div class="jh-card"><button type="button" class="jh-row jh-full" onclick="openSerialHistory(\'' + jsAttr(sn) + '\')"><span><span class="jh-part-n">Full history</span><span class="jh-sub">Every check-in, shipment and step</span></span><span class="jh-chev" aria-hidden="true"></span></button></div>';
 }
 // The history follows the open job card (2026-12-14): it opens by itself when the unit has been in before, and stays hidden once someone hides it on this computer.
 function jobHistoryHidden() { try { return localStorage.getItem('tf_jobhist_hidden') === '1'; } catch (e) { return false; } }

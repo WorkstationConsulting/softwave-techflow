@@ -229,3 +229,7 @@ Branch `feature/history-side-panel` at 2ba3925, deployment `dpl_BmkgASxVkCndQaCE
 ## Staging 2026-12-14, third (NOT on production)
 
 Branch `feature/history-side-panel`, preview softwave-techflow-ajc2npwqi. History opens with the job card; iPhone type and softer shapes across the site; tighter job form. Full suite and click audit not run.
+
+## Staging 2026-12-14, fourth (NOT on production)
+
+Branch `feature/history-side-panel`: history panel restyled as iPhone grouped lists; hyphen spacing fixed.
