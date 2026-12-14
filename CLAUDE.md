@@ -496,3 +496,9 @@ Add an entry here for every change: what, why, how we know it works.
 - **Shipping has two steps:** a tracking number is entered (written to the billing line, then the job is set to shipped, as two separate writes), then Scan to Ship confirms it physically left.
 - **No-charge replacement lines:** the unit we send as a replacement gets its own line, kept as `WAITING_FINAL_QC`, so it can carry tracking and the scan without a second charge. The screen reads "Replacement, no charge".
 - **Open question for Amanda:** the accounting export still shows those rows as `READY` (any shipped job does) and has no charge column, so 32 units appear on two READY rows. Example: 307 Chiropractic Health Center, OP155001883 and replacement OP15500731. Not changed: an export change needs sign-off (rule 5).
+
+**12/14/2026, unit history inside Active Jobs (branch `feature/active-jobs-history`, NOT deployed).**
+- **What:** each job card with a complete serial has a **History** button that opens the unit's history under the card's header (Isaac 12/10/2026). It only reads.
+- **How:** `serialHistoryBodyHtml` builds the content for both the panel and the existing serial pop-up, so the two cannot differ. `toggleJobHistory` opens and closes it.
+- **The part that could break:** Active Jobs redraws itself on every live update. An open panel is moved onto the new card as it is, the same way the half-typed form is preserved. A corrected serial starts closed.
+- **How we know:** `tools/tests/test_active_job_history.js` draws the real screen on real rows with writes recorded (none happen).

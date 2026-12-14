@@ -1167,6 +1167,14 @@ textarea.fi { min-height: 70px; resize: vertical; }
    structural moved. */
 .job-inline-update { display: none; border-top: 1px solid var(--border); padding: 20px; background: var(--panel); }
 .job-inline-update.open { display: block; }
+.job-hist-btn { flex: none; font: inherit; font-size: 12px; font-weight: 600; color: var(--text2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 5px 12px; cursor: pointer; }
+.job-hist-btn:hover, .job-hist-btn[aria-expanded="true"] { background: var(--navy-s); color: var(--text); }
+.job-hist-btn:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+.job-hist-btn span { display: inline-block; }
+.job-hist-btn[aria-expanded="true"] span { transform: rotate(90deg); }
+.job-hist { display: none; }
+.job-hist.open { display: block; max-height: 460px; overflow: auto; border-top: 1px solid var(--border); background: var(--surface); padding: 0 18px 16px; }
+.job-hist > div { border-top: 0 !important; }
 .inline-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
 .inline-grid.single { grid-template-columns: 1fr; }
 .inline-actions { display: flex; gap: 8px; margin-top: 10px; align-items: stretch; }
@@ -14201,13 +14209,24 @@ function lookupClinicMatches(q) {
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 }
 // Isaac 2026-11-21: any serial can be clicked to see its service history (who worked on it last, what they did, the service before that), as cards, without leaving the screen.
-function openSerialHistory(sn) {
-  const u = String(sn || '').trim().toUpperCase(); if (!u) return;
+function serialHistoryBodyHtml(u) {
   const own = APP.data.service.filter(r => historyIsLive(r) && (r.app_sn || '').toUpperCase() === u);
   const asRepl = APP.data.service.filter(r => historyIsLive(r) && (r.replacement_sn || '').trim().toUpperCase() === u && (r.app_sn || '').toUpperCase() !== u);
+  return (own.length || asRepl.length) ? serialLifetimeHtml(u, own, asRepl) : '<div class="empty-state">Nothing is recorded for this serial.</div>';
+}
+// Isaac 2026-12-10: the unit's history inside an open job in Active Jobs, so a technician does not have to leave the screen. Read-only: the same cards as clicking a serial.
+function toggleJobHistory(id) {
+  const box = document.getElementById('jh-' + id), btn = document.getElementById('jhbtn-' + id); if (!box) return;
+  const open = !box.classList.contains('open');
+  box.classList.toggle('open', open);
+  box.innerHTML = open ? serialHistoryBodyHtml(box.dataset.sn) : '';
+  if (btn) btn.setAttribute('aria-expanded', String(open));
+}
+function openSerialHistory(sn) {
+  const u = String(sn || '').trim().toUpperCase(); if (!u) return;
   const old = document.getElementById('serialHistoryBg'); if (old) old.remove();
   const bg = document.createElement('div'); bg.id = 'serialHistoryBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '940'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true');
-  const body = (own.length || asRepl.length) ? serialLifetimeHtml(u, own, asRepl) : '<div class="empty-state">Nothing is recorded for this serial.</div>';
+  const body = serialHistoryBodyHtml(u);
   bg.innerHTML = '<div class="modal-card" style="width:640px;max-width:96vw"><div class="modal-hd"><div class="modal-title mono">' + escapeHtml(u) + '</div></div><div class="modal-body" style="max-height:70vh;overflow:auto">' + body + '</div><div class="modal-foot"><button type="button" class="primary-action" id="shClose" style="margin:0;flex:1">Close</button></div></div>';
   let done = null;
   const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(); } };
@@ -17917,6 +17936,8 @@ async function renderActiveJobs() {
     // restored the same way as every other field here now.
     partsSnapshot = getRepairTags('jp-'+reopenId);
   }
+  // An open history panel is carried over to the new card as it is (what was opened inside it, the loaded steps, the scroll position), for the same reason as the form above.
+  const openHistory = [...container.querySelectorAll('.job-hist.open')].map(el => ({ el, scrolled: [el, ...el.querySelectorAll('*')].filter(n => n.scrollTop).map(n => [n, n.scrollTop]) }));
   container.innerHTML = combined.map(r => {
     const canUpdate = r.status === 'In Progress';
     // Isaac 2026-11-25: "it doesn't highlight the Important List job in my active jobs red anymore". Jobs made from an entry have no serial of their own, so the match is by serial first, then (for a job with no full serial) by the clinic's open entry.
@@ -17965,10 +17986,12 @@ async function renderActiveJobs() {
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}</div>
           <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill swid-ref">SWID ${r.swid}</span>`:''} ${cartCount(r.cartridges_sent)?`<span class="swid-pill" title="Cartridges sent in with this applicator">${ICONS.packageSm} ${cartCount(r.cartridges_sent)}</span>`:''}</div>
         </div>
+        ${importantSnIsFull(r.app_sn) ? `<button type="button" class="job-hist-btn" id="jhbtn-${r.request_id}" aria-expanded="false" aria-controls="jh-${r.request_id}" onclick="event.stopPropagation();toggleJobHistory('${r.request_id}')">History <span aria-hidden="true">▸</span></button>` : ''}
         ${canUpdate
           ? `<div class="job-expand-btn" title="Expand to update">▾</div>`
           : statusBadge(r.status, r)}
       </div>
+      ${importantSnIsFull(r.app_sn) ? `<div class="job-hist" id="jh-${r.request_id}" data-sn="${escapeHtml(String(r.app_sn).trim().toUpperCase())}"></div>` : ''}
       ${canUpdate ? `
       <div class="sn-edit-row" id="snEdit-${r.request_id}" style="display:none" onclick="event.stopPropagation()">
         <input class="wip-val" id="snEditSn-${r.request_id}" value="${r.app_sn||''}" placeholder="Serial Number" maxlength="14">
@@ -18366,6 +18389,13 @@ async function renderActiveJobs() {
     wireAppSnScanExtraction('snEditSn-'+r.request_id);
     wireAppSnScanExtraction('jrsn-'+r.request_id);
     wireReplacementSnConditionCheck('jrsn-'+r.request_id);
+  });
+  openHistory.forEach(h => {
+    const fresh = document.getElementById(h.el.id);
+    if (!fresh || fresh.dataset.sn !== h.el.dataset.sn) return;   // the job left the list, or its serial was corrected: start closed
+    fresh.replaceWith(h.el);
+    h.scrolled.forEach(([n, top]) => { n.scrollTop = top; });
+    document.getElementById(h.el.id.replace(/^jh-/, 'jhbtn-'))?.setAttribute('aria-expanded', 'true');
   });
   // Restore the open card + whatever was mid-typing, captured before the
   // rebuild above -- only if that job is still actually in this list
