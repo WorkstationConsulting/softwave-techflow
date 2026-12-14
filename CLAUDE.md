@@ -524,3 +524,5 @@ Add an entry here for every change: what, why, how we know it works.
 - **Problem:** an entry with a partial serial followed the clinic's newest job, and claiming that unit could write its serial onto the entry. Found on West Texas; the same had happened on 8 more entries, and Harold Meinzer's was tied to a September unit.
 - **Change:** importantJobFor / importantAlertFor skip, for not-here entries, ordinary arrivals and units already in the shop before the entry (unless something is sent on them, from stock, made from the list, or booked by the technician).
 - **How we know:** old and new matching run over all 117 real entries: 9 change, each checked; test_important_clinic_job and test_important_link_job hold the rules and fail on the current live file.
+
+**12/15/2026, a voided billing line and a redone job.** A voided line is never billable in the export, until the job is finished again after the void (Restore Med, OP155005601). Test: `tools/tests/test_export_voided_line.js`. Not changed: 36 replacement fulfilment lines export as READY, 30 with the clinic already billed on the original job (needs Amanda).
