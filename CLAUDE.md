@@ -504,3 +504,11 @@ Add an entry here for every change: what, why, how we know it works.
 - **How we know:** `tools/tests/test_active_job_history.js` draws the real screen on real rows with writes recorded (none happen).
 
 **12/14/2026, filter styling (same branch, its own commit, NOT deployed).** KPI app types are one rounded track like the period control (the checkboxes are still there, hidden, so keyboard and screen readers work). Client History search is a plain magnifier until used and sits on the same line as the chips; the date range and part list match the chips. Styling and markup only. Release it separately from functional changes (rule 8).
+
+**12/14/2026, correct a provider form link from Client History (same branch, NOT deployed).**
+- **Why:** a wrong form link showed on a unit that had already shipped, and nothing let an admin fix it.
+- **What:** admins (not view-only) have a pencil in the Provider Form column. Review, then confirm. Grid View is removed.
+- **What is saved:** the job's `provider_form_link`, a `correction_records` row with the exact old and new value, and an audit line. No database change.
+- **Safety:** the write happens only if the record still holds the link that was shown; if the correction record cannot be written the old link is put back. A link-only edit creates no billing line (checked the triggers).
+- **Limit:** admin-only is enforced by the screen, not the database (same as the other admin actions).
+- **How we know:** `tools/tests/test_provider_form_fix.js`.

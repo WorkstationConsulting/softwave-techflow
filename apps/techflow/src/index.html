@@ -2345,8 +2345,10 @@ input[type="checkbox"], input[type="radio"], input[type="range"], progress { acc
 .history-search-bar .search-icon { display: flex; left: 7px; color: var(--text2); pointer-events: none; }
 .history-search-bar .history-filters { flex: 1 1 0; min-width: 0; gap: 6px; }
 .history-search-bar .hf-btn { min-height: 30px; }
-.history-search-bar .hist-part { height: 30px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--text2); font: inherit; font-size: 12.5px; cursor: pointer; }
-.history-search-bar #histGridToggle { margin-left: auto; }
+.pf-prev { font: inherit; font-size: 10.5px; color: var(--muted); background: none; border: 0; padding: 2px 0 0; text-decoration: underline; cursor: pointer; }
+.pf-prev:hover { color: var(--text); }
+.pf-edit svg { width: 13px; height: 13px; }
+.history-search-bar .hist-part { max-width: 190px; height: 30px; padding: 0 10px; border: 0; border-radius: var(--r-pill); background: var(--fill); color: var(--text2); font: inherit; font-size: 12.5px; cursor: pointer; }
 .history-filters { flex-wrap: wrap; align-items: center; }
 .hf-dates { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 3px 0 12px; border-radius: var(--r-pill); background: var(--fill); white-space: nowrap; flex-shrink: 0; font-size: 12.5px; color: var(--text2); }
 .hf-dates input[type=date] { height: 26px; padding: 0 8px; border: 0; border-radius: var(--r-pill); background: var(--surface); color: var(--text2); font-size: 12.5px; font-variant-numeric: tabular-nums; }
@@ -5240,7 +5242,6 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
             <!-- Isaac 2026-12-10: "a date checked in filter ... it's only available for the current day". Any day or range of check-in dates (the date the unit was checked in, US Eastern). -->
             <span class="hf-dates" title="Show only arrivals checked in on these dates">Checked in <input type="date" id="histFrom" onchange="setHistDates()"> to <input type="date" id="histTo" onchange="setHistDates()"><button class="hf-btn" id="histDatesClear" onclick="clearHistDates()" style="display:none">Clear dates</button></span>
             <select id="histPartFilter" class="hist-part" onchange="setHistPart(this.value)" title="Show only units that had this part replaced"><option value="">Any part</option></select>
-            <button class="hf-btn" id="histGridToggle" onclick="toggleHistGridView()">⊞ Grid View</button>
           </div>
         </div>
         <!-- The master-sheet table lives here, full width. It used to render
@@ -23418,12 +23419,6 @@ function setHistFilter(btn, f) {
   document.querySelectorAll('.hf-btn').forEach(b => b.classList.remove('on'));
   btn.classList.add('on'); APP.ui.historyFilter = f; searchHistory();
 }
-function toggleHistGridView() {
-  APP.ui.historyGridView = !APP.ui.historyGridView;
-  const btn = document.getElementById('histGridToggle');
-  if (btn) btn.classList.toggle('on', APP.ui.historyGridView);
-  searchHistory();
-}
 // Clicking a customer/clinic result (no applicator of its own yet, or
 // matched by doctor name) pivots the search to their clinic name -- reuses
 // the exact same applicator search/render path below rather than building
@@ -23634,6 +23629,7 @@ async function searchHistory() {
   const cutFrom = (result.clinicHistoryTotal > (result.clinicHistory || []).length && APP.ui.historyFilter === 'all') ? result.clinicHistoryTotal : 0;
   if (sheetEl) sheetEl.innerHTML = historyTimelineHtml(sheetRows, q, cutFrom) + historyNoServiceHtml(apps, q);
   if (sheetEl) loadHistoryRechargePdfs();
+  if (sheetEl) loadFormFixes();
   if (sheetEl) ledgerHistoryStrip(sheetRows, q); // LEDGER READ STRIP, flag-gated
 
   if (filtered.length === 0 && customers.length === 0 && unknownCheckins.length === 0) {
@@ -23647,25 +23643,7 @@ async function searchHistory() {
     return;
   }
 
-  // Grid View -- a spreadsheet-style table (one full row of fields per
-  // applicator, like a VLOOKUP result) instead of the default card list.
-  // Same click-to-select behavior either way; just a different layout of
-  // the exact same search results.
-  const appsHtml = APP.ui.historyGridView ? `<div class="tbl-wrap"><table><thead><tr>
-        <th>App SN</th><th>Clinic</th><th>SWID</th><th>Services</th><th>Refurb</th><th>Repair</th><th>MTS</th><th>Last Serviced</th><th>Last Tech</th>
-      </tr></thead><tbody>
-      ${filtered.slice(0,50).map(a => `<tr class="${APP.ui.selectedAppSn===a.app_sn?'selected':''}" style="cursor:pointer" onclick="showAppHistory('${a.app_sn}')">
-        <td class="mono">${highlightMatch(a.app_sn, q)}</td>
-        <td>${highlightMatch(a.current_owner_clinic||'—', q)}</td>
-        <td>${a.current_owner_swid?highlightMatch(a.current_owner_swid, q):'—'}</td>
-        <td>${a.service_count||0}</td>
-        <td>${a.refurb_count||0}</td>
-        <td>${a.repair_count||0}</td>
-        <td>${a.at_mts==='True'||a.at_mts===true?'<span class="badge b-mts">To MTS</span>':''}</td>
-        <td style="font-size:11px;color:var(--muted)">${a.last_serviced||'—'}</td>
-        <td style="font-size:11px;color:var(--muted)">${a.last_technician||'—'}</td>
-      </tr>`).join('')}
-      </tbody></table></div>` : filtered.slice(0,50).map(a => `<div class="app-card ${APP.ui.selectedAppSn===a.app_sn?'selected':''}" onclick="showAppHistory('${a.app_sn}')">
+  const appsHtml = filtered.slice(0,50).map(a => `<div class="app-card ${APP.ui.selectedAppSn===a.app_sn?'selected':''}" onclick="showAppHistory('${a.app_sn}')">
         <div class="app-sn">${highlightMatch(a.app_sn, q)}</div>
         <div class="app-clinic">${highlightMatch(a.current_owner_clinic||'—', q)}</div>
         <div class="app-meta">
@@ -24003,7 +23981,7 @@ function historyCols() {
     { k: 'email', l: 'Email', w: 170, c: 130, p: 2, h: 3 }, { k: 'checkin', l: 'Check-in notes', w: 230, c: 170, p: 2, h: 4 }, { k: 'tech', l: 'Notes by tech', w: 230, c: 190, p: 2, h: 7 },
     { k: 'doneby', l: 'Done By', w: 110, c: 70, p: 2, h: 5 }, { k: 'recharge', l: 'Recharge PDF', w: 120, c: 98, p: 2, h: 10 }, { k: 'ship', l: 'Ship Date', w: 124, c: 84, p: 2, h: 8 },
     { k: 'tracking', l: 'Tracking #', w: 170, c: 148, p: 2, h: 13 }, { k: 'replacement', l: 'Replacement', w: 260, c: 190, p: 2, h: 12 }, { k: 'mts', l: 'Sent to MTS', w: 120, c: 84, p: 2, h: 9 },
-    { k: 'form', l: 'Provider Form', w: 100, c: 98, p: 2, h: 11 }, { k: 'carts', l: 'Cartridges In', w: 150, c: 120, p: 2, h: 14 }, { k: 'cartsout', l: 'Cartridges Out', w: 150, c: 120, p: 2, h: 15 },
+    { k: 'form', l: 'Provider Form', w: canFixFormLink() ? 132 : 100, c: canFixFormLink() ? 128 : 98, p: 2, h: 11 }, { k: 'carts', l: 'Cartridges In', w: 150, c: 120, p: 2, h: 14 }, { k: 'cartsout', l: 'Cartridges Out', w: 150, c: 120, p: 2, h: 15 },
   ];
 }
 function historyPrefGet(key) { try { return localStorage.getItem('techflow.' + key); } catch (e) { return null; } }
@@ -24129,6 +24107,108 @@ function historyForm(r) {
   if (/^https?:\/\//i.test(v)) return { kind: 'link', value: v };
   if (/^([a-z]:[\\/]|\\)/i.test(v)) return { kind: 'drive', value: v };
   return { kind: '', value: '' };
+}
+
+// Provider Form cell (Isaac 2026-12-14: a wrong link on a unit that had already shipped). Admins get a pencil to correct it. Every change is kept as a
+// correction record with the old link, and anyone can open the earlier one from the row.
+function canFixFormLink() { return !!APP.session && APP.session.role === 'admin' && !APP.session.view_only; }
+function formLinkHtml(f, label) {
+  if (f.kind === 'link') return `<a href="${f.value}" target="_blank" rel="noopener noreferrer" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">${label}</a>`;
+  return f.kind === 'drive' ? `<span class="mono" style="font-size:10px;color:var(--muted)" title="${f.value}">Shared drive</span>` : '';
+}
+function historyFormCellHtml(r, form) {
+  const fixes = (APP.data.formFixes || {})[r.request_id] || [];
+  const pencil = canFixFormLink() && historyIsLive(r) ? ` <button type="button" class="tb-btn pf-edit" title="Correct the provider form link" aria-label="Correct the provider form link" style="padding:2px 6px" onclick="event.stopPropagation();openFormLinkEdit('${jsAttr(r.request_id)}')">${ICONS.pencil}</button>` : '';
+  const prev = fixes.length ? `<div><button type="button" class="pf-prev" onclick="event.stopPropagation();openFormLinkChanges('${jsAttr(r.request_id)}')">Previous link${fixes.length > 1 ? 's (' + fixes.length + ')' : ''}</button></div>` : '';
+  return formLinkHtml(form, 'Form') + pencil + prev;
+}
+function redrawFormCells() {
+  document.querySelectorAll('td[data-pf]').forEach(td => { const r = (APP.data.service || []).find(x => x.request_id === td.dataset.pf); if (r) td.innerHTML = historyFormCellHtml(r, historyForm(r)); });
+}
+async function loadFormFixes() {
+  try {
+    const { data, error } = await sb.from('correction_records').select('entity_id,original_value,corrected_value,reason,corrected_by,corrected_at').eq('entity_type', 'service_request').eq('field_name', 'provider_form_link').order('corrected_at', { ascending: false }).limit(1000);
+    if (error || !Array.isArray(data)) return;
+    const map = {}; data.forEach(c => (map[c.entity_id] = map[c.entity_id] || []).push(c));
+    APP.data.formFixes = map; redrawFormCells();
+  } catch (e) { /* the sheet still works; the earlier links show on the next load */ }
+}
+function formLinkModal(title, body, foot) {
+  const old = document.getElementById('formLinkBg'); if (old) old.remove();
+  const bg = document.createElement('div'); bg.id = 'formLinkBg'; bg.className = 'modal-bg show'; bg.style.zIndex = '945'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true'); bg.setAttribute('aria-label', title);
+  bg.innerHTML = '<div class="modal-card" style="width:520px;max-width:96vw"><div class="modal-hd"><div class="modal-title">' + escapeHtml(title) + '</div></div><div class="modal-body" style="max-height:70vh;overflow:auto;word-break:break-all">' + body + '</div><div class="modal-foot">' + foot + '</div></div>';
+  document.body.appendChild(bg);
+  return bg;
+}
+const FORM_LINK_CLOSE = '<button type="button" class="tb-btn" onclick="document.getElementById(\'formLinkBg\').remove()">Close</button>';
+// A stored value as text, with an Open button only when it is a web link.
+function formValueHtml(v) {
+  const s = String(v || '').trim(); if (!s) return '<span style="color:var(--muted)">No link</span>';
+  return '<div class="mono" style="font-size:11px">' + escapeHtml(s) + '</div>' + (/^https?:\/\//i.test(s) ? '<div style="margin-top:4px">' + formLinkHtml({ kind: 'link', value: escapeHtml(s) }, 'Open') + '</div>' : '');
+}
+function openFormLinkChanges(id) {
+  const fixes = (APP.data.formFixes || {})[id] || []; if (!fixes.length) return;
+  formLinkModal('Provider form link changes', fixes.map(c => '<div style="border-top:1px solid var(--border);padding:10px 0"><div style="font-size:12px;color:var(--muted);word-break:normal">' + usDateText(nyDateFromTs(c.corrected_at)) + ' \u00b7 ' + (techIdToName(c.corrected_by) || '') + ' \u00b7 ' + escapeHtml(c.reason) + '</div>'
+    + '<div class="fl" style="margin-top:6px">Before</div>' + formValueHtml(c.original_value) + '<div class="fl" style="margin-top:6px">After</div>' + formValueHtml(c.corrected_value) + '</div>').join(''), FORM_LINK_CLOSE);
+}
+let formLinkEdit = null;
+async function openFormLinkEdit(id) {
+  if (!canFixFormLink()) { toast('Only an admin can correct this link.'); return; }
+  const { data, error } = await sb.from('service_requests').select('provider_form_link,voided,app_sn,clinic_name').eq('request_id', id).maybeSingle();
+  if (error || !data) { toast('Could not open this record. Try again.'); return; }
+  if (data.voided) { toast('This record was voided and can no longer be edited.'); return; }
+  formLinkEdit = { id, old: data.provider_form_link, sn: data.app_sn || '', clinic: data.clinic_name || '', next: '', reason: '' };
+  showFormLinkFields();
+}
+function showFormLinkFields() {
+  const e = formLinkEdit; if (!e) return;
+  formLinkModal('Correct provider form link', '<div style="font-size:13px;margin-bottom:10px;word-break:normal"><span class="mono">' + escapeHtml(e.sn || 'No serial') + '</span> \u00b7 ' + escapeHtml(e.clinic) + '</div>'
+    + '<div class="fl">Current link</div>' + formValueHtml(e.old)
+    + '<div class="fg" style="margin-top:12px"><label class="fl" for="pfNew">Correct link</label><input class="fi" id="pfNew" autocomplete="off" placeholder="https://\u2026 (leave empty to remove the link)" value="' + escapeHtml(e.next) + '"></div>'
+    + '<div class="fg"><label class="fl" for="pfReason">Reason</label><input class="fi" id="pfReason" autocomplete="off" placeholder="Why is the current link wrong?" value="' + escapeHtml(e.reason) + '"></div>',
+    FORM_LINK_CLOSE.replace('>Close<', '>Cancel<') + '<button type="button" class="primary-action" style="margin:0;flex:1" onclick="reviewFormLink()">Review change</button>');
+  document.getElementById('pfNew').focus();
+}
+function reviewFormLink() {
+  const e = formLinkEdit; if (!e) return;
+  e.next = document.getElementById('pfNew').value.trim(); e.reason = document.getElementById('pfReason').value.trim();
+  if (e.next && !/^https?:\/\/[^\s<>"'`]+$/i.test(e.next)) { toast('The link must start with https:// and have no spaces.'); return; }
+  if (!e.reason) { toast('Say why the link is being changed.'); return; }
+  if (e.next === String(e.old || '').trim()) { toast('That is already the link on this record.'); return; }
+  const oldText = String(e.old || '').trim();
+  const same = oldText ? [...new Set((APP.data.service || []).filter(r => r.request_id !== e.id && historyIsLive(r) && r.provider_form_link === escapeHtml(e.old)).map(r => r.app_sn || r.replacement_sn || 'no serial'))] : [];
+  formLinkModal('Confirm the change', '<div style="font-size:13px;margin-bottom:10px;word-break:normal"><span class="mono">' + escapeHtml(e.sn || 'No serial') + '</span> \u00b7 ' + escapeHtml(e.clinic) + '</div>'
+    + '<div class="fl">Now</div>' + formValueHtml(e.old) + '<div class="fl" style="margin-top:10px">Will become</div>' + formValueHtml(e.next)
+    + '<div class="fl" style="margin-top:10px">Reason</div><div style="font-size:13px;word-break:normal">' + escapeHtml(e.reason) + '</div>'
+    + (same.length ? '<div class="alert-strip" style="margin-top:12px;word-break:normal">The same old link is also on: ' + escapeHtml(same.slice(0, 6).join(', ')) + (same.length > 6 ? ' and ' + (same.length - 6) + ' more' : '') + '. Only this record will change.</div>' : '')
+    + '<div style="font-size:12px;color:var(--muted);margin-top:12px;word-break:normal">The old link is kept and can still be opened from this row.</div>',
+    '<button type="button" class="tb-btn" onclick="showFormLinkFields()">Back</button><button type="button" class="primary-action" id="pfSave" style="margin:0;flex:1" onclick="saveFormLink()">Confirm and save</button>');
+}
+async function saveFormLink() {
+  const e = formLinkEdit, btn = document.getElementById('pfSave'); if (!e || !btn || btn.disabled || !canFixFormLink()) return;
+  btn.disabled = true; btn.textContent = 'Saving\u2026';
+  const retry = () => { btn.disabled = false; btn.textContent = 'Confirm and save'; };
+  // the write only happens if the record still holds the link that was shown, so another person's change is never overwritten
+  const swap = (from, to) => { const u = sb.from('service_requests').update({ provider_form_link: to }).eq('request_id', e.id).eq('voided', false); return (from === null ? u.is('provider_form_link', null) : u.eq('provider_form_link', from)).select('request_id'); };
+  const next = e.next || null;
+  try {
+    const { data, error } = await swap(e.old, next);
+    if (error) { toast(friendlyError(error, 'Not saved')); retry(); return; }
+    if (!data || !data.length) { toast('Not saved: this record changed while you had it open. Check it and try again.'); document.getElementById('formLinkBg').remove(); await refreshServiceData(); searchHistory(); return; }
+    const row = { entity_id: e.id, original_value: e.old || '', corrected_value: e.next, reason: e.reason, corrected_by: APP.session.user_id };
+    const { error: recErr } = await sb.from('correction_records').insert(Object.assign({ entity_type: 'service_request', field_name: 'provider_form_link' }, row));
+    if (recErr) {
+      // no change without its record: put the old link back
+      const back = await swap(next, e.old);
+      toast(back.error || !back.data || !back.data.length ? 'The link changed but its correction record did not save. Tell an admin: ' + (e.sn || e.id) : 'Not saved: the correction record could not be written, so the link was left as it was.', 9000);
+      retry(); return;
+    }
+    await logAudit('void', 'Provider form link corrected', e.id + ' \u00b7 "' + (e.old || 'none') + '" \u2192 "' + (e.next || 'none') + '" \u00b7 ' + e.reason, e.id, e.sn, APP.session.name);
+    const local = (APP.data.service || []).find(x => x.request_id === e.id); if (local) local.provider_form_link = escapeHtml(e.next);
+    APP.data.formFixes = APP.data.formFixes || {}; APP.data.formFixes[e.id] = [Object.assign({ corrected_at: new Date().toISOString() }, row)].concat(APP.data.formFixes[e.id] || []);
+    document.getElementById('formLinkBg').remove(); formLinkEdit = null; redrawFormCells();
+    toast('Provider form link corrected. The old link is kept on the row.');
+  } catch (x) { toast('Could not reach the database. Check the row before trying again.'); retry(); }
 }
 
 // Billed (Isaac 2026-10-08): "if it has been built, it says Billed and the date it was built, so we can look at that export".
@@ -24297,7 +24377,7 @@ function historyVisitHtml(r, all, ix) {
     <td class="mono" style="font-size:11px">${f.tracking ? escapeHtml(f.tracking) : ''}${!f.tracking && f.viaTracking ? '<div class="rr-meta" style="font-size:10px;font-family:var(--sans)" title="This unit went out on the clinic\u2019s replacement record, which carries the tracking number">' + escapeHtml(f.viaTracking) + ' (replacement record)</div>' : ''}${f.trackingAlso.length ? `<div class="rr-meta" style="font-size:10px;color:var(--warning);font-family:var(--sans)" title="The same tracking number is recorded against a different clinic">also on: ${f.trackingAlso.join(' / ')}</div>` : ''}</td>
     <td class="hs-wrap">${swap.join('<br>')}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.mts)}</td>
-    <td style="white-space:nowrap">${f.form.kind === 'link' ? `<a href="${f.form.value}" target="_blank" rel="noopener" class="tb-btn" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation()">Form</a>` : (f.form.kind === 'drive' ? `<span class="mono" style="font-size:10px;color:var(--muted)" title="${f.form.value}">Shared drive</span>` : '')}</td>
+    <td style="white-space:nowrap" data-pf="${escapeHtml(r.request_id)}">${historyFormCellHtml(r, f.form)}</td>
     <td class="hs-wrap">${escapeHtml(f.cartridges)}</td>
     <td class="hs-wrap">${escapeHtml(f.cartridgesOut)}</td>
   </tr>`;
@@ -29970,8 +30050,8 @@ async function renderVoids() {
         <td style="font-family:var(--mono);font-size:11px;color:var(--faint)">${new Date(c.date).toLocaleDateString('en-US', {timeZone:'America/New_York'})}</td>
         <td class="oid">${c.order_id}</td>
         <td style="font-family:var(--mono);font-size:11px;color:var(--muted)">${c.field}</td>
-        <td style="font-size:11px;color:var(--danger);text-decoration:line-through">${c.original||'—'}</td>
-        <td style="font-size:11px;color:var(--success);font-weight:600">${c.corrected}</td>
+        <td style="font-size:11px;color:var(--danger);text-decoration:line-through;max-width:260px;word-break:break-all">${c.original||'—'}</td>
+        <td style="font-size:11px;color:var(--success);font-weight:600;max-width:260px;word-break:break-all">${c.corrected}</td>
         <td style="font-size:11px">${c.corrected_by}</td>
       </tr>`).join('');
 }
