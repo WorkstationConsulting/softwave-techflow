@@ -519,3 +519,9 @@ Add an entry here for every change: what, why, how we know it works.
 - **How we know:** 168 searches give the same screen text on live and the release file; the provider form test passes (pencil fully visible).
 
 **12/14/2026, release 2026-12-14a deployed.** Live equals the tested file byte for byte. The export-fix commit was reverted on `release/2026-12-14` so billing export code is unchanged. Open for Amanda: Creative Wellness, replacement OP155S003072 shows as billable although the original job (OP155S003417, sent to MTS) is already billable.
+
+**12/14/2026, West Texas Important List entry (one data fix, no code).**
+- **Problem:** the entry had only "OP155S" for a serial, so it followed the clinic's newest job and jumped from the shipped replacement OP155S008635 to the new check-in OP155S006982.
+- **Change:** serial on entry ALT-0131 set to OP155S008635 (was OP155S). Nothing else touched.
+- **How we know:** the app's own matching code on the real rows followed 006982 before and the shipped 008635 job after.
+- **Still open:** any entry with a partial serial can jump the same way; a code fix is not built.
