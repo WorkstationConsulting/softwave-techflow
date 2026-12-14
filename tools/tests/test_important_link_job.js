@@ -12,8 +12,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     window.refreshPriorityAlerts = async () => {};
     const al = (id, sn, clinic, by) => ({ alert_id: id, timestamp: '2026-11-23T16:53:00Z', created_by: 'Terrance', clinic, app_sn: sn, app_type: '100 APP', priority_set: 'Next Day Air', reason: 'REPLACING APP NOT HERE', resolved: false, shipping_address: '', picked_up_by_id: by, picked_up_by: by ? 'Robert' : '', scheduled_date: '' });
     APP.data.priorityAlerts = [al('ALT-1', 'OP155S', 'Cloud Nine Chiropractic', null), al('ALT-2', 'OP155S', 'Renovation Chiropractic', 'u-x')];
-    const job = mapServiceRow({ request_id: 'SW-5', service_display_id: 'SRV-5', app_sn: 'OP155S004321', clinic_name: 'Cloud Nine Chiropractic', doctor_name: 'Dr', swid: 1, status: 'in_progress', work_done: 'REFURB', app_type: '100 APP', checked_in_at: '2026-11-23T17:00:00Z', technician_name: 'Robert', voided: false }, {});
+    const job = mapServiceRow({ request_id: 'SW-5', service_display_id: 'SRV-5', app_sn: 'OP155S004321', clinic_name: 'Cloud Nine Chiropractic', doctor_name: 'Dr', swid: 1, status: 'in_progress', work_done: 'REFURB', app_type: '100 APP', checked_in_at: '2026-11-23T17:00:00Z', technician: 'u-rob', checked_in_by: 'u-rob', voided: false }, {});
     APP.data.service = [job];
+    const came = mapServiceRow({ request_id: 'SW-7', app_sn: 'OP155S006982', clinic_name: 'Cloud Nine Chiropractic', status: 'in_progress', technician: 'u-rob', checked_in_by: 'u-desk', checked_in_at: '2026-11-23T18:00:00Z', voided: false }, {});
+    writes.length = 0; await importantLinkJob(came); o.arrivalClaimed = writes.length; writes.length = 0;
     await importantLinkJob(job); o.w1 = writes.map(w => JSON.stringify(w.u));
     const other = Object.assign({}, job, { request_id: 'SW-6', app_sn: 'OP155S009999', clinic: 'Renovation Chiropractic' }); writes.length = 0; await importantLinkJob(other); o.stolen = writes.length;   // entry belongs to someone else: untouched
     APP.data.priorityAlerts = [Object.assign(al('ALT-1', 'OP155S004321', 'Cloud Nine Chiropractic', 'u-rob'))]; APP.data.service = [Object.assign({}, job, { status: 'Checked In', technician: '' })];
@@ -21,6 +23,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     let grabbed = null; window.grabOrder = async (id) => { grabbed = id; }; await importantAddToActive('ALT-1'); o.grabbed = grabbed; return o;
   });
   ok(r.w1.length === 1 && /"app_sn":"OP155S004321"/.test(r.w1[0]) && /"picked_up_by":"u-rob"/.test(r.w1[0]), 'ad-hoc job for Cloud Nine fills the entry serial and gives it to the tech: ' + r.w1.join(' '));
+  ok(r.arrivalClaimed === 0, 'claiming a unit the front desk checked in does not take over a not-here entry: ' + r.arrivalClaimed);
   ok(r.stolen === 0, 'an entry already given to someone else is not taken');
   ok(r.btn && r.noBtnOthers, 'the red box has Add to active jobs for the tech it is assigned to, not for others');
   ok(r.grabbed === 'SW-5', 'Add to active jobs grabs the checked-in job: ' + r.grabbed);

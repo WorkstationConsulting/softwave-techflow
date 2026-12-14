@@ -525,3 +525,8 @@ Add an entry here for every change: what, why, how we know it works.
 - **Change:** serial on entry ALT-0131 set to OP155S008635 (was OP155S). Nothing else touched.
 - **How we know:** the app's own matching code on the real rows followed 006982 before and the shipped 008635 job after.
 - **Still open:** any entry with a partial serial can jump the same way; a code fix is not built.
+
+**12/14/2026, a "not here" Important List entry no longer jumps to an arriving or older unit (NOT deployed).**
+- **Problem:** an entry with a partial serial followed the clinic's newest job, and claiming that unit could write its serial onto the entry. Found on West Texas; the same had happened on 8 more entries, and Harold Meinzer's was tied to a September unit.
+- **Change:** importantJobFor / importantAlertFor skip, for not-here entries, ordinary arrivals and units already in the shop before the entry (unless something is sent on them, from stock, made from the list, or booked by the technician).
+- **How we know:** old and new matching run over all 117 real entries: 9 change, each checked; test_important_clinic_job and test_important_link_job hold the rules and fail on the current live file.
