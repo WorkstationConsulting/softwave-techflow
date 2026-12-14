@@ -535,3 +535,8 @@ Add an entry here for every change: what, why, how we know it works.
 - **Why:** a mock-up of the layout wanted: last service, part replacement history, earlier service, beside the job form.
 - **Change:** the History button opens the panel on the right (below on narrow screens). The current job is left out. System-written notes are hidden; technicians' words are not rewritten. Both electrode spellings count together. "Full history" opens the old pop-up.
 - **How we know:** test_active_job_history recounts records and parts from the raw rows for every open and busy serial.
+
+**12/14/2026, the history opens by itself; softer look (branch `feature/history-side-panel`, staging only, NOT on production).**
+- **Change:** Active Jobs arrives with one job card open and its history beside it; the panel follows whichever card is open. A card someone closes stays closed; a hidden panel stays hidden (remembered per computer). A unit never seen before shows "No earlier record" instead of a panel. Narrow screens (1100px and under) wait for the History button. Each visit in the panel lists its own parts.
+- **Look (whole site):** iPhone type (San Francisco on Apple devices, Inter elsewhere, serials and inputs no longer monospaced), rounder corners, softer shadows; the job form is tighter so the parts list is in view.
+- **How we know:** `tools/tests/test_active_job_history.js` (open/close/hide rules, 43 real serials, redraw while typing), no undefined names, screenshots light, dark, 1280 and narrow plus other screens. Full suite and click audit NOT run.

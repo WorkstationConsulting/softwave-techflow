@@ -1173,14 +1173,16 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .job-hist-btn span { display: inline-block; }
 .job-hist-btn[aria-expanded="true"] span { transform: rotate(90deg); }
 .job-hist { display: none; }
-.job-card.with-hist { position: relative; padding-right: 380px; min-height: 560px; overflow: visible; }
-.job-hist.open { display: block; position: absolute; top: 0; right: 0; bottom: 0; width: 380px; border-left: 1px solid var(--border); background: var(--surface); }
+.job-card.with-hist { position: relative; padding-right: 390px; min-height: 560px; overflow: visible; }
+.job-hist.open { display: block; position: absolute; top: 0; right: 0; bottom: 0; width: 390px; border-left: 1px solid var(--border); background: var(--surface); }
+.job-card.with-hist .job-hist-btn { display: none; }
+.jh-new { flex: none; font-size: 12px; color: var(--muted); border: 1px dashed var(--border2); border-radius: var(--r-pill); padding: 4px 10px; }
 .jh-scroll { height: 100%; overflow: auto; padding: 18px 20px; }
 .jh-collapse { position: absolute; left: -15px; top: 50%; width: 30px; height: 34px; margin-top: -17px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); cursor: pointer; z-index: 2; }
 .jh-collapse::before, .jh-chev { content: ''; display: inline-block; width: 7px; height: 7px; border: solid currentColor; border-width: 2px 2px 0 0; }
 .jh-collapse::before { transform: rotate(-135deg); color: var(--text); }
 .jh-collapse:focus-visible, .jh-full:focus-visible, .jh-card summary:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
-.jh-title { font-size: 21px; font-weight: 700; color: var(--text); }
+.jh-title { font-size: 24px; font-weight: 700; color: var(--text); }
 .jh-serial { font-size: 14px; color: var(--text2); margin: 2px 0 14px; }
 .jh-serial span { color: var(--navy); font-weight: 600; }
 .jh-card { border: 1px solid var(--border); border-radius: var(--r-sm); margin-bottom: 10px; overflow: hidden; }
@@ -1202,7 +1204,8 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .jh-part > div { display: contents; }
 .jh-part-d { grid-column: 1 / -1; grid-row: 2; }
 .jh-part .jh-count { grid-column: 2; grid-row: 1; }
-.jh-part + .jh-part { border-top: 1px solid var(--border); }
+.jh-part + .jh-part { position: relative; }
+.jh-part + .jh-part::before { content: ''; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1px solid var(--border); }
 .jh-part-n { font-size: 14px; font-weight: 700; color: var(--text); }
 .jh-part-d { font-size: 12px; color: var(--text2); margin-top: 2px; }
 .jh-count { flex: none; font-size: 12px; font-weight: 600; color: var(--navy); background: var(--navy-s); border-radius: var(--r-pill); padding: 3px 9px; white-space: nowrap; }
@@ -2962,6 +2965,14 @@ body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; 
 .job-inline-update [id^="jp-"] > div { break-inside: avoid; margin: 0 0 12px !important; }
 .job-inline-update [id^="jp-"] > div > div { margin: 0 0 6px !important; }
 .job-inline-update [id^="jp-"] > .hf-btn { display: inline-flex; margin-bottom: 14px !important; }
+.job-inline-update { padding: 14px 20px 18px; }
+.job-inline-update .inline-grid { margin-bottom: 12px; gap: 10px 16px; }
+.job-inline-update .replacement-cols { gap: 10px 16px; margin-bottom: 12px; }
+.job-inline-update .wip-label { margin-bottom: 3px; }
+.job-inline-update input.wip-val, .job-inline-update select.wip-val { height: 34px; }
+.job-inline-update [id^="jp-"] { column-width: 190px; column-gap: 16px; }
+.job-inline-update [id^="jp-"] > div { margin-bottom: 8px !important; }
+.job-inline-update [id^="jp-"] > .hf-btn { margin-bottom: 8px !important; }
 .inline-done-label { font-family: var(--font); font-size: 12px; color: var(--muted); text-align: left; margin-top: 6px; }
 .job-inline-update .inline-delete-job { display: inline-flex !important; align-items: center; margin: 16px 10px 0 0 !important; height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); background: transparent; color: var(--danger); text-decoration: none; font-size: 12.5px; font-weight: 500; }
 /* icon-only buttons (edit pencil, delete) keep a round shape and their icon */
@@ -3097,6 +3108,33 @@ a.imp-job:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .imp-job { transition: none; } a.imp-job:hover { transform: none; } }
 @keyframes partsCheck { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .job-inline-update [id^="jp-"] .hf-btn.on::before, #quPartsTags .hf-btn.on::before { animation: none; } }
+
+/* ═══ soft finish (2026-12-14): the iPhone type and rounder, continuous shapes. Look only, nothing moves.
+   Apple devices get the real San Francisco face; everything else gets Inter, its closest open match. */
+:root, :root[data-theme] {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif;
+  --r-xs: 8px; --r-sm: 12px; --r: 18px; --r-lg: 22px;
+}
+body { -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
+.mono, .j-id, .swid-pill, .jh-serial span, .wip-val, .fi { font-variant-numeric: tabular-nums slashed-zero; }
+.job-card { border-radius: 24px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 12px 32px rgba(16, 24, 40, .08); }
+.job-card:hover { box-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 16px 40px rgba(16, 24, 40, .11); }
+.job-card > :first-child { border-radius: 23px 23px 0 0; }
+.job-card.with-hist > :first-child { border-radius: 23px 0 0 0; }
+.job-inline-update { border-radius: 0 0 23px 23px; }
+.job-card.with-hist .job-inline-update { border-radius: 0 0 0 23px; }
+.job-hist.open, .job-hist.open .jh-scroll { border-radius: 0 23px 23px 0; }
+input.fi, select.fi, input.wip-val, select.wip-val, textarea.fi, textarea.wip-val, .note-area { border-radius: 13px; }
+.panel, .mws-card, .mws-kpi, .kpi, #view-live .mini-chart-panel { border-radius: 22px; }
+.modal-card { border-radius: 28px; }
+.jh-card { border-radius: 18px; box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 14px rgba(16, 24, 40, .05); }
+.jh-collapse { border-radius: 999px; height: 30px; margin-top: -15px; box-shadow: 0 2px 10px rgba(16, 24, 40, .12); }
+.job-inline-update [id^="jp-"] .hf-btn { min-height: 26px; padding: 2px 9px; font-size: 11.5px; margin: 0 4px 3px 0 !important; max-width: 100%; text-align: left; line-height: 1.25; }
+.job-inline-update [id^="jp-"] { column-gap: 8px; }
+.job-expand-btn, .job-hist-btn { border-radius: 999px; }
+@media (max-width: 1100px) { .job-card.with-hist > :first-child { border-radius: 23px 23px 0 0; } .job-card.with-hist .job-inline-update { border-radius: 0 0 23px 23px; } .job-hist.open, .job-hist.open .jh-scroll { border-radius: 0; } }
 </style>
 </head>
 <body>
@@ -14301,9 +14339,11 @@ function jobHistoryPanelHtml(sn, requestId) {
   const ago = (d) => { const n = Math.round((Date.parse(today) - Date.parse(d)) / 864e5); return !(n >= 0) ? '' : n === 0 ? 'today' : n === 1 ? '1 day ago' : n + ' days ago'; };
   const when = (d) => d ? usDateText(d) : 'No date';
   const work = (r) => r.work_done ? escapeHtml(words(r.work_done)) : 'Not recorded';
+  const fitted = (r) => jobHistoryParts([{ r, day: '' }]).map(p => partName(p.key).toLowerCase()).join(', ');
+  const said = (r) => (fitted(r) ? '<p>Parts replaced: ' + escapeHtml(fitted(r)) + '.</p>' : '') + jobHistoryNoteHtml(r.tech_notes);
   const facts = (r) => '<div class="jh-fact">' + userIcon + '<span><b>Technician:</b> ' + (r.technician || 'Not recorded') + '</span></div>'
     + '<div class="jh-fact">' + wrenchIcon + '<span><b>Work performed:</b> ' + work(r) + '</span></div>'
-    + (jobHistoryNoteHtml(r.tech_notes) ? '<div class="jh-note">' + jobHistoryNoteHtml(r.tech_notes) + '</div>' : '');
+    + (said(r) ? '<div class="jh-note">' + said(r) + '</div>' : '');
   const last = records[0], earlier = records.slice(1);
   return '<div class="jh-head"><div class="jh-title">Service History</div><div class="jh-serial">Serial <span class="mono">' + escapeHtml(sn) + '</span></div></div>'
     + (last ? '<details class="jh-card jh-last" open><summary>Most recent service<span class="jh-chev" aria-hidden="true"></span></summary><div class="jh-body">'
@@ -14314,13 +14354,33 @@ function jobHistoryPanelHtml(sn, requestId) {
     + (earlier.length ? '<h4 class="jh-h">Earlier service</h4>' + earlier.map(x => '<details class="jh-card jh-earlier"><summary>' + when(x.day) + ' \u00b7 ' + work(x.r) + '<span class="jh-chev" aria-hidden="true"></span></summary><div class="jh-body">' + facts(x.r) + '</div></details>').join('') : '')
     + '<button type="button" class="jh-full" onclick="openSerialHistory(\'' + jsAttr(sn) + '\')">Full history: every check-in, shipment and step</button>';
 }
-function toggleJobHistory(id) {
+// The history follows the open job card (2026-12-14): it opens by itself when the unit has been in before, and stays hidden once someone hides it on this computer.
+function jobHistoryHidden() { try { return localStorage.getItem('tf_jobhist_hidden') === '1'; } catch (e) { return false; } }
+function jobHistorySeen(sn, requestId) {
+  return (APP.data.service || []).some(r => historyIsLive(r) && r.request_id !== requestId && [r.app_sn, r.replacement_sn].some(v => String(v || '').trim().toUpperCase() === sn));
+}
+function setJobHistory(id, open) {
   const box = document.getElementById('jh-' + id), btn = document.getElementById('jhbtn-' + id); if (!box) return;
-  const open = !box.classList.contains('open');
-  box.classList.toggle('open', open);
-  box.closest('.job-card')?.classList.toggle('with-hist', open);
-  box.innerHTML = open ? '<button type="button" class="jh-collapse" title="Close the history" aria-label="Close the history" onclick="toggleJobHistory(\'' + jsAttr(id) + '\')"></button><div class="jh-scroll">' + jobHistoryPanelHtml(box.dataset.sn, id) + '</div>' : '';
   if (btn) btn.setAttribute('aria-expanded', String(open));
+  box.closest('.job-card')?.classList.toggle('with-hist', open);
+  if (open === box.classList.contains('open')) return;   // already as asked: keep what was opened and scrolled inside it
+  box.classList.toggle('open', open);
+  box.innerHTML = open ? '<button type="button" class="jh-collapse" title="Hide the history" aria-label="Hide the history" onclick="toggleJobHistory(\'' + jsAttr(id) + '\')"></button><div class="jh-scroll">' + jobHistoryPanelHtml(box.dataset.sn, id) + '</div>' : '';
+}
+function toggleJobHistory(id) {
+  const box = document.getElementById('jh-' + id); if (!box) return;
+  const open = !box.classList.contains('open'), form = document.getElementById('ju-' + id);
+  try { localStorage.setItem('tf_jobhist_hidden', open ? '0' : '1'); } catch (e) {}
+  if (open && form && !form.classList.contains('open')) toggleJobCard(id);
+  setJobHistory(id, open);
+}
+function syncJobHistory() {
+  const wide = window.matchMedia('(min-width: 1101px)').matches;   // on a narrow screen the panel would push the form off the screen: it waits for the button
+  document.querySelectorAll('.job-hist').forEach(box => {
+    const id = box.id.slice(3), form = document.getElementById('ju-' + id);
+    const open = !!form && form.classList.contains('open');
+    setJobHistory(id, open && wide && !jobHistoryHidden() && jobHistoryRecords(box.dataset.sn, id).length > 0);
+  });
 }
 function openSerialHistory(sn) {
   const u = String(sn || '').trim().toUpperCase(); if (!u) return;
@@ -18100,12 +18160,13 @@ async function renderActiveJobs() {
           <div class="j-nm">${r.clinic} ${r.work_done?'· '+workBadge(r.work_done):''}</div>
           <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill swid-ref">SWID ${r.swid}</span>`:''} ${cartCount(r.cartridges_sent)?`<span class="swid-pill" title="Cartridges sent in with this applicator">${ICONS.packageSm} ${cartCount(r.cartridges_sent)}</span>`:''}</div>
         </div>
-        ${importantSnIsFull(r.app_sn) ? `<button type="button" class="job-hist-btn" id="jhbtn-${r.request_id}" aria-expanded="false" aria-controls="jh-${r.request_id}" onclick="event.stopPropagation();toggleJobHistory('${r.request_id}')">History <span aria-hidden="true">▸</span></button>` : ''}
+        ${importantSnIsFull(r.app_sn) && !jobHistorySeen(String(r.app_sn).trim().toUpperCase(), r.request_id) ? '<span class="jh-new">No earlier record</span>' : ''}
+        ${importantSnIsFull(r.app_sn) && jobHistorySeen(String(r.app_sn).trim().toUpperCase(), r.request_id) ? `<button type="button" class="job-hist-btn" id="jhbtn-${r.request_id}" aria-expanded="false" aria-controls="jh-${r.request_id}" onclick="event.stopPropagation();toggleJobHistory('${r.request_id}')">History <span aria-hidden="true">▸</span></button>` : ''}
         ${canUpdate
           ? `<div class="job-expand-btn" title="Expand to update">▾</div>`
           : statusBadge(r.status, r)}
       </div>
-      ${importantSnIsFull(r.app_sn) ? `<div class="job-hist" id="jh-${r.request_id}" data-sn="${escapeHtml(String(r.app_sn).trim().toUpperCase())}"></div>` : ''}
+      ${importantSnIsFull(r.app_sn) && jobHistorySeen(String(r.app_sn).trim().toUpperCase(), r.request_id) ? `<div class="job-hist" id="jh-${r.request_id}" data-sn="${escapeHtml(String(r.app_sn).trim().toUpperCase())}"></div>` : ''}
       ${canUpdate ? `
       <div class="sn-edit-row" id="snEdit-${r.request_id}" style="display:none" onclick="event.stopPropagation()">
         <input class="wip-val" id="snEditSn-${r.request_id}" value="${r.app_sn||''}" placeholder="Serial Number" maxlength="14">
@@ -18538,6 +18599,8 @@ async function renderActiveJobs() {
     // Restore Parts Replaced chips -- see partsSnapshot above.
     if (partsSnapshot) setRepairTags('jp-'+reopenId, partsSnapshot);
   }
+  const first = combined.find(r => r.status === 'In Progress');
+  if (first && !container.querySelector('.job-inline-update.open') && APP.ajClosedBy !== (APP.session && APP.session.user_id)) toggleJobCard(first.request_id);
 }
 
 function toggleJobCard(id) {
@@ -18549,6 +18612,8 @@ function toggleJobCard(id) {
   document.querySelectorAll('.job-inline-update.open').forEach(p => p.classList.remove('open'));
   document.querySelectorAll('.job-expand-btn').forEach(b => b.textContent='▾');
   if (!isOpen) { panel.classList.add('open'); if(btn) btn.textContent='▴'; }
+  APP.ajClosedBy = isOpen ? (APP.session && APP.session.user_id) : null;
+  syncJobHistory();
 }
 
 function toggleSnClinicEdit(id) {

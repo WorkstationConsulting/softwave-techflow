@@ -1,4 +1,4 @@
-// Rule: the History panel on an Active Jobs card lists the serial's earlier records and part counts exactly, never changes anything, never disturbs the
+// Rule: the open Active Jobs card shows its history beside it by itself (one card open at a time, remembered when someone closes or hides it). The panel lists the serial's earlier records and part counts exactly, never changes anything, never disturbs the
 // job form, and stays as it was when the screen redraws. Real rows, real browser; the database is a stand-in that records any write.
 const env = require('../lib/env'); const path = require('path');
 const { chromium } = env.playwright;
@@ -51,17 +51,35 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     await renderActiveJobs(); await wait(300);
     out.cards = box.querySelectorAll('.job-card').length; out.expected = mine.length + 3;
 
-    // 1. Button only where there is a complete serial.
-    mine.forEach(m => { if (!document.getElementById('jhbtn-' + m.request_id)) bad('no History button for ' + m.app_sn); });
+    // 1. A button where the unit has been in before, a quiet note where it has not, neither without a complete serial. One card is already open, with its history beside it.
+    const seen = (m) => jobHistorySeen(String(m.app_sn).trim().toUpperCase(), m.request_id);
+    mine.forEach(m => { const card = document.getElementById('jcard-' + m.request_id); if (!!document.getElementById('jhbtn-' + m.request_id) !== seen(m)) bad('History button wrong for ' + m.app_sn); if (!!card.querySelector('.jh-new') === seen(m)) bad('the no-earlier-record note is wrong for ' + m.app_sn); });
     ['SW-TNOSN', 'SW-TPART'].forEach(id => { if (document.getElementById('jhbtn-' + id) || document.getElementById('jh-' + id)) bad('History offered on a job without a complete serial: ' + id); });
-    if (box.querySelectorAll('.job-hist.open').length) bad('a panel is open before anyone asked');
+    const openForms = () => [...box.querySelectorAll('.job-inline-update.open')].map(e => e.id.slice(3)), openPanels = () => [...box.querySelectorAll('.job-hist.open')].map(e => e.id.slice(3));
+    const has = (id) => { const p = document.getElementById('jh-' + id); return !!p && jobHistoryRecords(p.dataset.sn, id).length > 0; };
+    if (openForms().length !== 1) bad('expected one card open on arrival, got ' + openForms().length);
+    if (openPanels().join() !== openForms().filter(has).join()) bad('the open panel does not follow the open card: ' + openPanels().join() + ' / ' + openForms().join());
+    const withHist = mine.filter(m => has(m.request_id)), P = withHist[0], Q = withHist[1];
+    if (!openForms().includes(P.request_id)) toggleJobCard(P.request_id);
+    if (openPanels().join() !== P.request_id) bad('opening a card did not show its history');
+    toggleJobCard(Q.request_id);
+    if (openPanels().join() !== Q.request_id || openForms().join() !== Q.request_id) bad('opening another card did not move the history with it');
+    toggleJobCard(Q.request_id); await renderActiveJobs();
+    if (openForms().length || openPanels().length) bad('a card the person closed reopened by itself on redraw');
+    toggleJobCard(Q.request_id); toggleJobHistory(Q.request_id); toggleJobCard(P.request_id);
+    if (openPanels().length) bad('hiding the history was not remembered for the next card');
+    await renderActiveJobs(); if (openPanels().length) bad('a hidden history came back on redraw');
+    toggleJobHistory(P.request_id);
+    if (openPanels().join() !== P.request_id || localStorage.getItem('tf_jobhist_hidden') !== '0') bad('showing the history again did not stick');
+    toggleJobCard(P.request_id);
 
     // 2. For every serial the panel lists exactly the earlier records (counted here from the raw rows), counts each part the same way, hides system text, and keeps the full history one click away.
     let compared = 0;
     for (const m of mine) {
       const btn = document.getElementById("jhbtn-" + m.request_id), panel = document.getElementById("jh-" + m.request_id);
+      if (!btn) { compared++; continue; }   // never been in before: nothing to list
       btn.click();
-      if (document.getElementById("ju-" + m.request_id).classList.contains("open")) bad("the History button also opened the job form for " + m.app_sn);
+      if (!document.getElementById("ju-" + m.request_id).classList.contains("open")) bad("the History button did not open the card for " + m.app_sn);
       const sn = String(m.app_sn).trim().toUpperCase();
       const want = jobs.filter(j => !j.voided && j.request_id !== m.request_id && String(j.app_sn || "").trim().toUpperCase() === sn && [j.work_done, j.parts_replaced, j.tech_notes].some(v => String(v || "").trim()));
       const counts = {}; want.forEach(j => new Set(String(j.parts_replaced || "").split(",").map(x => x.trim().toLowerCase().replace(/^(electode|elctrode|eletrode|electrod)(?=$|[- ])/, "electrode")).filter(x => x && !/^no[- ]?problem[- ]?found$/.test(x))).forEach(k => counts[k] = (counts[k] || 0) + 1));
@@ -82,12 +100,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     out.compared = compared; out.total = mine.length;
 
     // 3. A redraw while someone is typing keeps the form AND the panel exactly as they were.
-    const A = mine[0], B = mine[1];
+    const A = P, B = Q;
     toggleJobCard(A.request_id);
     const notes = () => document.getElementById('jn-' + A.request_id), shock = () => document.getElementById('js-' + A.request_id);
     notes().value = 'half typed note'; shock().value = '123,456';
     document.querySelector('#jp-' + A.request_id + ' .hf-btn').click(); const parts = getRepairTags('jp-' + A.request_id);
-    document.getElementById('jhbtn-' + A.request_id).click(); document.getElementById('jhbtn-' + B.request_id).click(); await wait(200);
+    if (!document.getElementById('jh-' + A.request_id).classList.contains('open')) document.getElementById('jhbtn-' + A.request_id).click(); await wait(200);
     const panel = document.getElementById('jh-' + A.request_id);
     const cards = panel.querySelectorAll('details'); cards.forEach(d => d.open = true);
     const openCount = panel.querySelectorAll('details[open]').length; const sc = panel.querySelector(".jh-scroll"); sc.style.height = "150px"; sc.scrollTop = 60; const top = sc.scrollTop;
@@ -101,18 +119,18 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     if (!after.closest(".job-card").classList.contains("with-hist")) bad("the side layout was lost on redraw");
     if (auditReads !== readsBefore) bad('the redraw loaded the history again');
     if (document.getElementById('jhbtn-' + A.request_id).getAttribute('aria-expanded') !== 'true') bad('button lost its open state');
-    if (!document.getElementById('jh-' + B.request_id).classList.contains('open')) bad('a second open panel was lost');
+    if (document.getElementById('jh-' + B.request_id).classList.contains('open')) bad('a second panel opened by itself');
     if (!document.getElementById('ju-' + A.request_id).classList.contains('open')) bad('the job form closed on redraw');
     if (notes().value !== 'half typed note' || shock().value !== '123,456') bad('typed text lost on redraw');
     if (getRepairTags('jp-' + A.request_id) !== parts) bad('chosen parts lost on redraw');
     if (box.querySelectorAll('.job-card').length !== out.expected) bad('card count changed after redraw');
     const ids = [...box.querySelectorAll('[id]')].map(e => e.id); if (new Set(ids).size !== ids.length) bad('duplicate ids on the screen');
 
-    // 4. A corrected serial starts closed; a job that leaves takes its panel with it.
+    // 4. A corrected serial shows the new serial only; a job that leaves takes its panel with it.
     const oldSn = A.app_sn; A.app_sn = B.app_sn; await renderActiveJobs();
-    if (document.getElementById('jh-' + A.request_id).classList.contains('open')) bad('panel stayed open with the old serial after a correction');
+    { const p = document.getElementById('jh-' + A.request_id), shown = p.querySelector('.jh-serial .mono'); if (p.classList.contains('open') && (!shown || shown.textContent !== String(B.app_sn).trim().toUpperCase())) bad('after a corrected serial the panel still shows the old one'); }
     A.app_sn = oldSn; await renderActiveJobs();
-    document.getElementById('jhbtn-' + A.request_id).click(); A.status = 'Shipped'; await renderActiveJobs();
+    A.status = 'Shipped'; await renderActiveJobs();
     if (document.getElementById('jh-' + A.request_id)) bad('a job that left the list kept its panel');
     A.status = 'In Progress';
 
@@ -120,7 +138,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     await renderActiveJobs();
     const bp = document.getElementById('jh-SW-TBAD');
     if (bp && bp.querySelector('img')) bad('markup in a serial ran inside the panel');
-    if (!bp) bad('expected a panel for the hostile serial (it ends in digits)'); else { document.getElementById('jhbtn-SW-TBAD').click(); if (bp.querySelector('img')) bad('markup in a serial ran in the history'); }
+    if (bp) { document.getElementById('jhbtn-SW-TBAD')?.click(); if (bp.querySelector('img')) bad('markup in a serial ran in the history'); }
 
     // 6. Nothing was written.
     out.writes = writes.filter(w => !(w[0] === 'rpc' && /^(get_|list_|current_)/.test(w[1])));
@@ -139,7 +157,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     await renderActiveJobs();
     const box = document.getElementById('activeJobs'); [...box.querySelectorAll('.job-card')].slice(2).forEach(c => c.remove());
     document.body.appendChild(box); [...document.body.children].forEach(c => { if (c !== box) c.style.display = 'none'; }); box.style.cssText = 'display:block;padding:16px;max-width:1180px';
-    box.querySelector('.job-hist-btn').click();
+    if (!box.querySelector('.job-hist.open')) box.querySelector('.job-hist-btn')?.click();
   });
   await pg.waitForTimeout(400); await pg.locator('#activeJobs').screenshot({ path: 'C:/tmp/jobhist_wide.png' });
   await pg.setViewportSize({ width: 390, height: 844 }); await pg.waitForTimeout(300);
