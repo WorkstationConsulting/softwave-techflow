@@ -531,7 +531,7 @@ Add an entry here for every change: what, why, how we know it works.
 - **Change:** importantJobFor / importantAlertFor skip, for not-here entries, ordinary arrivals and units already in the shop before the entry (unless something is sent on them, from stock, made from the list, or booked by the technician).
 - **How we know:** old and new matching run over all 117 real entries: 9 change, each checked; test_important_clinic_job and test_important_link_job hold the rules and fail on the current live file.
 
-**12/14/2026, Active Jobs history is a side panel (branch `feature/history-side-panel`, NOT deployed).**
+**12/14/2026, Active Jobs history is a side panel (branch `feature/history-side-panel`, staging only, NOT on production).**
 - **Why:** a mock-up of the layout wanted: last service, part replacement history, earlier service, beside the job form.
 - **Change:** the History button opens the panel on the right (below on narrow screens). The current job is left out. System-written notes are hidden; technicians' words are not rewritten. Both electrode spellings count together. "Full history" opens the old pop-up.
 - **How we know:** test_active_job_history recounts records and parts from the raw rows for every open and busy serial.

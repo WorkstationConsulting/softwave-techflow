@@ -221,3 +221,7 @@ Data: Tobiloba ran SQL on 12/08/2026 putting OP155S003117 (Mountain Valley Famil
 Branch `feature/active-jobs-history` at bf4915e, deployment `dpl_7XwZmzie6NErPwrkunG8VsGDPtvd`. Staging only: History panel on Active Jobs cards, KPI app type and Client History filter styling, KPI and Client History date filters, voided billing line export fix, stale-save guard. Production unchanged (37c457092baf).
 
 Updated later on 12/14: branch at bbc5724, deployment `dpl_AR6ZtwehzaY9JFmCC6K7MSuvEcCW`; adds the provider form link correction and removes Grid View. Production unchanged.
+
+## Staging 2026-12-14, second (NOT on production)
+
+Branch `feature/history-side-panel` at 2ba3925, deployment `dpl_BmkgASxVkCndQaCE7XVgWWVuTWUC`. Adds to the earlier staging build: the Active Jobs history opens as a side panel on the job card. It still carries the held voided-billing-line export fix, on staging only. Full suite and click audit not run for this change.
