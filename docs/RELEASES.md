@@ -217,3 +217,5 @@ Data: Tobiloba ran SQL on 12/08/2026 putting OP155S003117 (Mountain Valley Famil
 ## Staging 2026-12-14 (NOT on production)
 
 Branch `feature/active-jobs-history` at bf4915e, deployment `dpl_7XwZmzie6NErPwrkunG8VsGDPtvd`. Staging only: History panel on Active Jobs cards, KPI app type and Client History filter styling, KPI and Client History date filters, voided billing line export fix, stale-save guard. Production unchanged (37c457092baf).
+
+Updated later on 12/14: branch at bbc5724, deployment `dpl_AR6ZtwehzaY9JFmCC6K7MSuvEcCW`; adds the provider form link correction and removes Grid View. Production unchanged.
