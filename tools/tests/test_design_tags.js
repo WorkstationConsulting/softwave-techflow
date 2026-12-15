@@ -5,7 +5,7 @@ const file = path.resolve(process.argv[2] || path.join(__dirname, '../../apps/te
 const src = fs.readFileSync(file, 'utf8');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fails++; };
 (async () => {
-  const take = (name) => { const m = new RegExp('const ' + name + ' = (/.+/[a-z]*);').exec(src); if (!m) return null; return eval(m[1]); };
+  const take = (name) => { const m = new RegExp('const ' + name + ' ?= ?(/.+/[a-z]*);').exec(src); if (!m) return null; return eval(m[1]); };
   const oil = take('OIL_SENSOR_TAG'), strain = take('STRAIN_RELIEF_TAG');
   ok(!!oil && !!strain, 'both matching rules are in the page');
   const r = await (await fetch('https://api.supabase.com/v1/projects/' + env.supabaseRef + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + env.supabaseToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'select name, tracked, active from repair_parts' }) })).json();
