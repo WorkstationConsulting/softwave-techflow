@@ -19,7 +19,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
         out.stock++;
         const viaOrigin = returnedUnitBillClinic(m) || rtsCheckInOrigin(m);
         if (!viaOrigin && clinicIsTrtStock(x.bill_clinic) && !clinicIsTrtStock(f.clinic)) out.stockClinicBad.push(x.request_id + ' ' + f.clinic);
-        if (!isRts && /^Return to TRT Stock$/.test(f.outcome)) out.stockOutcomeBad.push(x.request_id);
+        if (!isRts && /service complete - back in TRT Stock/i.test(f.outcome)) out.stockOutcomeBad.push(x.request_id);   // 2026-12-15 (Isaac and Amanda, call): a finished stock service now exports as "Return to TRT Stock"; the old long wording must not come back
         if (stockUsedForClinic(m)) { out.relabelled++; if (f.doctor !== '') out.docOnRelabelled++; }
         if (isRts && f.technician) out.techOnRts++;
       } else if (!returnedUnitBillClinic(m) && !rtsCheckInOrigin(m)) { out.cust++; if (f.clinic !== m.clinic || String(f.swid) !== String(m.swid || '')) { out.custChanged++; if (out.custSample.length < 4) out.custSample.push([x.request_id, f.clinic, m.clinic, f.swid, m.swid]); } }
@@ -40,7 +40,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const { out, o } = r;
   ok(out.stock > 100, 'checked ' + out.stock + ' real TRT Stock service lines');
   ok(out.stockClinicBad.length === 0, 'every stock-service line billed to TRT Stock exports TRT Stock as the clinic (or the real check-in origin): ' + out.stockClinicBad.slice(0, 5).join(', '));
-  ok(out.stockOutcomeBad.length === 0, 'no stock-service line that is not a Return to Stock job says "Return to TRT Stock" in Outcome: ' + out.stockOutcomeBad.slice(0, 5).join(', '));
+  ok(out.stockOutcomeBad.length === 0, 'no finished stock-service line still says the old "service complete - back in TRT Stock" in Outcome (2026-12-15: it says "Return to TRT Stock" now): ' + out.stockOutcomeBad.slice(0, 5).join(', '));
   ok(out.relabelled > 0, out.relabelled + ' stock lines that carried a clinic name are now shown as TRT Stock');
   ok(out.techOnRts === 0, 'no Return to Stock line shows a technician (' + out.techOnRts + ')');
   ok(out.docOnRelabelled === 0, 'a stock line that carried a clinic name shows no doctor (' + out.docOnRelabelled + ')');
