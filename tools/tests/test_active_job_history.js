@@ -18,6 +18,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   const br = await chromium.launch({ executablePath: env.chromiumExe }); const pg = await br.newPage({ viewport: { width: 1440, height: 900 } });
   const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.goto(require('url').pathToFileURL(file).href, { waitUntil: 'load' }); await pg.waitForTimeout(1200);
+  await pg.evaluate(() => { JOB_HISTORY_PANEL = true; });   // the panel is held back from the live site; this test is about the panel
 
   const r = await pg.evaluate(async ({ jobs, users, sns, audit }) => {
     const out = { fails: [] }; const bad = (m) => { if (out.fails.length < 40) out.fails.push(m); };
