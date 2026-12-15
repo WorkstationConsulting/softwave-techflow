@@ -1208,11 +1208,17 @@ textarea.fi { min-height: 70px; resize: vertical; }
 .jh-none { padding: 14px 16px; font-size: 14px; color: var(--muted); }
 .jh-full { width: 100%; font: inherit; font-size: 14px; text-align: left; background: none; border: 0; cursor: pointer; }
 .jh-full .jh-part-n { color: var(--navy); }
-@media (max-width: 1100px) {
+/* half-width screens (Isaac, 2026-12-15): the history stays on the right, a little narrower, with its arrow to hide it. Only on a phone-sized window does it go underneath, with the History button back to close it. */
+@media (max-width: 1100px) and (min-width: 761px) {
+  .job-card.with-hist { padding-right: 320px; }
+  .job-hist.open { width: 320px; }
+}
+@media (max-width: 760px) {
   .job-card.with-hist { padding-right: 0; min-height: 0; }
   .job-hist.open { position: static; width: auto; border-left: 0; border-top: 1px solid var(--border); }
   .jh-scroll { max-height: 460px; }
   .jh-collapse { display: none; }
+  .job-card.with-hist .job-hist-btn { display: inline-block; }
 }
 .inline-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
 .inline-grid.single { grid-template-columns: 1fr; }
@@ -3132,7 +3138,7 @@ input.fi, select.fi, input.wip-val, select.wip-val, textarea.fi, textarea.wip-va
 .job-inline-update [id^="jp-"] .hf-btn { min-height: 26px; padding: 2px 9px; font-size: 11.5px; margin: 0 4px 3px 0 !important; max-width: 100%; text-align: left; line-height: 1.25; }
 .job-inline-update [id^="jp-"] { column-gap: 8px; }
 .job-expand-btn, .job-hist-btn { border-radius: 999px; }
-@media (max-width: 1100px) { .job-card.with-hist > :first-child { border-radius: 23px 23px 0 0; } .job-card.with-hist .job-inline-update { border-radius: 0 0 23px 23px; } .job-hist.open, .job-hist.open .jh-scroll { border-radius: 0; } }
+@media (max-width: 760px) { .job-card.with-hist > :first-child { border-radius: 23px 23px 0 0; } .job-card.with-hist .job-inline-update { border-radius: 0 0 23px 23px; } .job-hist.open, .job-hist.open .jh-scroll { border-radius: 0; } }
 
 /* ═══ grouped finish (2026-12-14): every screen follows the history panel. Flat white groups on a soft grey,
    hairlines between rows instead of boxes and shadows, one white thumb in the segmented tabs. Look only. */
@@ -14405,7 +14411,8 @@ function toggleJobHistory(id) {
   setJobHistory(id, open);
 }
 function syncJobHistory() {
-  const wide = window.matchMedia('(min-width: 1101px)').matches;   // on a narrow screen the panel would push the form off the screen: it waits for the button
+  const wide = window.matchMedia('(min-width: 1101px)').matches;   // below this the history does not open or close by itself: it opens with the History button and hides with its arrow
+  if (!wide) return;
   document.querySelectorAll('.job-hist').forEach(box => {
     const id = box.id.slice(3), form = document.getElementById('ju-' + id);
     const open = !!form && form.classList.contains('open');
@@ -17395,6 +17402,8 @@ async function hydrateDesignUpdateBoxes(jobs) {
 // null = no editable boxes on screen, so there is nothing to record.
 // Isaac 2026-11-10: choosing the "pressure sensor w/ oil" part counts as the pressure-sensor-with-oil install: it is recorded on the serial (TRUE, with the service completed date) when the service is completed, the same record the checkbox makes.
 const OIL_SENSOR_TAG = /pressure[\s_-]*sensor[^,]*oil|oil[^,]*pressure[\s_-]*sensor/i;
+// Isaac and Amanda 2026-12-15: the strain relief the shop tracks (part "strain-relief-V.04") is recorded on the serial the same way.
+const STRAIN_RELIEF_TAG = /strain[\s_-]*relief[\s_-]*v\.?\s*0?4/i;
 function collectDesignUpdateChoices(id, complete) {
   const out = {};
   let any = false;
@@ -17404,17 +17413,26 @@ function collectDesignUpdateChoices(id, complete) {
     out[p.key] = !!el.checked;
     any = true;
   }
-  if (complete && designUpdatesAvailable === true && OIL_SENSOR_TAG.test(getRepairTags('jp-' + id))) { out.pressure_sensor_oil = true; any = true; }
+  // 2026-12-15: this no longer waits for designUpdatesAvailable. Nothing sets it any more (the only code that did was removed with the check-boxes on 9/28), so from 11/20 every install went unrecorded without a word.
+  // recordDesignUpdates checks the column itself, right before it writes.
+  if (complete) {
+    const tags = getRepairTags('jp-' + id);
+    if (OIL_SENSOR_TAG.test(tags)) { out.pressure_sensor_oil = true; any = true; }
+    if (STRAIN_RELIEF_TAG.test(tags)) { out.strain_relief_v2 = true; any = true; }
+  }
   return any ? out : null;
 }
 // Called after a save has succeeded. A failure here must never undo or block
 // the repair save that already went through, so it only warns.
 async function recordDesignUpdates(id, choices) {
-  if (!choices || designUpdatesAvailable !== true) return;
+  if (!choices) return;
   try {
     const r = APP.data.service.find(x => x.request_id === id);
     const sn = r && r.app_sn;
     if (!sn) return;
+    if (designUpdatesAvailable !== true) await loadDesignUpdatesFor([sn]);
+    if (designUpdatesAvailable === false) return;   // the column is not there: nothing to record on
+    if (designUpdatesAvailable !== true) throw new Error('the part-install record could not be reached');   // said out loud: this used to fail in silence
     const { data, error } = await sb.from('applicators').select('design_updates').eq('app_sn', sn).maybeSingle();
     if (error) throw error;
     if (!data) return;   // no applicators row for this serial, so nothing to attach it to
@@ -23776,7 +23794,30 @@ function replacementClinicFrom(techNotes) {
   const m = /Used to replace:\s*(.*?)\s*·\s*Work done:/.exec(techNotes||'');
   return m && m[1] ? m[1] : '';
 }
+// Isaac and Amanda 2026-12-15: when the clinic name on a record was changed after it was made, Client History says so, small and quiet, under the name: the earlier name, who changed it and when.
+// Read from the audit log ("Unit details edited"); nothing stored changes. Test rows (tagged [staging]) are left out.
+async function loadNameChanges() {
+  if (APP.nameChangesAt && Date.now() - APP.nameChangesAt < 300000) return false;
+  APP.nameChangesAt = Date.now();
+  try {
+    const { data, error } = await fetchAllRows(() => sb.from('audit_log').select('created_at,actor,detail,request_id').eq('action', 'Unit details edited').ilike('detail', '%Clinic: "%').order('created_at', { ascending: true }));
+    if (error || !data) return false;
+    const by = {};
+    data.forEach(a => {
+      const m = /Clinic: "([^"]*)" \u2192 "([^"]*)"/.exec(a.detail || ''); if (!m || m[1] === m[2] || /\[staging\]/.test(a.detail || '') || !a.request_id) return;
+      (by[a.request_id] = by[a.request_id] || []).push({ from: m[1], to: m[2], actor: a.actor, at: a.created_at });
+    });
+    APP.data.nameChanges = by;
+    return Object.keys(by).length > 0;
+  } catch (e) { return false; }
+}
+function nameChangeNoteHtml(requestId) {
+  const list = (APP.data.nameChanges || {})[requestId]; if (!list || !list.length) return '';
+  const c = list[list.length - 1], who = ((APP.data.users || []).find(u => u.user_id === c.actor) || {}).name || '';
+  return '<div class="rr-meta" style="font-size:10px;font-weight:400;opacity:.8" title="Clinic name changed after the record was made">Name changed from ' + escapeHtml(c.from) + (who ? ' by ' + escapeHtml(who) : '') + (c.at ? ' \u00b7 ' + escapeHtml(usDateText(nyDateFromTs(c.at))) : '') + '</div>';
+}
 async function searchHistory() {
+  loadNameChanges().then(changed => { if (changed) searchHistory(); }).catch(() => {});
   const q = document.getElementById('historySearch').value.trim();
   const result = await api('search_history', {q});
   const apps = result.applicators||[];
@@ -24527,6 +24568,7 @@ function historyFields(r, all, ix) {
     shipDate: historyShipDate(r), tracking: r.tracking || '', viaTracking: via ? via.tracking : '', viaShipDate: via ? historyShipDate(via) : '', trackingAlso: historyTrackingAlso(r, all, ix),
     replacedBy: (r.replacement_sn || '').trim(), wentOut, merged: r.status === 'Merged', cameFrom: returnedFromInfo(r),
     mts: historyMtsCell(r), form: historyForm(r), status: r.status || '', where: historyWhereNow(app),
+    nameChange: nameChangeNoteHtml(r.request_id),
     billed: historyBilled(r), rcKey: historyRechargeKey(r), cartridges: String(r.cartridges_received || '').trim(), cartridgesOut: String(r.cartridges_sent || '').trim(),
   };
 }
@@ -24551,7 +24593,7 @@ function historyVisitHtml(r, all, ix) {
   if (f.merged) swap.push('TRT Stock work');
   if (f.mtsKind) swap.push(f.mtsKind);
   return `<tr style="cursor:pointer" onclick="showWorkDoneDetails('${jsAttr(r.request_id)}')">
-    <td>${f.clinic}${f.cameFrom ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ' + f.cameFrom.clinic + (f.cameFrom.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(f.cameFrom.replacedBy) : '') + '</div>' : ''}</td>
+    <td>${f.clinic}${f.cameFrom ? '<div class="rr-meta" style="font-size:10px;font-weight:400">Came in from ' + f.cameFrom.clinic + (f.cameFrom.replacedBy ? ' \u00b7 replaced by ' + escapeHtml(f.cameFrom.replacedBy) : '') + '</div>' : ''}${f.nameChange}</td>
     <td class="mono" style="white-space:nowrap">${escapeHtml(f.date)}</td>
     <td style="white-space:nowrap">${f.statusLabel !== r.status ? '<span class="badge ' + (/^(Awaiting|Passed Final QC)/.test(f.statusLabel) ? 'b-final' : /^(Not shipped|No tracking)/.test(f.statusLabel) ? 'b-pending' : 'b-shipped') + '">' + escapeHtml(f.statusLabel).toUpperCase() + '</span>' : statusBadge(r.status, r, true)}${f.where ? `<div class="rr-meta" style="font-size:10px">${f.where}</div>` : ''}</td>
     <td style="white-space:nowrap">${f.billed.label ? '<span class="badge ' + (f.billed.date ? 'b-shipped' : 'b-pending') + '">' + escapeHtml(f.billed.label).toUpperCase() + '</span>' + (f.billed.date ? '<div class="rr-meta mono" style="font-size:10px">' + escapeHtml(f.billed.date) + '</div>' : '') : ''}</td>
@@ -29272,7 +29314,7 @@ function isMtsReturnRecord(r) {
 function stockServiceOutcome(r, outcomeLabel) {
   if (r.billing_type !== 'TRT_STOCK_SERVICE' || String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK' || outcomeLabel !== 'Return to TRT Stock') return outcomeLabel;
   const to = stockUsedForClinic(r);
-  if (!(to && r.status === 'Shipped')) return 'TRT Stock service complete - back in TRT Stock';
+  if (!(to && r.status === 'Shipped')) return 'Return to TRT Stock';   // Isaac and Amanda 2026-12-15: accounting's formulas know this outcome; the tech screens keep their own wording
   // Isaac 2026-11-20: a stock service line says only TRT Stock (not "sent out to <clinic>", confirmed or not).
   return 'TRT Stock';
 }
