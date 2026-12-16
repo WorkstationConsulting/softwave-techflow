@@ -2,7 +2,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const TOKEN = require(path.resolve(__dirname, '../../tools/lib/env')).vercelToken;
 const TEAM = 'team_LqzcFNo18i6Yx56ytg42feYA', PROJECT = 'prj_xPYu3hlemwuumQ2TBn1aXO5Z5r9V';
 const HOST = 'techflow.workstationconsulting.com';
-const EXPECT_LIVE = '8d3a3b1975ac495b4889478dcf7a91f6fce1a73a20355eb935d13f701f505e8d';
+const EXPECT_LIVE = 'edddfda14b76a7eea47d7ca3f4f2b6a7fc11aa6319def5aa0ac681ac7278892b';
 const EXPECT_PATCH = '8d3a3b1975ac495b4889478dcf7a91f6fce1a73a20355eb935d13f701f505e8d';
 const PREVIOUS = 'dpl_2etEJQMWA9f6JH41ysJJXEM4AKJE';
 const DRY = process.argv.includes('--dry');
