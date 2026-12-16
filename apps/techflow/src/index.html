@@ -14393,7 +14393,7 @@ function jobHistoryPanelHtml(sn, requestId) {
     + '<div class="jh-card"><button type="button" class="jh-row jh-full" onclick="openSerialHistory(\'' + jsAttr(sn) + '\')"><span><span class="jh-part-n">Full history</span><span class="jh-sub">Every check-in, shipment and step</span></span><span class="jh-chev" aria-hidden="true"></span></button></div>';
 }
 // The history follows the open job card (2026-12-14): it opens by itself when the unit has been in before, and stays hidden once someone hides it on this computer.
-// The side panel is held back from the live site (Tobiloba, 2026-12-15: "we will push it later"). While this is false Active Jobs shows what it showed before the panel: the History button and its drop-down. Set true to ship the panel.
+// The side panel is held back from the live site (Tobiloba, 2026-12-15: "we will push it later"). While this is false Active Jobs shows no history at all: no History button, no drop-down, no panel (2026-12-16: the drop-down went back to staging too). Lookup is not affected. Set true to ship the panel.
 let JOB_HISTORY_PANEL = false;
 function jobHistoryHidden() { try { return localStorage.getItem('tf_jobhist_hidden') === '1'; } catch (e) { return false; } }
 function jobHistorySeen(sn, requestId) {
@@ -18215,12 +18215,12 @@ async function renderActiveJobs() {
           <div class="j-meta">${priorityBadge(r.priority)} ${r.swid?`<span class="swid-pill swid-ref">SWID ${r.swid}</span>`:''} ${cartCount(r.cartridges_sent)?`<span class="swid-pill" title="Cartridges sent in with this applicator">${ICONS.packageSm} ${cartCount(r.cartridges_sent)}</span>`:''}</div>
         </div>
         ${JOB_HISTORY_PANEL && importantSnIsFull(r.app_sn) && !jobHistorySeen(String(r.app_sn).trim().toUpperCase(), r.request_id) ? '<span class="jh-new">No earlier record</span>' : ''}
-        ${importantSnIsFull(r.app_sn) && (!JOB_HISTORY_PANEL || jobHistorySeen(String(r.app_sn).trim().toUpperCase(), r.request_id)) ? `<button type="button" class="job-hist-btn" id="jhbtn-${r.request_id}" aria-expanded="false" aria-controls="jh-${r.request_id}" onclick="event.stopPropagation();toggleJobHistory('${r.request_id}')">History <span aria-hidden="true">▸</span></button>` : ''}
+        ${importantSnIsFull(r.app_sn) && (JOB_HISTORY_PANEL && jobHistorySeen(String(r.app_sn).trim().toUpperCase(), r.request_id)) ? `<button type="button" class="job-hist-btn" id="jhbtn-${r.request_id}" aria-expanded="false" aria-controls="jh-${r.request_id}" onclick="event.stopPropagation();toggleJobHistory('${r.request_id}')">History <span aria-hidden="true">▸</span></button>` : ''}
         ${canUpdate
           ? `<div class="job-expand-btn" title="Expand to update">▾</div>`
           : statusBadge(r.status, r)}
       </div>
-      ${importantSnIsFull(r.app_sn) && (!JOB_HISTORY_PANEL || jobHistorySeen(String(r.app_sn).trim().toUpperCase(), r.request_id)) ? `<div class="job-hist" id="jh-${r.request_id}" data-sn="${escapeHtml(String(r.app_sn).trim().toUpperCase())}"></div>` : ''}
+      ${importantSnIsFull(r.app_sn) && (JOB_HISTORY_PANEL && jobHistorySeen(String(r.app_sn).trim().toUpperCase(), r.request_id)) ? `<div class="job-hist" id="jh-${r.request_id}" data-sn="${escapeHtml(String(r.app_sn).trim().toUpperCase())}"></div>` : ''}
       ${canUpdate ? `
       <div class="sn-edit-row" id="snEdit-${r.request_id}" style="display:none" onclick="event.stopPropagation()">
         <input class="wip-val" id="snEditSn-${r.request_id}" value="${r.app_sn||''}" placeholder="Serial Number" maxlength="14">

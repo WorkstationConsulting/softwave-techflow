@@ -1,5 +1,5 @@
-// Rule (2026-12-15, held back at Tobiloba's request): while the side panel is switched off, Active Jobs shows what it showed before the panel: a History button that opens a drop-down under the job, no panel, no
-// "No earlier record" tag, nothing beside the form, and nothing overflowing. Real rows, read-only.
+// Rule (2026-12-16, held back at Tobiloba's request): while the switch is off, Active Jobs shows no unit history at all: no History button, no drop-down, no side panel, no "No earlier record" tag,
+// and nothing overflowing, on a unit that does have earlier history. Real rows, read-only.
 const path = require('path'), env = require('../lib/env');
 const q = async (sql) => { const r = await (await fetch('https://api.supabase.com/v1/projects/' + env.supabaseRef + '/database/query', { method: 'POST', headers: { Authorization: 'Bearer ' + env.supabaseToken, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: sql }) })).json(); if (!Array.isArray(r)) throw new Error(JSON.stringify(r)); return r; };
 const file = path.resolve(process.argv[2] || path.join(__dirname, '../../apps/techflow/src/index.html'));
@@ -20,20 +20,16 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
       await renderActiveJobs(); await new Promise(r => setTimeout(r, 400));
       const c = document.querySelector('.job-card'), btn = c.querySelector('.job-hist-btn'), box = c.querySelector('.job-hist');
       const out = { flag: JOB_HISTORY_PANEL, tags: document.querySelectorAll('.jh-new').length, withHist: document.querySelectorAll('.with-hist').length, hasBtn: !!btn, hasBox: !!box };
-      btn.click(); await new Promise(r => setTimeout(r, 200));
-      const cs = getComputedStyle(box);
-      out.opened = box.classList.contains('open'); out.position = cs.position; out.panelBits = box.querySelectorAll('.jh-scroll,.jh-collapse,.jh-title').length; out.text = box.textContent.length; out.after = { withHist: document.querySelectorAll('.with-hist').length, padRight: getComputedStyle(c).paddingRight, over: document.documentElement.scrollWidth > innerWidth };
-      btn.click(); await new Promise(r => setTimeout(r, 100)); out.closed = !box.classList.contains('open') && box.innerHTML === '';
-      await renderActiveJobs(); out.redraw = document.querySelectorAll('.with-hist').length;
+      out.form = !!document.getElementById('ju-' + base.request_id); out.seen = jobHistorySeen('OP155002634', base.request_id); out.over = document.documentElement.scrollWidth > innerWidth;
+      await renderActiveJobs(); out.redraw = document.querySelectorAll('.with-hist, .job-hist-btn, .job-hist').length;
       return out;
     }, { jobs, users });
     await pg.close();
     ok(r.flag === false, width + 'px: the panel switch is off');
     ok(r.tags === 0 && r.withHist === 0, width + 'px: no "No earlier record" tag and no panel layout on any card');
-    ok(r.hasBtn && r.hasBox, width + 'px: the History button and its box are there');
-    ok(r.opened && r.position === 'static' && r.panelBits === 0 && r.text > 20, width + 'px: the button opens the old drop-down under the job (' + r.position + ', ' + r.text + ' characters)');
-    ok(r.after.withHist === 0 && r.after.padRight !== '390px' && r.after.padRight !== '320px' && !r.after.over, width + 'px: nothing is pushed to the side and nothing overflows');
-    ok(r.closed && r.redraw === 0, width + 'px: it closes again and a redraw adds no panel');
+    ok(r.form && r.seen, width + 'px: the job card drew, for a unit that has earlier history');
+    ok(!r.hasBtn && !r.hasBox, width + 'px: there is no History button and no history box');
+    ok(!r.over && r.redraw === 0, width + 'px: nothing overflows and a redraw brings none of it back');
   }
   await br.close();
   ok(writes.length === 0, 'nothing was written to the database ' + JSON.stringify(writes));
