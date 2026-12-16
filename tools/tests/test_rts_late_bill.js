@@ -12,11 +12,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   await pg.route(/supabase\.co/, r => { if (r.request().method() !== 'GET') sent++; r.abort(); });
   await pg.goto(require('url').pathToFileURL(file).href, { waitUntil: 'load' }); await pg.waitForTimeout(1200);
   const r = await pg.evaluate(async ({ jobs, users, lines }) => {
-    const toasts = [], writes = [], asked = []; let answer = true, result = [{ request_id: 'x' }];
+    const toasts = [], writes = [], asked = []; let answer = true, result = [{ request_id: 'x' }], dbRow = null, dbLine = null;
     window.toast = (m) => toasts.push(String(m)); window.confirm = (m) => { asked.push(String(m)); return answer; };
     window.logAudit = async () => {}; window.refreshServiceData = async () => {}; window.renderRtsBillTab = async () => {}; window.renderRtsInline = async () => {};
     sb.from = (t) => { const w = { table: t, filters: [] }; const c = {
-      select: () => c, limit: () => Promise.resolve({ data: [], error: null }),
+      select: () => c, limit: () => Promise.resolve({ data: [], error: null }), maybeSingle: () => Promise.resolve({ data: t === 'service_requests' ? dbRow : dbLine, error: null }),
       update: (p) => { w.patch = p; writes.push(w); return c; },
       eq: (k, v) => { w.filters.push(['eq', k, v]); return c; }, is: (k, v) => { w.filters.push(['is', k, v]); return c; },
       then: (res) => res({ data: result, error: null }) }; return c; };
@@ -29,6 +29,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const u = APP.data.service.find(x => x.request_id === 'SW-4929'), keep = Object.assign({}, u);
     // the unit as it was stuck, whatever has been done to it since
     Object.assign(u, { billing_hold: true, return_billed_at: '' });
+    dbRow = { status: 'shipped', billing_hold: true, return_billed_at: null, check_in_notes: 'RTS | Came from Katz Medical Group' }; dbLine = { work_done: 'REFURB' };
     out.late = rtsLateReturn(u);
     out.adminSees = rtsWaitingRows().some(x => x.request_id === u.request_id);
     out.note = rtsLateNoteHtml(u);
@@ -59,9 +60,28 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     // a record that already has its Return to Stock line never gets a second one
     const has = APP.data.service.find(x => rtsOriginLine(x));
     out.noSecond = has ? rtsLateLine(Object.assign({}, has, { return_billed_at: now })) : 'none found';
+    // the screen is old: it still shows the unit sitting in stock with no line, but a technician has taken it
+    const base = Object.assign({}, keep, { billing_hold: true, return_billed_at: '', status: 'TRT Stock', db_billing_status: '', bill_work_done: '' });
+    const click = async (row, line) => { Object.assign(u, base); dbRow = row; dbLine = line; result = [{ request_id: 'x' }]; writes.length = 0; await rtsBill('SW-4929'); return JSON.parse(JSON.stringify(writes)); };
+    const note = 'RTS | Came from Katz Medical Group';
+    out.staleTaken = await click({ status: 'in_progress', billing_hold: true, return_billed_at: null, check_in_notes: note }, null);
+    out.staleFinished = await click({ status: 'stocked', billing_hold: true, return_billed_at: null, check_in_notes: note }, { work_done: 'REPAIR' });
+    out.untouched = await click({ status: 'stocked', billing_hold: true, return_billed_at: null, check_in_notes: note }, null);
+    out.alreadyDone = await click({ status: 'shipped', billing_hold: false, return_billed_at: now, check_in_notes: note }, { work_done: 'REFURB' });
+    window.prompt = () => '';
+    out.noClinicCancel = await click({ status: 'shipped', billing_hold: true, return_billed_at: null, check_in_notes: 'RTS' }, { work_done: 'REFURB' });
+    window.prompt = () => 'Test Clinic';
+    out.noClinicTyped = await click({ status: 'shipped', billing_hold: true, return_billed_at: null, check_in_notes: 'RTS' }, { work_done: 'REFURB' });
     return out;
   }, { jobs, users, lines });
   await br.close();
+  const late1 = (x) => x.length === 1 && !!x[0].patch.return_billed_at;
+  ok(late1(r.staleTaken), 'old screen, a technician grabbed the unit a moment ago: the return is still billed as its own line');
+  ok(late1(r.staleFinished), "old screen, a technician already finished the unit: the return is still billed as its own line");
+  ok(r.untouched.length === 1 && !r.untouched[0].patch.return_billed_at && r.untouched[0].filters.some(f => f[1] === 'status' && f[2] === 'stocked'), 'a unit nobody touched bills the normal way, and only while it is still in stock');
+  ok(r.alreadyDone.length === 0, 'a return someone else already billed is not billed again');
+  ok(r.noClinicCancel.length === 0, 'no clinic name on the return: it asks, and bills nothing without one');
+  ok(late1(r.noClinicTyped) && r.noClinicTyped[0].patch.check_in_notes === 'RTS | Came from Test Clinic', 'no clinic name on the return: the typed clinic is saved with it');
   ok(r.late && r.adminSees, 'a return whose unit was taken, worked on and sent out is still on the list for an admin');
   ok(/Return not billed yet/.test(r.note), 'its row says the return is not billed yet and where the unit went');
   ok(r.deskOld === false, 'a return that was stuck before the fix is admin-only');

@@ -22622,7 +22622,7 @@ function rtsWaitingRows(billedIds) { const q = rtsSearchQ(); return (APP.data.se
 // 2026-12-16 (OP155S007749): a technician can take a returned unit before the return is billed, and the return must still be billable. A record has one billing line in the database, and by then it is (or will be) the technician's,
 // so this return is recorded on the record itself (return_billed_at and the counts) and the export prints it as its own line.
 function rtsLateReturn(r) {
-  if (!r || !historyIsLive(r) || !r.billing_hold || r.return_billed_at || !rtsCameFrom(r)) return false;
+  if (!r || !historyIsLive(r) || !r.billing_hold || r.return_billed_at) return false;
   if (String(r.bill_work_done || '').toUpperCase() === 'RETURN TO STOCK') return false;   // it already has its Return to Stock line
   return !!r.db_billing_status || r.status !== 'TRT Stock';
 }
@@ -22650,13 +22650,31 @@ async function rtsLateWarnings(r) {
   });
   return [...new Set(out)].slice(0, 6);
 }
+// What the database says at the moment of the click. The screen can be a minute old, and a technician may have taken or finished the unit in that minute; deciding from the screen would bring the bug back.
+async function rtsFreshState(r) {
+  try {
+    const a = await sb.from('service_requests').select('status,billing_hold,return_billed_at,check_in_notes').eq('request_id', r.request_id).maybeSingle();
+    const b = await sb.from('billing_entries').select('work_done').eq('request_id', r.request_id).maybeSingle();
+    if (a.error || b.error || !a.data) return null;
+    return Object.assign({}, r, { status: STATUS_FROM_DB[a.data.status] || a.data.status, billing_hold: !!a.data.billing_hold, return_billed_at: a.data.return_billed_at || '',
+      check_in_notes: escapeHtml(a.data.check_in_notes), _rawNotes: a.data.check_in_notes || '', db_billing_status: b.data ? 'READY' : '', bill_work_done: b.data ? (b.data.work_done || '') : '' });
+  } catch (e) { return null; }
+}
 async function rtsBillLate(r, link, actual, reported) {
   if (rtsLateLocked(r)) { toast('This return was waiting before the fix, so an admin has to decide whether it is billed.', 7000); return; }
+  let notes = null;
+  if (!rtsCameFrom(r)) {
+    const name = String(prompt('Which clinic did this unit come back from? The export line needs it.') || '').replace(/[|]/g, ' ').trim();
+    if (!name) { toast('Nothing was billed. Type the clinic name to bill this return.', 6000); return; }
+    notes = (r._rawNotes ? r._rawNotes + ' | ' : '') + 'Came from ' + name;
+    r = Object.assign({}, r, { check_in_notes: escapeHtml(notes) });
+  }
   const id = r.request_id, sn = r.app_sn || id, from = plainText(rtsCameFrom(r)), warn = await rtsLateWarnings(r);
   if (!confirm('Bill the return of ' + sn + ' from ' + from + '?\n\nThis unit has been worked on or sent out since it came back. This adds one Return to Stock line under ' + from + ' to today\'s export. The technician\'s line is not changed.\n\n'
     + (link ? 'The provider sheet link is attached.' : 'There is no provider sheet link.') + '\nActual shock count: ' + actual + '.' + (reported ? '\nReported shock count: ' + reported + '.' : '')
     + (warn.length ? '\n\nCHECK FIRST. This may already be billed:\n- ' + warn.join('\n- ') : ''))) return;
   const patch = { billing_hold: false, return_billed_at: new Date().toISOString(), return_billed_by: APP.session.user_id, return_actual_shock: actual, return_reported_shock: reported || null, return_form_link: link || null };
+  if (notes) patch.check_in_notes = notes;
   const { data, error } = await sb.from('service_requests').update(patch).eq('request_id', id).eq('billing_hold', true).is('return_billed_at', null).eq('voided', false).select('request_id');
   if (error) { toast(friendlyError(error, 'Could not bill it')); return; }
   if (!data || !data.length) { toast('Already billed or changed by someone else.'); await refreshServiceData(); renderRtsBillTab(); await renderRtsInline(); return; }
@@ -22837,13 +22855,16 @@ async function rtsBill(id, inputId, shockId, reportedId) {
   const actual = rtsShockValue(id, shockId), reported = rtsReportedValue(id, reportedId);
   // The actual shock count is required to bill a returned unit (Isaac 2026-11-02: "one of the most important parts"); the reported one is optional.
   if (!actual) { toast('Enter the actual shock count first. It is needed to bill a returned unit.'); const box = document.getElementById(shockId || ('rtsh-' + id)); if (box && box.focus) box.focus(); return; }
-  if (rtsLateReturn(r)) return rtsBillLate(r, link, actual, reported);
+  const fresh = await rtsFreshState(r);
+  if (!fresh) { toast('Could not check this unit just now. Nothing was billed. Try again.', 7000); return; }
+  if (!fresh.billing_hold || fresh.return_billed_at) { toast('Already billed or changed by someone else.'); await refreshServiceData(); renderRtsBillTab(); await renderRtsInline(); return; }
+  if (rtsLateReturn(fresh)) return rtsBillLate(fresh, link, actual, reported);
   // Always ask before billing (Isaac 2026-11-02: the blue button prompts "either there is a provider link or not"). The question says what is and is not there.
   if (!confirm('Bill ' + (r.app_sn || id) + ' now?\n\n' + (link ? 'The provider sheet link is attached.' : 'There is no provider sheet link.') + '\nActual shock count: ' + actual + '.' + (reported ? '\nReported shock count: ' + reported + '.' : '') + (link ? '' : '\n\nBill it without a provider sheet?'))) return;
   const patch = { billing_hold: false, actual_shock_count: actual }; if (link) patch.provider_form_link = link; if (reported) patch.customer_reported_shock = reported;
-  const { data, error } = await sb.from('service_requests').update(patch).eq('request_id', id).eq('billing_hold', true).eq('voided', false).select('request_id');
+  const { data, error } = await sb.from('service_requests').update(patch).eq('request_id', id).eq('billing_hold', true).eq('status', 'stocked').eq('voided', false).select('request_id');
   if (error) { toast(friendlyError(error, 'Could not bill it')); return; }
-  if (!data || !data.length) { toast('Already billed or changed by someone else.'); await refreshServiceData(); renderRtsBillTab(); await renderRtsInline(); return; }
+  if (!data || !data.length) { toast('This unit was just taken or changed by someone else. Nothing was billed. Press the button again.', 7000); await refreshServiceData(); renderRtsBillTab(); await renderRtsInline(); return; }
   const { data: line } = await sb.from('billing_entries').select('request_id').eq('request_id', id).limit(1);
   await logAudit('work', 'Returned to stock and billed', (link ? 'Provider sheet attached' : 'Billed WITHOUT a provider sheet (confirmed)') + ' \u00b7 actual shock count ' + actual + (reported ? ' \u00b7 reported shock count ' + reported : ''), id, r.app_sn || '', APP.session.name);
   toast(line && line.length ? (r.app_sn || id) + ' billed' : 'Released, but no billing line appeared. Tell the developer.');
