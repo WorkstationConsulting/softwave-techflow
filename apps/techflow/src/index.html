@@ -7713,6 +7713,7 @@ function mapServiceRow(r, qc) {
     // unit's own service job (migration 65), not a fuzzy serial match.
     outgoing_service_job_id: r.outgoing_service_job_id||'',
     billing_hold: !!r.billing_hold,
+    return_billed_at: r.return_billed_at||'', return_actual_shock: escapeHtml(r.return_actual_shock), return_reported_shock: escapeHtml(r.return_reported_shock), return_form_link: escapeHtml(r.return_form_link),
     provider_form_link: escapeHtml(r.provider_form_link), shipping_address: escapeHtml(r.shipping_address),
     qc_room: qc.room||'', qc_final: qc.final||'', qc_final_ever_failed: !!qc.final_ever_failed,
     qc_final_failed_today: !!qc.final_failed_today,
@@ -9083,6 +9084,7 @@ async function demoApi(action, p) {
         await refreshServiceData();
         return D.service.find(r=>r.request_id===p.request_id);
       }
+      if (claimed[0].billing_hold) toast('Heads up: the return of this unit has not been billed yet. You can work on it. It stays on the Return to Stock list until it is billed.', 9000);
       sb.from('audit_log').insert({actor:APP.session.user_id, role_at_time:APP.session.role, category:'work', // fire-and-forget, see check_in
         action:'Claimed from TRT Stock', detail: renamed ? ('Name was "' + wasClinic + '", set to TRT Stock') : null,
         request_id:p.request_id, entity_type:'service_request'}).then(()=>{});
@@ -22615,7 +22617,53 @@ function rtsCameFrom(r) { const m = /Came from ([^|]+)/.exec((r && (r.check_in_n
 // Isaac 2026-11-10: a quick search on the Return to Stock tab. Matches the serial, the clinic it came from, and the replacement serial, in the waiting list, the history and Awaiting Original Return.
 function rtsSearchQ() { return (document.getElementById('rtsSearch')?.value || '').trim().toLowerCase(); }
 function rtsMatchesSearch(r, q) { if (!q) return true; q = String(q).toLowerCase().replace(/&amp;/g, '&'); return [r && r.app_sn, r && r.replacement_sn, r && r.clinic, rtsCameFrom(r)].some(v => String(v || '').toLowerCase().replace(/&amp;/g, '&').includes(q)); }
-function rtsWaitingRows(billedIds) { const q = rtsSearchQ(); return (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock' && rtsMatchesSearch(r, q)); }
+function rtsIsWaiting(r) { return !!r && historyIsLive(r) && r.billing_hold && !r.return_billed_at && (r.status === 'TRT Stock' || (rtsLateReturn(r) && !rtsLateLocked(r))); }
+function rtsWaitingRows(billedIds) { const q = rtsSearchQ(); return (APP.data.service || []).filter(r => rtsIsWaiting(r) && rtsMatchesSearch(r, q)); }
+// 2026-12-16 (OP155S007749): a technician can take a returned unit before the return is billed, and the return must still be billable. A record has one billing line in the database, and by then it is (or will be) the technician's,
+// so this return is recorded on the record itself (return_billed_at and the counts) and the export prints it as its own line.
+function rtsLateReturn(r) {
+  if (!r || !historyIsLive(r) || !r.billing_hold || r.return_billed_at || !rtsCameFrom(r)) return false;
+  if (String(r.bill_work_done || '').toUpperCase() === 'RETURN TO STOCK') return false;   // it already has its Return to Stock line
+  return !!r.db_billing_status || r.status !== 'TRT Stock';
+}
+// Returns that were already stuck when this was fixed may have been settled another way, so only an admin can bill those.
+const RTS_LATE_ADMIN_ONLY_BEFORE = '2026-12-16';
+function rtsLateLocked(r) { return String(nyDateFromTs(r.checked_in_at) || r.date || '') < RTS_LATE_ADMIN_ONLY_BEFORE && !(APP.session && APP.session.role === 'admin'); }
+function rtsLateNoteHtml(r) {
+  if (!rtsLateReturn(r)) return '';
+  const where = r.status === 'Shipped' ? 'it has been sent out' + (clinicIsTrtStock(r.clinic || '') ? '' : ' to ' + r.clinic) : r.status === 'TRT Stock' ? 'it was worked on and is back in stock' : 'a technician has it now';
+  return '<div class="rts-late" style="font-size:10.5px;color:var(--warn,#a16207);margin-top:3px;font-weight:600">Return not billed yet: ' + where + '</div>';
+}
+function rtsNameKey(v) { return plainText(String(v || '')).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+async function rtsLateWarnings(r) {
+  const out = [], from = rtsNameKey(rtsCameFrom(r)), sn = String(r.app_sn || '').trim().toUpperCase();
+  let rep = '';
+  try { const { data } = await sb.from('clinic_replaced_stock').select('replaced_by_serial').eq('request_id', r.request_id).limit(1); rep = String((data && data[0] && data[0].replaced_by_serial) || '').trim().toUpperCase(); } catch (e) {}
+  if (rep === 'N/A') rep = '';
+  const since = new Date(Date.parse(r.checked_in_at || r.date) - 75 * 864e5).toISOString().slice(0, 10);
+  (APP.data.service || []).forEach(x => {
+    if (!x || x.request_id === r.request_id || !historyIsLive(x) || !x.db_billing_status || billingCancelled(x) || String(x.billed_date || '') < since) return;
+    const who = rtsNameKey(x.bill_clinic); if (!from || !who || !(who === from || who.includes(from) || from.includes(who))) return;
+    const serials = [x.app_sn, x.replacement_sn].map(v => String(v || '').trim().toUpperCase());
+    if (rep && serials.includes(rep)) out.push(plainText(x.bill_clinic) + ' was billed on ' + usDateText(x.billed_date) + ' for the replacement ' + rep);
+    else if (sn && serials.includes(sn)) out.push(plainText(x.bill_clinic) + ' was billed on ' + usDateText(x.billed_date) + ' on another record for this same unit (' + (x.bill_work_done || 'no work type') + ')');
+  });
+  return [...new Set(out)].slice(0, 6);
+}
+async function rtsBillLate(r, link, actual, reported) {
+  if (rtsLateLocked(r)) { toast('This return was waiting before the fix, so an admin has to decide whether it is billed.', 7000); return; }
+  const id = r.request_id, sn = r.app_sn || id, from = plainText(rtsCameFrom(r)), warn = await rtsLateWarnings(r);
+  if (!confirm('Bill the return of ' + sn + ' from ' + from + '?\n\nThis unit has been worked on or sent out since it came back. This adds one Return to Stock line under ' + from + ' to today\'s export. The technician\'s line is not changed.\n\n'
+    + (link ? 'The provider sheet link is attached.' : 'There is no provider sheet link.') + '\nActual shock count: ' + actual + '.' + (reported ? '\nReported shock count: ' + reported + '.' : '')
+    + (warn.length ? '\n\nCHECK FIRST. This may already be billed:\n- ' + warn.join('\n- ') : ''))) return;
+  const patch = { billing_hold: false, return_billed_at: new Date().toISOString(), return_billed_by: APP.session.user_id, return_actual_shock: actual, return_reported_shock: reported || null, return_form_link: link || null };
+  const { data, error } = await sb.from('service_requests').update(patch).eq('request_id', id).eq('billing_hold', true).is('return_billed_at', null).eq('voided', false).select('request_id');
+  if (error) { toast(friendlyError(error, 'Could not bill it')); return; }
+  if (!data || !data.length) { toast('Already billed or changed by someone else.'); await refreshServiceData(); renderRtsBillTab(); await renderRtsInline(); return; }
+  await logAudit('work', 'Returned to stock and billed', (link ? 'Provider sheet attached' : 'Billed WITHOUT a provider sheet (confirmed)') + ' \u00b7 actual shock count ' + actual + (reported ? ' \u00b7 reported shock count ' + reported : '') + ' \u00b7 billed after the unit had been taken out of stock', id, r.app_sn || '', APP.session.name);
+  toast(sn + ' billed. It is on today\'s export under ' + from + '.');
+  await refreshServiceData(); renderRtsBillTab(); await renderRtsInline();
+}
 // Isaac 2026-11-04: Taylor could not add the provider link to a unit that already had a billing line (Point Performance 7819: still on hold, billed with no link or shock count). A held unit now stays in this list
 // even when a billing line exists, so the link and the shock count can still be added; the row says the line already exists.
 // Every unit returned to TRT Stock, newest first, with where it stands (Isaac 2026-11-02: "RTS service history"). Click a row for the full popup.
@@ -22628,7 +22676,7 @@ function rtsReplText(rpRow) {
 // "Bill later" hides the unit from this section for the rest of the session; it stays in My Work, Return to Stock.
 var rtsInlineDismissed = new Set(), rtsInlineDate = '', rtsInlineShowHidden = false;
 async function rtsHeldInfo() {
-  const held = (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock');
+  const held = (APP.data.service || []).filter(rtsIsWaiting);
   const ids = held.map(r => r.request_id), billed = new Set(), repl = {};
   if (ids.length) {
     try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id').in('request_id', sl), ids); (data || []).forEach(b => billed.add(b.request_id)); } catch (e) {}
@@ -22658,7 +22706,7 @@ async function renderRtsInline(focusId) {
       + (show.length ? show.slice(0, 5).map(r => {
         const id = r.request_id, inp = 'rtsi' + k + '-' + id, shk = 'rtss' + k + '-' + id, rep = 'rtsq' + k + '-' + id;
         return '<div id="rtsrow' + k + '-' + escapeHtml(id) + '" style="padding:12px 16px;border-top:1px solid var(--border)">'
-          + '<div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:8px">' + cell('Serial', '<span class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</span>') + cell('Clinic name', rtsCameFrom(r) || '<span style="color:var(--muted)">no clinic typed</span>')
+          + '<div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:8px">' + cell('Serial', '<span class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</span>' + rtsLateNoteHtml(r)) + cell('Clinic name', rtsCameFrom(r) || '<span style="color:var(--muted)">no clinic typed</span>')
           + cell('Doctor', r.doctor || '<span style="color:var(--muted)">\u2014</span>') + cell('Checked in', escapeHtml(r.date || '')) + cell('Replacement', rtsReplText(repl[id])) + '</div>'
           + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">'
           + field('Reported shock count (optional)', '<input class="fi" id="' + rep + '" value="' + (r.shock_reported || '') + '" placeholder="what the clinic said" inputmode="numeric" autocomplete="off" style="width:160px">')
@@ -22729,7 +22777,7 @@ async function renderRtsHistory() {
   const histHtml = rows.length ? rows.map(r => {
     const from = (r._fromClinic ? escapeHtml(r._fromClinic) : '') || rtsCameFrom(r) || (returnedFromInfo(r) || {}).clinic || '';
     const rpRow = (replacedStockRows || []).find(x => x.request_id === r.request_id), replCell = rpRow ? escapeHtml(rpRow.replaced_by_serial || 'N/A') + (rpRow.replaced_clinic ? ' <span style="color:var(--muted)">(' + escapeHtml(rpRow.replaced_clinic) + ')</span>' : '') : '<span style="color:var(--faint)">—</span>';
-    const state = (billed.has(r.request_id) ? 'Billed' + (billedOn[r.request_id] ? ' on ' + billedOn[r.request_id] : '') : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed'));
+    const state = r.return_billed_at ? 'Billed on ' + nyDateFromTs(r.return_billed_at) : rtsLateReturn(r) ? 'Return not billed yet' : (billed.has(r.request_id) ? 'Billed' + (billedOn[r.request_id] ? ' on ' + billedOn[r.request_id] : '') : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed'));
     return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td>' + state + '</td><td>' + replCell + '</td><td onclick="event.stopPropagation()">' + rtsHistLinkCell(r) + '</td></tr>';
   }).join('') : '<tr><td colspan="6" class="empty-state compact">No units have been returned to stock yet</td></tr>';
   if (body) body.innerHTML = histHtml; if (body2) body2.innerHTML = histHtml;
@@ -22738,7 +22786,7 @@ async function renderRtsBillTab() {
   renderRtsHistory();
   const body = document.getElementById('rtsBillBody'); if (!body) return;
   const countEl = document.getElementById('rtsBillCount'), tabCount = document.getElementById('rtsBillTabCount');
-  const held = (APP.data.service || []).filter(r => r && historyIsLive(r) && r.billing_hold && r.status === 'TRT Stock');
+  const held = (APP.data.service || []).filter(rtsIsWaiting);
   const ids = held.map(r => r.request_id), billed = new Set(), repl = {};
   if (ids.length) {
     try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id').in('request_id', sl), ids); (data || []).forEach(b => billed.add(b.request_id)); } catch (e) {}
@@ -22750,7 +22798,7 @@ async function renderRtsBillTab() {
   body.innerHTML = rows.map(r => {
     const id = r.request_id, from = rtsCameFrom(r), rpRow = repl[id], rp = rpRow ? rpRow.replaced_by_serial : undefined;
     const replText = rtsReplText(rpRow);
-    return '<tr><td><a href="#" class="mono" onclick="showWorkDoneDetails(\'' + jsAttr(id) + '\');return false">' + escapeHtml(r.app_sn || 'No serial') + '</a>' + (billed.has(id) ? '<div style="font-size:10.5px;color:var(--muted)">billing line already exists</div>' : '') + '</td>'
+    return '<tr><td><a href="#" class="mono" onclick="showWorkDoneDetails(\'' + jsAttr(id) + '\');return false">' + escapeHtml(r.app_sn || 'No serial') + '</a>' + (rtsLateNoteHtml(r) || (billed.has(id) ? '<div style="font-size:10.5px;color:var(--muted)">billing line already exists</div>' : '')) + '</td>'
       + '<td>' + (from ||'<span style="color:var(--muted)">no clinic typed</span>') + '</td>'
       + '<td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td>'
       + '<td>' + replText + '</td>'
@@ -22789,6 +22837,7 @@ async function rtsBill(id, inputId, shockId, reportedId) {
   const actual = rtsShockValue(id, shockId), reported = rtsReportedValue(id, reportedId);
   // The actual shock count is required to bill a returned unit (Isaac 2026-11-02: "one of the most important parts"); the reported one is optional.
   if (!actual) { toast('Enter the actual shock count first. It is needed to bill a returned unit.'); const box = document.getElementById(shockId || ('rtsh-' + id)); if (box && box.focus) box.focus(); return; }
+  if (rtsLateReturn(r)) return rtsBillLate(r, link, actual, reported);
   // Always ask before billing (Isaac 2026-11-02: the blue button prompts "either there is a provider link or not"). The question says what is and is not there.
   if (!confirm('Bill ' + (r.app_sn || id) + ' now?\n\n' + (link ? 'The provider sheet link is attached.' : 'There is no provider sheet link.') + '\nActual shock count: ' + actual + '.' + (reported ? '\nReported shock count: ' + reported + '.' : '') + (link ? '' : '\n\nBill it without a provider sheet?'))) return;
   const patch = { billing_hold: false, actual_shock_count: actual }; if (link) patch.provider_form_link = link; if (reported) patch.customer_reported_shock = reported;
@@ -25074,9 +25123,9 @@ function renderBillingTable() {
   // billing_entries record, regardless of how it got created, so it
   // catches exactly the cases the two legacy conditions miss without
   // changing what already showed up.
-  const rows = APP.data.service.filter(r => (r.qc_final==='pass'||r.status==='Shipped'||billingLineReady(r)) && !isMtsReturnRecord(r));
+  const rows = APP.data.service.filter(r => (r.qc_final==='pass'||r.status==='Shipped'||billingLineReady(r)||r.return_billed_at) && !isMtsReturnRecord(r));
   const filtered = q ? rows.filter(r => [r.swid,r.clinic,r.app_sn,r.technician,r.request_id,r.service_display_id].some(v => (v||'').toLowerCase().includes(q))) : rows;
-  const rtsLines = new Map(); filtered.slice(0, 100).forEach(r => { try { const l = rtsOriginLine(r); if (l) rtsLines.set(r.request_id, l); } catch (e) {} });
+  const rtsLines = new Map(); filtered.slice(0, 100).forEach(r => { try { const l = rtsOriginLine(r) || rtsLateLine(r); if (l) rtsLines.set(r.request_id, l); } catch (e) {} });
   document.getElementById('billingCount').textContent = filtered.length + ' records' + (rtsLines.size ? ' + ' + rtsLines.size + ' Return to Stock lines' : '');
   // A stock unit that went out as a clinic's replacement is billed as TRT Stock work; say so here the same way Client History does.
   const billAll = APP.data.service || [], billIx = historyIndex(billAll);
@@ -29533,7 +29582,15 @@ function rtsOriginLine(r, allowNoOrigin) {
   const row = accountingRowFields(rr);
   return allowNoOrigin || billOrigin || row.clinic === origin || row.clinic === rtsCheckInOrigin(rr) ? row : null;
 }
+// A return billed after the unit had been taken out of stock (rtsBillLate). Its own line, dated the day it was billed. Never printed beside an existing Return to Stock line for the same record.
+function rtsLateLine(r) {
+  if (!r || !r.return_billed_at || !historyIsLive(r) || !rtsCameFrom(r) || rtsOriginLine(r)) return null;
+  const day = nyDateFromTs(r.return_billed_at);
+  const rr = Object.assign({}, r, { clinic: 'TRT Stock', doctor: '', swid: 0, work_done: 'RETURN TO STOCK', work_performed: null, outcome: null, shipment_context: null, technician: '', shock_reported: r.return_reported_shock || '', shock_actual: r.return_actual_shock || '', provider_form_link: r.return_form_link || r.provider_form_link, shock_outgoing: '', tracking: '', shipped_date: '', cartridges_sent: '', cartridges_received: '', parts_replaced: '', replacement_sn: '', destination_clinic_name: '', destination_swid: '', destination_doctor: '', outgoing_service_job_id: '', tech_notes: '', status: 'TRT Stock', qc_final: '', db_billing_status: 'READY', billing_type: 'TRT_STOCK_SERVICE', bill_voided: false, bill_voided_at: '', bill_clinic: 'TRT Stock', bill_work_done: 'RETURN TO STOCK', work_completed_at: r.return_billed_at, billed_date: day, date: day });
+  const row = accountingRowFields(rr); row.date = day; return row;
+}
 function getAccountingRows(from, to, basis) {
+  const late = APP.data.service.map(rtsLateLine).filter(l => l && (!from || l.date >= from) && (!to || l.date <= to));
   const dateOf = basis === 'qc'
     ? r => r.billed_date || ''
     : r => nyDateFromTs(r.work_completed_at) || r.date;
@@ -29548,7 +29605,7 @@ function getAccountingRows(from, to, basis) {
       const row = accountingRowFields(r);
       if (basis === 'qc' && r.billed_date) row.date = r.billed_date;
       return rts ? [rts, row] : [row];
-    });
+    }).concat(late);
 }
 
 // Isaac 2026-11-05 call: one click for the end-of-day file, with the settings that were agreed (Final QC Pass, Ready only), so nobody has to pick them.
