@@ -18494,6 +18494,7 @@ async function renderActiveJobs() {
           <div class="wip-field">
             <div class="wip-label">Provider Form Link</div>
             <input class="wip-val" id="jpl-${r.request_id}" placeholder="Paste the provider form URL..." value="${r.provider_form_link||''}">
+            ${/^https?:\/\/\S+$/i.test(exportCellText(r.provider_form_link || r.return_form_link || '')) ? `<a class="tracking-link jpl-open" href="${r.provider_form_link || r.return_form_link}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:5px;font-size:12px">Open sheet</a>` : ''}
           </div>
         </div>
         <div class="inline-actions">
@@ -22617,7 +22618,7 @@ function rtsCameFrom(r) { const m = /Came from ([^|]+)/.exec((r && (r.check_in_n
 // Isaac 2026-11-10: a quick search on the Return to Stock tab. Matches the serial, the clinic it came from, and the replacement serial, in the waiting list, the history and Awaiting Original Return.
 function rtsSearchQ() { return (document.getElementById('rtsSearch')?.value || '').trim().toLowerCase(); }
 function rtsMatchesSearch(r, q) { if (!q) return true; q = String(q).toLowerCase().replace(/&amp;/g, '&'); return [r && r.app_sn, r && r.replacement_sn, r && r.clinic, rtsCameFrom(r)].some(v => String(v || '').toLowerCase().replace(/&amp;/g, '&').includes(q)); }
-function rtsIsWaiting(r) { return !!r && historyIsLive(r) && r.billing_hold && !r.return_billed_at && (r.status === 'TRT Stock' || (rtsLateReturn(r) && !rtsLateLocked(r))); }
+function rtsIsWaiting(r) { return !!r && historyIsLive(r) && r.billing_hold && !r.return_billed_at && (r.status === 'TRT Stock' || rtsLateReturn(r)); }
 function rtsWaitingRows(billedIds) { const q = rtsSearchQ(); return (APP.data.service || []).filter(r => rtsIsWaiting(r) && rtsMatchesSearch(r, q)); }
 // 2026-12-16 (OP155S007749): a technician can take a returned unit before the return is billed, and the return must still be billable. A record has one billing line in the database, and by then it is (or will be) the technician's,
 // so this return is recorded on the record itself (return_billed_at and the counts) and the export prints it as its own line.
@@ -22626,9 +22627,6 @@ function rtsLateReturn(r) {
   if (String(r.bill_work_done || '').toUpperCase() === 'RETURN TO STOCK') return false;   // it already has its Return to Stock line
   return !!r.db_billing_status || r.status !== 'TRT Stock';
 }
-// Returns that were already stuck when this was fixed may have been settled another way, so only an admin can bill those.
-const RTS_LATE_ADMIN_ONLY_BEFORE = '2026-12-16';
-function rtsLateLocked(r) { return String(nyDateFromTs(r.checked_in_at) || r.date || '') < RTS_LATE_ADMIN_ONLY_BEFORE && !(APP.session && APP.session.role === 'admin'); }
 function rtsLateNoteHtml(r) {
   if (!rtsLateReturn(r)) return '';
   const where = r.status === 'Shipped' ? 'it has been sent out' + (clinicIsTrtStock(r.clinic || '') ? '' : ' to ' + r.clinic) : r.status === 'TRT Stock' ? 'it was worked on and is back in stock' : 'a technician has it now';
@@ -22661,7 +22659,6 @@ async function rtsFreshState(r) {
   } catch (e) { return null; }
 }
 async function rtsBillLate(r, link, actual, reported) {
-  if (rtsLateLocked(r)) { toast('This return was waiting before the fix, so an admin has to decide whether it is billed.', 7000); return; }
   let notes = null;
   if (!rtsCameFrom(r)) {
     const name = String(prompt('Which clinic did this unit come back from? The export line needs it.') || '').replace(/[|]/g, ' ').trim();
@@ -29394,7 +29391,7 @@ function stockServiceOutcome(r, outcomeLabel) {
   // Isaac 2026-11-20: a stock service line says only TRT Stock (not "sent out to <clinic>", confirmed or not).
   return 'TRT Stock';
 }
-// Isaac 2026-12-16: the provider sheet belongs to the Return to Stock line. When a technician has since worked a returned unit, their TRT Stock line does not print the link again.
+// Isaac 2026-12-16: the provider sheet belongs to the Return to Stock line. When a technician has since worked a returned unit, their TRT Stock line prints neither the link nor the doctor. The technician still sees the sheet on the job (Open sheet).
 function rtsTechLineOfReturn(r) {
   if (!r || String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK') return false;
   if (!(r.billing_type === 'TRT_STOCK_SERVICE' || (!r.db_billing_status && clinicIsTrtStock(r.clinic)))) return false;
@@ -29475,7 +29472,7 @@ function accountingRowFields(r) {
     technician: String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK' ? '' : r.technician,
     // A TRT Stock service line is billed to TRT Stock ($0). When the unit's record carries a clinic name only because the unit was later sent out to that clinic, the export says TRT Stock, not the clinic (Amanda 2026-11-12: "should this be the clinic or TRT Stock?"). Wording only: the billing line, its amount and its date do not change.
     clinic: returnedUnitBillClinic(r) || rtsCheckInOrigin(r) || (stockUsedForClinic(r) ? 'TRT Stock' : r.clinic),
-    doctor: stockUsedForClinic(r) ? '' : r.doctor,   // a stock line has no doctor: not the RTS/TRT Owned tag, and not the doctor of the clinic the unit later went to
+    doctor: (stockUsedForClinic(r) || rtsTechLineOfReturn(r)) ? '' : r.doctor,   // a stock line has no doctor: not the RTS/TRT Owned tag, and not the doctor of the clinic the unit later went to
     swid: (returnedUnitBillClinic(r) && r.bill_swid) ? r.bill_swid : (stockUsedForClinic(r) ? 0 : (r.swid || '')),
     app_type: r.app_type,
     app_sn: r.app_sn,
@@ -29613,7 +29610,7 @@ function rtsOriginLine(r, allowNoOrigin) {
 function rtsLateLine(r) {
   if (!r || !r.return_billed_at || !historyIsLive(r) || !rtsCameFrom(r) || rtsOriginLine(r)) return null;
   const day = nyDateFromTs(r.return_billed_at);
-  const rr = Object.assign({}, r, { clinic: 'TRT Stock', doctor: '', swid: 0, work_done: 'RETURN TO STOCK', work_performed: null, outcome: null, shipment_context: null, technician: '', shock_reported: r.return_reported_shock || '', shock_actual: r.return_actual_shock || '', provider_form_link: r.return_form_link || r.provider_form_link, shock_outgoing: '', tracking: '', shipped_date: '', cartridges_sent: '', cartridges_received: '', parts_replaced: '', replacement_sn: '', destination_clinic_name: '', destination_swid: '', destination_doctor: '', outgoing_service_job_id: '', tech_notes: '', status: 'TRT Stock', qc_final: '', db_billing_status: 'READY', billing_type: 'TRT_STOCK_SERVICE', bill_voided: false, bill_voided_at: '', bill_clinic: 'TRT Stock', bill_work_done: 'RETURN TO STOCK', work_completed_at: r.return_billed_at, billed_date: day, date: day });
+  const rr = Object.assign({}, r, { clinic: 'TRT Stock', doctor: clinicIsTrtStock(r.clinic) ? r.doctor : '', swid: 0, work_done: 'RETURN TO STOCK', work_performed: null, outcome: null, shipment_context: null, technician: '', shock_reported: r.return_reported_shock || '', shock_actual: r.return_actual_shock || '', provider_form_link: r.return_form_link || r.provider_form_link, shock_outgoing: '', tracking: '', shipped_date: '', cartridges_sent: '', cartridges_received: '', parts_replaced: '', replacement_sn: '', destination_clinic_name: '', destination_swid: '', destination_doctor: '', outgoing_service_job_id: '', tech_notes: '', status: 'TRT Stock', qc_final: '', db_billing_status: 'READY', billing_type: 'TRT_STOCK_SERVICE', bill_voided: false, bill_voided_at: '', bill_clinic: 'TRT Stock', bill_work_done: 'RETURN TO STOCK', work_completed_at: r.return_billed_at, billed_date: day, date: day });
   const row = accountingRowFields(rr); row.date = day; return row;
 }
 function getAccountingRows(from, to, basis) {

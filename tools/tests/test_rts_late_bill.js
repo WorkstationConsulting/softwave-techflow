@@ -54,6 +54,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     const mine = after.filter(x => x.app_sn === u.app_sn);
     out.returnLink = mine.filter(x => x.work_done === 'RETURN TO STOCK' && x.date === day).map(x => x.backup_sheets);
     out.techLink = accountingRowFields(u).backup_sheets; out.formOnRecord = !!u.provider_form_link;
+    out.techDoctor = accountingRowFields(Object.assign({}, u, { doctor: 'Dr Example' })).doctor;
+    out.plainDoctor = accountingRowFields(Object.assign({}, u, { doctor: 'Dr Example', clinic: 'TRT Stock', check_in_notes: '', tech_notes: '', bill_work_done: 'REFURB', bill_clinic: 'TRT Stock' })).doctor;
+    out.openSheet = /jpl-open/.test(renderActiveJobs.toString()) && /Open sheet/.test(renderActiveJobs.toString());
     out.plainLink = accountingRowFields(Object.assign({}, u, { check_in_notes: '', tech_notes: '', bill_work_done: 'REFURB', provider_form_link: 'https://example.com/own' })).backup_sheets;
     out.gone = !rtsWaitingRows().some(x => x.request_id === u.request_id);
     u.status = 'Voided'; out.voided = rtsLateLine(u); u.status = keep.status;
@@ -84,7 +87,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(late1(r.noClinicTyped) && r.noClinicTyped[0].patch.check_in_notes === 'RTS | Came from Test Clinic', 'no clinic name on the return: the typed clinic is saved with it');
   ok(r.late && r.adminSees, 'a return whose unit was taken, worked on and sent out is still on the list for an admin');
   ok(/Return not billed yet/.test(r.note), 'its row says the return is not billed yet and where the unit went');
-  ok(r.deskOld === false, 'a return that was stuck before the fix is admin-only');
+  ok(r.deskOld === true, 'a return that was stuck before the fix is on the check-in desk list too, so it can be gone back and billed');
   ok(r.deskNew === true, 'a new return taken by a technician stays on the check-in desk list');
   ok(r.noWrites === 0, 'saying no to the confirmation writes nothing');
   ok(/adds one Return to Stock line under Katz Medical Group/.test(r.question), 'the confirmation names the clinic and says what will happen');
@@ -102,6 +105,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(r.today === 1 && r.otherDay === 0, "it is in today's export and not in another day's");
   ok(JSON.stringify(r.returnLink) === JSON.stringify(['https://example.com/form']), 'the provider link is on the Return to Stock line');
   ok(r.formOnRecord && r.techLink === '', "the technician's line for a returned unit does not print the provider link");
+  ok(r.techDoctor === '', "the technician's line for a returned unit does not print the doctor");
+  ok(r.plainDoctor === 'Dr Example', 'a stock job that was never a return keeps its doctor');
+  ok(r.openSheet, 'the technician has an Open sheet link on the active job');
   ok(r.plainLink === 'https://example.com/own', 'a stock job that was never a return keeps its own link');
   ok(r.gone, 'once billed it leaves the waiting list');
   ok(r.voided === null, 'a voided record prints no return line');
