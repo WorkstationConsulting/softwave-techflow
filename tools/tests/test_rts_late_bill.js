@@ -50,6 +50,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     out.added = left.map(x => JSON.parse(x)); out.nBefore = before.length; out.nAfter = after.length;
     out.day = day; out.today = getAccountingRows(day, day, 'qc').filter(x => x.app_sn === u.app_sn && x.work_done === 'RETURN TO STOCK').length;
     out.otherDay = getAccountingRows('2026-11-01', '2026-11-02', 'qc').filter(x => x.app_sn === u.app_sn && x.work_done === 'RETURN TO STOCK').length;
+    const mine = after.filter(x => x.app_sn === u.app_sn);
+    out.returnLink = mine.filter(x => x.work_done === 'RETURN TO STOCK' && x.date === day).map(x => x.backup_sheets);
+    out.techLink = accountingRowFields(u).backup_sheets; out.formOnRecord = !!u.provider_form_link;
+    out.plainLink = accountingRowFields(Object.assign({}, u, { check_in_notes: '', tech_notes: '', bill_work_done: 'REFURB', provider_form_link: 'https://example.com/own' })).backup_sheets;
     out.gone = !rtsWaitingRows().some(x => x.request_id === u.request_id);
     u.status = 'Voided'; out.voided = rtsLateLine(u); u.status = keep.status;
     // a record that already has its Return to Stock line never gets a second one
@@ -76,6 +80,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(a.work_done === 'RETURN TO STOCK' && a.technician === '' && a.date === r.day, 'it says RETURN TO STOCK, names no technician and is dated the day it was billed');
   ok(JSON.stringify(a).includes('READY'), 'it is READY');
   ok(r.today === 1 && r.otherDay === 0, "it is in today's export and not in another day's");
+  ok(JSON.stringify(r.returnLink) === JSON.stringify(['https://example.com/form']), 'the provider link is on the Return to Stock line');
+  ok(r.formOnRecord && r.techLink === '', "the technician's line for a returned unit does not print the provider link");
+  ok(r.plainLink === 'https://example.com/own', 'a stock job that was never a return keeps its own link');
   ok(r.gone, 'once billed it leaves the waiting list');
   ok(r.voided === null, 'a voided record prints no return line');
   ok(r.noSecond === null, 'a record that already has its Return to Stock line never gets a second');

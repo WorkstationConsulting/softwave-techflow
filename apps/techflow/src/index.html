@@ -29373,6 +29373,12 @@ function stockServiceOutcome(r, outcomeLabel) {
   // Isaac 2026-11-20: a stock service line says only TRT Stock (not "sent out to <clinic>", confirmed or not).
   return 'TRT Stock';
 }
+// Isaac 2026-12-16: the provider sheet belongs to the Return to Stock line. When a technician has since worked a returned unit, their TRT Stock line does not print the link again.
+function rtsTechLineOfReturn(r) {
+  if (!r || String(r.work_done || '').toUpperCase() === 'RETURN TO STOCK') return false;
+  if (!(r.billing_type === 'TRT_STOCK_SERVICE' || (!r.db_billing_status && clinicIsTrtStock(r.clinic)))) return false;
+  return /Came from /.test(r.check_in_notes || '') || String(r.bill_work_done || '').toUpperCase() === 'RETURN TO STOCK';
+}
 function accountingRowFields(r) {
   const shockPair = shockPercentPair(r.shock_actual, r.shock_outgoing, r.app_type);   // rows saved before the form added the % sign
   const shockActual = normalizeShockCount(shockPair.actual, r.app_type);
@@ -29507,7 +29513,7 @@ function accountingRowFields(r) {
     shipping_type: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.priority || ''),
     requested_priority: (r.billing_type === 'TRT_STOCK_SERVICE' || clinicIsTrtStock(r.clinic) || r.status === 'TRT Stock') ? 'N/A' : (r.requested_priority || ''),
     tracking: r.tracking || '',
-    backup_sheets: r.provider_form_link || '',
+    backup_sheets: rtsTechLineOfReturn(r) ? '' : (r.provider_form_link || ''),
     billing_status: isBillable ? 'READY' : 'IN PROGRESS',
     _confirmedShipped: !!r.confirmed_shipped_at, // for the "Confirmed shipped only" filter; not an export column
     _needsReviewFlag: false, // Needs Review removed per Isaac (2026-09-10); kept as a stable key for any old reference
