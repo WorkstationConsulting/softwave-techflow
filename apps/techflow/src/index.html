@@ -17728,12 +17728,34 @@ function importantIsArrivalJob(r) {
 function importantIsOlderUnit(r, since) {
   return !!since && !!String(r.app_sn || '').trim() && !String(r.replacement_sn || '').trim() && r.pre_grab_status !== 'stocked' && String(r.checked_in_at || '') < since && String(r.created_at || '') < since;
 }
+// Isaac 12/16/2026: REPLACING APP NOT HERE with the serial of a unit that already went out. That serial's old shipped job is not this entry's work, so the technician can still add the replacement job.
+// The new job has no serial of its own (the unit is not here) and carries the mark below in its check-in note, which is how the entry finds it afterwards.
+function importantNotHereMark(sn) { return '(unit not here: ' + String(sn || '').trim().toUpperCase() + ')'; }
+function importantIsNotHereSnEntry(a) { return !!a && /^REPLACING APP NOT HERE/i.test(String(a.reason || '')) && importantSnIsFull(a.app_sn); }
+function importantNotHereJobFor(a) {
+  if (!importantIsNotHereSnEntry(a)) return null;
+  const mark = importantNotHereMark(a.app_sn);
+  const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && !String(r.app_sn || '').trim() && String(r.check_in_notes || '').indexOf(mark) >= 0);
+  return rows.sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')))[0] || null;
+}
+function importantNotHereOut(a) {
+  if (!importantIsNotHereSnEntry(a) || importantStockUnitFor(a)) return null;
+  const u = importantUnitNow(a.app_sn); if (!u || u.status !== 'Shipped') return null;
+  const norm = t => String(t || '').replace(' ', 'T').slice(0, 16), since = norm(a.timestamp); if (!since) return null;
+  // Anything that happened to that job after the entry was written is this entry's own work (it must not offer a second replacement), and a job that was sending a unit needs proof it left before the entry.
+  if ([u.created_at || u.checked_in_at, u.work_completed_at, u.confirmed_shipped_at].some(t => t && norm(t) >= since)) return null;
+  if (String(u.replacement_sn || '').trim() && !u.confirmed_shipped_at) return null;
+  return u;
+}
+function importantIsNotHereSnJob(r) { return !!r && !String(r.app_sn || '').trim() && String(r.check_in_notes || '').indexOf('(unit not here: ') >= 0; }
 // The job an entry belongs to: by serial, or (entry has no full serial) the clinic's newest job started since the entry was added.
 function importantJobFor(a) {
   if (!a) return null;
   const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn), c = plainText(a.clinic || '').trim().toLowerCase(), since = String(a.timestamp || '');
   const own = importantKindJobFor(a); if (own) return own;
   const sent = importantSentJobFor(a); if (sent) return sent;
+  const notHere = importantNotHereJobFor(a); if (notHere) return notHere;
+  if (importantNotHereOut(a)) return null;
   const rows = (APP.data.service || []).filter(r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (c && plainText(r.clinic || '').trim().toLowerCase() === c && (String(r.checked_in_at || '') >= since || String(r.created_at || '') >= since || importantJobIsOpen(r)))));
   // The stock work done on the unit a clinic is being sent sits under the clinic's name too. When the clinic's own job is here, the entry follows that one (found 2026-12-04).
   const own_ = rows.filter(r => r.replacement_sn || !rows.some(x => x !== r && x.outgoing_service_job_id === r.request_id))
@@ -17743,7 +17765,7 @@ function importantJobFor(a) {
 // "Add to active jobs" is only for starting the work: not once a job exists that has moved past the Ready Queue (in someone's Active Jobs, in Final QC, shipped), which would make a duplicate.
 // Isaac 2026-11-24 (Barrington Back and Body): an entry with no full serial ("OP155") follows the clinic's job. A job still being worked counts even if Taylor checked it in before the entry was added.
 function importantJobIsOpen(r) { return !!r && !['Shipped', 'TRT Stock', 'Merged', 'Voided', 'Pending Tracking'].includes(String(r.status || '')); }
-function importantUnitFor(a) { return importantKindJobFor(a) || importantSentJobFor(a) || (importantSnIsFull(a && a.app_sn) ? importantUnitNow(a.app_sn) : importantJobFor(a)); }
+function importantUnitFor(a) { const nh = importantKindJobFor(a) || importantSentJobFor(a) || importantNotHereJobFor(a); if (nh) return nh; if (importantNotHereOut(a)) return null; return (importantSnIsFull(a && a.app_sn) ? importantUnitNow(a.app_sn) : importantJobFor(a)); }
 // The job that sent the entry's unit out: the entry names a full serial, and a job made after the entry carries that serial as its REPLACEMENT serial (the job itself has no serial of its own).
 // Without this, a handled entry read "No job found", or showed an older shipment of the same unit.
 function importantSentJobFor(a) {
@@ -17911,6 +17933,19 @@ async function importantAddToActive(alertId, auto, skipWaiting) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a || !APP.session) return;
   if (!importantCanAddToActive(a)) { toast('This one already has a job that has moved on. Nothing to add.'); try { renderImportantSection(); } catch (e) {} return; }
   const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn) && !importantIsKindEntry(a), c = plainText(a.clinic || '').trim().toLowerCase();
+  if (!importantJobFor(a) && importantNotHereOut(a)) {
+    const clinic = plainText(a.clinic || '').trim(); if (!clinic) { toast('This entry has no clinic yet. Ask an admin to add it.'); return; }
+    if (!auto && !confirm('Add a replacement job for ' + clinic + ' to your Active Jobs?\n\n' + sn + ' is not here (it shipped out before). The job is Replacement For App Not Here: enter the serial you are sending from TRT Stock.')) return;
+    const created = await api('check_in', { app_sn: '', swid: '', clinic, app_type: a.app_type || '', doctor: '', priority: a.priority_set || 'Regular', shock_reported: '', notes: 'Added from the Important List: REPLACING APP NOT HERE ' + importantNotHereMark(sn), created_by: APP.session.name, user: APP.session.name, sn_unknown: true, sn_unknown_reason: 'Important List entry: REPLACING APP NOT HERE. The unit is not here.', ad_hoc: true });
+    if (!created) return;
+    const claimed = await claimNewAdHocEntry(created);
+    const row = (APP.data.service || []).find(r => r.request_id === (claimed || created).request_id) || claimed || created;
+    try { refreshHistoryCatalogIfLoaded(); } catch (e) {}
+    await importantLinkJob(Object.assign({ clinic }, row, { app_sn: '' }), a);
+    toast('Added to your Active Jobs as Replacement For App Not Here');
+    try { renderActiveJobs(); renderImportantSection(); } catch (e) {}
+    return;
+  }
   const match = r => r && historyIsLive(r) && (full ? String(r.app_sn || '').toUpperCase() === sn : (plainText(r.clinic || '').trim().toLowerCase() === c && c));
   const mine = (APP.data.service || []).find(r => match(r) && r.status === 'In Progress' && r.technician === APP.session.name);
   if (mine) { await importantLinkJob(mine); toast('Linked to your active job ' + (mine.app_sn || '')); return; }
@@ -18177,7 +18212,8 @@ async function renderActiveJobs() {
     const flagCarts = isFlagged && flagAlertRow.cart_count ? flagAlertRow.cart_count : '';
     const workOptions = APP.data.workTypes || [];
     const appKind = importantAppKind(r);   // 'Used' / 'New' for a job made from a USED / NEW APPLICATOR entry
-    const currentWork = (r.work_done || (appKind ? 'REPLACEMENT FOR APP NOT HERE' : '') || '').toUpperCase();
+    const notHereSnJob = importantIsNotHereSnJob(r);
+    const currentWork = (r.work_done || (appKind || notHereSnJob ? 'REPLACEMENT FOR APP NOT HERE' : '') || '').toUpperCase();
     const needsReplSn = replacementSnApplies(currentWork, r.clinic);
     const needsMts = NEEDS_MTS.has(currentWork);
     // El_Pos (Recharge Sheet §12) captured here for REFURB work, carried
@@ -18249,7 +18285,7 @@ async function renderActiveJobs() {
                touching these would silently blank out a value that was
                already correctly implied by work_done. -->
           ${(() => {
-            const derived = appKind ? {work_performed:'none', outcome:'exchange', shipment_context:'REPLACING_APP_NOT_HERE'} : (r.work_performed ? {work_performed:r.work_performed, outcome:r.outcome, shipment_context:r.shipment_context} : deriveWorkPerformedOutcome(r.work_done, r.tech_notes));
+            const derived = (appKind || (notHereSnJob && !r.work_done && !r.work_performed)) ? {work_performed:'none', outcome:'exchange', shipment_context:'REPLACING_APP_NOT_HERE'} : (r.work_performed ? {work_performed:r.work_performed, outcome:r.outcome, shipment_context:r.shipment_context} : deriveWorkPerformedOutcome(r.work_done, r.tech_notes));
             const chosenTag = /\[(New|Used) App\]/.test(String(r.tech_notes || ''));   // the technician's own choice stays editable; only the Important List locks it
             const lockAttr = (appKind && !chosenTag) ? ' disabled title="Set by the Important List: ' + appKind + ' App"' : '';
             const outcomeKey = derived.outcome ? derived.outcome + '|' + (derived.shipment_context||'') : '';
@@ -18288,7 +18324,7 @@ async function renderActiveJobs() {
           <div class="wip-field" style="display:none">
             <select class="wip-val" id="jw-${r.request_id}">
               <option value="">Select type...</option>
-              ${workOptions.map(o=>`<option value="${o}" ${(r.work_done || (appKind ? 'REPLACEMENT FOR APP NOT HERE' : ''))===o?'selected':''}>${o}</option>`).join('')}
+              ${workOptions.map(o=>`<option value="${o}" ${(r.work_done || (appKind || notHereSnJob ? 'REPLACEMENT FOR APP NOT HERE' : ''))===o?'selected':''}>${o}</option>`).join('')}
             </select>
           </div>
         </div>
