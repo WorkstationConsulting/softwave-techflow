@@ -17747,6 +17747,25 @@ function importantNotHereOut(a) {
   if (String(u.replacement_sn || '').trim() && !u.confirmed_shipped_at) return null;
   return u;
 }
+// Same list entry while the clinic's unit is at MTS with no replacement yet. No new job is made: the MTS job is already billed to the clinic, so a second job would charge them twice.
+// The technician takes that job back, puts the replacement serial on it and sends it as Sent to MTS again, which is the path that sends the replacement to Final QC with no new charge.
+function importantMtsJobFor(a) {
+  if (!importantIsNotHereSnEntry(a) || importantStockUnitFor(a)) return null;
+  const u = importantJobFor(a);
+  if (!u || u.status !== 'To MTS' || String(u.replacement_sn || '').trim() || clinicIsTrtStock(u.clinic || '')) return null;
+  return String(u.app_sn || '').trim().toUpperCase() === String(a.app_sn).trim().toUpperCase() ? u : null;
+}
+async function importantTakeMts(a, job, auto) {
+  if (auto) return;   // claiming the entry must not pull a unit off the MTS list by itself
+  if (!confirm(job.app_sn + ' is at MTS and has no replacement yet.\n\nAdd its job to your Active Jobs? Put the replacement serial on it and send it as Sent to MTS again. The replacement goes to Final QC and the clinic is not charged a second time.')) return;
+  const { data: now, error } = await sb.from('service_requests').select('status,replacement_sn,voided').eq('request_id', job.request_id).maybeSingle();
+  if (error || !now) { toast('Could not check this unit just now. Nothing was changed. Try again.', 7000); return; }
+  if (now.voided || now.status !== 'to_mts' || String(now.replacement_sn || '').trim()) { toast('Someone has already changed this one. Refreshed.', 7000); await refreshServiceData(); try { renderImportantSection(); } catch (e) {} return; }
+  await reclaimToActiveJobs(job.request_id);
+  const g = (APP.data.service || []).find(r => r.request_id === job.request_id);
+  if (g && g.technician === APP.session.name && g.status === 'In Progress') await importantLinkJob(g, a);
+  try { renderImportantSection(); } catch (e) {}
+}
 function importantIsNotHereSnJob(r) { return !!r && !String(r.app_sn || '').trim() && String(r.check_in_notes || '').indexOf('(unit not here: ') >= 0; }
 // The job an entry belongs to: by serial, or (entry has no full serial) the clinic's newest job started since the entry was added.
 function importantJobFor(a) {
@@ -17798,7 +17817,7 @@ function importantStockUnitFor(a) {
   const s = String(a.app_sn).trim().toUpperCase();
   return trtStockPileRows().concat(trtStockOnlyRows()).find(r => String(r.app_sn || '').trim().toUpperCase() === s) || null;
 }
-function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In' || j.status === 'Waiting for Replacement' || ((importantIsKindEntry(a) || !!importantStockUnitFor(a)) && j.status === 'TRT Stock'); }
+function importantCanAddToActive(a) { const j = importantJobFor(a); return !j || j.status === 'Checked In' || j.status === 'Waiting for Replacement' || !!importantMtsJobFor(a) || ((importantIsKindEntry(a) || !!importantStockUnitFor(a)) && j.status === 'TRT Stock'); }
 // A serial that is only a prefix ("OP155S") cannot be matched to a job; the clinic name is used until a job gives it the real serial.
 function importantSnIsFull(sn) { return /\d{4,}\s*$/.test(String(sn || '').trim()); }
 function importantAlertFor(clinic, sn, me, job) {
@@ -17933,6 +17952,7 @@ async function importantAddToActive(alertId, auto, skipWaiting) {
   const a = (APP.data.priorityAlerts || []).find(x => x.alert_id === alertId); if (!a || !APP.session) return;
   if (!importantCanAddToActive(a)) { toast('This one already has a job that has moved on. Nothing to add.'); try { renderImportantSection(); } catch (e) {} return; }
   const sn = String(a.app_sn || '').trim().toUpperCase(), full = importantSnIsFull(sn) && !importantIsKindEntry(a), c = plainText(a.clinic || '').trim().toLowerCase();
+  const mtsJob = importantMtsJobFor(a); if (mtsJob) { await importantTakeMts(a, mtsJob, auto); return; }
   if (!importantJobFor(a) && importantNotHereOut(a)) {
     const clinic = plainText(a.clinic || '').trim(); if (!clinic) { toast('This entry has no clinic yet. Ask an admin to add it.'); return; }
     if (!auto && !confirm('Add a replacement job for ' + clinic + ' to your Active Jobs?\n\n' + sn + ' is not here (it shipped out before). The job is Replacement For App Not Here: enter the serial you are sending from TRT Stock.')) return;

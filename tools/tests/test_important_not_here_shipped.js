@@ -33,6 +33,15 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
     o.doneAfter = can({ work_completed_at: '2026-12-16T20:00:00Z' });
     o.replNoProof = can({ replacement_sn: 'OP155S007050' });
     o.here = can({}, 'REPLACING APP HERE');
+    o.mts = can({ status: 'To MTS' }); o.mtsRepl = can({ status: 'To MTS', replacement_sn: 'OP155S007050' }); o.mtsHere = can({ status: 'To MTS' }, 'HERE');
+    let calls = [], fresh = { status: 'to_mts', replacement_sn: null, voided: false };
+    sb.from = () => { const q = new Proxy(function () {}, { get: (_, k) => k === 'then' ? (res) => res({ data: fresh, error: null }) : () => q, apply: () => q }); return q; };
+    window.api = async (x) => { calls.push('api:' + x); return {}; }; window.refreshServiceData = async () => {}; window.importantLinkJob = async () => {};
+    window.reclaimToActiveJobs = async (id) => { calls.push('reclaim:' + id); };
+    set(al('REPLACING APP NOT HERE'), [job({ status: 'To MTS' })]);
+    calls = []; await importantAddToActive('a1', true); o.mtsAuto = calls.slice();
+    calls = []; await importantAddToActive('a1'); o.mtsClick = calls.slice();
+    calls = []; fresh = { status: 'to_mts', replacement_sn: 'OP155S007050', voided: false }; await importantAddToActive('a1'); o.mtsRace = calls.slice();
     return o;
   });
   ok(r.btn && r.status === 'Assigned', 'serial that shipped before the entry: not shown as Shipped, Add to active jobs shows (' + r.status + ')');
@@ -43,6 +52,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m)
   ok(!r.open && !r.finalQc, 'a serial with work open or in Final QC is not offered');
   ok(!r.shippedAfter && !r.doneAfter && !r.replNoProof, 'work finished after the entry, or a replacement with no proof it left, is not offered again');
   ok(!r.here, 'a HERE entry is unchanged');
+  ok(r.mts, 'unit at MTS with no replacement yet: Add to active jobs shows');
+  ok(!r.mtsRepl && !r.mtsHere, 'unit at MTS that already has a replacement, or a HERE entry: not offered');
+  ok(JSON.stringify(r.mtsClick) === JSON.stringify(['reclaim:SW-OLD']), 'it takes the existing MTS job and makes no new job (no second charge): ' + JSON.stringify(r.mtsClick));
+  ok(r.mtsAuto.length === 0, 'claiming the entry alone does not pull the unit off the MTS list');
+  ok(r.mtsRace.length === 0, 'if someone added a replacement a moment ago, nothing happens');
   ok(errs.length === 0, 'no page errors ' + errs.join('|'));
   await br.close(); console.log(fails ? fails + ' FAILED' : 'ALL PASS'); process.exit(fails ? 1 : 0);
 })().catch(e => { console.log('ERR', e.stack || e.message); process.exit(1); });
