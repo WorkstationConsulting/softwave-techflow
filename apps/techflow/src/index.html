@@ -19308,6 +19308,8 @@ async function saveInlineUpdate(id, markDone, skipProviderCheck=false, waitCarts
   if (markDone && outPicked_ === 'send_to_clinic') { openSendToClinic(id); return; }
   // Outcome is marked required on the card but was never enforced: 9 of the last 350 finished jobs went to billing with no Outcome (OP155S006948). A stock return has no Outcome choice, so it is exempt.
   if (markDone && document.getElementById('jout-'+id) && !outRaw && wu !== 'RETURN TO STOCK') { toast('Select an Outcome before sending this job on.', 6000); return; }
+  // Isaac 12/17/2026 (OP155S003358): Outcome was picked but Work Performed was left on Select..., so the job went to Final QC and billing with no work done (blank on the export). Work Performed is marked required on the card; it is now enforced.
+  if (markDone && document.getElementById('jwp-'+id) && !w) { toast('Select Work Performed before sending this job on.', 6000); return; }
   const params = {
     request_id: id,
     app_type: appType,
@@ -20374,6 +20376,7 @@ async function saveQuickUpdate(markDone=false, skipProviderCheck=false, waitingF
     return;
   }
   if (markDone && document.getElementById('quOutcome') && !document.getElementById('quOutcome').value && w !== 'RETURN TO STOCK') { toast('Select an Outcome before sending this job on.', 6000); return; }
+  if (markDone && document.getElementById('quWorkPerformed') && !w) { toast('Select Work Performed before sending this job on.', 6000); return; }
 
   const params = {
     request_id: id,
