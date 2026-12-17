@@ -14372,7 +14372,7 @@ function jobHistoryParts(records) {
 function jobHistoryNoteHtml(notes) {
   return exportNoteClean(notes).split(/\s+[|\u00b7]\s+/).map(x => x.trim()).filter(x => x && !/^(Added from the Important List|Tech Marked As Unknown|Taken from TRT Stock)/i.test(x)).map(x => '<p>' + x + '</p>').join('');
 }
-function jobHistoryPanelHtml(sn, requestId) {
+function jobHistoryPanelHtml(sn, requestId, opts) {
   const records = jobHistoryRecords(sn, requestId), parts = jobHistoryParts(records), today = localDateStr();
   const words = (v) => String(v || '').toLowerCase().replace(/(^|[\s\/-])[a-z]/g, m => m.toUpperCase()).replace(/\b(Mts|Trt)\b/g, m => m.toUpperCase());
   const partName = (k) => { const n = k.replace(/[- ]replaced$/, '').replace(/-/g, ' ').trim(); return n.charAt(0).toUpperCase() + n.slice(1); };
@@ -14386,13 +14386,13 @@ function jobHistoryPanelHtml(sn, requestId) {
     + (jobHistoryNoteHtml(r.tech_notes) ? '<div class="jh-row jh-note"><span class="jh-k">Notes</span>' + jobHistoryNoteHtml(r.tech_notes) + '</div>' : '');
   const head = (t) => '<h4 class="jh-h">' + t + '</h4>';
   const last = records[0], earlier = records.slice(1);
-  return '<div class="jh-head"><div class="jh-title">Service History</div><div class="jh-serial">Serial <span class="mono">' + escapeHtml(sn) + '</span></div></div>'
+  return (opts && opts.noHead ? '' : '<div class="jh-head"><div class="jh-title">Service History</div><div class="jh-serial">Serial <span class="mono">' + escapeHtml(sn) + '</span></div></div>')
     + (last ? head('Most recent service') + '<div class="jh-card jh-last">' + row('Date', when(last.day)) + row('Work performed', work(last.r)) + facts(last.r) + '</div>'
       : '<div class="jh-card jh-none">No earlier service is recorded for this serial.</div>')
     + (parts.length ? head('Replaced parts') + '<div class="jh-card jh-parts">' + parts.map(p => '<div class="jh-row jh-part"><div><div class="jh-part-n">' + escapeHtml(partName(p.key)) + '</div>'
         + '<div class="jh-sub">Last ' + when(p.last) + (ago(p.last) ? ' \u00b7 ' + ago(p.last) : '') + '</div></div><span class="jh-count">' + p.n + (p.n === 1 ? ' time' : ' times') + '</span></div>').join('') + '</div>' : '')
     + (earlier.length ? head('Earlier service') + '<div class="jh-card">' + earlier.map(x => '<details class="jh-earlier"><summary class="jh-row"><span><span class="jh-part-n">' + work(x.r) + '</span><span class="jh-sub">' + when(x.day) + '</span></span><span class="jh-chev" aria-hidden="true"></span></summary>' + facts(x.r) + '</details>').join('') + '</div>' : '')
-    + '<div class="jh-card"><button type="button" class="jh-row jh-full" onclick="openSerialHistory(\'' + jsAttr(sn) + '\')"><span><span class="jh-part-n">Full history</span><span class="jh-sub">Every check-in, shipment and step</span></span><span class="jh-chev" aria-hidden="true"></span></button></div>';
+    + '<div class="jh-card"><button type="button" class="jh-row jh-full" onclick="' + (opts && opts.fullOnclick ? opts.fullOnclick : 'openSerialHistory(\'' + jsAttr(sn) + '\')') + '"><span><span class="jh-part-n">' + (opts && opts.fullLabel ? opts.fullLabel : 'Full history') + '</span><span class="jh-sub">Every check-in, shipment and step</span></span><span class="jh-chev" aria-hidden="true"></span></button></div>';
 }
 // The history follows the open job card (2026-12-14): it opens by itself when the unit has been in before, and stays hidden once someone hides it on this computer.
 // The side panel is held back from the live site (Tobiloba, 2026-12-15: "we will push it later"). While this is false Active Jobs shows no history at all: no History button, no drop-down, no panel (2026-12-16: the drop-down went back to staging too). Lookup is not affected. Set true to ship the panel.
@@ -24877,6 +24877,18 @@ function showUnknownCheckinDetail(requestId) {
     <div>${renderTimelineEvent({...r, _kind:'checkin', work_done: r.work_completed_at ? 'Checked In' : r.work_done})}</div>`;
 }
 
+let histSearchFullHtml = '', histSearchFullSn = '';
+function showHistorySummary() {
+  const bigEl = document.getElementById('historyDetailModalBody'); if (!bigEl) return;
+  const m = /<div class="detail-header">[\s\S]*?<\/div>\s*<\/div>/.exec(histSearchFullHtml);
+  bigEl.innerHTML = (m ? m[0] : '') + '<div class="hist-summary">' + jobHistoryPanelHtml(histSearchFullSn, '', { noHead: true, fullOnclick: 'showHistoryTimeline()', fullLabel: 'Full timeline' }) + '</div>';
+  bigEl.scrollTop = 0;
+}
+function showHistoryTimeline() {
+  const bigEl = document.getElementById('historyDetailModalBody'); if (!bigEl) return;
+  bigEl.innerHTML = '<button type="button" class="tb-btn" style="margin-bottom:10px" onclick="showHistorySummary()">\u2190 Summary</button>' + histSearchFullHtml;
+  bigEl.scrollTop = 0;
+}
 async function showAppHistory(sn) {
   APP.ui.selectedAppSn = sn;
   searchHistory();
@@ -24997,7 +25009,9 @@ async function showAppHistory(sn) {
   // in a real modal -- same HTML, no separate rendering path to drift out
   // of sync with the sidebar version.
   const bigEl = document.getElementById('historyDetailModalBody');
-  if (bigEl) bigEl.innerHTML = historyDetailHtml;
+  // Isaac 12/17/2026: the search opens the short Service History card (most recent service, replaced parts, earlier visits); the long timeline is one button away. A unit with nothing to summarise opens the timeline directly.
+  histSearchFullHtml = historyDetailHtml; histSearchFullSn = String(sn || '').trim().toUpperCase();
+  if (bigEl) { if (jobHistoryRecords(histSearchFullSn, '').length) showHistorySummary(); else bigEl.innerHTML = historyDetailHtml; }
   document.getElementById('historyDetailModal')?.classList.add('show');
 }
 
