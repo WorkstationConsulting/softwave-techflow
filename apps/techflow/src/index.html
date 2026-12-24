@@ -22849,7 +22849,7 @@ async function renderRtsHistory() {
   // Isaac 2026-11-10: the accounting export dates a line by the day it was BILLED, not the day Taylor checked the unit in, so the history shows both and they can be matched.
   if (rows.length) { try { const { data } = await fetchByIdChunks(sl => sb.from('billing_entries').select('request_id,billing_created_at').in('request_id', sl), rows.map(r => r.request_id)); (data || []).forEach(b => { billed.add(b.request_id); billedOn[b.request_id] = nyDateFromTs(b.billing_created_at) || ''; }); } catch (e) {} }
   const histHtml = rows.length ? rows.map(r => {
-    const from = (r._fromClinic ? escapeHtml(r._fromClinic) : '') || rtsCameFrom(r) || (returnedFromInfo(r) || {}).clinic || '';
+    const from = (r._fromClinic ? escapeHtml(r._fromClinic) : '') || rtsCameFrom(r) || (returnedFromInfo(r) || {}).clinic || rtsNoteOrigin(r) || '';
     const rpRow = (replacedStockRows || []).find(x => x.request_id === r.request_id), replCell = rpRow ? escapeHtml(rpRow.replaced_by_serial || 'N/A') + (rpRow.replaced_clinic ? ' <span style="color:var(--muted)">(' + escapeHtml(rpRow.replaced_clinic) + ')</span>' : '') : '<span style="color:var(--faint)">—</span>';
     const state = r.return_billed_at ? 'Billed on ' + nyDateFromTs(r.return_billed_at) : rtsLateReturn(r) ? 'Return not billed yet' : (billed.has(r.request_id) ? 'Billed' + (billedOn[r.request_id] ? ' on ' + billedOn[r.request_id] : '') : (r.billing_hold ? 'Waiting for provider sheet' : 'Not billed'));
     return '<tr style="cursor:pointer" onclick="showWorkDoneDetails(\'' + jsAttr(r.request_id) + '\')"><td class="mono">' + escapeHtml(r.app_sn || 'No serial') + '</td><td>' + (from || '<span style="color:var(--muted)">no clinic typed</span>') + '</td><td class="mono" style="font-size:11px">' + escapeHtml(r.date || '') + '</td><td>' + state + '</td><td>' + replCell + '</td><td onclick="event.stopPropagation()">' + rtsHistLinkCell(r) + '</td></tr>';
@@ -29414,7 +29414,14 @@ function rtsCheckInOrigin(r) {
   if (!r || !clinicIsTrtStock(r.clinic) || String(r.work_done || '').toUpperCase() !== 'RETURN TO STOCK') return '';
   const m = /Came from ([^|]+)/.exec(r.check_in_notes || r.tech_notes || '');
   const c = m ? m[1].trim() : '';
-  return c && !clinicIsTrtStock(c) ? c : '';
+  return c && !clinicIsTrtStock(c) ? c : (rtsNoteOrigin(r) || '');
+}
+// Isaac 2026-12-23 (Avalanche, three returns billed 12/22): a unit sent to TRT Stock from the check-in list with "already replaced" answered yes is renamed TRT Stock and the clinic is kept ONLY in the tech note ("Returned to TRT Stock from X"), never as "Came from X" in the check-in note.
+// The export looked in the check-in note first and gave up, so those returns printed as plain TRT Stock with no clinic. This reads that tech note as a second place, for a record that is still a plain return only. A name that is MTS, unknown or TRT Stock is not a clinic. Text is already escaped.
+function rtsNoteOrigin(r) {
+  const m = /Returned to TRT Stock from ([^|\u00b7\r\n]+)/.exec((r && r.tech_notes) || '');
+  const c = m ? m[1].trim() : '';
+  return c && !clinicIsTrtStock(c) && !/^(mts|unknown|n\/a|none)\b/i.test(c) ? c : '';
 }
 function returnedUnitBillClinic(r) {
   return (r && clinicIsTrtStock(r.clinic) && r.bill_clinic && !clinicIsTrtStock(r.bill_clinic) && /Returned to TRT Stock from /.test(r.tech_notes || '')) ? r.bill_clinic : '';
