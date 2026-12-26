@@ -21061,7 +21061,9 @@ function rtsSortStockName(row, replacedYes) {
   if (rtsHasRealClinic(row)) {
     if (!replacedYes) return {};
     const oldN = exportCellText(row.tech_notes || '').trim(), noteN = 'Returned to TRT Stock from ' + plainText(row.clinic);
-    return Object.assign({ clinic_name: 'TRT Stock' }, /Returned to TRT Stock from/i.test(oldN) ? {} : { tech_notes: oldN ? oldN + ' | ' + noteN : noteN });
+    // Isaac 2026-12-23 (Avalanche): the clinic is also written as "Came from X" in the check-in note, where Taylor's own returns keep it and where the accounting export looks first. A tech who works the unit later adds text to the tech note, which hid the clinic there.
+    const oldC = exportCellText(row.check_in_notes || '').trim(), cameC = 'Came from ' + plainText(row.clinic);
+    return Object.assign({ clinic_name: 'TRT Stock' }, /Returned to TRT Stock from/i.test(oldN) ? {} : { tech_notes: oldN ? oldN + ' | ' + noteN : noteN }, /Came from/i.test(oldC) ? {} : { check_in_notes: oldC ? oldC + ' | ' + cameC : cameC });
   }
   const unknown = /^\s*(unknown|n\/a|none)?\s*$/i.test(plainText(row.clinic || ''));
   const fromMts = /^Returned from MTS/i.test(String(row.check_in_notes || ''));
