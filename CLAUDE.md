@@ -4,7 +4,9 @@ Read this first. It is the operating manual for working on this repo safely. The
 docs (what the screens do, how staff use them) live in `docs/`; this file is about how to
 change the code without breaking a live shop.
 
-Last reviewed: 2026-11-01.
+Last reviewed: 2026-11-01 (header block and pointers updated 2026-12-28).
+
+**New here, or on a new machine? Read `docs/HANDOVER.md` first.** It says where the newest code is (not `main`), what is live, what is waiting on whom, and how to start from nothing.
 
 > **State on 2026-11-01. This block supersedes anything further down that disagrees.** Full detail: `docs/engineering/ENVIRONMENTS.md` (live vs staging, migrations, sign-in) and `docs/RELEASES.md` (every production release; what is staging-only).
 > - **Migration 83 IS applied** in the live database (the ledger tables exist); section 11 below still says it is not. **Migration 84 is NOT applied.** 85, 86, 87 and 88 are applied.
@@ -14,6 +16,7 @@ Last reviewed: 2026-11-01.
 > - **Staging still shares the live database.** A separate staging project is planned (`tools/deploy/make_staging_db.js`); the access token cannot create projects, so it needs an organisation Owner or Administrator.
 > - **Production:** file fingerprint `819278991e0c` (release 2026-12-26a, see docs/RELEASES.md), deployment `dpl_67PFT1zHDsCM2aPDAJfw1TZCcu71` (previous, for rollback: `dpl_6nMuNqS7a2CbqaTC5TTxuMGxJoa9`). The voided-billing-line export rule is live. Still held back from production: the Client History part filter. **Migration 101 (audit triggers) is applied.** Vercel needs a token that has been re-authenticated for the `workstation-consulting` team (company SSO is enforced); a plain personal token is refused with a 403.
 > - **`main` is not the working branch yet.** Most October work sits on `fix/shock-count-percent-sign` (a historical name). `main` is behind it until the pull request in the repository-organisation change is merged. Merging does not deploy.
+> - **Checked 2026-12-28:** migrations **96 and 97 are NOT applied** (the personal developer address still passes the staff check; `users.duties` does not exist). **The live page still checks three people's names** (check-in desk, export reminder, recharge generator): the duties change of 11/15 is in the source only. Section 8 below describes the source, not production.
 > - **Two scripts named below exist only in `scratchpad/` and are not in git** (`db_test_rts.js`, `make_flow_diagram.js`): they read a token out of an old file or a path in another project. Rewrite them on `tools/lib/env.js` if they are needed again. Newer real-database test to copy from: `tools/tests/db_test_external_viewer.js`.
 
 ---
