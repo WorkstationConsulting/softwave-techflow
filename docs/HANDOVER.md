@@ -30,7 +30,7 @@ This page is for anyone who picks TechFlow up cold: a new developer, a new lapto
 | The exact file that is live | Branch `prod-snapshot` and the tags `prod-YYYY-MM-DD`. Also the live site: `https://techflow.workstationconsulting.com`. |
 | Current production release | 2026-12-26a, file fingerprint `819278991e0c`. Rollback script: `tools/deploy/rollback_prod_20261226a.js`. |
 | Database | Supabase project `vqgdqjiobsxktkdalsgb` ("techflow-softwave"). There is another project in the same account ("frontglow-payments-staging"); it is NOT TechFlow, so do not run SQL there. |
-| Migrations | `apps/techflow/supabase/migrations/`. They are **applied by hand**, and there is no table saying which ran. Check in the database before assuming. Known on 12/28/2026: 83, 94, 100 and 101 are applied; 84, 96 and 97 are NOT. |
+| Migrations | `apps/techflow/supabase/migrations/`. They are **applied by hand**, and there is no table saying which ran. Check in the database before assuming. Known on 12/28/2026: 83, 94, 100, 101 and 102 are applied; 84, 96, 97 and 103 are NOT (96 is not wanted: the developer address stays). |
 | Errors from the live site | Sentry (configured at the top of the page; error-only). |
 
 ## Starting on a new laptop
