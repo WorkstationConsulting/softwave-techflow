@@ -3172,136 +3172,173 @@ td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; bor
 </style>
 <style id="design-v3">
 /* ═══════════════════════════════════════════════════════════
-   TechFlow design v3 "studio" (staging only). Look only: no word, id, handler, layout order, font or colour change.
-   Built after reading 65 Refero style references; each part takes its treatment from the reference that does it best
-   (docs/design/DESIGN_V3.md has the ledger). Keeps what design v2 got right: white cards grouped on the grey ground.
+   TechFlow design v3 "premium feel" (staging only). Look and feel only: no word, id, handler, layout order, font or colour change.
+   Tobiloba's brief (12/29/2026): keep the rounded look (pill buttons, soft cards); a floating top bar that lifts off the page but
+   sits in it; "More" opens as a centred pop-up over a softly blurred page, iPhone-style; a hand cursor on everything you can click;
+   instant, smooth feedback and screen changes; clean, readable numbers; everything lined up and compact, nothing scattered;
+   a clear sense of what sits above what, without gradients.
    Remove this block to return to v2 exactly.
    ═══════════════════════════════════════════════════════════ */
 
 :root, :root[data-theme], [data-theme="gray"] {
-  --st-ring: 0 0 0 1px rgba(20, 24, 40, .075), 0 1px 2px rgba(20, 24, 40, .04);            /* Vercel / v0 hairline ring */
-  --st-ring-hover: 0 0 0 1px rgba(20, 24, 40, .14), 0 4px 12px -4px rgba(20, 24, 40, .12);
-  --st-line: rgba(20, 24, 40, .075);
-  --st-band: color-mix(in srgb, var(--bg) 70%, var(--surface));                               /* Midday sand band, from v2's own ground */
-  --st-pop: 0 0 0 1px rgba(20, 24, 40, .08), 0 25px 50px -12px rgba(20, 24, 40, .28);        /* v0 modal */
-  --st-menu: 0 0 0 1px rgba(20, 24, 40, .08), 0 14px 32px -8px rgba(20, 24, 40, .22);        /* Rox overlay */
-  --st-focus: 0 0 0 4px color-mix(in srgb, var(--navy) 16%, transparent);                    /* Dub focus ring */
-  --st-btn-lit: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(0, 0, 0, .12), 0 1px 2px rgba(10, 30, 80, .20); /* Subframe */
-  --r-sm: 8px; --r: 10px; --r-lg: 12px;
+  --pf-spring: cubic-bezier(.2, .9, .25, 1);                 /* close to a critically damped spring */
+  --pf-pop: cubic-bezier(.18, 1.25, .4, 1);                  /* a small settle, used only for things that appear */
+  --pf-card: 0 0 0 1px rgba(20, 24, 40, .05), 0 1px 2px rgba(20, 24, 40, .04), 0 2px 8px -2px rgba(20, 24, 40, .05);
+  --pf-card-hover: 0 0 0 1px rgba(20, 24, 40, .07), 0 2px 4px rgba(20, 24, 40, .05), 0 12px 28px -10px rgba(20, 24, 40, .16);
+  --pf-float: 0 0 0 1px rgba(20, 24, 40, .06), 0 2px 6px rgba(20, 24, 40, .05), 0 14px 34px -14px rgba(20, 24, 40, .22);
+  --pf-sheet: 0 0 0 1px rgba(20, 24, 40, .07), 0 30px 70px -18px rgba(20, 24, 40, .38), 0 10px 24px -10px rgba(20, 24, 40, .16);
+  --pf-line: rgba(20, 24, 40, .07);
+  --pf-ring: 0 0 0 4px color-mix(in srgb, var(--navy) 18%, transparent);
+  --pf-h: 36px;                                             /* one control height, so everything lines up */
 }
 [data-theme="dark"] {
-  --st-ring: 0 0 0 1px rgba(255, 255, 255, .07), inset 0 1px 0 rgba(255, 255, 255, .04);    /* Linear / Raycast inner edge */
-  --st-ring-hover: 0 0 0 1px rgba(255, 255, 255, .14), inset 0 1px 0 rgba(255, 255, 255, .06);
-  --st-line: rgba(255, 255, 255, .07);
-  --st-band: color-mix(in srgb, var(--surface) 88%, #fff);
-  --st-pop: 0 0 0 1px rgba(255, 255, 255, .09), 0 25px 50px -12px rgba(0, 0, 0, .7);
-  --st-menu: 0 0 0 1px rgba(255, 255, 255, .09), 0 14px 32px -8px rgba(0, 0, 0, .6);
-  --st-focus: 0 0 0 4px color-mix(in srgb, var(--navy) 32%, transparent);
-  --st-btn-lit: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(0, 0, 0, .4);
-  --r-sm: 8px; --r: 10px; --r-lg: 12px;
+  --pf-spring: cubic-bezier(.2, .9, .25, 1); --pf-pop: cubic-bezier(.18, 1.25, .4, 1);
+  --pf-card: 0 0 0 1px rgba(255, 255, 255, .06), inset 0 1px 0 rgba(255, 255, 255, .03);
+  --pf-card-hover: 0 0 0 1px rgba(255, 255, 255, .11), 0 12px 28px -12px rgba(0, 0, 0, .7);
+  --pf-float: 0 0 0 1px rgba(255, 255, 255, .08), 0 14px 34px -14px rgba(0, 0, 0, .7);
+  --pf-sheet: 0 0 0 1px rgba(255, 255, 255, .10), 0 30px 70px -18px rgba(0, 0, 0, .8);
+  --pf-line: rgba(255, 255, 255, .07);
+  --pf-ring: 0 0 0 4px color-mix(in srgb, var(--navy) 34%, transparent);
+  --pf-h: 36px;
 }
 
-/* ── headings: strong, not heavy (Linear: nothing above 590; Ordinal: 500 ceiling for UI) ── */
-.pg-title, .mws-title { font-size: 30px !important; font-weight: 600 !important; letter-spacing: -0.025em !important; line-height: 1.15 !important; }
-.pg-sub { font-size: 14px !important; margin-top: 4px !important; }
-.pg-hd { margin-bottom: 24px !important; }
+/* ── a hand on everything you can click ── */
+button:not(:disabled), a[href], [onclick], [role="button"], label[for], summary, select, .tn-item, .tn-link, .nav-item, .stab, .ptab,
+input[type="checkbox"], input[type="radio"], .job-card, .jh-card, .app-card, .mws-row, tr[onclick], .ready-row, .hs-stat { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
 
-/* ── cards: crisp hairline ring, 12px (Vercel ring, Attio / Clearbit 12px) ── */
-.panel, .card, .mws-card, .mini-chart-panel {
-  border-radius: 12px !important; box-shadow: var(--st-ring) !important; border: 0 !important; overflow: hidden; }
-.job-card, .jh-card, .app-card {
-  border-radius: 12px !important; box-shadow: var(--st-ring) !important; transition: box-shadow .16s ease; }
-.job-card:hover, .jh-card:hover, .app-card:hover { box-shadow: var(--st-ring-hover) !important; }
+/* ── the top bar: a floating capsule that lifts off the page but sits in it ── */
+.top-nav {
+  background: color-mix(in srgb, var(--surface) 82%, transparent) !important;
+  backdrop-filter: saturate(1.8) blur(18px); -webkit-backdrop-filter: saturate(1.8) blur(18px);
+  border: 0 !important; box-shadow: var(--pf-float) !important; padding: 5px !important; gap: 2px !important; }
+.top-nav .tn-item { height: 34px !important; padding: 0 16px !important; font-weight: 500 !important;
+  transition: background-color .2s var(--pf-spring), color .2s var(--pf-spring), transform .18s var(--pf-spring) !important; }
+.top-nav .tn-item.on { box-shadow: 0 1px 2px rgba(10, 40, 110, .25), inset 0 1px 0 rgba(255, 255, 255, .18); }
+.top-nav .tn-item:active { transform: scale(.95) !important; transition-duration: .06s !important; }
+.topbar .icon-btn-lg, .topbar .tb-icon { border-radius: 999px !important; box-shadow: var(--pf-float) !important; border: 0 !important;
+  background: color-mix(in srgb, var(--surface) 82%, transparent) !important; }
+.topbar.scrolled { box-shadow: 0 1px 0 var(--pf-line) !important; }
 
-/* card header: title + meta on one line, a hairline under it (Rox / Midday) */
-.p-hd { padding: 13px 18px !important; border-bottom: 1px solid var(--st-line) !important; background: transparent; gap: 10px; }
-.p-title, .mws-card-t { font-size: 14px !important; font-weight: 600 !important; letter-spacing: -0.006em !important; }
-.p-meta { font-size: 12.5px !important; }
+/* ── "More": a centred pop-up over a softly blurred page ── */
+.topbar:has(#tnMorePanel.show) { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; z-index: 1001 !important; }
+body:has(#tnMorePanel.show)::after {
+  content: ""; position: fixed; inset: 0; z-index: 1000; pointer-events: auto;
+  background: color-mix(in srgb, var(--bg) 35%, transparent);
+  backdrop-filter: blur(10px) saturate(1.1); -webkit-backdrop-filter: blur(10px) saturate(1.1);
+  animation: pfFade .22s ease both; }
+#tnMorePanel.show {
+  position: fixed !important; top: 50% !important; left: 50% !important; right: auto !important; bottom: auto !important;
+  transform: translate(-50%, -50%); width: min(760px, 92vw) !important; max-height: min(74vh, 640px) !important;
+  padding: 22px !important; border-radius: 26px !important; border: 0 !important; z-index: 1002 !important;
+  background: color-mix(in srgb, var(--surface) 94%, transparent) !important;
+  backdrop-filter: saturate(1.8) blur(24px); -webkit-backdrop-filter: saturate(1.8) blur(24px);
+  box-shadow: var(--pf-sheet) !important; animation: pfPop .34s var(--pf-pop) both; }
+#tnMorePanel .tn-sec-label { margin-left: 10px !important; }
+#tnMorePanel .tn-grid { gap: 6px !important; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)) !important; }
+#tnMorePanel .tn-link { height: 44px !important; border-radius: 14px !important; padding: 0 12px !important; font-weight: 500;
+  transition: background-color .15s ease, transform .15s var(--pf-spring); }
+#tnMorePanel .tn-link:hover { background: var(--fill); }
+#tnMorePanel .tn-link:active { transform: scale(.97); transition-duration: .06s; }
+#tnMorePanel .tn-link .ni { width: 30px !important; height: 30px !important; border-radius: 9px; background: var(--fill);
+  display: inline-flex; align-items: center; justify-content: center; color: var(--text2) !important; flex: 0 0 30px; }
+#tnMorePanel .tn-link .ni svg { width: 17px; height: 17px; }
+#tnMorePanel .tn-link.on .ni { background: var(--navy); color: var(--on-tint) !important; }
+@keyframes pfPop { from { opacity: 0; transform: translate(-50%, -48%) scale(.94); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes pfFade { from { opacity: 0; } to { opacity: 1; } }
 
-/* ── number strips: one surface, thin dividers, big tight figures (Column, Join Parker) ── */
-.mws-kpis { gap: 0 !important; background: var(--surface); border-radius: 12px; box-shadow: var(--st-ring); overflow: hidden; }
-.mws-kpis > .mws-kpi { border-radius: 0 !important; box-shadow: none !important; background: transparent !important; border: 0 !important;
-  border-left: 1px solid var(--st-line) !important; padding: 16px 20px 15px !important; }
-.mws-kpis > .mws-kpi:first-child { border-left: 0 !important; }
-#liveKpis { box-shadow: var(--st-ring) !important; border-radius: 12px !important; }
-#liveKpis .kpi { border-left-color: var(--st-line) !important; }
-.kpi:not(#liveKpis .kpi), .kpi-mini, .stat-tile { border-radius: 12px !important; box-shadow: var(--st-ring) !important; }
-.panel .kpi, .panel .kpi-mini, .panel .stat-tile { box-shadow: none !important; }
-.kpi-lbl, .mws-kpi-l, .kpi-mini-l { font-size: 12.5px !important; font-weight: 500 !important; color: var(--muted) !important; letter-spacing: 0 !important; }
-.kpi-val, .mws-kpi-v { font-weight: 600 !important; letter-spacing: -0.035em !important; font-variant-numeric: tabular-nums; }
-.mws-kpi-v { font-size: 32px !important; }
-.kpi-mini-v { font-weight: 600 !important; letter-spacing: -0.03em !important; }
+/* ── moving between screens: a short rise and fade, like an app opening ── */
+.view.on { animation: pfView .22s var(--pf-spring) both !important; }
+@keyframes pfView { from { opacity: .2; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.subview { animation: pfView .2s var(--pf-spring) both; }
 
-/* ── tables: database band header, roomy rows, soft hover (Midday, Rox) ── */
-.view table th, .tbl-wrap table th {
-  background: var(--st-band) !important; font-size: 12px !important; font-weight: 500 !important; color: var(--muted) !important;
-  text-transform: none !important; letter-spacing: 0 !important; padding: 9px 14px !important; border-bottom: 1px solid var(--st-line) !important; }
-.view table td, .tbl-wrap table td { padding: 11px 14px !important; border-bottom: 1px solid var(--st-line) !important; }
-.view table tbody tr:hover { background: color-mix(in srgb, var(--fill) 70%, transparent) !important; }
-.view table tbody tr:last-child td { border-bottom: 0 !important; }
+/* ── cards: rounded and soft; what you can open lifts when you point at it ── */
+.panel, .card, .mws-card, .mini-chart-panel { border-radius: 20px !important; box-shadow: var(--pf-card) !important; border: 0 !important; }
+.job-card, .jh-card, .app-card { border-radius: 18px !important; box-shadow: var(--pf-card) !important;
+  transition: box-shadow .22s var(--pf-spring), transform .22s var(--pf-spring) !important; }
+.job-card:hover, .jh-card:hover, .app-card:hover { box-shadow: var(--pf-card-hover) !important; transform: translateY(-2px); }
+.p-hd { padding: 16px 22px 10px !important; }
+.p-title, .mws-card-t { font-size: 15px !important; font-weight: 600 !important; letter-spacing: -0.012em !important; }
 
-/* ── buttons ── */
-/* main: solid tint, 8px, lit top edge (Rox Volt Blue = the app's own blue; Subframe inset highlight) */
-.btn-p, .primary-action, .tb-btn.dark {
-  border-radius: 8px !important; min-height: 34px; padding: 0 14px !important; font-size: 13.5px !important; font-weight: 500 !important;
-  box-shadow: var(--st-btn-lit) !important; letter-spacing: -0.003em; }
-.btn-p:hover, .primary-action:hover, .tb-btn.dark:hover { filter: brightness(1.06); }
-/* second: white with a hairline, hover fill (Attio) */
-.btn-g, .secondary-action {
-  border-radius: 8px !important; min-height: 34px; padding: 0 13px !important; font-size: 13.5px !important; font-weight: 500 !important;
-  background: var(--surface) !important; color: var(--text) !important; box-shadow: 0 0 0 1px var(--border2), 0 1px 1px rgba(20, 24, 40, .04) !important; }
-.btn-g:hover, .secondary-action:hover { background: color-mix(in srgb, var(--fill) 60%, var(--surface)) !important; }
-/* small row buttons: quiet, fill on hover (Ramp ghost) */
-.tb-btn:not(.dark):not(.priority) { border-radius: 7px !important; font-weight: 500; }
-.mws-act { border-radius: 7px !important; font-weight: 500 !important; }
-.btn-p:active, .primary-action:active, .btn-g:active, .secondary-action:active, .tb-btn:active, .grab-btn:active, .qc-btn:active, .mws-act:active { transform: scale(.98); }
-button:disabled { opacity: .45 !important; }
-
-/* ── fields: white, hairline, soft blue ring (Dub) ── */
-.fi, select.fi, textarea.fi, .unit-input, .note-area {
-  border-radius: 8px !important; background: var(--surface) !important; border: 1px solid var(--border2) !important; box-shadow: 0 1px 1px rgba(20, 24, 40, .03) !important;
-  transition: border-color .14s ease, box-shadow .14s ease; }
-.fi:hover { border-color: color-mix(in srgb, var(--text) 25%, transparent) !important; }
-.fi:focus, select.fi:focus, textarea.fi:focus, .note-area:focus { border-color: var(--navy) !important; box-shadow: var(--st-focus) !important; outline: none; }
-
-/* ── tabs and filters: a raised white segment with a hairline (Rox stepper, Midday segmented) ── */
-.ptabs, .kpi-seg, .mws-seg, .kpi-type-set { border-radius: 9px !important; padding: 2px !important; }
-.ptab, .stab, .kpi-seg button, .mws-seg button, .kpi-type { border-radius: 7px !important; font-weight: 500 !important; }
-.ptab.on, .stab.on, .kpi-seg button.on, .mws-seg button.on, .kpi-type.on { box-shadow: 0 0 0 1px var(--st-line), 0 1px 3px rgba(20, 24, 40, .10) !important; }
-
-/* ── tags: 6px, not round (Attio 7px, Linear 4px) ── */
-.badge, .swid-pill, .live-chip, .dhr-tag, .imp-job-pill { border-radius: 6px !important; font-weight: 500 !important; }
-.stab-badge { border-radius: 5px !important; }
-
-/* ── pop-ups, panels, menus (v0 modal, Rox overlay, Prisma menu rows) ── */
-.modal-card { border-radius: 14px !important; box-shadow: var(--st-pop) !important; }
-.modal-hd { padding: 18px 22px 12px !important; border-bottom: 1px solid var(--st-line) !important; }
-.modal-title, .drawer-title { font-size: 16px !important; font-weight: 600 !important; letter-spacing: -0.01em !important; }
-.modal-body { padding: 16px 22px !important; }
-.modal-foot { padding: 12px 22px !important; border-top: 1px solid var(--st-line) !important; background: var(--st-band) !important; }
-#userDrawer, .hs-panel { box-shadow: var(--st-pop) !important; }
-.drawer-hd { border-bottom: 1px solid var(--st-line) !important; }
-.tn-more-panel { border-radius: 10px !important; box-shadow: var(--st-menu) !important; }
-.toast { border-radius: 10px !important; box-shadow: var(--st-menu) !important; }
-
-/* ── sidebar: same colours; Linear-style rows ── */
-.nav-item { border-radius: 7px !important; height: 32px !important; font-size: 13.5px !important; font-weight: 500 !important; }
-
-/* ── empty states: quieter (Linear / Vercel helper tone) ── */
-.empty-state { font-size: 13px !important; color: var(--muted) !important; padding: 30px 18px !important; }
-.empty-state svg, .empty-state i { opacity: .5; }
-
-/* ── focus ── */
-:focus-visible { outline: 2px solid var(--navy) !important; outline-offset: 2px; }
-.fi:focus-visible { outline: none !important; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .001ms !important; animation-duration: .001ms !important; } }
-
-/* every row of counts is one strip, the same way (Billing, Audit, Tickets, Live Room, My Work) */
-.kpi-row, .audit-kpi-row, #ticketKpis { gap: 0 !important; background: var(--surface) !important; border-radius: 12px !important; box-shadow: var(--st-ring) !important; overflow: hidden; }
-.kpi-row > .kpi, .audit-kpi-row > .kpi, #ticketKpis > .kpi, .audit-kpi-row > *, #ticketKpis > * {
-  border-radius: 0 !important; box-shadow: none !important; background: transparent !important; border: 0 !important; border-left: 1px solid var(--st-line) !important; }
-.kpi-row > .kpi:first-child, .audit-kpi-row > *:first-child, #ticketKpis > *:first-child { border-left: 0 !important; }
+/* ── numbers that read like a summary: one compact strip, big clean figures ── */
+.mws-kpis, .kpi-row, .audit-kpi-row, #ticketKpis { gap: 0 !important; background: var(--surface) !important; border-radius: 20px !important;
+  box-shadow: var(--pf-card) !important; overflow: hidden; }
+.mws-kpis > *, .kpi-row > .kpi, .audit-kpi-row > *, #ticketKpis > * {
+  border-radius: 0 !important; box-shadow: none !important; background: transparent !important; border: 0 !important;
+  border-left: 1px solid var(--pf-line) !important; }
+.mws-kpis > *:first-child, .kpi-row > .kpi:first-child, .audit-kpi-row > *:first-child, #ticketKpis > *:first-child { border-left: 0 !important; }
 #liveKpis > .kpi:nth-child(4) { border-left: 0 !important; }
+.mws-kpi { padding: 18px 22px 16px !important; }
+.kpi-lbl, .mws-kpi-l, .kpi-mini-l { font-size: 13px !important; font-weight: 500 !important; color: var(--muted) !important; letter-spacing: 0 !important; }
+.kpi-val, .mws-kpi-v, .kpi-mini-v, .wip-val, .sc-n { font-weight: 600 !important; letter-spacing: -0.035em !important; font-variant-numeric: tabular-nums; line-height: 1.05 !important; }
+.mws-kpi-v { font-size: 36px !important; margin: 4px 0 6px; }
+.kpi-val { margin: 4px 0 6px; }
+.kpi:not(.kpi-row .kpi), .kpi-mini, .stat-tile { border-radius: 18px !important; box-shadow: var(--pf-card) !important; }
+.panel .kpi, .panel .kpi-mini, .panel .stat-tile { box-shadow: none !important; }
+
+/* ── rounded controls, all the same height so a row reads as one straight line ── */
+.btn-p, .btn-g, .primary-action, .secondary-action, .danger-action, .done-action, .tb-btn, .grab-btn, .qc-btn, .ci-status-btn,
+.hf-btn, .audit-filter-btn, .ut-btn, .mws-act, .track-save, .track-edit, .ls-btn { border-radius: 999px !important; }
+.btn-p, .btn-g, .primary-action, .secondary-action, .danger-action, .done-action { min-height: var(--pf-h) !important; padding: 0 18px !important; font-weight: 500 !important; }
+.btn-p, .primary-action, .tb-btn.dark { box-shadow: 0 1px 2px rgba(10, 40, 110, .22), inset 0 1px 0 rgba(255, 255, 255, .18) !important; }
+.btn-g, .secondary-action { background: var(--surface) !important; color: var(--text) !important; box-shadow: var(--pf-card) !important; }
+.btn-g:hover, .secondary-action:hover { box-shadow: var(--pf-card-hover) !important; }
+.pg-hd .btn-p, .pg-hd .btn-g, .pg-hd .tb-btn, .pg-hd select, .pg-hd .fi, .pg-hd .ptabs, .pg-hd .kpi-seg { min-height: var(--pf-h); }
+.fi, select.fi, textarea.fi, .unit-input, .note-area { border-radius: 14px !important; min-height: var(--pf-h); transition: box-shadow .16s ease, background-color .16s ease; }
+.fi:focus, select.fi:focus, textarea.fi:focus, .note-area:focus { box-shadow: var(--pf-ring) !important; border-color: var(--navy) !important; }
+textarea.fi, .note-area { border-radius: 16px !important; }
+select:not(.fi), input[type="date"]:not(.fi), input[type="text"]:not(.fi), input[type="search"]:not(.fi) { border-radius: 999px !important; min-height: 32px; }
+.ptabs, .kpi-seg, .mws-seg, .kpi-type-set, .subtabs { border-radius: 999px !important; }
+.ptab, .stab, .kpi-seg button, .mws-seg button, .kpi-type { border-radius: 999px !important; }
+.badge, .swid-pill, .live-chip, .dhr-tag, .imp-job-pill, .stab-badge { border-radius: 999px !important; }
+
+/* instant press, quick release */
+.btn-p, .btn-g, .primary-action, .secondary-action, .tb-btn, .grab-btn, .qc-btn, .mws-act, .stab, .ptab, .kpi-seg button, .mws-seg button, .ls-btn, .tn-link, .nav-item {
+  transition: transform .2s var(--pf-spring), background-color .14s ease, color .14s ease, box-shadow .18s ease, filter .14s ease !important; }
+.btn-p:active, .btn-g:active, .primary-action:active, .secondary-action:active, .tb-btn:active, .grab-btn:active, .qc-btn:active, .mws-act:active,
+.stab:active, .ptab:active, .kpi-seg button:active, .mws-seg button:active, .ls-btn:active, .nav-item:active {
+  transform: scale(.96) !important; transition-duration: .06s !important; }
+
+/* ── lists: rows line up and highlight softly ── */
+.mws-row { border-radius: 14px; margin: 0 -12px; padding-left: 12px !important; padding-right: 12px !important; transition: background-color .14s ease; }
+.mws-row:hover { background: var(--fill); }
+.view table tbody tr { transition: background-color .12s ease; }
+.view table tbody tr:hover { background: color-mix(in srgb, var(--fill) 75%, transparent) !important; }
+
+/* ── pop-ups: rise from below, the page behind dims and blurs ── */
+.modal-bg { background: color-mix(in srgb, var(--bg) 30%, rgba(10, 12, 20, .30)) !important;
+  backdrop-filter: blur(10px) saturate(1.1) !important; -webkit-backdrop-filter: blur(10px) saturate(1.1) !important; }
+.modal-card { border-radius: 26px !important; box-shadow: var(--pf-sheet) !important; }
+.modal-bg.show .modal-card { animation: pfSheet .36s var(--pf-pop) both !important; }
+@keyframes pfSheet { from { opacity: 0; transform: translateY(16px) scale(.96); } to { opacity: 1; transform: none; } }
+.modal-foot { border-top: 0 !important; }
+#userDrawer { border-radius: 26px 0 0 26px !important; box-shadow: var(--pf-sheet) !important; }
+.drawer-overlay { backdrop-filter: blur(8px) !important; -webkit-backdrop-filter: blur(8px) !important; }
+.toast { border-radius: 999px !important; padding-left: 20px !important; padding-right: 20px !important; }
+.lk-suggest, #notifPanel { border-radius: 20px !important; box-shadow: var(--pf-sheet) !important; animation: pfDrop .24s var(--pf-pop) both; }
+@keyframes pfDrop { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* ── sidebar: same colours, rounded rows ── */
+.nav-item { border-radius: 12px !important; }
+
+/* ── focus, motion and accessibility settings ── */
+:focus-visible { outline: none !important; box-shadow: var(--pf-ring) !important; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
+  .job-card:hover, .jh-card:hover, .app-card:hover { transform: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .top-nav, #tnMorePanel.show, .modal-bg, body:has(#tnMorePanel.show)::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .top-nav, #tnMorePanel.show { background: var(--surface) !important; }
+}
+
+/* ── the top bar stays with you: the capsule and the round buttons float while the page scrolls under them ── */
+.topbar { position: sticky !important; top: 0; z-index: 60; }
+.topbar.scrolled { background: transparent !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important; }
+.topbar .sb-toggle { box-shadow: var(--pf-float); border-radius: 12px !important; }
+/* scroll edge (Apple): content softens as it slides under the floating bar, instead of a hard line */
+.topbar.scrolled::before { content: ""; position: absolute; inset: 0 0 -14px 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(to bottom, var(--bg) 0%, color-mix(in srgb, var(--bg) 82%, transparent) 55%, transparent 100%); }
 
 </style>
 </head>
