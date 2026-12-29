@@ -3172,138 +3172,136 @@ td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; bor
 </style>
 <style id="design-v3">
 /* ═══════════════════════════════════════════════════════════
-   TechFlow design v3 "Apple, refined" (staging only). Builds on design v2's Apple-native look instead of replacing it:
-   same fonts, same colours, same grouped surfaces on the grey ground, same layout. Look only: no word, id or handler changes.
-   From Apple's interface guidance: depth that says what sits on what, large titles, filled / tinted / gray button styles,
-   feedback on press (not on release), sheets that rise from below with a dimmed background, a 4px focus ring,
-   and the three accessibility settings (reduce motion, reduce transparency, increase contrast).
+   TechFlow design v3 "studio" (staging only). Look only: no word, id, handler, layout order, font or colour change.
+   Built after reading 65 Refero style references; each part takes its treatment from the reference that does it best
+   (docs/design/DESIGN_V3.md has the ledger). Keeps what design v2 got right: white cards grouped on the grey ground.
    Remove this block to return to v2 exactly.
    ═══════════════════════════════════════════════════════════ */
 
 :root, :root[data-theme], [data-theme="gray"] {
-  --r-sm: 10px; --r: 14px; --r-lg: 16px;
-  --ap-card: 0 0 0 .5px rgba(20, 24, 40, .05), 0 1px 2px rgba(20, 24, 40, .04), 0 6px 18px -10px rgba(20, 24, 40, .14);
-  --ap-card-hover: 0 0 0 .5px rgba(20, 24, 40, .06), 0 2px 4px rgba(20, 24, 40, .05), 0 12px 28px -12px rgba(20, 24, 40, .22);
-  --ap-thumb: 0 0 0 .5px rgba(20, 24, 40, .06), 0 1px 3px rgba(20, 24, 40, .14);
-  --ap-sheet: 0 0 0 .5px rgba(20, 24, 40, .08), 0 24px 60px -12px rgba(20, 24, 40, .35), 0 8px 20px -8px rgba(20, 24, 40, .18);
-  --ap-ring: 0 0 0 4px color-mix(in srgb, var(--navy) 28%, transparent);
-  --ap-spring: cubic-bezier(.2, .9, .25, 1);       /* close to a critically damped spring, response ~0.35 s */
+  --st-ring: 0 0 0 1px rgba(20, 24, 40, .075), 0 1px 2px rgba(20, 24, 40, .04);            /* Vercel / v0 hairline ring */
+  --st-ring-hover: 0 0 0 1px rgba(20, 24, 40, .14), 0 4px 12px -4px rgba(20, 24, 40, .12);
+  --st-line: rgba(20, 24, 40, .075);
+  --st-band: color-mix(in srgb, var(--bg) 70%, var(--surface));                               /* Midday sand band, from v2's own ground */
+  --st-pop: 0 0 0 1px rgba(20, 24, 40, .08), 0 25px 50px -12px rgba(20, 24, 40, .28);        /* v0 modal */
+  --st-menu: 0 0 0 1px rgba(20, 24, 40, .08), 0 14px 32px -8px rgba(20, 24, 40, .22);        /* Rox overlay */
+  --st-focus: 0 0 0 4px color-mix(in srgb, var(--navy) 16%, transparent);                    /* Dub focus ring */
+  --st-btn-lit: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 -1px 0 rgba(0, 0, 0, .12), 0 1px 2px rgba(10, 30, 80, .20); /* Subframe */
+  --r-sm: 8px; --r: 10px; --r-lg: 12px;
 }
 [data-theme="dark"] {
-  --r-sm: 10px; --r: 14px; --r-lg: 16px;
-  --ap-card: 0 0 0 .5px rgba(255, 255, 255, .07), 0 1px 0 rgba(255, 255, 255, .03) inset;
-  --ap-card-hover: 0 0 0 .5px rgba(255, 255, 255, .12), 0 10px 26px -12px rgba(0, 0, 0, .7);
-  --ap-thumb: 0 0 0 .5px rgba(255, 255, 255, .10), 0 1px 3px rgba(0, 0, 0, .5);
-  --ap-sheet: 0 0 0 .5px rgba(255, 255, 255, .10), 0 24px 60px -12px rgba(0, 0, 0, .7);
-  --ap-ring: 0 0 0 4px color-mix(in srgb, var(--navy) 40%, transparent);
-  --ap-spring: cubic-bezier(.2, .9, .25, 1);
+  --st-ring: 0 0 0 1px rgba(255, 255, 255, .07), inset 0 1px 0 rgba(255, 255, 255, .04);    /* Linear / Raycast inner edge */
+  --st-ring-hover: 0 0 0 1px rgba(255, 255, 255, .14), inset 0 1px 0 rgba(255, 255, 255, .06);
+  --st-line: rgba(255, 255, 255, .07);
+  --st-band: color-mix(in srgb, var(--surface) 88%, #fff);
+  --st-pop: 0 0 0 1px rgba(255, 255, 255, .09), 0 25px 50px -12px rgba(0, 0, 0, .7);
+  --st-menu: 0 0 0 1px rgba(255, 255, 255, .09), 0 14px 32px -8px rgba(0, 0, 0, .6);
+  --st-focus: 0 0 0 4px color-mix(in srgb, var(--navy) 32%, transparent);
+  --st-btn-lit: inset 0 1px 0 rgba(255, 255, 255, .18), 0 1px 2px rgba(0, 0, 0, .4);
+  --r-sm: 8px; --r: 10px; --r-lg: 12px;
 }
 
-/* ── large titles ── */
-.pg-title, .mws-title { font-size: 34px !important; font-weight: 700 !important; letter-spacing: -0.024em !important; line-height: 1.12 !important; }
-.pg-sub { font-size: 15px !important; margin-top: 6px !important; }
-.pg-hd { margin-bottom: 26px !important; }
+/* ── headings: strong, not heavy (Linear: nothing above 590; Ordinal: 500 ceiling for UI) ── */
+.pg-title, .mws-title { font-size: 30px !important; font-weight: 600 !important; letter-spacing: -0.025em !important; line-height: 1.15 !important; }
+.pg-sub { font-size: 14px !important; margin-top: 4px !important; }
+.pg-hd { margin-bottom: 24px !important; }
 
-/* ── grouped surfaces with real depth (v2 had them flat) ── */
-.panel, .card, .kpi, .kpi-mini, .mws-card, .mws-kpi, .stat-tile, .mini-chart-panel {
-  border-radius: 16px !important; box-shadow: var(--ap-card) !important; }
+/* ── cards: crisp hairline ring, 12px (Vercel ring, Attio / Clearbit 12px) ── */
+.panel, .card, .mws-card, .mini-chart-panel {
+  border-radius: 12px !important; box-shadow: var(--st-ring) !important; border: 0 !important; overflow: hidden; }
 .job-card, .jh-card, .app-card {
-  border-radius: 14px !important; box-shadow: var(--ap-card) !important;
-  transition: box-shadow .22s var(--ap-spring), transform .22s var(--ap-spring); }
-.job-card:hover, .jh-card:hover, .app-card:hover { box-shadow: var(--ap-card-hover) !important; transform: translateY(-1px); }
-.p-hd { padding: 16px 20px 10px !important; border-bottom: 0 !important; }
-.p-title, .mws-card-t { font-size: 15.5px !important; font-weight: 600 !important; letter-spacing: -0.012em !important; }
+  border-radius: 12px !important; box-shadow: var(--st-ring) !important; transition: box-shadow .16s ease; }
+.job-card:hover, .jh-card:hover, .app-card:hover { box-shadow: var(--st-ring-hover) !important; }
 
-/* numbers read first */
-.kpi-val, .mws-kpi-v { font-weight: 700 !important; letter-spacing: -0.028em !important; }
-.kpi-lbl, .mws-kpi-l, .kpi-mini-l { font-weight: 500 !important; }
+/* card header: title + meta on one line, a hairline under it (Rox / Midday) */
+.p-hd { padding: 13px 18px !important; border-bottom: 1px solid var(--st-line) !important; background: transparent; gap: 10px; }
+.p-title, .mws-card-t { font-size: 14px !important; font-weight: 600 !important; letter-spacing: -0.006em !important; }
+.p-meta { font-size: 12.5px !important; }
 
-/* ── buttons: filled (main), tinted (secondary), gray (small) ── */
+/* ── number strips: one surface, thin dividers, big tight figures (Column, Join Parker) ── */
+.mws-kpis { gap: 0 !important; background: var(--surface); border-radius: 12px; box-shadow: var(--st-ring); overflow: hidden; }
+.mws-kpis > .mws-kpi { border-radius: 0 !important; box-shadow: none !important; background: transparent !important; border: 0 !important;
+  border-left: 1px solid var(--st-line) !important; padding: 16px 20px 15px !important; }
+.mws-kpis > .mws-kpi:first-child { border-left: 0 !important; }
+#liveKpis { box-shadow: var(--st-ring) !important; border-radius: 12px !important; }
+#liveKpis .kpi { border-left-color: var(--st-line) !important; }
+.kpi:not(#liveKpis .kpi), .kpi-mini, .stat-tile { border-radius: 12px !important; box-shadow: var(--st-ring) !important; }
+.panel .kpi, .panel .kpi-mini, .panel .stat-tile { box-shadow: none !important; }
+.kpi-lbl, .mws-kpi-l, .kpi-mini-l { font-size: 12.5px !important; font-weight: 500 !important; color: var(--muted) !important; letter-spacing: 0 !important; }
+.kpi-val, .mws-kpi-v { font-weight: 600 !important; letter-spacing: -0.035em !important; font-variant-numeric: tabular-nums; }
+.mws-kpi-v { font-size: 32px !important; }
+.kpi-mini-v { font-weight: 600 !important; letter-spacing: -0.03em !important; }
+
+/* ── tables: database band header, roomy rows, soft hover (Midday, Rox) ── */
+.view table th, .tbl-wrap table th {
+  background: var(--st-band) !important; font-size: 12px !important; font-weight: 500 !important; color: var(--muted) !important;
+  text-transform: none !important; letter-spacing: 0 !important; padding: 9px 14px !important; border-bottom: 1px solid var(--st-line) !important; }
+.view table td, .tbl-wrap table td { padding: 11px 14px !important; border-bottom: 1px solid var(--st-line) !important; }
+.view table tbody tr:hover { background: color-mix(in srgb, var(--fill) 70%, transparent) !important; }
+.view table tbody tr:last-child td { border-bottom: 0 !important; }
+
+/* ── buttons ── */
+/* main: solid tint, 8px, lit top edge (Rox Volt Blue = the app's own blue; Subframe inset highlight) */
 .btn-p, .primary-action, .tb-btn.dark {
-  border-radius: 10px !important; min-height: 36px; font-weight: 600 !important; letter-spacing: -0.006em;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(10, 30, 80, .18) !important; }
+  border-radius: 8px !important; min-height: 34px; padding: 0 14px !important; font-size: 13.5px !important; font-weight: 500 !important;
+  box-shadow: var(--st-btn-lit) !important; letter-spacing: -0.003em; }
+.btn-p:hover, .primary-action:hover, .tb-btn.dark:hover { filter: brightness(1.06); }
+/* second: white with a hairline, hover fill (Attio) */
 .btn-g, .secondary-action {
-  border-radius: 10px !important; min-height: 36px; font-weight: 600 !important;
-  background: var(--navy-s) !important; color: var(--tint-text) !important; }
-.btn-g:hover, .secondary-action:hover { background: var(--navy-s2) !important; color: var(--tint-text) !important; }
-.tb-btn:not(.dark):not(.priority) { border-radius: 8px !important; }
-.mws-act { border-radius: 999px !important; font-weight: 600 !important; }
-/* feedback on press, instant; release eases back */
-.btn-p, .primary-action, .btn-g, .secondary-action, .tb-btn, .grab-btn, .qc-btn, .mws-act, .stab, .ptab, .kpi-seg button, .mws-seg button, .ls-btn {
-  transition: transform .18s var(--ap-spring), background-color .12s ease, color .12s ease, box-shadow .12s ease, filter .12s ease !important; }
-.btn-p:active, .primary-action:active, .btn-g:active, .secondary-action:active, .tb-btn:active, .grab-btn:active, .qc-btn:active, .mws-act:active, .ls-btn:active {
-  transform: scale(.97) !important; filter: brightness(.94); transition-duration: .06s !important; }
-.stab:active, .ptab:active, .kpi-seg button:active, .mws-seg button:active { transform: scale(.97) !important; transition-duration: .06s !important; }
-button:disabled { opacity: .42 !important; filter: saturate(.7); transform: none !important; }
+  border-radius: 8px !important; min-height: 34px; padding: 0 13px !important; font-size: 13.5px !important; font-weight: 500 !important;
+  background: var(--surface) !important; color: var(--text) !important; box-shadow: 0 0 0 1px var(--border2), 0 1px 1px rgba(20, 24, 40, .04) !important; }
+.btn-g:hover, .secondary-action:hover { background: color-mix(in srgb, var(--fill) 60%, var(--surface)) !important; }
+/* small row buttons: quiet, fill on hover (Ramp ghost) */
+.tb-btn:not(.dark):not(.priority) { border-radius: 7px !important; font-weight: 500; }
+.mws-act { border-radius: 7px !important; font-weight: 500 !important; }
+.btn-p:active, .primary-action:active, .btn-g:active, .secondary-action:active, .tb-btn:active, .grab-btn:active, .qc-btn:active, .mws-act:active { transform: scale(.98); }
+button:disabled { opacity: .45 !important; }
 
-/* ── segmented controls: the chosen segment is a raised thumb ── */
-.ptabs, .kpi-seg, .mws-seg, .kpi-type-set { border-radius: 10px !important; padding: 2px !important; }
-.ptab, .stab, .kpi-seg button, .mws-seg button, .kpi-type { border-radius: 8px !important; }
-.ptab.on, .stab.on, .kpi-seg button.on, .mws-seg button.on, .kpi-type.on { box-shadow: var(--ap-thumb) !important; }
+/* ── fields: white, hairline, soft blue ring (Dub) ── */
+.fi, select.fi, textarea.fi, .unit-input, .note-area {
+  border-radius: 8px !important; background: var(--surface) !important; border: 1px solid var(--border2) !important; box-shadow: 0 1px 1px rgba(20, 24, 40, .03) !important;
+  transition: border-color .14s ease, box-shadow .14s ease; }
+.fi:hover { border-color: color-mix(in srgb, var(--text) 25%, transparent) !important; }
+.fi:focus, select.fi:focus, textarea.fi:focus, .note-area:focus { border-color: var(--navy) !important; box-shadow: var(--st-focus) !important; outline: none; }
 
-/* ── fields ── */
-.fi, select.fi, textarea.fi, .unit-input, .note-area { border-radius: 10px !important; min-height: 38px; }
-.fi:focus, select.fi:focus, textarea.fi:focus, .note-area:focus { box-shadow: var(--ap-ring) !important; border-color: var(--navy) !important; }
+/* ── tabs and filters: a raised white segment with a hairline (Rox stepper, Midday segmented) ── */
+.ptabs, .kpi-seg, .mws-seg, .kpi-type-set { border-radius: 9px !important; padding: 2px !important; }
+.ptab, .stab, .kpi-seg button, .mws-seg button, .kpi-type { border-radius: 7px !important; font-weight: 500 !important; }
+.ptab.on, .stab.on, .kpi-seg button.on, .mws-seg button.on, .kpi-type.on { box-shadow: 0 0 0 1px var(--st-line), 0 1px 3px rgba(20, 24, 40, .10) !important; }
 
-/* ── tables: grouped list rows ── */
-.view table th { font-size: 12px !important; font-weight: 600 !important; }
-.view table tbody tr:hover { background: var(--fill) !important; }
+/* ── tags: 6px, not round (Attio 7px, Linear 4px) ── */
+.badge, .swid-pill, .live-chip, .dhr-tag, .imp-job-pill { border-radius: 6px !important; font-weight: 500 !important; }
+.stab-badge { border-radius: 5px !important; }
 
-/* ── sheets: rise from below, background dims ── */
-.modal-bg { background: rgba(10, 12, 20, .30) !important; }
-.modal-card { border-radius: 18px !important; box-shadow: var(--ap-sheet) !important; }
-.modal-bg.show .modal-card { animation: apSheet .36s var(--ap-spring) both !important; }
-@keyframes apSheet { from { opacity: 0; transform: translateY(18px) scale(.985); } to { opacity: 1; transform: none; } }
-.modal-hd { padding: 22px 24px 8px !important; }
-.modal-title, .drawer-title { font-size: 19px !important; font-weight: 700 !important; letter-spacing: -0.016em !important; }
-#userDrawer { box-shadow: var(--ap-sheet) !important; }
+/* ── pop-ups, panels, menus (v0 modal, Rox overlay, Prisma menu rows) ── */
+.modal-card { border-radius: 14px !important; box-shadow: var(--st-pop) !important; }
+.modal-hd { padding: 18px 22px 12px !important; border-bottom: 1px solid var(--st-line) !important; }
+.modal-title, .drawer-title { font-size: 16px !important; font-weight: 600 !important; letter-spacing: -0.01em !important; }
+.modal-body { padding: 16px 22px !important; }
+.modal-foot { padding: 12px 22px !important; border-top: 1px solid var(--st-line) !important; background: var(--st-band) !important; }
+#userDrawer, .hs-panel { box-shadow: var(--st-pop) !important; }
+.drawer-hd { border-bottom: 1px solid var(--st-line) !important; }
+.tn-more-panel { border-radius: 10px !important; box-shadow: var(--st-menu) !important; }
+.toast { border-radius: 10px !important; box-shadow: var(--st-menu) !important; }
 
-/* ── navigation ── */
-.nav-item { border-radius: 9px !important; }
-.nav-item:active { transform: scale(.98); }
+/* ── sidebar: same colours; Linear-style rows ── */
+.nav-item { border-radius: 7px !important; height: 32px !important; font-size: 13.5px !important; font-weight: 500 !important; }
 
-/* ── focus: Apple's soft ring ── */
-:focus-visible { outline: none !important; box-shadow: var(--ap-ring) !important; border-radius: inherit; }
-.fi:focus-visible { box-shadow: var(--ap-ring) !important; }
+/* ── empty states: quieter (Linear / Vercel helper tone) ── */
+.empty-state { font-size: 13px !important; color: var(--muted) !important; padding: 30px 18px !important; }
+.empty-state svg, .empty-state i { opacity: .5; }
 
-/* ── accessibility settings ── */
-@media (prefers-reduced-motion: reduce) {
-  .modal-bg.show .modal-card { animation: apFade .2s ease both !important; }
-  @keyframes apFade { from { opacity: 0; } to { opacity: 1; } }
-  .job-card:hover, .jh-card:hover, .app-card:hover { transform: none; }
-  *:active { transform: none !important; }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .topbar.scrolled, .toast, .modal-bg { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-  .topbar.scrolled { background: var(--bg) !important; }
-}
-@media (prefers-contrast: more) {
-  .panel, .card, .kpi, .kpi-mini, .mws-card, .mws-kpi, .job-card, .jh-card { box-shadow: 0 0 0 1px var(--border2) !important; }
-  .btn-g, .secondary-action { box-shadow: inset 0 0 0 1px var(--tint-text) !important; }
-}
+/* ── focus ── */
+:focus-visible { outline: 2px solid var(--navy) !important; outline-offset: 2px; }
+.fi:focus-visible { outline: none !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .001ms !important; animation-duration: .001ms !important; } }
 
-/* ── no boxes inside boxes: tiles that live inside a panel stay flat ── */
-.panel .kpi, .panel .kpi-mini, .panel .stat-tile, .panel .mws-kpi, .panel .panel, .mws-card .kpi, .mws-card .kpi-mini { box-shadow: none !important; }
-
-/* ── summary tiles, the way Health shows a summary: each tile washed with its own status colour (v2's --h) ── */
-[data-hue].mws-kpi, .kpi[data-hue], .kpi-mini[data-hue] {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--h) 9%, var(--surface)) 0%, var(--surface) 78%) !important; }
-.mws-kpi-v { font-size: 40px !important; line-height: 1.05 !important; }
-.mws-kpi { padding: 18px 20px 16px !important; }
-.mws-kpi-l { font-size: 13.5px !important; color: var(--text2) !important; }
-
-/* ── section heads: Apple "headline" size; See-all links in the tint with a chevron ── */
-.p-title, .mws-card-t { font-size: 17px !important; }
-.mws-card { padding: 22px 24px !important; }
-.mws-link { color: var(--tint-text) !important; font-weight: 500 !important; text-decoration: none !important; }
-.mws-link::after { content: " \203A"; font-size: 1.15em; line-height: 0; }
-
-/* ── list rows: an inset grouped list, each row a soft target ── */
-.mws-row { border-radius: 12px; margin: 0 -12px; padding-left: 12px !important; padding-right: 12px !important;
-  transition: background-color .14s ease; }
-.mws-row:hover { background: var(--fill); }
-/* the Live Room's count strip is one surface: its tiles are divisions of it, not cards */
-#liveKpis .kpi, #liveKpisCompact .kpi-mini, .kpi-row > .kpi { border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }
+/* every row of counts is one strip, the same way (Billing, Audit, Tickets, Live Room, My Work) */
+.kpi-row, .audit-kpi-row, #ticketKpis { gap: 0 !important; background: var(--surface) !important; border-radius: 12px !important; box-shadow: var(--st-ring) !important; overflow: hidden; }
+.kpi-row > .kpi, .audit-kpi-row > .kpi, #ticketKpis > .kpi, .audit-kpi-row > *, #ticketKpis > * {
+  border-radius: 0 !important; box-shadow: none !important; background: transparent !important; border: 0 !important; border-left: 1px solid var(--st-line) !important; }
+.kpi-row > .kpi:first-child, .audit-kpi-row > *:first-child, #ticketKpis > *:first-child { border-left: 0 !important; }
+#liveKpis > .kpi:nth-child(4) { border-left: 0 !important; }
 
 </style>
 </head>
