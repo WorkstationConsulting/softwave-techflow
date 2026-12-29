@@ -36,3 +36,17 @@ What was learnt: keep the grouped white cards on the grey ground, keep the fonts
 
 - **Screens:** all 18 screens open with real data and saves blocked (0 errors). Light and dark screenshots were compared side by side with v2.
 - **Code unchanged:** the page minus the style block equals the page before the redesign.
+
+## Current version: "premium feel" (later on 12/29/2026)
+
+Tobiloba then described exactly what he wanted, and the version above was replaced by this one:
+
+- **Shape:** rounded throughout. Buttons, tabs, filters and tags are full pills; cards have 20px corners; fields 14px.
+- **Top bar:** a floating capsule that stays pinned while the page scrolls under it, with Apple's soft scroll edge. The round icon buttons float the same way.
+- **More:** opens as a centred pop-up with icon tiles, over a softly blurred page, with a short spring. Clicking anywhere outside closes it, as before.
+- **Feel:** a hand cursor on everything clickable. Presses respond instantly (scale 0.96). Screens change with a quick 0.22 s rise and fade. Pop-ups rise from below over a blurred page.
+- **Numbers:** each row of counts is one strip with thin dividers, and the figures are large and tightly tracked.
+- **Alignment:** one control height (36px), so buttons, fields and filters in a row line up.
+- **Depth:** cards lift slightly when you point at things you can open. No gradients.
+
+The page minus the style block still equals the page before the redesign, byte for byte.
