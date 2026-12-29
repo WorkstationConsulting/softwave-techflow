@@ -1,45 +1,32 @@
-# Design v3 (staging only, 12/29/2026)
+# Design v3 "workspace" (staging only, 12/29/2026)
 
-A full visual pass over every screen. Nothing about how the app works changes: same layout and order, same words, same colours, same buttons, ids, handlers and rules. The page minus the three additions below is byte-for-byte the page before them.
+A visual redesign of every screen, Notion-style, chosen by Tobiloba. Nothing about how the app works changes: same layout and order, same words, same fonts, same colours, same buttons, ids, handlers and rules. The only addition is one style block, `<style id="design-v3">`, placed after `#design-v2`. Remove it and v2 is back exactly. The page minus that block is byte-for-byte the page before the redesign.
 
 **Not for production as a ride-along.** CLAUDE.md rule 8: a redesign never ships with a functional change. If it goes to production, it goes as its own release, after Isaac has approved it on staging.
 
-## What was added
+## What it looks like
 
-1. `<link id="design-v3-font">`: Source Serif 4 (display) and Schibsted Grotesk (interface), from Google Fonts. The site's CSP already allows Google Fonts.
-2. `<style id="design-v3">`: comes after `#design-v2` and overrides it. No colour values: it uses v2's tokens in every theme (light, gray, dark).
-3. `<script id="glass-glow">`: the glass main-action button. Look only.
-
-Remove those three and v2 is back exactly.
-
-## Direction
-
-Taken from the Steep style reference Tobiloba supplied, adapted to a dense tool and to the app's own palette:
-
-| Decision | Source | Why |
+| Area | Before (v2) | Now (v3) |
 |---|---|---|
-| Serif at regular weight (400), tight tracking, only for page titles, panel and pop-up titles, and the big numbers | Steep: Signifier 400 for display only | Gives each screen a clear head and makes the counts the thing you read first. Body text stays sans. |
-| Interface sans with in-between weights (430 to 500) instead of bold | Steep: Söhne half-steps | Hierarchy without heavy type on a screen full of labels. |
-| Pills for every button, tab, filter and badge; 24px cards; 16px fields | Steep: 9999px buttons, 24px cards, 16px inputs | One consistent shape language across 18 screens. |
-| Flat cards with no shadow; shadow only on things that float (pop-ups, side panels, menus, toasts) | Steep: "only floating artifacts earn elevation" | Depth tells you what is on top. |
-| Secondary actions as outlined pills; links not underlined until hover | Steep: filled + ghost pill pair; arrow links | The main action stands out, and the rest stays quiet. |
-| Glass-glow on the main action of each screen (`.primary-action`, `.btn-p`, page-header filled buttons, the sign-in button) | Tobiloba's glass button brief | The one memorable detail. The lights are the app's own tint (`--navy`), a lighter tint and white, not violet: violet is the most common sign of machine-made design, and the app's colours stay as they are. |
-| Equal-width figures only in tables and numbers | Craft (this typeface spaces punctuation in that mode) | Columns line up without odd gaps after commas and colons. |
-| Visible keyboard focus everywhere; reduced motion respected | Craft and accessibility | Keyboard and scanner users see where they are. |
+| Page | grey background, every section in a white rounded box | white page; sections sit on it, separated by thin lines |
+| Page head | title and subtitle | a bold document title, then a line under the head |
+| Numbers | each count in its own box | label over figure, counts side by side with thin dividers |
+| Buttons | rounded, filled grey or blue | main action solid blue with 6px corners; secondary outlined; small buttons quiet with a grey hover |
+| Tabs | grey segmented pill | text tabs with an underline on the chosen one |
+| Tables | rows only | a database view: header row, thin column and row lines, grey hover on rows |
+| Tags | rounded pills | small 4px tags in the same colours |
+| Fields | grey filled | white with a thin outline, blue ring when typing |
+| Job and history cards | boxes | light cards with a thin outline that deepens on hover |
+| Pop-ups and panels | large radius and blur | 12px corners, crisp layered shadow, no blur |
+| Sidebar | same colours | compact rows with 6px corners |
 
-Not taken: Steep's white canvas with grey cards and its peach accent. Those are colour changes, and the colours stay.
+Fonts and colours are v2's in every theme (light, gray, dark).
 
-## The glass button
+## History
 
-One shared WebGL2 context draws each visible main-action button in turn into that button's own canvas, because browsers allow only a few WebGL contexts.
-- **The light:** three blurred lights drift across the pill and back on different paths (6 to 8 seconds each, never an obvious loop), with fine grain and a rim that is brighter at the top. A soft highlight follows the cursor.
-- **Interaction:** hover brightens the glow, and pressing scales the button to 0.97.
-- **When it doesn't animate:** it pauses when off screen or when the tab is hidden. Without WebGL2 it falls back to CSS lights, which stand still when reduced motion is on.
-- **Settings per button:** `data-gg-a`, `data-gg-b` and `data-gg-c` (colours), `data-gg-speed`, and `data-gg-glow` (0 to 1). Width and height follow the button.
-- **What it adds to the page:** one empty, aria-hidden `<span class="gg-layer">` as the button's first child. It ignores clicks (`pointer-events: none`), so clicks still land on the button.
+The first attempt that day used a serif display font, pills and a moving glass button. Tobiloba rejected it: the font had to stay, the glass effect looked off, and the change was not visible enough. It was replaced with this version. The glass button script and the extra font link were removed.
 
 ## How it was checked
 
-- **Screens:** every one of the 18 screens was opened in a real browser with real data and saves blocked (0 errors), plus the sign-in screen, the dark theme, a side panel and a form.
-- **Code unchanged:** the page minus the three additions equals the previous page byte for byte, and all 7 application script blocks are identical.
-- **Clicks:** the click audit (`tools/audit/audit_clicks.js`) was run on the redesigned page.
+- **Screens:** all 18 screens were opened in a real browser with real data and saves blocked (0 errors), plus the sign-in screen, the dark theme, a side panel and a form, with screenshots reviewed.
+- **Code unchanged:** the page minus the style block equals the page before the redesign, byte for byte.

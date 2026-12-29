@@ -32,7 +32,6 @@
      nothing ever rendered in. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Archivo:wght@700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link id="design-v2-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
-<link id="design-v3-font" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500&display=swap">
 <style>
 /* ═══════════════════════════════════════════════════════════════
    TECHFLOW v5 — Authoritative Enterprise Operations System
@@ -3173,200 +3172,143 @@ td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; bor
 </style>
 <style id="design-v3">
 /* ═══════════════════════════════════════════════════════════
-   TechFlow design v3 (staging only). Look only: no colour value, layout order, word, id or handler changes.
-   Direction: the Steep style reference supplied by Tobiloba (serif display type at regular weight, quiet flat surfaces,
-   pill controls, hairlines, elevation only on things that float), adapted to a dense shop-floor tool and to the app's own
-   palette. Colours stay exactly as design v2 defines them in every theme; only type, shape, spacing, depth and motion change.
-   The signature control is the glass-glow main action (script #glass-glow), built from the app's own tint.
-   Remove this block and the #glass-glow script to return to v2.
+   TechFlow design v3, "workspace" (staging only). Look only: no colour value, font, layout order, word, id or handler changes.
+   Direction (Tobiloba, 12/29/2026): Notion-style. Content sits on the page, not in boxes; hairlines instead of cards;
+   small corners; a quiet grey hover on everything you can click; tables that read like a database; small tinted tags;
+   clean solid buttons. Fonts and colours are design v2's, untouched, in every theme. Remove this block to return to v2.
    ═══════════════════════════════════════════════════════════ */
 
-/* ── tokens (shape, type, depth, motion; no colour). Set for every theme: v2's themes redefine the font variables. ── */
 :root, :root[data-theme], [data-theme="dark"], [data-theme="gray"] {
-  --v3-sans: "Schibsted Grotesk", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  --v3-serif: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --font: var(--v3-sans); --font-display: var(--v3-sans);
-  --r-xs: 8px; --r-sm: 12px; --r: 16px; --r-lg: 24px; --r-xl: 28px; --r-pill: 9999px;
-  --shadow-sm: none;
-  --shadow-md: none;
-  --shadow-pop: 0 0 0 1px rgba(0, 0, 0, .05), 0 4px 24px rgba(0, 0, 0, .08);
-  --shadow-lg: 0 0 0 1px rgba(0, 0, 0, .05), 0 8px 40px rgba(0, 0, 0, .10);
-  --shadow-float: 0 0 0 1px rgba(4, 23, 43, .05), 0 20px 25px -5px rgba(0, 0, 0, .10), 0 8px 10px -6px rgba(0, 0, 0, .10);
-  --ease: cubic-bezier(.2, .8, .2, 1);
-  --t-fast: .16s; --t: .22s;
-  --track-display: -0.015em; --track-ui: -0.006em;
+  --r-xs: 4px; --r-sm: 6px; --r: 6px; --r-lg: 10px; --r-pill: 999px;
+  --shadow-sm: none; --shadow-md: none;
+  --shadow-pop: 0 0 0 1px rgba(15, 15, 15, .05), 0 3px 6px rgba(15, 15, 15, .10), 0 9px 24px rgba(15, 15, 15, .20);
+  --shadow-lg: 0 0 0 1px rgba(15, 15, 15, .05), 0 5px 10px rgba(15, 15, 15, .10), 0 15px 40px rgba(15, 15, 15, .20);
+  --ws-hover: var(--fill);
+  --ws-line: var(--divider);
 }
 [data-theme="dark"] {
-  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, .06), 0 6px 28px rgba(0, 0, 0, .45);
-  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, .06), 0 12px 48px rgba(0, 0, 0, .55);
-  --shadow-float: 0 0 0 1px rgba(255, 255, 255, .06), 0 20px 30px -6px rgba(0, 0, 0, .55);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, .08), 0 3px 6px rgba(0, 0, 0, .35), 0 9px 24px rgba(0, 0, 0, .45);
+  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, .08), 0 5px 10px rgba(0, 0, 0, .35), 0 15px 40px rgba(0, 0, 0, .55);
 }
 
-/* ── base type ── */
-html, body { font-family: var(--v3-sans); font-size: 14px; line-height: 1.5; letter-spacing: var(--track-ui);
-  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-variant-numeric: normal; }
-/* equal-width figures only where numbers line up (this face also spaces punctuation in that mode) */
-td, th, .mono, .sn, .oid, .num, .stab-badge { font-variant-numeric: tabular-nums; }
-button, input, select, textarea { font-family: var(--v3-sans); letter-spacing: var(--track-ui); }
-.mono, .sn, .oid, code, kbd { letter-spacing: 0; }
-::selection { background: var(--navy-s2); color: var(--text); }
+/* ── the page is the canvas ── */
+.main, .page { background: var(--surface) !important; }
+.view { padding-top: 10px; }
 
-/* display serif: page titles and the big numbers only, always regular weight */
-.pg-title, .mws-title, .jh-title, #loginScreen .ls-welcome {
-  font-family: var(--v3-serif) !important; font-weight: 400 !important; font-optical-sizing: auto;
-  letter-spacing: var(--track-display) !important; line-height: 1.12; text-wrap: balance; }
-.pg-title, .mws-title { font-size: 40px !important; }
-.jh-title { font-size: 24px !important; }
-.pg-title span, .pg-title b, .pg-title strong { font-weight: 400 !important; }
-.pg-sub { font-size: 15px; color: var(--muted); margin-top: 8px; letter-spacing: 0; }
-.pg-hd { margin-bottom: 28px; }
-.kpi-val, .kpi-mini-v, .smc-v, .sc-n, .chart-aside-v, .chart-headline-v, .kpi-v, .wip-val, .mws-big, .mws-kpi-v, .mws-sum b, .stat-tile .st-num {
-  font-family: var(--v3-serif) !important; font-weight: 400 !important; font-optical-sizing: auto;
-  letter-spacing: -0.02em !important; font-variant-numeric: lining-nums tabular-nums; line-height: 1.05; }
-.kpi-val, #liveKpis .kpi-val, .kpi:has(.kpi-icon) .kpi-val { font-size: 44px !important; }
-.mws-kpi-v, .mws-big, .stat-tile .st-num { font-size: 42px !important; }
-.kpi-mini-v { font-size: 30px !important; }
-#liveKpisCompact .kpi-mini-v { font-size: 26px !important; }
+/* page head: a document title, then a line */
+.pg-hd { margin-bottom: 22px !important; padding-bottom: 18px; border-bottom: 1px solid var(--ws-line); }
+.pg-title, .mws-title { font-size: 34px !important; font-weight: 700 !important; letter-spacing: -0.025em !important; line-height: 1.15; }
+.pg-sub { font-size: 14px; color: var(--muted); margin-top: 6px; }
 
-/* UI headings stay sans, half-step weights */
-.p-title, .mws-card-t, .mini-chart-title, .sec-hd, .detail-header { font-family: var(--v3-sans) !important; font-size: 16px; font-weight: 500 !important; letter-spacing: -0.012em !important; }
-.modal-title, .drawer-title { font-family: var(--v3-serif) !important; font-weight: 400 !important; font-size: 26px !important; letter-spacing: var(--track-display) !important; line-height: 1.18; text-wrap: balance; }
-.kpi-lbl, .kpi-mini-l, .kpi-l, .mws-kpi-l, .mws-status, .wip-label, .wip-col-label, .fl, .sidebar-section-label, .p-meta, .mws-card-s, .tl-sub {
-  font-weight: 450; letter-spacing: 0 !important; text-transform: none !important; }
-.kpi-lbl, .kpi-mini-l { font-size: 13.5px; color: var(--muted); }
-.kpi-d, .kpi-mini-f, .p-meta, .rr-meta { font-size: 13px; color: var(--muted); }
+/* ── sections instead of cards ── */
+.panel, .card, .mws-card, .mini-chart-panel, .section, .chart-container, .app-card {
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+.panel, .mws-card, .mini-chart-panel { border-top: 1px solid var(--ws-line) !important; padding-top: 4px; }
+.p-hd { padding: 14px 2px 8px !important; border-bottom: 0 !important; background: transparent !important; }
+.p-title, .mws-card-t, .mini-chart-title { font-size: 15px !important; font-weight: 600 !important; letter-spacing: -0.01em !important; }
+.p-meta, .mws-card-s { font-size: 13px; color: var(--muted); }
+.empty-state { padding: 28px 8px !important; font-size: 13.5px; color: var(--muted); }
 
-/* ── surfaces: flat, soft, no shadow; elevation is kept for what floats ── */
-.panel, .card, .kpi, .kpi-mini, .mws-card, .mws-kpi, .stat-tile, .mini-chart-panel, .app-card, .job-card, .jh-card, .section, .kpi-box, .chart-container {
-  border-radius: var(--r-lg) !important; box-shadow: none !important; }
-.panel-flat { border-radius: var(--r) !important; }
-.p-hd { padding: 20px 24px 12px !important; border-bottom: 0 !important; gap: 12px; }
-.p-hd + * { border-top: 0; }
-.kpi { padding: 22px 24px !important; }
-.kpi-mini { padding: 18px 20px !important; }
-.empty-state { color: var(--muted); font-size: 14px; padding: 44px 24px; letter-spacing: 0; }
-.empty-state svg, .empty-state i { opacity: .55; }
+/* numbers: label above, figure below, separated by thin rules, no tiles */
+.kpi, .kpi-mini, .mws-kpi, .stat-tile, .kpi-box {
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  border-left: 1px solid var(--ws-line) !important; padding: 4px 18px 6px !important; }
+.kpi:first-child, .kpi-mini:first-child, .mws-kpi:first-child, .stat-tile:first-child { border-left: 0 !important; padding-left: 2px !important; }
+.kpi-lbl, .kpi-mini-l, .mws-kpi-l { font-size: 13px !important; font-weight: 500 !important; color: var(--muted) !important; text-transform: none !important; letter-spacing: 0 !important; }
+.kpi-val, .mws-kpi-v, .kpi-mini-v { font-weight: 700 !important; letter-spacing: -0.02em !important; }
+.kpi-row, .mws-kpis { gap: 0 !important; border-top: 1px solid var(--ws-line); border-bottom: 1px solid var(--ws-line); padding: 14px 0 !important; }
 
-/* ── controls: pills ── */
-.btn-p, .btn-g, .tb-btn, .secondary-action, .danger-action, .done-action, .grab-btn, .qc-btn, .hf-btn, .audit-filter-btn,
-.ut-btn, .ci-status-btn, .ls-btn, .icon-btn, .close-btn, .track-save, .track-edit {
-  border-radius: var(--r-pill) !important; letter-spacing: var(--track-ui);
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease),
-              box-shadow var(--t-fast) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease); }
-.btn-p { padding: 0 20px !important; min-height: 38px; font-size: 14px !important; font-weight: 500 !important; }
-.btn-g, .secondary-action { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--border2); font-weight: 450; }
-.btn-g:hover, .secondary-action:hover { background: var(--fill); box-shadow: inset 0 0 0 1px var(--text2); }
-.tb-btn { background: transparent; box-shadow: inset 0 0 0 1px var(--border2); font-weight: 450; padding: 6px 14px; }
-.tb-btn:hover { background: var(--fill); box-shadow: inset 0 0 0 1px var(--text2); }
-.tb-btn.dark, .tb-btn.priority { box-shadow: none; }
-.btn-p:active, .btn-g:active, .tb-btn:active, .grab-btn:active, .qc-btn:active, .secondary-action:active, .danger-action:active,
-.ls-btn:active, .primary-action:active, .icon-btn:active, .stab:active, .ptab:active { transform: scale(.97); }
-button:disabled, .btn-p:disabled, .primary-action:disabled, .tb-btn:disabled { opacity: .45; cursor: not-allowed; transform: none !important; filter: saturate(.6); }
-.btn-p + .btn-p { box-shadow: inset 0 0 0 1px var(--border2); }
+/* ── buttons: solid main action, outlined secondary, quiet text buttons ── */
+.btn-p, .primary-action, .tb-btn.dark, #loginScreen .ls-btn.primary {
+  border-radius: var(--r-sm) !important; min-height: 32px; padding: 0 14px !important; font-size: 14px !important; font-weight: 500 !important;
+  background: var(--navy); color: var(--on-tint, #fff); border: 0; box-shadow: 0 1px 2px rgba(15, 15, 15, .10), inset 0 0 0 1px rgba(15, 15, 15, .06);
+  transition: background-color .12s ease, box-shadow .12s ease, transform .08s ease; }
+.btn-p:hover, .primary-action:hover, .tb-btn.dark:hover, #loginScreen .ls-btn.primary:hover { background: var(--navy-h); }
+.btn-g, .secondary-action, #loginScreen .ls-btn:not(.primary) {
+  border-radius: var(--r-sm) !important; min-height: 32px; padding: 0 12px; font-size: 14px; font-weight: 500;
+  background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--border2); border: 0;
+  transition: background-color .12s ease, box-shadow .12s ease, transform .08s ease; }
+.btn-g:hover, .secondary-action:hover, #loginScreen .ls-btn:not(.primary):hover { background: var(--ws-hover); }
+.tb-btn, .hf-btn, .audit-filter-btn, .ut-btn, .icon-btn, .close-btn, .track-edit {
+  border-radius: var(--r-sm) !important; transition: background-color .12s ease, color .12s ease; }
+.tb-btn:not(.dark):not(.priority) { background: transparent; box-shadow: inset 0 0 0 1px var(--border); padding: 4px 9px; color: var(--text2); font-weight: 500; }
+.tb-btn:not(.dark):not(.priority):hover, .hf-btn:hover, .audit-filter-btn:hover, .ut-btn:hover, .icon-btn:hover, .close-btn:hover, .track-edit:hover { background: var(--ws-hover); color: var(--text); }
+.danger-action, .done-action, .grab-btn, .qc-btn, .ci-status-btn, .track-save, .tb-btn.priority { border-radius: var(--r-sm) !important; }
+.btn-p:active, .primary-action:active, .btn-g:active, .secondary-action:active, .tb-btn:active, .grab-btn:active, .qc-btn:active, #loginScreen .ls-btn:active { transform: scale(.98); }
+button:disabled { opacity: .45; cursor: not-allowed; transform: none !important; }
+.btn-p + .btn-p { background: var(--surface) !important; color: var(--text) !important; box-shadow: inset 0 0 0 1px var(--border2) !important; }
 
-/* segmented filters and tabs: one pill track, the chosen item lifts */
-.ptabs, .kpi-seg, .kpi-type-set, .stabs, .seg { border-radius: var(--r-pill) !important; padding: 3px !important; }
-.ptab, .stab, .kpi-seg button, .kpi-type { border-radius: var(--r-pill) !important; font-weight: 450 !important; height: 32px; }
-.ptab.on, .stab.on, .kpi-seg button.on, .kpi-type.on { font-weight: 500 !important; }
-.stab-badge { border-radius: var(--r-pill) !important; }
+/* ── tabs read as views: text with an underline, not a segmented pill ── */
+.ptabs { background: transparent !important; padding: 0 !important; gap: 2px !important; border-radius: 0 !important; border-bottom: 1px solid var(--ws-line) !important; }
+.ptab, .stab { background: transparent !important; border-radius: var(--r-sm) var(--r-sm) 0 0 !important; box-shadow: none !important;
+  height: 34px; padding: 0 10px !important; color: var(--muted); font-weight: 500 !important; border-bottom: 2px solid transparent !important; margin-bottom: -1px; }
+.ptab:hover, .stab:hover { background: var(--ws-hover) !important; color: var(--text); }
+.ptab.on, .stab.on { color: var(--text) !important; border-bottom-color: var(--text) !important; }
+.stab-badge { border-radius: var(--r-xs) !important; padding: 0 5px !important; }
+.stab.on .stab-badge { background: var(--fill-2) !important; color: var(--text) !important; }
+/* small filters keep the compact segmented control, squared off */
+.kpi-seg, .kpi-type-set { border-radius: var(--r-sm) !important; padding: 2px !important; }
+.kpi-seg button, .kpi-type { border-radius: 4px !important; height: 26px !important; padding: 0 10px !important; font-weight: 500 !important; }
 
-/* tags and badges: pills, quieter type */
-.badge, .swid-pill, .live-chip, .dhr-tag, .crumb, .stab-badge { border-radius: var(--r-pill) !important; font-weight: 500 !important; letter-spacing: 0 !important; }
-.badge { padding: 3px 10px !important; font-size: 12px !important; }
-
-/* links: no underline at rest, the arrow carries the affordance */
-a, .tracking-link, .swid-ref { text-decoration: none; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-a:hover, .tracking-link:hover, .swid-ref:hover { text-decoration: underline; }
+/* ── tags ── */
+.badge, .swid-pill, .live-chip, .dhr-tag, .crumb { border-radius: var(--r-xs) !important; padding: 1px 6px !important; font-size: 12px !important; font-weight: 500 !important; line-height: 1.5 !important; }
 
 /* ── fields ── */
-.fi, select.fi, textarea.fi, .unit-input, .note-area, input[type="text"], input[type="search"], input[type="email"], input[type="password"],
-input[type="number"], input[type="date"], select, textarea {
-  border-radius: var(--r) !important; transition: background-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease); }
-textarea, textarea.fi, .note-area { border-radius: var(--r) !important; }
-.fi { min-height: 40px; padding: 9px 14px !important; }
-.fi:focus, select:focus, textarea:focus, input:focus { outline: none; box-shadow: 0 0 0 3px var(--navy-s2) !important; border-color: var(--navy) !important; }
-.fl { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-.fg { margin-bottom: 16px; }
-input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; }
+.fi, select.fi, textarea.fi, .unit-input, .note-area {
+  border-radius: var(--r-sm) !important; background: var(--surface) !important; box-shadow: inset 0 0 0 1px var(--border2) !important; border: 0 !important;
+  min-height: 34px; padding: 6px 10px !important; font-size: 14px; transition: box-shadow .12s ease; }
+.fi:hover { box-shadow: inset 0 0 0 1px var(--faint) !important; }
+.fi:focus, select.fi:focus, textarea.fi:focus, .note-area:focus { box-shadow: inset 0 0 0 1px var(--navy), 0 0 0 3px var(--navy-s2) !important; outline: none; }
+.fl { font-size: 13px !important; font-weight: 500 !important; color: var(--muted) !important; margin-bottom: 4px !important; }
+.fg { margin-bottom: 14px; }
+.kpi-dates input[type=date], .hf-dates input[type=date] { border-radius: var(--r-sm) !important; }
 
-/* ── tables: hairlines, roomy rows, header that stays ── */
-.tbl-wrap { border-radius: var(--r-lg); }
-.tbl-wrap table th, .view table th, table.tbl th {
+/* ── tables: a database view ── */
+.view table, .tbl-wrap table, table.tbl { border-collapse: collapse; }
+.view table th, .tbl-wrap table th, table.tbl th {
   font-size: 12.5px !important; font-weight: 500 !important; color: var(--muted) !important; text-transform: none !important; letter-spacing: 0 !important;
-  border-bottom: 1px solid var(--border) !important; background: var(--surface); }
-.tbl-wrap thead th { position: sticky; top: 0; z-index: 2; }
-.tbl-wrap table td, .view table td, table.tbl td { border-bottom: 1px solid var(--divider) !important; }
-.tbl-wrap tbody tr, .view table tbody tr { transition: background-color var(--t-fast) var(--ease); }
-.tbl-wrap tbody tr:hover, .view table tbody tr:hover { background: var(--fill); }
-.tbl-wrap tbody tr:last-child td, .view table tbody tr:last-child td { border-bottom: 0 !important; }
+  background: transparent !important; padding: 8px 10px !important; text-align: left;
+  border-top: 1px solid var(--ws-line) !important; border-bottom: 1px solid var(--ws-line) !important; border-right: 1px solid var(--ws-line); }
+.view table td, .tbl-wrap table td, table.tbl td { padding: 8px 10px !important; border-bottom: 1px solid var(--ws-line) !important; border-right: 1px solid var(--ws-line); }
+.view table th:last-child, .view table td:last-child, .tbl-wrap table th:last-child, .tbl-wrap table td:last-child { border-right: 0; }
+.view table tbody tr:hover, .tbl-wrap table tbody tr:hover { background: var(--ws-hover) !important; }
+.tbl-wrap { border-radius: 0 !important; }
 
-/* ── things that float: modals, sheets, menus, toasts ── */
-.modal-bg { backdrop-filter: blur(6px) saturate(1.1); -webkit-backdrop-filter: blur(6px) saturate(1.1); }
-.modal-card { border-radius: var(--r-xl) !important; box-shadow: var(--shadow-lg) !important; overflow: hidden; }
-.modal-hd { padding: 26px 30px 10px !important; }
-.modal-body { padding: 14px 30px 20px !important; }
-.modal-foot { border-top: 0 !important; padding: 14px 30px 26px !important; gap: 10px; }
-.modal-bg.show .modal-card { animation: v3SheetIn var(--t) var(--ease) both; }
-@keyframes v3SheetIn { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
-.close-btn { width: 34px; height: 34px; }
-.toast { border-radius: var(--r) !important; box-shadow: var(--shadow-pop) !important; padding: 12px 18px !important; font-weight: 450 !important; letter-spacing: 0; }
-.hs-panel, .history-sheet, .drawer, .side-panel, .dropdown, .menu, .popover, [role="menu"], [role="listbox"], .ac-list, .autocomplete {
-  border-radius: var(--r-lg); box-shadow: var(--shadow-float) !important; }
+/* ── things that float ── */
+.modal-card { border-radius: 12px !important; box-shadow: var(--shadow-lg) !important; }
+.modal-bg { background: rgba(15, 15, 15, .45) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.modal-hd { padding: 20px 24px 6px !important; border-bottom: 0 !important; }
+.modal-title, .drawer-title { font-size: 20px !important; font-weight: 700 !important; letter-spacing: -0.015em !important; }
+.modal-body { padding: 10px 24px 16px !important; }
+.modal-foot { padding: 12px 24px 18px !important; border-top: 1px solid var(--ws-line) !important; }
+.toast { border-radius: 8px !important; box-shadow: var(--shadow-pop) !important; }
+#userDrawer, .hs-panel { box-shadow: var(--shadow-lg) !important; }
 
-/* ── navigation ── */
-.nav-item { height: 36px !important; border-radius: var(--r-pill) !important; font-size: 14px !important; font-weight: 450 !important; padding: 0 14px !important; }
-.nav-item.on { font-weight: 500 !important; }
-.sidebar-section-label { font-size: 12px !important; padding: 18px 14px 6px !important; }
+/* ── sidebar: same colours, Notion-like rows ── */
+.nav-item { height: 30px !important; border-radius: var(--r-sm) !important; font-size: 14px !important; font-weight: 500 !important; padding: 0 8px !important; margin: 1px 4px !important; }
+.sidebar-section-label { font-size: 12px !important; font-weight: 600 !important; padding: 16px 12px 4px !important; }
 
-/* ── sign-in ── */
-#loginScreen .ls-btn { min-height: 46px; font-size: 15px; font-weight: 500; }
-#loginScreen input { min-height: 46px; border-radius: var(--r) !important; }
-#loginScreen { font-family: var(--v3-sans); }
-#loginScreen .ls-welcome { font-size: 42px !important; margin-bottom: 8px; }
-#loginScreen .ls-welcome-sub { font-size: 15px; }
-.ls-tech-av { border-radius: var(--r-pill) !important; }
+/* ── links and focus ── */
+a, .tracking-link, .swid-ref { text-decoration: none; }
+a:hover, .tracking-link:hover, .swid-ref:hover { text-decoration: underline; text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--navy) !important; outline-offset: 1px; }
+.fi:focus-visible { outline: none !important; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .001ms !important; animation-duration: .001ms !important; } }
 
-/* ── focus: always visible from the keyboard ── */
-:focus-visible { outline: 2px solid var(--navy) !important; outline-offset: 2px; }
-.fi:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none !important; }
+/* ── cards that are things you open (job cards, history cards): a light board card, like a database card ── */
+.job-card, .jh-card { background: var(--surface) !important; border-radius: 8px !important; box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(15, 15, 15, .04) !important; border: 0 !important;
+  transition: box-shadow .12s ease, background-color .12s ease; }
+.job-card:hover, .jh-card:hover { box-shadow: 0 0 0 1px var(--border2), 0 2px 6px rgba(15, 15, 15, .06) !important; }
+.void-rules, .tn-more-panel { border-radius: 8px !important; }
+.tn-more-panel { box-shadow: var(--shadow-pop) !important; }
 
-/* ── scrollbars and motion ── */
-* { scrollbar-width: thin; scrollbar-color: var(--fill-2) transparent; }
-*::-webkit-scrollbar { width: 10px; height: 10px; }
-*::-webkit-scrollbar-thumb { background: var(--fill-2); border-radius: 9999px; border: 3px solid transparent; background-clip: padding-box; }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
-}
-
-/* ── glass glow main action (script #glass-glow adds .gg and its light layer) ── */
-.primary-action, .btn-p, .pg-hd .tb-btn.dark, #loginScreen .ls-btn.primary {
-  border-radius: var(--r-pill) !important; font-weight: 500 !important; letter-spacing: -0.005em;
-  min-height: 42px; padding: 0 24px !important; }
-.gg {
-  --gg-glow: 34%;
-  position: relative; isolation: isolate; overflow: hidden; border: 0 !important;
-  color: #fff !important; background: color-mix(in srgb, var(--navy) 80%, #000) !important;
-  box-shadow: 0 8px 30px color-mix(in srgb, var(--navy) var(--gg-glow), transparent), inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -1px 0 rgba(255, 255, 255, .06),
-              inset 0 0 0 1px rgba(255, 255, 255, .12), inset 0 -10px 18px -10px rgba(0, 0, 0, .5) !important;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, .35);
-  transition: box-shadow var(--t) var(--ease), transform var(--t-fast) var(--ease), filter var(--t) var(--ease) !important; }
-.gg:hover:not(:disabled) { --gg-glow: 52%; filter: brightness(1.06); }
-.gg:active:not(:disabled) { transform: scale(.97) !important; }
-.gg:focus-visible { outline: 2px solid var(--navy) !important; outline-offset: 3px; }
-.gg > .gg-layer { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; overflow: hidden; }
-.gg > .gg-layer canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.gg > .gg-layer::after { content: ""; position: absolute; inset: 0; border-radius: inherit;
-  background: radial-gradient(120px 80px at var(--gg-mx, 50%) var(--gg-my, 0%), rgba(255, 255, 255, var(--gg-hl, 0)), transparent 70%);
-  transition: opacity var(--t) var(--ease); }
-/* CSS-only lights when WebGL2 is not available (and the still frame for reduced motion) */
-.gg.gg-css > .gg-layer { background:
-  radial-gradient(60% 120% at 20% 30%, var(--navy), transparent 70%),
-  radial-gradient(55% 120% at 80% 70%, color-mix(in srgb, var(--navy) 60%, #fff), transparent 70%),
-  radial-gradient(35% 70% at 50% 0%, rgba(255, 255, 255, .45), transparent 70%);
-  background-size: 220% 100%, 220% 100%, 160% 100%; animation: ggDrift 7s ease-in-out infinite alternate; filter: blur(6px) saturate(1.1); }
-@keyframes ggDrift { 0% { background-position: 0% 0, 100% 0, 30% 0; } 100% { background-position: 100% 0, 0% 0, 70% 0; } }
-@media (prefers-reduced-motion: reduce) { .gg.gg-css > .gg-layer { animation: none; } }
-.gg:disabled > .gg-layer { opacity: .35; }
+/* ── remaining round controls squared off to the same 6px ── */
+.mws-act, .job-expand-btn, .job-hist-btn, .imp-job-pill, #loginScreen button, #loginScreen input, .history-search-bar .hf-dates { border-radius: var(--r-sm) !important; }
+.mws-seg { border-radius: var(--r-sm) !important; padding: 2px !important; }
+.mws-seg button { border-radius: 4px !important; height: 26px !important; }
+.mws-act { min-height: 28px; padding: 0 12px !important; font-weight: 500 !important; }
+.mws-act:not(.solid) { background: transparent !important; box-shadow: inset 0 0 0 1px var(--border2) !important; color: var(--text) !important; }
+.mws-act:not(.solid):hover { background: var(--ws-hover) !important; }
 
 </style>
 </head>
@@ -31471,143 +31413,6 @@ function updateWatchShouldReload(view, modalOpen, lastReloadAt, now) {
   document.addEventListener('DOMContentLoaded', all); setTimeout(all, 700);
   new MutationObserver(function () { all(); }).observe(document.body, { childList: true, subtree: true });
 })();
-</script>
-<script id="glass-glow">
-/* Glass-glow main action (design v3, staging). Look only: never touches a handler, a label or the app's state.
-   Finds the main action buttons (.primary-action, the sign-in .ls-btn.primary), adds class .gg and one empty,
-   aria-hidden light layer as the first child. One shared WebGL2 context draws each visible button in turn into
-   that button's own 2D canvas (browsers allow only a few WebGL contexts, so one is shared). No WebGL2, or reduced
-   motion: CSS lights (.gg-css), still when reduced motion is on. Off screen or hidden tab: nothing is drawn.
-   Per button settings (data attributes, all optional): data-gg-a / data-gg-b / data-gg-c (three light colours),
-   data-gg-speed (1 = normal), data-gg-glow (0..1 outer glow strength). Width and height follow the button. */
-(function () {
-  'use strict';
-  var SEL = '.primary-action, .btn-p, .pg-hd .tb-btn.dark, #loginScreen .ls-btn.primary';   // page-header filled buttons too; table-row buttons stay plain
-  var SKIP = '.btn-p + .btn-p';   // a second filled button is styled as the quieter one; it stays plain
-  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var gl = null, glCanvas = null, prog = null, uni = {}, items = new Map(), visible = new Set(), raf = 0, last = 0;
-
-  function hex(c) { c = (c || '').trim(); var m = /^#?([0-9a-f]{6})$/i.exec(c); if (!m) return null; var n = parseInt(m[1], 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; }
-
-  var VS = '#version 300 es\nin vec2 p; out vec2 uv; void main(){ uv = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }';
-  var FS = [
-    '#version 300 es', 'precision highp float;', 'in vec2 uv; out vec4 o;',
-    'uniform vec2 res; uniform float t; uniform float seed; uniform vec3 ca; uniform vec3 cb; uniform vec3 cc; uniform vec3 mouse;',
-    'float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
-    'float blob(vec2 p, vec2 c, vec2 r){ vec2 d = (p - c) / r; return exp(-dot(d, d) * 1.6); }',
-    'float pill(vec2 p, vec2 b){ float r = b.y; vec2 q = abs(p) - vec2(b.x - r, 0.); return length(max(q, 0.)) - r; }',
-    'void main(){',
-    '  vec2 px = uv * res; vec2 c = res * .5; vec2 p = px - c; float asp = res.x / res.y;',
-    '  float s = t * .8 + seed * 17.;',
-    // three lights drift across the whole pill and back on different, non-repeating paths (incommensurate frequencies).
-    // Sizes follow the width, so a wide button is filled as evenly as a short one.
-    '  vec2 a = c + vec2(sin(s * .71) * res.x * .46, cos(s * .53 + 1.3) * res.y * .32);',
-    '  vec2 b = c + vec2(sin(s * .57 + 2.6) * res.x * .48, sin(s * .83 + .4) * res.y * .34);',
-    '  vec2 k = c + vec2(cos(s * .43 + 4.0) * res.x * .40, -res.y * .30 + sin(s * 1.1) * res.y * .10);',
-    '  vec3 base = ca * .62;',
-    '  float wa = blob(px, a, vec2(res.x * .42, res.y * 1.10));',
-    '  float wb = blob(px, b, vec2(res.x * .40, res.y * 1.05));',
-    '  float wk = blob(px, k, vec2(res.x * .22, res.y * .55));',
-    '  vec3 col = base + ca * wa * .78 + cb * wb * .62;',
-    '  col = mix(col, (ca + cb) * .5, wa * wb * .35);',
-    '  col += cc * wk * .30;',
-    '  col = col / (1. + col * .55);',
-    // cursor highlight, eased in JS (mouse.z = strength)
-    '  col += vec3(1.) * blob(px, mouse.xy * res, vec2(res.y * 1.1, res.y * .9)) * .22 * mouse.z;',
-    // frosted grain
-    '  col += (h(px + fract(t) * 91.) - .5) * .035;',
-    // rim: light gathers and bends near the edge, brighter at the top
-    '  float d = pill(p, c - 1.);',
-    '  float rim = smoothstep(-6., 0., d) * (1. - smoothstep(-.5, 1., d));',
-    '  float top = smoothstep(c.y, -c.y, p.y);',
-    '  col += rim * (.10 + .28 * top) * mix(vec3(1.), cc, .5);',
-    '  float edge = 1. - smoothstep(-1.5, .5, d);',
-    '  o = vec4(col * edge, edge);',
-    '}'].join('\n');
-
-  function initGL() {
-    if (reduce) return false;
-    try {
-      glCanvas = document.createElement('canvas');
-      gl = glCanvas.getContext('webgl2', { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false, alpha: true });
-      if (!gl) return false;
-      function sh(type, src) { var x = gl.createShader(type); gl.shaderSource(x, src); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; }
-      prog = gl.createProgram(); gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('link');
-      gl.useProgram(prog);
-      var buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-      var loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      ['res', 't', 'seed', 'ca', 'cb', 'cc', 'mouse'].forEach(function (n) { uni[n] = gl.getUniformLocation(prog, n); });
-      glCanvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); gl = null; items.forEach(function (it, el) { toCss(el); }); });
-      return true;
-    } catch (e) { gl = null; return false; }
-  }
-
-  function toCss(el) { var it = items.get(el); if (it && it.cv) { it.cv.remove(); it.cv = null; } el.classList.add('gg-css'); }
-
-  var io = 'IntersectionObserver' in window ? new IntersectionObserver(function (es) {
-    es.forEach(function (e) { if (e.isIntersecting) visible.add(e.target); else visible.delete(e.target); }); kick();
-  }) : null;
-
-  function enhance(el) {
-    if (items.has(el) && el.querySelector(':scope > .gg-layer')) return;
-    el.classList.add('gg');
-    var layer = document.createElement('span'); layer.className = 'gg-layer'; layer.setAttribute('aria-hidden', 'true');
-    var it = items.get(el) || { mx: .5, my: 0, hl: 0, thl: 0, seed: Math.random() };
-    if (gl) { it.cv = document.createElement('canvas'); it.ctx = it.cv.getContext('2d'); layer.appendChild(it.cv); } else el.classList.add('gg-css');
-    el.insertBefore(layer, el.firstChild);
-    if (!items.has(el)) {
-      el.addEventListener('pointermove', function (ev) { var r = el.getBoundingClientRect(); it.mx = (ev.clientX - r.left) / r.width; it.my = 1 - (ev.clientY - r.top) / r.height;
-        el.style.setProperty('--gg-mx', (it.mx * 100) + '%'); el.style.setProperty('--gg-my', ((1 - it.my) * 100) + '%'); it.thl = 1; if (!gl) el.style.setProperty('--gg-hl', '.18'); kick(); });
-      el.addEventListener('pointerleave', function () { it.thl = 0; if (!gl) el.style.setProperty('--gg-hl', '0'); kick(); });
-      if (io) io.observe(el); else visible.add(el);
-    }
-    items.set(el, it);
-  }
-
-  function frame(now) {
-    raf = 0;
-    if (!gl || document.hidden) return;
-    if (now - last < 33) { kick(); return; }   // about 30 frames a second is plenty for slow drifting light
-    last = now;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2), any = false;
-    visible.forEach(function (el) {
-      var it = items.get(el); if (!it || !it.cv || !el.isConnected || el.offsetParent === null) return;
-      var w = Math.max(2, Math.round(el.clientWidth * dpr)), hgt = Math.max(2, Math.round(el.clientHeight * dpr));
-      if (it.cv.width !== w || it.cv.height !== hgt) { it.cv.width = w; it.cv.height = hgt; }
-      if (glCanvas.width < w || glCanvas.height < hgt) { glCanvas.width = Math.max(glCanvas.width, w); glCanvas.height = Math.max(glCanvas.height, hgt); }
-      it.hl += (it.thl - it.hl) * .12;
-      var cs = getComputedStyle(el), speed = parseFloat(el.dataset.ggSpeed || '1') || 1;
-      // defaults come from the app's own tint (--navy): the tint, a lighter tint, and white
-      var tint = hex(cs.getPropertyValue('--navy')) || [.04, .39, .88];
-      var ca = hex(el.dataset.ggA) || tint;
-      var cb = hex(el.dataset.ggB) || [tint[0] + (1 - tint[0]) * .42, tint[1] + (1 - tint[1]) * .42, tint[2] + (1 - tint[2]) * .42];
-      var cc = hex(el.dataset.ggC) || [1, 1, 1];
-      if (el.dataset.ggGlow) el.style.setProperty('--gg-glow', (Math.max(0, Math.min(1, +el.dataset.ggGlow)) * 100) + '%');
-      gl.viewport(0, 0, w, hgt);
-      gl.uniform2f(uni.res, w, hgt); gl.uniform1f(uni.t, now / 1000 * speed); gl.uniform1f(uni.seed, it.seed);
-      gl.uniform3fv(uni.ca, ca); gl.uniform3fv(uni.cb, cb); gl.uniform3fv(uni.cc, cc); gl.uniform3f(uni.mouse, it.mx, it.my, it.hl);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      it.ctx.clearRect(0, 0, w, hgt);
-      it.ctx.drawImage(glCanvas, 0, glCanvas.height - hgt, w, hgt, 0, 0, w, hgt);
-      any = true;
-    });
-    if (any) kick();
-  }
-  function kick() { if (!raf && gl && !document.hidden) raf = requestAnimationFrame(frame); }
-
-  function scan(root) { (root || document).querySelectorAll(SEL).forEach(function (el) { if (!el.matches(SKIP)) enhance(el); }); }
-  function start() {
-    initGL(); scan();
-    var pending = false;
-    new MutationObserver(function () { if (pending) return; pending = true; requestAnimationFrame(function () { pending = false; scan(); }); })
-      .observe(document.body, { childList: true, subtree: true });
-    document.addEventListener('visibilitychange', kick);
-    kick();
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-})();
-
 </script>
 </body>
 </html>
