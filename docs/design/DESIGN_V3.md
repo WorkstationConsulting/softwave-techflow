@@ -1,32 +1,38 @@
-# Design v3 "workspace" (staging only, 12/29/2026)
+# Design v3 "studio" (staging only, 12/29/2026)
 
-A visual redesign of every screen, Notion-style, chosen by Tobiloba. Nothing about how the app works changes: same layout and order, same words, same fonts, same colours, same buttons, ids, handlers and rules. The only addition is one style block, `<style id="design-v3">`, placed after `#design-v2`. Remove it and v2 is back exactly. The page minus that block is byte-for-byte the page before the redesign.
+A visual redesign of every screen. Fonts, colours, layout order, words, buttons, ids, handlers and rules are unchanged. The only addition is one style block, `<style id="design-v3">`, placed after `#design-v2`. Remove it and v2 is back exactly.
 
-**Not for production as a ride-along.** CLAUDE.md rule 8: a redesign never ships with a functional change. If it goes to production, it goes as its own release, after Isaac has approved it on staging.
+**Not for production as a ride-along.** CLAUDE.md rule 8: it ships only as its own release, after Isaac has approved it on staging.
 
-## What it looks like
+## How it was made
 
-| Area | Before (v2) | Now (v3) |
+65 public style references on styles.refero.design were read in full, and each part of the screen takes its treatment from the reference that does that part best. They included Stripe, Vercel, Attio, Linear, Ramp, Brex, Mercury, Rox, Midday, Column, Raise, Dub, Clearbit, Raycast and Default. (The Refero MCP search tools refused the supplied key: "subscription not active".)
+
+| Part | Treatment | Reference |
 |---|---|---|
-| Page | grey background, every section in a white rounded box | white page; sections sit on it, separated by thin lines |
-| Page head | title and subtitle | a bold document title, then a line under the head |
-| Numbers | each count in its own box | label over figure, counts side by side with thin dividers |
-| Buttons | rounded, filled grey or blue | main action solid blue with 6px corners; secondary outlined; small buttons quiet with a grey hover |
-| Tabs | grey segmented pill | text tabs with an underline on the chosen one |
-| Tables | rows only | a database view: header row, thin column and row lines, grey hover on rows |
-| Tags | rounded pills | small 4px tags in the same colours |
-| Fields | grey filled | white with a thin outline, blue ring when typing |
-| Job and history cards | boxes | light cards with a thin outline that deepens on hover |
-| Pop-ups and panels | large radius and blur | 12px corners, crisp layered shadow, no blur |
-| Sidebar | same colours | compact rows with 6px corners |
+| Cards | 12px, a hairline ring instead of a blurred shadow | Vercel, v0, Attio, Clearbit |
+| Card headers | title and meta on one line, a hairline under the header | Rox, Midday |
+| Rows of counts | one surface split by thin dividers; large, tightly tracked figures | Column, Join Parker |
+| Tables | tinted header band, roomier rows, soft row hover | Midday, Rox |
+| Main button | solid app blue, 8px, lit top edge | Rox, Subframe |
+| Second button | white with a hairline border | Attio |
+| Fields | white, hairline border, soft blue focus ring | Dub |
+| Tabs and filters | the chosen segment is a raised white segment with a hairline | Rox, Midday |
+| Tags | 6px instead of round | Attio, Linear |
+| Pop-ups | ring plus one deep soft shadow; header and footer separated by hairlines | v0, Rox |
+| Headings | weight 600, tight tracking | Linear, Ordinal |
+| Dark theme | inner light edge, no drop shadows | Linear, Raycast |
 
-Fonts and colours are v2's in every theme (light, gray, dark).
+## History (12/29/2026)
 
-## History
+Three earlier versions were rejected by Tobiloba and then removed:
+1. Serif font with glass buttons.
+2. Notion-style flat white.
+3. A subtle Apple polish.
 
-The first attempt that day used a serif display font, pills and a moving glass button. Tobiloba rejected it: the font had to stay, the glass effect looked off, and the change was not visible enough. It was replaced with this version. The glass button script and the extra font link were removed.
+What was learnt: keep the grouped white cards on the grey ground, keep the fonts and colours, and change things the reader actually notices.
 
-## How it was checked
+## Checks
 
-- **Screens:** all 18 screens were opened in a real browser with real data and saves blocked (0 errors), plus the sign-in screen, the dark theme, a side panel and a form, with screenshots reviewed.
-- **Code unchanged:** the page minus the style block equals the page before the redesign, byte for byte.
+- **Screens:** all 18 screens open with real data and saves blocked (0 errors). Light and dark screenshots were compared side by side with v2.
+- **Code unchanged:** the page minus the style block equals the page before the redesign.
