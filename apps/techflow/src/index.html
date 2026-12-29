@@ -3172,143 +3172,138 @@ td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; bor
 </style>
 <style id="design-v3">
 /* ═══════════════════════════════════════════════════════════
-   TechFlow design v3, "workspace" (staging only). Look only: no colour value, font, layout order, word, id or handler changes.
-   Direction (Tobiloba, 12/29/2026): Notion-style. Content sits on the page, not in boxes; hairlines instead of cards;
-   small corners; a quiet grey hover on everything you can click; tables that read like a database; small tinted tags;
-   clean solid buttons. Fonts and colours are design v2's, untouched, in every theme. Remove this block to return to v2.
+   TechFlow design v3 "Apple, refined" (staging only). Builds on design v2's Apple-native look instead of replacing it:
+   same fonts, same colours, same grouped surfaces on the grey ground, same layout. Look only: no word, id or handler changes.
+   From Apple's interface guidance: depth that says what sits on what, large titles, filled / tinted / gray button styles,
+   feedback on press (not on release), sheets that rise from below with a dimmed background, a 4px focus ring,
+   and the three accessibility settings (reduce motion, reduce transparency, increase contrast).
+   Remove this block to return to v2 exactly.
    ═══════════════════════════════════════════════════════════ */
 
-:root, :root[data-theme], [data-theme="dark"], [data-theme="gray"] {
-  --r-xs: 4px; --r-sm: 6px; --r: 6px; --r-lg: 10px; --r-pill: 999px;
-  --shadow-sm: none; --shadow-md: none;
-  --shadow-pop: 0 0 0 1px rgba(15, 15, 15, .05), 0 3px 6px rgba(15, 15, 15, .10), 0 9px 24px rgba(15, 15, 15, .20);
-  --shadow-lg: 0 0 0 1px rgba(15, 15, 15, .05), 0 5px 10px rgba(15, 15, 15, .10), 0 15px 40px rgba(15, 15, 15, .20);
-  --ws-hover: var(--fill);
-  --ws-line: var(--divider);
+:root, :root[data-theme], [data-theme="gray"] {
+  --r-sm: 10px; --r: 14px; --r-lg: 16px;
+  --ap-card: 0 0 0 .5px rgba(20, 24, 40, .05), 0 1px 2px rgba(20, 24, 40, .04), 0 6px 18px -10px rgba(20, 24, 40, .14);
+  --ap-card-hover: 0 0 0 .5px rgba(20, 24, 40, .06), 0 2px 4px rgba(20, 24, 40, .05), 0 12px 28px -12px rgba(20, 24, 40, .22);
+  --ap-thumb: 0 0 0 .5px rgba(20, 24, 40, .06), 0 1px 3px rgba(20, 24, 40, .14);
+  --ap-sheet: 0 0 0 .5px rgba(20, 24, 40, .08), 0 24px 60px -12px rgba(20, 24, 40, .35), 0 8px 20px -8px rgba(20, 24, 40, .18);
+  --ap-ring: 0 0 0 4px color-mix(in srgb, var(--navy) 28%, transparent);
+  --ap-spring: cubic-bezier(.2, .9, .25, 1);       /* close to a critically damped spring, response ~0.35 s */
 }
 [data-theme="dark"] {
-  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, .08), 0 3px 6px rgba(0, 0, 0, .35), 0 9px 24px rgba(0, 0, 0, .45);
-  --shadow-lg: 0 0 0 1px rgba(255, 255, 255, .08), 0 5px 10px rgba(0, 0, 0, .35), 0 15px 40px rgba(0, 0, 0, .55);
+  --r-sm: 10px; --r: 14px; --r-lg: 16px;
+  --ap-card: 0 0 0 .5px rgba(255, 255, 255, .07), 0 1px 0 rgba(255, 255, 255, .03) inset;
+  --ap-card-hover: 0 0 0 .5px rgba(255, 255, 255, .12), 0 10px 26px -12px rgba(0, 0, 0, .7);
+  --ap-thumb: 0 0 0 .5px rgba(255, 255, 255, .10), 0 1px 3px rgba(0, 0, 0, .5);
+  --ap-sheet: 0 0 0 .5px rgba(255, 255, 255, .10), 0 24px 60px -12px rgba(0, 0, 0, .7);
+  --ap-ring: 0 0 0 4px color-mix(in srgb, var(--navy) 40%, transparent);
+  --ap-spring: cubic-bezier(.2, .9, .25, 1);
 }
 
-/* ── the page is the canvas ── */
-.main, .page { background: var(--surface) !important; }
-.view { padding-top: 10px; }
+/* ── large titles ── */
+.pg-title, .mws-title { font-size: 34px !important; font-weight: 700 !important; letter-spacing: -0.024em !important; line-height: 1.12 !important; }
+.pg-sub { font-size: 15px !important; margin-top: 6px !important; }
+.pg-hd { margin-bottom: 26px !important; }
 
-/* page head: a document title, then a line */
-.pg-hd { margin-bottom: 22px !important; padding-bottom: 18px; border-bottom: 1px solid var(--ws-line); }
-.pg-title, .mws-title { font-size: 34px !important; font-weight: 700 !important; letter-spacing: -0.025em !important; line-height: 1.15; }
-.pg-sub { font-size: 14px; color: var(--muted); margin-top: 6px; }
+/* ── grouped surfaces with real depth (v2 had them flat) ── */
+.panel, .card, .kpi, .kpi-mini, .mws-card, .mws-kpi, .stat-tile, .mini-chart-panel {
+  border-radius: 16px !important; box-shadow: var(--ap-card) !important; }
+.job-card, .jh-card, .app-card {
+  border-radius: 14px !important; box-shadow: var(--ap-card) !important;
+  transition: box-shadow .22s var(--ap-spring), transform .22s var(--ap-spring); }
+.job-card:hover, .jh-card:hover, .app-card:hover { box-shadow: var(--ap-card-hover) !important; transform: translateY(-1px); }
+.p-hd { padding: 16px 20px 10px !important; border-bottom: 0 !important; }
+.p-title, .mws-card-t { font-size: 15.5px !important; font-weight: 600 !important; letter-spacing: -0.012em !important; }
 
-/* ── sections instead of cards ── */
-.panel, .card, .mws-card, .mini-chart-panel, .section, .chart-container, .app-card {
-  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
-.panel, .mws-card, .mini-chart-panel { border-top: 1px solid var(--ws-line) !important; padding-top: 4px; }
-.p-hd { padding: 14px 2px 8px !important; border-bottom: 0 !important; background: transparent !important; }
-.p-title, .mws-card-t, .mini-chart-title { font-size: 15px !important; font-weight: 600 !important; letter-spacing: -0.01em !important; }
-.p-meta, .mws-card-s { font-size: 13px; color: var(--muted); }
-.empty-state { padding: 28px 8px !important; font-size: 13.5px; color: var(--muted); }
+/* numbers read first */
+.kpi-val, .mws-kpi-v { font-weight: 700 !important; letter-spacing: -0.028em !important; }
+.kpi-lbl, .mws-kpi-l, .kpi-mini-l { font-weight: 500 !important; }
 
-/* numbers: label above, figure below, separated by thin rules, no tiles */
-.kpi, .kpi-mini, .mws-kpi, .stat-tile, .kpi-box {
-  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
-  border-left: 1px solid var(--ws-line) !important; padding: 4px 18px 6px !important; }
-.kpi:first-child, .kpi-mini:first-child, .mws-kpi:first-child, .stat-tile:first-child { border-left: 0 !important; padding-left: 2px !important; }
-.kpi-lbl, .kpi-mini-l, .mws-kpi-l { font-size: 13px !important; font-weight: 500 !important; color: var(--muted) !important; text-transform: none !important; letter-spacing: 0 !important; }
-.kpi-val, .mws-kpi-v, .kpi-mini-v { font-weight: 700 !important; letter-spacing: -0.02em !important; }
-.kpi-row, .mws-kpis { gap: 0 !important; border-top: 1px solid var(--ws-line); border-bottom: 1px solid var(--ws-line); padding: 14px 0 !important; }
+/* ── buttons: filled (main), tinted (secondary), gray (small) ── */
+.btn-p, .primary-action, .tb-btn.dark {
+  border-radius: 10px !important; min-height: 36px; font-weight: 600 !important; letter-spacing: -0.006em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 1px 2px rgba(10, 30, 80, .18) !important; }
+.btn-g, .secondary-action {
+  border-radius: 10px !important; min-height: 36px; font-weight: 600 !important;
+  background: var(--navy-s) !important; color: var(--tint-text) !important; }
+.btn-g:hover, .secondary-action:hover { background: var(--navy-s2) !important; color: var(--tint-text) !important; }
+.tb-btn:not(.dark):not(.priority) { border-radius: 8px !important; }
+.mws-act { border-radius: 999px !important; font-weight: 600 !important; }
+/* feedback on press, instant; release eases back */
+.btn-p, .primary-action, .btn-g, .secondary-action, .tb-btn, .grab-btn, .qc-btn, .mws-act, .stab, .ptab, .kpi-seg button, .mws-seg button, .ls-btn {
+  transition: transform .18s var(--ap-spring), background-color .12s ease, color .12s ease, box-shadow .12s ease, filter .12s ease !important; }
+.btn-p:active, .primary-action:active, .btn-g:active, .secondary-action:active, .tb-btn:active, .grab-btn:active, .qc-btn:active, .mws-act:active, .ls-btn:active {
+  transform: scale(.97) !important; filter: brightness(.94); transition-duration: .06s !important; }
+.stab:active, .ptab:active, .kpi-seg button:active, .mws-seg button:active { transform: scale(.97) !important; transition-duration: .06s !important; }
+button:disabled { opacity: .42 !important; filter: saturate(.7); transform: none !important; }
 
-/* ── buttons: solid main action, outlined secondary, quiet text buttons ── */
-.btn-p, .primary-action, .tb-btn.dark, #loginScreen .ls-btn.primary {
-  border-radius: var(--r-sm) !important; min-height: 32px; padding: 0 14px !important; font-size: 14px !important; font-weight: 500 !important;
-  background: var(--navy); color: var(--on-tint, #fff); border: 0; box-shadow: 0 1px 2px rgba(15, 15, 15, .10), inset 0 0 0 1px rgba(15, 15, 15, .06);
-  transition: background-color .12s ease, box-shadow .12s ease, transform .08s ease; }
-.btn-p:hover, .primary-action:hover, .tb-btn.dark:hover, #loginScreen .ls-btn.primary:hover { background: var(--navy-h); }
-.btn-g, .secondary-action, #loginScreen .ls-btn:not(.primary) {
-  border-radius: var(--r-sm) !important; min-height: 32px; padding: 0 12px; font-size: 14px; font-weight: 500;
-  background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--border2); border: 0;
-  transition: background-color .12s ease, box-shadow .12s ease, transform .08s ease; }
-.btn-g:hover, .secondary-action:hover, #loginScreen .ls-btn:not(.primary):hover { background: var(--ws-hover); }
-.tb-btn, .hf-btn, .audit-filter-btn, .ut-btn, .icon-btn, .close-btn, .track-edit {
-  border-radius: var(--r-sm) !important; transition: background-color .12s ease, color .12s ease; }
-.tb-btn:not(.dark):not(.priority) { background: transparent; box-shadow: inset 0 0 0 1px var(--border); padding: 4px 9px; color: var(--text2); font-weight: 500; }
-.tb-btn:not(.dark):not(.priority):hover, .hf-btn:hover, .audit-filter-btn:hover, .ut-btn:hover, .icon-btn:hover, .close-btn:hover, .track-edit:hover { background: var(--ws-hover); color: var(--text); }
-.danger-action, .done-action, .grab-btn, .qc-btn, .ci-status-btn, .track-save, .tb-btn.priority { border-radius: var(--r-sm) !important; }
-.btn-p:active, .primary-action:active, .btn-g:active, .secondary-action:active, .tb-btn:active, .grab-btn:active, .qc-btn:active, #loginScreen .ls-btn:active { transform: scale(.98); }
-button:disabled { opacity: .45; cursor: not-allowed; transform: none !important; }
-.btn-p + .btn-p { background: var(--surface) !important; color: var(--text) !important; box-shadow: inset 0 0 0 1px var(--border2) !important; }
-
-/* ── tabs read as views: text with an underline, not a segmented pill ── */
-.ptabs { background: transparent !important; padding: 0 !important; gap: 2px !important; border-radius: 0 !important; border-bottom: 1px solid var(--ws-line) !important; }
-.ptab, .stab { background: transparent !important; border-radius: var(--r-sm) var(--r-sm) 0 0 !important; box-shadow: none !important;
-  height: 34px; padding: 0 10px !important; color: var(--muted); font-weight: 500 !important; border-bottom: 2px solid transparent !important; margin-bottom: -1px; }
-.ptab:hover, .stab:hover { background: var(--ws-hover) !important; color: var(--text); }
-.ptab.on, .stab.on { color: var(--text) !important; border-bottom-color: var(--text) !important; }
-.stab-badge { border-radius: var(--r-xs) !important; padding: 0 5px !important; }
-.stab.on .stab-badge { background: var(--fill-2) !important; color: var(--text) !important; }
-/* small filters keep the compact segmented control, squared off */
-.kpi-seg, .kpi-type-set { border-radius: var(--r-sm) !important; padding: 2px !important; }
-.kpi-seg button, .kpi-type { border-radius: 4px !important; height: 26px !important; padding: 0 10px !important; font-weight: 500 !important; }
-
-/* ── tags ── */
-.badge, .swid-pill, .live-chip, .dhr-tag, .crumb { border-radius: var(--r-xs) !important; padding: 1px 6px !important; font-size: 12px !important; font-weight: 500 !important; line-height: 1.5 !important; }
+/* ── segmented controls: the chosen segment is a raised thumb ── */
+.ptabs, .kpi-seg, .mws-seg, .kpi-type-set { border-radius: 10px !important; padding: 2px !important; }
+.ptab, .stab, .kpi-seg button, .mws-seg button, .kpi-type { border-radius: 8px !important; }
+.ptab.on, .stab.on, .kpi-seg button.on, .mws-seg button.on, .kpi-type.on { box-shadow: var(--ap-thumb) !important; }
 
 /* ── fields ── */
-.fi, select.fi, textarea.fi, .unit-input, .note-area {
-  border-radius: var(--r-sm) !important; background: var(--surface) !important; box-shadow: inset 0 0 0 1px var(--border2) !important; border: 0 !important;
-  min-height: 34px; padding: 6px 10px !important; font-size: 14px; transition: box-shadow .12s ease; }
-.fi:hover { box-shadow: inset 0 0 0 1px var(--faint) !important; }
-.fi:focus, select.fi:focus, textarea.fi:focus, .note-area:focus { box-shadow: inset 0 0 0 1px var(--navy), 0 0 0 3px var(--navy-s2) !important; outline: none; }
-.fl { font-size: 13px !important; font-weight: 500 !important; color: var(--muted) !important; margin-bottom: 4px !important; }
-.fg { margin-bottom: 14px; }
-.kpi-dates input[type=date], .hf-dates input[type=date] { border-radius: var(--r-sm) !important; }
+.fi, select.fi, textarea.fi, .unit-input, .note-area { border-radius: 10px !important; min-height: 38px; }
+.fi:focus, select.fi:focus, textarea.fi:focus, .note-area:focus { box-shadow: var(--ap-ring) !important; border-color: var(--navy) !important; }
 
-/* ── tables: a database view ── */
-.view table, .tbl-wrap table, table.tbl { border-collapse: collapse; }
-.view table th, .tbl-wrap table th, table.tbl th {
-  font-size: 12.5px !important; font-weight: 500 !important; color: var(--muted) !important; text-transform: none !important; letter-spacing: 0 !important;
-  background: transparent !important; padding: 8px 10px !important; text-align: left;
-  border-top: 1px solid var(--ws-line) !important; border-bottom: 1px solid var(--ws-line) !important; border-right: 1px solid var(--ws-line); }
-.view table td, .tbl-wrap table td, table.tbl td { padding: 8px 10px !important; border-bottom: 1px solid var(--ws-line) !important; border-right: 1px solid var(--ws-line); }
-.view table th:last-child, .view table td:last-child, .tbl-wrap table th:last-child, .tbl-wrap table td:last-child { border-right: 0; }
-.view table tbody tr:hover, .tbl-wrap table tbody tr:hover { background: var(--ws-hover) !important; }
-.tbl-wrap { border-radius: 0 !important; }
+/* ── tables: grouped list rows ── */
+.view table th { font-size: 12px !important; font-weight: 600 !important; }
+.view table tbody tr:hover { background: var(--fill) !important; }
 
-/* ── things that float ── */
-.modal-card { border-radius: 12px !important; box-shadow: var(--shadow-lg) !important; }
-.modal-bg { background: rgba(15, 15, 15, .45) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-.modal-hd { padding: 20px 24px 6px !important; border-bottom: 0 !important; }
-.modal-title, .drawer-title { font-size: 20px !important; font-weight: 700 !important; letter-spacing: -0.015em !important; }
-.modal-body { padding: 10px 24px 16px !important; }
-.modal-foot { padding: 12px 24px 18px !important; border-top: 1px solid var(--ws-line) !important; }
-.toast { border-radius: 8px !important; box-shadow: var(--shadow-pop) !important; }
-#userDrawer, .hs-panel { box-shadow: var(--shadow-lg) !important; }
+/* ── sheets: rise from below, background dims ── */
+.modal-bg { background: rgba(10, 12, 20, .30) !important; }
+.modal-card { border-radius: 18px !important; box-shadow: var(--ap-sheet) !important; }
+.modal-bg.show .modal-card { animation: apSheet .36s var(--ap-spring) both !important; }
+@keyframes apSheet { from { opacity: 0; transform: translateY(18px) scale(.985); } to { opacity: 1; transform: none; } }
+.modal-hd { padding: 22px 24px 8px !important; }
+.modal-title, .drawer-title { font-size: 19px !important; font-weight: 700 !important; letter-spacing: -0.016em !important; }
+#userDrawer { box-shadow: var(--ap-sheet) !important; }
 
-/* ── sidebar: same colours, Notion-like rows ── */
-.nav-item { height: 30px !important; border-radius: var(--r-sm) !important; font-size: 14px !important; font-weight: 500 !important; padding: 0 8px !important; margin: 1px 4px !important; }
-.sidebar-section-label { font-size: 12px !important; font-weight: 600 !important; padding: 16px 12px 4px !important; }
+/* ── navigation ── */
+.nav-item { border-radius: 9px !important; }
+.nav-item:active { transform: scale(.98); }
 
-/* ── links and focus ── */
-a, .tracking-link, .swid-ref { text-decoration: none; }
-a:hover, .tracking-link:hover, .swid-ref:hover { text-decoration: underline; text-underline-offset: 2px; }
-:focus-visible { outline: 2px solid var(--navy) !important; outline-offset: 1px; }
-.fi:focus-visible { outline: none !important; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .001ms !important; animation-duration: .001ms !important; } }
+/* ── focus: Apple's soft ring ── */
+:focus-visible { outline: none !important; box-shadow: var(--ap-ring) !important; border-radius: inherit; }
+.fi:focus-visible { box-shadow: var(--ap-ring) !important; }
 
-/* ── cards that are things you open (job cards, history cards): a light board card, like a database card ── */
-.job-card, .jh-card { background: var(--surface) !important; border-radius: 8px !important; box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(15, 15, 15, .04) !important; border: 0 !important;
-  transition: box-shadow .12s ease, background-color .12s ease; }
-.job-card:hover, .jh-card:hover { box-shadow: 0 0 0 1px var(--border2), 0 2px 6px rgba(15, 15, 15, .06) !important; }
-.void-rules, .tn-more-panel { border-radius: 8px !important; }
-.tn-more-panel { box-shadow: var(--shadow-pop) !important; }
+/* ── accessibility settings ── */
+@media (prefers-reduced-motion: reduce) {
+  .modal-bg.show .modal-card { animation: apFade .2s ease both !important; }
+  @keyframes apFade { from { opacity: 0; } to { opacity: 1; } }
+  .job-card:hover, .jh-card:hover, .app-card:hover { transform: none; }
+  *:active { transform: none !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .topbar.scrolled, .toast, .modal-bg { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .topbar.scrolled { background: var(--bg) !important; }
+}
+@media (prefers-contrast: more) {
+  .panel, .card, .kpi, .kpi-mini, .mws-card, .mws-kpi, .job-card, .jh-card { box-shadow: 0 0 0 1px var(--border2) !important; }
+  .btn-g, .secondary-action { box-shadow: inset 0 0 0 1px var(--tint-text) !important; }
+}
 
-/* ── remaining round controls squared off to the same 6px ── */
-.mws-act, .job-expand-btn, .job-hist-btn, .imp-job-pill, #loginScreen button, #loginScreen input, .history-search-bar .hf-dates { border-radius: var(--r-sm) !important; }
-.mws-seg { border-radius: var(--r-sm) !important; padding: 2px !important; }
-.mws-seg button { border-radius: 4px !important; height: 26px !important; }
-.mws-act { min-height: 28px; padding: 0 12px !important; font-weight: 500 !important; }
-.mws-act:not(.solid) { background: transparent !important; box-shadow: inset 0 0 0 1px var(--border2) !important; color: var(--text) !important; }
-.mws-act:not(.solid):hover { background: var(--ws-hover) !important; }
+/* ── no boxes inside boxes: tiles that live inside a panel stay flat ── */
+.panel .kpi, .panel .kpi-mini, .panel .stat-tile, .panel .mws-kpi, .panel .panel, .mws-card .kpi, .mws-card .kpi-mini { box-shadow: none !important; }
+
+/* ── summary tiles, the way Health shows a summary: each tile washed with its own status colour (v2's --h) ── */
+[data-hue].mws-kpi, .kpi[data-hue], .kpi-mini[data-hue] {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--h) 9%, var(--surface)) 0%, var(--surface) 78%) !important; }
+.mws-kpi-v { font-size: 40px !important; line-height: 1.05 !important; }
+.mws-kpi { padding: 18px 20px 16px !important; }
+.mws-kpi-l { font-size: 13.5px !important; color: var(--text2) !important; }
+
+/* ── section heads: Apple "headline" size; See-all links in the tint with a chevron ── */
+.p-title, .mws-card-t { font-size: 17px !important; }
+.mws-card { padding: 22px 24px !important; }
+.mws-link { color: var(--tint-text) !important; font-weight: 500 !important; text-decoration: none !important; }
+.mws-link::after { content: " \203A"; font-size: 1.15em; line-height: 0; }
+
+/* ── list rows: an inset grouped list, each row a soft target ── */
+.mws-row { border-radius: 12px; margin: 0 -12px; padding-left: 12px !important; padding-right: 12px !important;
+  transition: background-color .14s ease; }
+.mws-row:hover { background: var(--fill); }
+/* the Live Room's count strip is one surface: its tiles are divisions of it, not cards */
+#liveKpis .kpi, #liveKpisCompact .kpi-mini, .kpi-row > .kpi { border-radius: 0 !important; box-shadow: none !important; background: transparent !important; }
 
 </style>
 </head>
