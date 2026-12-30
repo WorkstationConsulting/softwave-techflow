@@ -4721,9 +4721,9 @@ td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; bor
                 </div>
                 <div id="mwCiSnDupHint" style="display:none;margin-top:5px;font-size:11px;color:var(--navy);cursor:pointer"></div>
               </div>
-              <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" placeholder="Auto-looked up from SN…"></div>
+              <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="mwCiSwid" autocomplete="off" placeholder="Auto-looked up from SN…"></div>
               <div class="fg" style="margin:0;grid-column:1/-1" id="mwCiCreditHoldNotice"></div>
-              <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestMwCiClinic();updateTrtStockFieldHints('mwCi')"><div id="mwCiClinicResults"></div>
+              <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="mwCiClinic" autocomplete="off" placeholder="Auto-looked up…" oninput="debouncedSuggestMwCiClinic();updateTrtStockFieldHints('mwCi')"><div id="mwCiClinicResults"></div>
                 <div id="mwCiTrtTypoHint" style="display:none;margin-top:5px;font-size:11px;color:var(--navy);cursor:pointer" onclick="applyTrtStockTypoFix('mwCi')">Did you mean <strong>TRT Stock</strong>?</div>
               </div>
               <!-- Not actually required (see submitCheckInMyWork) -- the *
@@ -4731,7 +4731,7 @@ td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; bor
               <div class="fg" style="margin:0"><label class="fl">App Type</label>
                 <select class="fi" id="mwCiType" onchange="applySnCap('mwCiSn',this.value);applySnTypePrefix('mwCiSn',this.value);checkSnAppTypeSMismatch(document.getElementById('mwCiSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select>
               </div>
-              <div class="fg" style="margin:0" id="mwCiDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" placeholder="Auto-fills if on file"></div>
+              <div class="fg" style="margin:0" id="mwCiDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="mwCiDoctor" autocomplete="off" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0;display:none" id="mwCiTrtDoctorWrap">
                 <label class="fl">Doctor Name</label>
                 <div style="display:flex;gap:16px;align-items:center;padding:4px 0">
@@ -4739,11 +4739,11 @@ td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; bor
                   <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="mwCiDrOwned" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('mwCi','mwCiDrOwned')"> TRT Owned</label>
                 </div>
               </div>
-              <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="mwCiEmail" placeholder="Auto-fills if on file"></div>
+              <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="mwCiEmail" autocomplete="off" placeholder="Auto-fills if on file"></div>
               <div class="fg" style="margin:0" id="mwCiPrioWrap"><label class="fl">Priority *</label><select class="fi" id="mwCiPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>N/A</option></select></div>
               <div class="fg" style="margin:0"><label class="fl">Date of Arrival</label><input class="fi" type="date" id="mwCiDateArrival"></div>
               <div class="fg" style="margin:0" id="mwCiCartridgesWrap"><label class="fl">Cartridges Received</label><input class="fi" id="mwCiCartridges" placeholder="e.g. 2 Blue, 1 Clear"></div>
-              <div class="fg" style="margin:0" id="mwCiShockWrap"><label class="fl">Customer Reported Shock %</label><input class="fi" id="mwCiShock" placeholder="e.g. 42%"></div>
+              <div class="fg" style="margin:0" id="mwCiShockWrap"><label class="fl">Customer Reported Shock %</label><input class="fi" id="mwCiShock" autocomplete="off" placeholder="e.g. 42%"></div>
               <div class="fg" style="margin:0;grid-column:1/-1;display:none" id="mwCiTrtHint"><div style="border-left:3px solid var(--muted);padding:8px 12px;font-size:11px;color:var(--muted);background:var(--panel);border-radius:var(--r-sm)">TRT Stock unit — Priority/Cartridges/Shock % don't apply and can be left blank.</div></div>
               <div class="fg" style="margin:0"><label class="fl">Manufacturing Date (auto-fills if on file)</label><input class="fi" type="date" id="mwCiMfgDate"></div>
               <div class="fg" style="margin:0;grid-column:span 2"><label class="fl">Check-In Notes</label><input class="fi" id="mwCiNotes" placeholder="Any notes at intake…"></div>
@@ -4919,9 +4919,9 @@ td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; bor
               </div>
               <div id="ciSnDupHint" style="display:none;margin-top:5px;font-size:11px;color:var(--navy);cursor:pointer"></div>
             </div>
-            <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" placeholder="Auto-looked up from SN…"></div>
+            <div class="fg" style="margin:0"><label class="fl">SWID (auto-fills)</label><input class="fi" id="ciSwid" autocomplete="off" placeholder="Auto-looked up from SN…"></div>
             <div class="fg" style="margin:0;grid-column:1/-1" id="ciCreditHoldNotice"></div>
-            <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" placeholder="Auto-looked up…" oninput="debouncedSuggestCiClinic();updateTrtStockFieldHints('ci')"><div id="ciClinicResults"></div>
+            <div class="fg" style="margin:0"><label class="fl">Clinic (auto-fills)</label><input class="fi" id="ciClinic" autocomplete="off" placeholder="Auto-looked up…" oninput="debouncedSuggestCiClinic();updateTrtStockFieldHints('ci')"><div id="ciClinicResults"></div>
               <div id="ciTrtTypoHint" style="display:none;margin-top:5px;font-size:11px;color:var(--navy);cursor:pointer" onclick="applyTrtStockTypoFix('ci')">Did you mean <strong>TRT Stock</strong>?</div>
             </div>
             <!-- Not actually required (see submitCheckIn) -- the * was
@@ -4929,7 +4929,7 @@ td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; bor
             <div class="fg" style="margin:0"><label class="fl">App Type</label>
               <select class="fi" id="ciType" onchange="applySnCap('ciSn',this.value);applySnTypePrefix('ciSn',this.value);checkSnAppTypeSMismatch(document.getElementById('ciSn')?.value,this.value)"><option value="">Select</option><option>100 APP</option><option>100 S APP</option><option>200 S APP</option><option>350 S APP</option><option>500 S APP</option><option>1 MIL S APP</option></select>
             </div>
-            <div class="fg" style="margin:0" id="ciDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" placeholder="Auto-fills if on file"></div>
+            <div class="fg" style="margin:0" id="ciDoctorWrap"><label class="fl">Doctor Name *</label><input class="fi" id="ciDoctor" autocomplete="off" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0;display:none" id="ciTrtDoctorWrap">
               <label class="fl">Doctor Name</label>
               <div style="display:flex;gap:16px;align-items:center;padding:4px 0">
@@ -4937,11 +4937,11 @@ td.imp-cell { box-shadow: none !important; border-width: 0 0 1px !important; bor
                 <label style="display:flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input type="checkbox" id="ciDrOwned" style="accent-color:var(--navy);width:13px;height:13px" onchange="syncTrtDoctorCheckboxes('ci','ciDrOwned')"> TRT Owned</label>
               </div>
             </div>
-            <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="ciEmail" placeholder="Auto-fills if on file"></div>
+            <div class="fg" style="margin:0"><label class="fl">Clinic Email *</label><input class="fi" type="email" id="ciEmail" autocomplete="off" placeholder="Auto-fills if on file"></div>
             <div class="fg" style="margin:0" id="ciPrioWrap"><label class="fl">Priority *</label><select class="fi" id="ciPrio"><option>2-Day</option><option>Overnight</option><option>Early AM Overnight</option><option>Saturday Delivery</option><option>N/A</option></select></div>
             <div class="fg" style="margin:0"><label class="fl">Date of Arrival</label><input class="fi" type="date" id="ciDateArrival"></div>
             <div class="fg" style="margin:0" id="ciCartridgesWrap"><label class="fl">Cartridges Received</label><input class="fi" id="ciCartridges" placeholder="e.g. 2 Blue, 1 Clear"></div>
-            <div class="fg" style="margin:0" id="ciShockWrap"><label class="fl">Customer Reported Shock %</label><input class="fi" id="ciShock" placeholder="e.g. 42%"></div>
+            <div class="fg" style="margin:0" id="ciShockWrap"><label class="fl">Customer Reported Shock %</label><input class="fi" id="ciShock" autocomplete="off" placeholder="e.g. 42%"></div>
             <!-- Client-requested (2026-09-04, Taylor): "is there a way to log
                  TRT stock from MTS separately since certain categories are
                  N/A, like ship time, carts, shock count" -- these 3 were
@@ -8865,7 +8865,7 @@ async function demoApi(action, p) {
       // to finish before the service_requests insert below (its FKs
       // require both rows to already exist), just not in sequence with
       // each other.
-      const customersWork = (swid && !isTrtStock) ? (async () => {
+      const customersWork = (swidIsRealClinic(swid) && !isTrtStock) ? (async () => {
         await sb.from('customers').upsert({swid, clinic_name: clinicName, doctor_name: p.doctor || null, email: p.email || null}, {onConflict:'swid', ignoreDuplicates:true});
         // Separate, unconditional update -- same reasoning as the
         // manufacturing_date fix below: the upsert's ignoreDuplicates means
@@ -22529,10 +22529,17 @@ function autoLookupSwid() {
 // APP.data.service cache (refreshed on every navigation) rather than a
 // separate query -- no extra round trip needed, and this is exactly the
 // same data the RTS/Credit Hold/OOO tab itself is built from.
-function checkCreditHoldNotice(swid, noticeElId) {
+// Alexa 2026-12-30: SWID 1 is the "(Unlogged — no SWID on check-in)" placeholder and 0 is TRT Stock. Almost every clinic job carries SWID 1,
+// so neither may lend or receive a clinic's doctor/email, and neither says which clinic is on Credit Hold.
+function swidIsRealClinic(s) { if (s == null || String(s).trim() === '') return false; const n = Number(s); return Number.isFinite(n) && n > 1; }
+function creditHoldClinicKey(c) { return String(c || '').replace(/&amp;/g, '&').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').toLowerCase().replace(/\s+/g, ' ').trim(); }
+function checkCreditHoldNotice(swid, noticeElId, clinic) {
   const el = document.getElementById(noticeElId);
   if (!el) return;
-  const onHold = swid && APP.data.service.some(r => r.swid === String(swid) && r.status === 'Credit Hold');
+  const realSwid = swidIsRealClinic(swid) ? String(Number(swid)) : '';
+  const key = creditHoldClinicKey(clinic);
+  const byName = key && key !== 'unknown' && !clinicIsTrtStock(clinic) && !/^\(unlogged/.test(key);
+  const onHold = (realSwid || byName) && APP.data.service.some(r => r.status === 'Credit Hold' && ((realSwid && String(r.swid) === realSwid) || (byName && creditHoldClinicKey(r.clinic) === key)));
   el.innerHTML = onHold ? `<div class="alert-strip" style="margin:0">${ICONS.alertTriangle} On Credit Hold — this clinic has a unit currently held</div>` : '';
 }
 
@@ -22540,6 +22547,7 @@ async function doAutoLookupSwid() {
   const sn = document.getElementById('ciSn').value.trim().toUpperCase();
   if (sn.length < 5) { updateSnNearDuplicateHint('ciSnDupHint','ciSn',''); return; }
   updateSnNearDuplicateHint('ciSnDupHint', 'ciSn', sn);
+  { const n = document.getElementById('ciCreditHoldNotice'); if (n) n.innerHTML = ''; }
   const { data } = await sb.from('applicators').select('app_type,current_customer_swid,manufacturing_date,customers(clinic_name,doctor_name,email)').eq('app_sn', sn).maybeSingle();
   if (!data) return;
   const swidEl = document.getElementById('ciSwid'), clinicEl = document.getElementById('ciClinic'), mfgEl = document.getElementById('ciMfgDate');
@@ -22552,7 +22560,7 @@ async function doAutoLookupSwid() {
   // Stock units -- SWID/Clinic never autofilled even though the data was
   // right there. != null correctly lets a real 0 through while still
   // skipping null/undefined (never on file at all).
-  if (data.current_customer_swid != null && swidEl && !swidEl.value) {
+  if ((data.current_customer_swid === 0 || swidIsRealClinic(data.current_customer_swid)) && swidEl && !swidEl.value) {
     swidEl.value = data.current_customer_swid;
     if (data.customers?.clinic_name && clinicEl && !clinicEl.value) clinicEl.value = data.customers.clinic_name;
     if (data.customers?.doctor_name && doctorEl && !doctorEl.value) doctorEl.value = data.customers.doctor_name;
@@ -22567,7 +22575,7 @@ async function doAutoLookupSwid() {
   // most recent prior check-in (App Type / Priority / Doctor / SWID),
   // beyond the applicators/customers master fields above.
   await prefillCheckInFromPrior('ci', { sn, clinic: clinicEl?.value });
-  checkCreditHoldNotice(data.current_customer_swid, 'ciCreditHoldNotice');
+  checkCreditHoldNotice(swidEl?.value, 'ciCreditHoldNotice', clinicEl?.value);
   updateTrtStockFieldHints('ci'); // Clinic may have just been set programmatically above, not via typing
   recordCheckInAutofill('ci', sn);
 }
@@ -23148,12 +23156,13 @@ async function doAutoLookupSwidMyWork() {
   const sn = document.getElementById('mwCiSn').value.trim().toUpperCase();
   if (sn.length < 5) { updateSnNearDuplicateHint('mwCiSnDupHint','mwCiSn',''); return; }
   updateSnNearDuplicateHint('mwCiSnDupHint', 'mwCiSn', sn);
+  { const n = document.getElementById('mwCiCreditHoldNotice'); if (n) n.innerHTML = ''; }
   const { data } = await sb.from('applicators').select('app_type,current_customer_swid,manufacturing_date,customers(clinic_name,doctor_name,email)').eq('app_sn', sn).maybeSingle();
   if (!data) return;
   const swidEl = document.getElementById('mwCiSwid'), clinicEl = document.getElementById('mwCiClinic'), mfgEl = document.getElementById('mwCiMfgDate');
   const doctorEl = document.getElementById('mwCiDoctor'), emailEl = document.getElementById('mwCiEmail'), typeEl = document.getElementById('mwCiType');
   // Same fix as doAutoLookupSwid above -- see that comment.
-  if (data.current_customer_swid != null && swidEl && !swidEl.value) {
+  if ((data.current_customer_swid === 0 || swidIsRealClinic(data.current_customer_swid)) && swidEl && !swidEl.value) {
     swidEl.value = data.current_customer_swid;
     if (data.customers?.clinic_name && clinicEl && !clinicEl.value) clinicEl.value = data.customers.clinic_name;
     if (data.customers?.doctor_name && doctorEl && !doctorEl.value) doctorEl.value = data.customers.doctor_name;
@@ -23162,7 +23171,7 @@ async function doAutoLookupSwidMyWork() {
   if (data.app_type && typeEl && !typeEl.value) { typeEl.value = data.app_type; applySnCap('mwCiSn', data.app_type); }
   if (data.manufacturing_date && mfgEl && !mfgEl.value) mfgEl.value = data.manufacturing_date;
   await prefillCheckInFromPrior('mwCi', { sn, clinic: clinicEl?.value });
-  checkCreditHoldNotice(data.current_customer_swid, 'mwCiCreditHoldNotice');
+  checkCreditHoldNotice(swidEl?.value, 'mwCiCreditHoldNotice', clinicEl?.value);
   updateTrtStockFieldHints('mwCi'); // Clinic may have just been set programmatically above, not via typing
   recordCheckInAutofill('mwCi', sn);
 }
@@ -23574,7 +23583,7 @@ async function prefillCheckInFromPrior(prefix, { sn, clinic, skipContactFields }
   // made the real decision on these three, don't second-guess it."
   if (!skipContactFields) {
     if (doctorEl && !doctorEl.value && prior.doctor) doctorEl.value = prior.doctor;
-    if (swidEl && !swidEl.value && prior.swid && prior.swid !== '0') swidEl.value = prior.swid;
+    if (swidEl && !swidEl.value && swidIsRealClinic(prior.swid)) swidEl.value = prior.swid;
   }
   // Client-requested (2026-09-14, Isaac/Taylor -- real serial tested live:
   // Doctor Name and Clinic Email auto-filled correctly, Clinic Name never
@@ -23590,7 +23599,7 @@ async function prefillCheckInFromPrior(prefix, { sn, clinic, skipContactFields }
   // Client-requested (2026-09-10, Taylor via Isaac): the clinic email
   // should populate too. It's not on the cached service row -- pull it
   // from customers by the prior record's swid.
-  if (!skipContactFields && emailEl && !emailEl.value && prior.swid && prior.swid !== '0') {
+  if (!skipContactFields && emailEl && !emailEl.value && swidIsRealClinic(prior.swid)) {
     const { data } = await sb.from('customers').select('email').eq('swid', Number(prior.swid)).maybeSingle();
     if (data?.email && !emailEl.value) emailEl.value = data.email;
   }
@@ -23611,7 +23620,8 @@ async function fillClinicSuggestion(inputId, resultsId, clinic, swid, doctor) {
   }
   const prefix = inputId.startsWith('mw') ? 'mwCi' : 'ci';
   const swidEl = document.getElementById(prefix+'Swid'), doctorEl = document.getElementById(prefix+'Doctor'), emailEl = document.getElementById(prefix+'Email');
-  const { data } = await sb.from('customers').select('swid,doctor_name,email').eq('clinic_name', clinic).maybeSingle();
+  const { data: custRow } = await sb.from('customers').select('swid,doctor_name,email').eq('clinic_name', clinic).maybeSingle();
+  const data = (custRow && Number(custRow.swid) === 1) ? null : custRow;
   // Real bug (2026-09-14, Isaac/Taylor real live test): clicking a clinic
   // suggestion is a deliberate, confident pick -- the tech has just told
   // the app "yes, this is definitely the clinic" -- but these guards only
@@ -23654,6 +23664,7 @@ async function fillClinicSuggestion(inputId, resultsId, clinic, swid, doctor) {
   // customers row at all, there's nothing to protect and the fallback is
   // the best information available, same as it always was.
   await prefillCheckInFromPrior(prefix, { clinic, skipContactFields: !!data });
+  checkCreditHoldNotice(swidEl?.value, prefix + 'CreditHoldNotice', clinic);
   // Picking a suggestion sets .value directly, which doesn't fire the
   // Clinic field's own oninput -- update the TRT Stock hint explicitly.
   updateTrtStockFieldHints(prefix);
@@ -29164,7 +29175,7 @@ function openUnitEdit(id) {
   const r = (APP.data.service || []).find(x => x.request_id === id);
   if (!r) { toast('Record not found'); return; }
   if (r.voided || r.status === 'Voided') { toast('This record was voided and can no longer be edited.'); return; }
-  const cust = (APP.data.customers || []).find(c => String(c.swid) === String(r.swid));
+  const cust = swidIsRealClinic(r.swid) ? (APP.data.customers || []).find(c => String(c.swid) === String(r.swid)) : null;
   const o = { clinic: exportCellText(r.clinic), doctor: exportCellText(r.doctor || (cust && cust.primary_doctor) || ''), email: exportCellText((cust && cust.email) || ''), swid: (r.swid && String(r.swid) !== '0') ? String(r.swid) : '', sn: r.app_sn || '', notes: exportCellText(r.check_in_notes || ''), provider: exportCellText(r.provider_form_link || '') };
   unitEditOrig = Object.assign({ id }, o);
   document.getElementById('ueRequestId').value = id;
@@ -29217,7 +29228,8 @@ async function saveUnitEdit() {
     const custPatch = {};
     if (email !== o.email) custPatch.email = email || null;
     if (doctor && doctor !== o.doctor) custPatch.doctor_name = doctor;
-    if (effSwid && Object.keys(custPatch).length) { const { error: ce } = await sb.from('customers').update(custPatch).eq('swid', effSwid); if (ce) toast(friendlyError(ce, 'Saved the unit, but the clinic record (doctor/email) did not update')); }
+    if (!swidIsRealClinic(effSwid) && custPatch.email !== undefined) toast('The email was not saved: this job has no customer ID on file. Add the SWID to keep an email.');
+    if (swidIsRealClinic(effSwid) && Object.keys(custPatch).length) { const { error: ce } = await sb.from('customers').update(custPatch).eq('swid', effSwid); if (ce) toast(friendlyError(ce, 'Saved the unit, but the clinic record (doctor/email) did not update')); }
     const changes = [];
     [['Clinic', o.clinic, clinic], ['Doctor', o.doctor, doctor], ['Email', o.email, email], ['SWID', o.swid, swidNum != null ? String(swidNum) : o.swid], ['Serial', o.sn, sn], ['Notes', o.notes, notes], ['Provider form', o.provider, provider]].forEach(([k, a, b]) => { if (a !== b) changes.push(k + ': "' + a + '" \u2192 "' + b + '"'); });
     const stockNow = (document.getElementById('ueStockWrap') && document.getElementById('ueStockWrap').style.display !== 'none') ? document.getElementById('ueStockCond').value : '';
